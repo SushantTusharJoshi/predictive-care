@@ -177,7 +177,7 @@ def _find_line(lines: list[str], keyword: str, cutoff: float = 0.7) -> int | Non
 
 
 def _dates(text: str) -> list[tuple[int, date]]:
-    cleaned = text.replace("—", "-").replace("–", "-")
+    cleaned = text.replace("\u2014", "-").replace("\u2013", "-")
     pats = [
         (r"\b(\d{4})\s*[-.°]\s*(\d{1,2})\s*[-.°]\s*(\d{1,2})\b", "ymd"),
         (r"\b(\d{1,2})\s*[/.]\s*(\d{1,2})\s*[/.]\s*(\d{4})\b", "mdy"),
@@ -286,7 +286,7 @@ def parse_fields(text: str) -> dict:
 
     al = _find_line(lines, "Allergies")
     if al is not None:
-        fields["allergies"] = re.sub(r"^\W*\w+\s*[:;.]?\s*[=—-]?\s*", "", lines[al]).strip() or None
+        fields["allergies"] = re.sub(r"^\W*\w+\s*[:;.]?\s*[=\u2014-]?\s*", "", lines[al]).strip() or None
 
     fields["prescriber"] = match_prescriber(lines)
     return fields
