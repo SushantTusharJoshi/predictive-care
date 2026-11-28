@@ -1,0 +1,46 @@
+{
+  "allergies": "codeine",
+  "class_label": "valid",
+  "daily_total_mg": 1000,
+  "fields": {
+    "date": "2026-10-07",
+    "dose": "1 tablet",
+    "drug_name": "metformin",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Riley Mockwell, NP",
+    "quantity": 60,
+    "refills": 4,
+    "route": "oral",
+    "strength": "500 mg"
+  },
+  "id": "rx_003",
+  "image": "images/rx_003.png",
+  "max_daily_mg": 2550,
+  "patient": "Michael Lee",
+  "patient_id": "SYN-PT-88588",
+  "prescriber_id": "SYN-PR-0104",
+  "problem": null,
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": false,
+    "low_contrast": true,
+    "noise": 0.0,
+    "rotation_deg": -2.23,
+    "stamp": false,
+    "style": "handwritten"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-10-07",
+    "dose": "1 tablet",
+    "drug_name": "metformin",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Riley Mockwell, NP",
+    "quantity": 60,
+    "refills": 4,
+    "route": "oral",
+    "strength": "500 mg"
+  }
+}

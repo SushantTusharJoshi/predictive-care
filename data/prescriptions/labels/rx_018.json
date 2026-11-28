@@ -1,0 +1,46 @@
+{
+  "allergies": "NKDA",
+  "class_label": "needs_clarification",
+  "daily_total_mg": 10,
+  "fields": {
+    "date": "2026-09-18",
+    "dose": "1 tablet",
+    "drug_name": "atorvastatin",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Avery Placeholder, MD",
+    "quantity": 90,
+    "refills": 4,
+    "route": "oral",
+    "strength": null
+  },
+  "id": "rx_018",
+  "image": "images/rx_018.png",
+  "max_daily_mg": 80,
+  "patient": "Paul Jones",
+  "patient_id": "SYN-PT-50447",
+  "prescriber_id": "SYN-PR-0101",
+  "problem": "missing_strength",
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": true,
+    "low_contrast": false,
+    "noise": 13.0,
+    "rotation_deg": 0.0,
+    "stamp": false,
+    "style": "printed"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-09-18",
+    "dose": "1 tablet",
+    "drug_name": "atorvastatin",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Avery Placeholder, MD",
+    "quantity": 90,
+    "refills": 4,
+    "route": "oral",
+    "strength": "10 mg"
+  }
+}

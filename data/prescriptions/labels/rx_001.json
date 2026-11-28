@@ -1,0 +1,46 @@
+{
+  "allergies": "NKDA",
+  "class_label": "valid",
+  "daily_total_mg": 5,
+  "fields": {
+    "date": "2026-09-24",
+    "dose": "1 tablet",
+    "drug_name": "amlodipine",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Morgan Fictive, MD",
+    "quantity": 30,
+    "refills": 0,
+    "route": "oral",
+    "strength": "5 mg"
+  },
+  "id": "rx_001",
+  "image": "images/rx_001.png",
+  "max_daily_mg": 10,
+  "patient": "James Lewis",
+  "patient_id": "SYN-PT-48749",
+  "prescriber_id": "SYN-PR-0103",
+  "problem": null,
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": false,
+    "low_contrast": false,
+    "noise": 0.0,
+    "rotation_deg": 0.0,
+    "stamp": true,
+    "style": "handwritten"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-09-24",
+    "dose": "1 tablet",
+    "drug_name": "amlodipine",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Morgan Fictive, MD",
+    "quantity": 30,
+    "refills": 0,
+    "route": "oral",
+    "strength": "5 mg"
+  }
+}

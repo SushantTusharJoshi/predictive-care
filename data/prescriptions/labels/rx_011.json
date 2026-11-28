@@ -1,0 +1,46 @@
+{
+  "allergies": "NKDA",
+  "class_label": "valid",
+  "daily_total_mg": 1000,
+  "fields": {
+    "date": "2026-10-22",
+    "dose": "1 tablet",
+    "drug_name": "metformin",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Jordan Testcase, DO",
+    "quantity": 180,
+    "refills": 4,
+    "route": "oral",
+    "strength": "500 mg"
+  },
+  "id": "rx_011",
+  "image": "images/rx_011.png",
+  "max_daily_mg": 2550,
+  "patient": "Joshua Martinez",
+  "patient_id": "SYN-PT-35124",
+  "prescriber_id": "SYN-PR-0102",
+  "problem": null,
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": true,
+    "low_contrast": true,
+    "noise": 0.0,
+    "rotation_deg": -0.91,
+    "stamp": false,
+    "style": "printed"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-10-22",
+    "dose": "1 tablet",
+    "drug_name": "metformin",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Jordan Testcase, DO",
+    "quantity": 180,
+    "refills": 4,
+    "route": "oral",
+    "strength": "500 mg"
+  }
+}

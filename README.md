@@ -159,6 +159,15 @@ cases passed, estimated cost $0.0004, and after the fix below all three narrativ
 app's own Groq call path, Bedrock and Guardrails are tested with stubs (including botocore's Stubber); live Bedrock
 and Guardrails calls are implemented but unverified.
 
+### Synthetic prescription images
+
+[data/prescriptions/](data/prescriptions/) holds labelled synthetic prescription images for a later Amazon Nova
+image classification eval, marked "SYNTHETIC - NOT A VALID PRESCRIPTION". The generator
+([backend/app/data/prescriptions/](backend/app/data/prescriptions/), Pillow) draws drugs, doses and patient pseudonyms from the
+app's synthetic catalogue and writes a ground-truth JSON per image plus `manifest.jsonl`, with four classes: `valid`,
+`needs_clarification`, `unsafe_dose`, `expired`. The full set is 60 images; 15 are committed to stay under 25 MB, and
+the fixed seed regenerates the rest.
+
 ---
 
 ## Privacy controls (HIPAA-aligned)

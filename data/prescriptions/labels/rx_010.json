@@ -1,0 +1,46 @@
+{
+  "allergies": "latex",
+  "class_label": "valid",
+  "daily_total_mg": 4,
+  "fields": {
+    "date": "2026-10-29",
+    "dose": "1 tablet",
+    "drug_name": "albuterol",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Avery Placeholder, MD",
+    "quantity": 30,
+    "refills": 1,
+    "route": "oral",
+    "strength": "4 mg"
+  },
+  "id": "rx_010",
+  "image": "images/rx_010.png",
+  "max_daily_mg": 32,
+  "patient": "John King",
+  "patient_id": "SYN-PT-44544",
+  "prescriber_id": "SYN-PR-0101",
+  "problem": null,
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 1.33,
+    "crossed_out": false,
+    "low_contrast": false,
+    "noise": 0.0,
+    "rotation_deg": 2.95,
+    "stamp": true,
+    "style": "handwritten"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-10-29",
+    "dose": "1 tablet",
+    "drug_name": "albuterol",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Avery Placeholder, MD",
+    "quantity": 30,
+    "refills": 1,
+    "route": "oral",
+    "strength": "4 mg"
+  }
+}

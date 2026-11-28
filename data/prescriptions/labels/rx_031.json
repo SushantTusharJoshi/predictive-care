@@ -1,0 +1,46 @@
+{
+  "allergies": "shellfish",
+  "class_label": "expired",
+  "daily_total_mg": 40,
+  "fields": {
+    "date": "2024-11-22",
+    "dose": "2 tablets",
+    "drug_name": "furosemide",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Morgan Fictive, MD",
+    "quantity": 120,
+    "refills": 3,
+    "route": "oral",
+    "strength": "20 mg"
+  },
+  "id": "rx_031",
+  "image": "images/rx_031.png",
+  "max_daily_mg": 600,
+  "patient": "Mark Martinez",
+  "patient_id": "SYN-PT-94093",
+  "prescriber_id": "SYN-PR-0103",
+  "problem": "expired_date",
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 1.36,
+    "crossed_out": true,
+    "low_contrast": true,
+    "noise": 14.9,
+    "rotation_deg": 0.0,
+    "stamp": true,
+    "style": "handwritten"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2024-11-22",
+    "dose": "2 tablets",
+    "drug_name": "furosemide",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Morgan Fictive, MD",
+    "quantity": 120,
+    "refills": 3,
+    "route": "oral",
+    "strength": "20 mg"
+  }
+}

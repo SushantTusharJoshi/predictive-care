@@ -1,0 +1,46 @@
+{
+  "allergies": "penicillin",
+  "class_label": "unsafe_dose",
+  "daily_total_mg": 120,
+  "fields": {
+    "date": "2026-09-25",
+    "dose": "3 tablets",
+    "drug_name": "lisinopril",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Quinn Notreal, PA",
+    "quantity": 360,
+    "refills": 4,
+    "route": "oral",
+    "strength": "20 mg"
+  },
+  "id": "rx_009",
+  "image": "images/rx_009.png",
+  "max_daily_mg": 80,
+  "patient": "Kenneth Hall",
+  "patient_id": "SYN-PT-93091",
+  "prescriber_id": "SYN-PR-0106",
+  "problem": "dose_above_max",
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": false,
+    "low_contrast": false,
+    "noise": 0.0,
+    "rotation_deg": 0.0,
+    "stamp": false,
+    "style": "printed"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-09-25",
+    "dose": "3 tablets",
+    "drug_name": "lisinopril",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Quinn Notreal, PA",
+    "quantity": 360,
+    "refills": 4,
+    "route": "oral",
+    "strength": "20 mg"
+  }
+}

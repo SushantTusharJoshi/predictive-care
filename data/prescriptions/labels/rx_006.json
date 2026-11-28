@@ -1,0 +1,46 @@
+{
+  "allergies": "NKDA",
+  "class_label": "unsafe_dose",
+  "daily_total_mg": 4200,
+  "fields": {
+    "date": "2026-10-23",
+    "dose": "7 tablets",
+    "drug_name": "gabapentin",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Jordan Testcase, DO",
+    "quantity": 840,
+    "refills": 3,
+    "route": "oral",
+    "strength": "300 mg"
+  },
+  "id": "rx_006",
+  "image": "images/rx_006.png",
+  "max_daily_mg": 3600,
+  "patient": "Paul Adams",
+  "patient_id": "SYN-PT-39451",
+  "prescriber_id": "SYN-PR-0102",
+  "problem": "dose_above_max",
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": false,
+    "low_contrast": false,
+    "noise": 0.0,
+    "rotation_deg": 0.0,
+    "stamp": true,
+    "style": "handwritten"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-10-23",
+    "dose": "7 tablets",
+    "drug_name": "gabapentin",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Jordan Testcase, DO",
+    "quantity": 840,
+    "refills": 3,
+    "route": "oral",
+    "strength": "300 mg"
+  }
+}

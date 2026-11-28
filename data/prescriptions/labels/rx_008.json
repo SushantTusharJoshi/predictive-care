@@ -1,0 +1,46 @@
+{
+  "allergies": "penicillin",
+  "class_label": "expired",
+  "daily_total_mg": 10,
+  "fields": {
+    "date": "2025-01-03",
+    "dose": "1 tablet",
+    "drug_name": "amlodipine",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Quinn Notreal, PA",
+    "quantity": 180,
+    "refills": 4,
+    "route": "oral",
+    "strength": "5 mg"
+  },
+  "id": "rx_008",
+  "image": "images/rx_008.png",
+  "max_daily_mg": 10,
+  "patient": "Sandra Miller",
+  "patient_id": "SYN-PT-46065",
+  "prescriber_id": "SYN-PR-0106",
+  "problem": "expired_date",
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": false,
+    "low_contrast": false,
+    "noise": 9.4,
+    "rotation_deg": 0.0,
+    "stamp": true,
+    "style": "printed"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2025-01-03",
+    "dose": "1 tablet",
+    "drug_name": "amlodipine",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Quinn Notreal, PA",
+    "quantity": 180,
+    "refills": 4,
+    "route": "oral",
+    "strength": "5 mg"
+  }
+}
