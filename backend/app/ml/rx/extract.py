@@ -179,8 +179,8 @@ def _find_line(lines: list[str], keyword: str, cutoff: float = 0.7) -> int | Non
 def _dates(text: str) -> list[tuple[int, date]]:
     cleaned = text.replace("—", "-").replace("–", "-")
     pats = [
-        (r"\b(\d{4})\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})\b", "ymd"),
-        (r"\b(\d{1,2})\s*/\s*(\d{1,2})\s*/\s*(\d{4})\b", "mdy"),
+        (r"\b(\d{4})\s*[-.°]\s*(\d{1,2})\s*[-.°]\s*(\d{1,2})\b", "ymd"),
+        (r"\b(\d{1,2})\s*[/.]\s*(\d{1,2})\s*[/.]\s*(\d{4})\b", "mdy"),
         (r"\b([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})\s*[,.]?\s*(\d{4})\b", "bdy"),
     ]
     found = []

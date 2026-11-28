@@ -1,4 +1,5 @@
-import json, sys, time
+import json, os, sys, time
+os.environ['OMP_THREAD_LIMIT'] = '1'
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import pytesseract
@@ -18,7 +19,7 @@ def run(args):
     scale, median, psm = cfg
     return parse_fields(pytesseract.image_to_string(preprocess(path, scale, median), config=f"--psm {psm}"))
 
-for cfg in [(1.0, True, 4), (1.0, False, 4), (1.5, True, 4), (2.0, True, 4), (1.0, True, 6), (1.5, True, 6), (1.0, True, 11)]:
+for cfg in [(1.0, True, 4), (1.0, False, 4), (1.5, True, 4), (1.0, True, 6), (1.5, False, 6)]:
     t = time.time()
     with ProcessPoolExecutor() as pool:
         preds = list(pool.map(run, [(p, cfg) for p, _ in jobs]))

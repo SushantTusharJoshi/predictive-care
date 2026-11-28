@@ -44,7 +44,8 @@ jobs:
           ENVIRONMENT: "test"
       - name: TEMP preprocessing experiment
         if: ${{ !cancelled() }}
-        run: python rx_experiment.py "$RUNNER_TEMP/rxx"
+        timeout-minutes: 12
+        run: python -u rx_experiment.py "$RUNNER_TEMP/rxx"
       - name: Rules-only eval on the 3000-image split (test split)
         if: ${{ !cancelled() }}
         run: python -m app.ml.rx.evaluate --total 3000 --out "$RUNNER_TEMP/rx" --report "$RUNNER_TEMP/eval-rules-only.md" --json "$RUNNER_TEMP/eval-rules-only.json" > /dev/null && cat "$RUNNER_TEMP/eval-rules-only.md" >> "$GITHUB_STEP_SUMMARY"
