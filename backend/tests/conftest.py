@@ -1,5 +1,6 @@
 """Shared fixtures for integration tests."""
 
+from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -85,3 +86,16 @@ def nurse_token(client):
 
 def auth_header(token: str) -> dict:
     return {"Authorization": f"Bearer {token}"}
+
+
+@contextmanager
+def decision_store(status: str = "pending", result: dict | None = None, flags: dict | None = None):
+    """A decision on the mocked database: one recommendation in `status`, these open flags, and the write.
+
+    Yields the mocked database_pg.action_scheduling_recommendation."""
+    action = AsyncMock(return_value=result or {"recommendation_id": "r", "status": "approved"})
+    with patch("app.services.approvals.get_recommendation", new=AsyncMock(return_value={"status": status})), \
+            patch("app.services.approvals.open_flags_for", new=AsyncMock(return_value=flags or {})), \
+            patch("app.services.approvals.resolve_open_flags", new=AsyncMock(return_value=len(flags or {}))), \
+            patch.object(_db_mod, "action_scheduling_recommendation", new=action):
+        yield action

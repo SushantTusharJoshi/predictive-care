@@ -221,6 +221,8 @@ class SchedulingRecommendation(Base):
     actioned_by = Column(String(100))
     actioned_at = Column(DateTime)
     modification_reason = Column(Text)
+    # PC-F5: reject and modify carry a category with the free text; the admin sees the category only
+    reason_category = Column(String(30))
     created_at = Column(DateTime, server_default=func.now())
     __table_args__ = (Index("ix_sched_patient", "patient_id"), Index("ix_sched_status", "status"))
 

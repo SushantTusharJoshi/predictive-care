@@ -20,7 +20,6 @@ from app.config import get_settings
 from app.data.database_pg import (
     SORT_DIRECTIONS,
     SORTABLE_COLUMNS,
-    action_scheduling_recommendation,
     close_db,
     create_scheduling_recommendation,
     ensure_care_team,
@@ -43,6 +42,8 @@ from app.data.database_pg import (
 )
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, audit_outcome, is_phi_path
+from app.routers.approvals import apply_decision
+from app.routers.approvals import router as approvals_router
 from app.routers.onboarding import router as onboarding_router
 from app.routers.portal import router as portal_router
 from app.services import visibility as vis
@@ -174,6 +175,7 @@ app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(HipaaAuditMiddleware)
 app.include_router(onboarding_router)
+app.include_router(approvals_router)
 
 
 
@@ -639,6 +641,7 @@ async def shap_narrative(request: Request, patient_id: str, prediction_type: str
 class ScheduleActionRequest(BaseModel):
     action: Literal["approved", "rejected", "modified"]
     reason: str = ""
+    reason_category: str | None = None
 
 class FeedbackRequest(BaseModel):
     prediction_type: str
@@ -686,9 +689,10 @@ async def pending_recommendations(request: Request,
 @limiter.limit("30/minute")
 async def action_recommendation(request: Request, rec_id: str, body: ScheduleActionRequest,
     user=Depends(require_role(roles_with("approve_recommendations"), permission="approve_recommendations"))):
-    patient_id = await vis.authorize_recommendation(user, rec_id)
-    result = await action_scheduling_recommendation(rec_id, body.action, user["username"], body.reason)
-    await log_audit(user["username"], user["role"], "action_schedule_rec", rec_id, patient_id=patient_id)
+    # PC-F5: the same rules as POST /approvals/{rec_id}/decision (care team, reason and category, state)
+    result, patient_id = await apply_decision(user, rec_id, body.action, body.reason, body.reason_category)
+    await log_audit(user["username"], user["role"], "action_schedule_rec", rec_id, patient_id=patient_id,
+                    details={"action": body.action, "reason_category": result["reason_category"]})
     return result
 
 

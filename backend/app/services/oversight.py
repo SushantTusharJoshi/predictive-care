@@ -9,7 +9,8 @@ Three questions for the admin Oversight view, plus the decision rules every rout
 
 Admin rows identify the patient by medical record number (patients.mrn, "PC-0000001")
 only: never patient_id, name, date of birth, contact details or email. Rows are built
-from an allowlist. Until the mrn column exists, mrn is None. The pure parts
+from an allowlist. The clinician's free-text reason never reaches the admin: rows carry
+its reason_category (REASON_CATEGORIES) instead; caregivers still read the text. Until the mrn column exists, mrn is None. The pure parts
 (validate_decision, is_against_model, is_overdue, admin_row) need no database.
 """
 from __future__ import annotations
@@ -27,6 +28,8 @@ from app.data.models_pg import Patient, SchedulingRecommendation
 DECISIONS = ("approved", "rejected", "modified")
 REASON_REQUIRED = frozenset({"rejected", "modified"})
 MIN_REASON_CHARS = 5
+# Every reject or modify names one of these with its free text. The admin sees only the category.
+REASON_CATEGORIES = ("clinical_judgement", "patient_preference", "already_scheduled", "other")
 OVERDUE_DAYS = 3
 DEFAULT_THRESHOLD = 0.5
 
@@ -62,7 +65,7 @@ def admin_row(rec: Mapping, thresholds: Mapping[str, float], now: datetime | Non
         "status": rec.get("status"),
         "decided_by": rec.get("actioned_by"),
         "decided_at": _iso(rec.get("actioned_at")),
-        "reason": rec.get("modification_reason"),
+        "reason_category": rec.get("reason_category"),
         "created_at": _iso(created),
         "days_pending": days_pending,
         "flagged_for_review": rid in set(open_flags),
@@ -85,14 +88,27 @@ def validate_decision(action: str, actor: str, reason: str | None = "") -> str:
     return reason
 
 
-async def record_decision(rec_id: str, action: str, actor: str, reason: str = "") -> dict:
+def validate_category(action: str, reason_category: str | None) -> str | None:
+    """The reason category for reject and modify (required, one of REASON_CATEGORIES); None to approve."""
+    if action not in REASON_REQUIRED:
+        return None
+    category = (reason_category or "").strip()
+    if category not in REASON_CATEGORIES:
+        raise DecisionError(f"reason_category must be one of {', '.join(REASON_CATEGORIES)} to {action[:-1]}")
+    return category
+
+
+async def record_decision(rec_id: str, action: str, actor: str, reason: str = "",
+                          reason_category: str | None = None) -> dict:
     """Validate, then record through the existing database_pg.action_scheduling_recommendation."""
     reason = validate_decision(action, actor, reason)
+    category = validate_category(action, reason_category)
     try:
         uuid.UUID(str(rec_id))
     except ValueError:
         return {"error": "Recommendation not found"}
-    return await db.action_scheduling_recommendation(rec_id, action, actor.strip(), reason)
+    return await db.action_scheduling_recommendation(rec_id, action, actor.strip(), reason,
+                                                     reason_category=category)
 
 
 # ━━━ Oversight predicates (pure) ━━━
@@ -131,7 +147,7 @@ def is_overdue(rec: Mapping, thresholds: Mapping[str, float], now: datetime, day
 
 _COLUMNS = ("recommendation_id", "prediction_type", "predicted_probability",
             "recommended_visit_type", "recommended_window_start", "recommended_window_end", "status",
-            "actioned_by", "actioned_at", "modification_reason", "created_at")
+            "actioned_by", "actioned_at", "reason_category", "created_at")
 
 
 async def _db_now() -> datetime:

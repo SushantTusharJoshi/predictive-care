@@ -72,7 +72,7 @@ def world(monkeypatch):
     monkeypatch.setattr("app.main.log_audit", AsyncMock())
     for name in ("get_medication_reminders", "check_missed_doses", "get_patient_reminder_schedule",
                  "compute_all_trust_scores", "get_longitudinal_analysis", "record_patient_response",
-                 "action_scheduling_recommendation", "log_hitl_action", "get_dashboard_stats", "get_audit_log",
+                 "log_hitl_action", "get_dashboard_stats", "get_audit_log",
                  "get_medication_inventory", "create_scheduling_recommendation"):
         monkeypatch.setattr(f"app.main.{name}", AsyncMock(return_value={} if "dashboard" in name else []))
     monkeypatch.setattr("app.main.get_patient_features", AsyncMock(return_value=None))

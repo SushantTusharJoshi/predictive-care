@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.data.database_pg import search_mode
-from tests.conftest import auth_header
+from tests.conftest import auth_header, decision_store
 
 PENDING = [{"recommendation_id": "r1", "patient_id": "p1", "patient_name": "A B", "prediction_type": "er_visit_30d",
             "predicted_probability": 0.8, "visit_type": "follow_up", "window_start": "2026-12-01",
@@ -49,9 +49,7 @@ class TestApprovalQueue:
             token = client.post("/auth/login", json={"username": "dr.real", "password": "long-pass-3"}).json()["token"]
             bad = client.post("/schedule/00000000-0000-0000-0000-000000000001/action",
                               headers=auth_header(token), json={"action": "auto-schedule"})
-            with patch("app.main.action_scheduling_recommendation",
-                       new=AsyncMock(return_value={"status": "approved"})), \
-                    patch("app.main.log_audit", new=AsyncMock()):
+            with decision_store(), patch("app.main.log_audit", new=AsyncMock()):
                 ok = client.post("/schedule/00000000-0000-0000-0000-000000000001/action",
                                  headers=auth_header(token), json={"action": "approved"})
         assert bad.status_code == 422
