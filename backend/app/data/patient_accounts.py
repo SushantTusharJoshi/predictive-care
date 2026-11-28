@@ -85,6 +85,34 @@ class SqlPatientAccounts:
             raise
 
 
+    async def find_reset_account(self, email: str) -> str | None:
+        """Password reset: the username of the verified sign-up account with this email and a password, or None."""
+        from app.data.database_pg import get_session
+
+        address = (email or "").strip().lower()
+        if "@" not in address or address in _static_usernames():
+            return None
+        async with get_session() as session:
+            row = await session.execute(select(PatientAccount.username).where(
+                PatientAccount.email == address,
+                PatientAccount.email_verified_at.is_not(None),
+                PatientAccount.password_hash.is_not(None)).limit(1))
+            hit = row.first()
+            return hit[0] if hit else None
+
+    async def update_password_hash(self, username: str, password_hash: str) -> bool:
+        """Password reset: store a new bcrypt hash for a sign-up account. True when a row changed."""
+        from sqlalchemy import update
+
+        from app.data.database_pg import get_session
+
+        async with get_session() as session:
+            res = await session.execute(update(PatientAccount).where(
+                PatientAccount.username == username, PatientAccount.password_hash.is_not(None)
+            ).values(password_hash=password_hash))
+            return (res.rowcount or 0) > 0
+
+
 def lookup_login(username: str) -> dict | None:
     """Sync lookup for auth.authenticate: the sign-up account behind an email, or None.
 
@@ -117,6 +145,9 @@ def wire_onboarding() -> bool:
     from app.services.email_sender import EmailConfigError
 
     set_account_lookup(lookup_login)
+    from app.routers.password_reset import set_credential_store
+
+    set_credential_store(SqlPatientAccounts())
     try:
         set_onboarding_service(build_default_service(accounts=SqlPatientAccounts()))
     except EmailConfigError as exc:
