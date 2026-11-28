@@ -1,15 +1,12 @@
-"""Postgres implementations of the onboarding store and the read-only patient directory.
-
-Not used by the app until the onboarding router is wired in (see app/routers/onboarding.py).
-"""
+"""Postgres implementation of the onboarding verification store (email_verifications)."""
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, select, update
 
 from app.data.database_pg import get_session
 from app.data.models_onboarding import EmailVerification
-from app.services.onboarding import PatientRef, VerificationRecord
+from app.services.onboarding import VerificationRecord
 
 
 def _record(row: EmailVerification) -> VerificationRecord:
@@ -49,14 +46,3 @@ class SqlVerificationStore:
                 .where(EmailVerification.email == email, EmailVerification.created_at > since)
             )).scalar() or 0
 
-
-class SqlPatientDirectory:
-    """Reads existing synthetic patients; never inserts. patients.mrn comes with the roles work."""
-
-    async def patients(self, offset: int, limit: int) -> list[PatientRef]:
-        async with get_session() as session:
-            rows = (await session.execute(
-                text("SELECT patient_id, mrn FROM patients ORDER BY patient_id OFFSET :offset LIMIT :limit"),
-                {"offset": offset, "limit": limit},
-            )).all()
-            return [PatientRef(patient_id=str(r.patient_id), mrn=r.mrn) for r in rows]

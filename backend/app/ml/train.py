@@ -133,7 +133,13 @@ LEFT JOIN dx ON dx.patient_id = p.patient_id
 LEFT JOIN meds ON meds.patient_id = p.patient_id
 LEFT JOIN enc ON enc.patient_id = p.patient_id
 WHERE COALESCE(enc.first_encounter, p.created_at::date) < :idx
+  AND COALESCE(p.source, 'synthetic') <> 'signup'  -- SIGNUP_EXCLUSION: self-registered people are never model data
 """
+
+# Patients who signed up by email (patients.source = 'signup') are real people with no clinical history:
+# they are kept out of training, the drift live population (load_live reuses this SQL), the
+# recommendation seed (via load_live) and, through serving_features_sql, out of per-patient scoring.
+SIGNUP_EXCLUSION = "COALESCE(p.source, 'synthetic') <> 'signup'"
 
 
 def load_postgres(engine=None, as_of: date | None = None, limit: int | None = None) -> tuple[pd.DataFrame, dict]:

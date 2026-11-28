@@ -81,6 +81,14 @@ def top_drivers(frame: pd.DataFrame, models: Mapping, feature_cols: Sequence[str
     return out
 
 
+async def signup_patient_ids() -> set[str]:
+    """Self-registered patients (patients.source = 'signup'): never seeded, even if a frame carries them."""
+    from app.data.models_pg import Patient
+    async with db.get_session() as session:
+        rows = await session.execute(select(Patient.patient_id).where(Patient.source == "signup"))
+        return {str(r[0]) for r in rows}
+
+
 async def pending_patient_ids() -> set[str]:
     async with db.get_session() as session:
         rows = await session.execute(select(SchedulingRecommendation.patient_id).where(
@@ -115,6 +123,8 @@ async def seed(n: int = 250, seed: int = SEED, *, frame: pd.DataFrame | None = N
 
     frame = frame.drop_duplicates("patient_id").reset_index(drop=True)
     frame["patient_id"] = frame["patient_id"].astype(str)
+    # load_live already leaves signup patients out; this keeps any other frame from seeding them
+    frame = frame[~frame["patient_id"].isin(await signup_patient_ids())].reset_index(drop=True)
     scores = score(frame, models, feature_cols)
     targets = list(scores)
     per_patient = {pid: {t: scores[t][i] for t in targets} for i, pid in enumerate(frame["patient_id"])}

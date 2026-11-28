@@ -3,8 +3,11 @@
 main.py includes the router; app.data.patient_accounts.wire_onboarding() sets the service at startup
 (Postgres store, SqlPatientAccounts, sender from EMAIL_PROVIDER). Until then every route answers 503.
 
-/complete takes the password for the new patient login. It is hashed with bcrypt here and only the
-hash goes to the service and the patient_accounts row; the login username is the verified email.
+/complete takes the password for the new patient login (hashed with bcrypt here; only the hash goes to the
+service and the patient_accounts row; the login username is the verified email) and optional profile fields:
+first_name, last_name, date_of_birth, phone, visit_type and visit_date. They are validated by
+app.services.signup_profile; a bad value answers 422 with {"errors": {field: message}}. Nothing else is
+prefilled: the service creates a new patient row with only these values.
 
 Responses are generic: /start answers the same for a new address and one that already has
 an account, and /verify and /complete answer the same for an unknown, used or expired token.
@@ -27,6 +30,7 @@ from app.services.onboarding import (
     SignupProfile,
     normalize_email,
 )
+from app.services.signup_profile import validate_profile
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 
@@ -50,9 +54,9 @@ def get_onboarding_service() -> OnboardingService:
 
 def build_default_service(accounts: PatientAccounts) -> OnboardingService:
     """Postgres store and patient directory, sender from EMAIL_PROVIDER, link base from ONBOARDING_VERIFY_URL."""
-    from app.data.onboarding_store import SqlPatientDirectory, SqlVerificationStore
+    from app.data.onboarding_store import SqlVerificationStore
 
-    return OnboardingService(store=SqlVerificationStore(), patients=SqlPatientDirectory(), accounts=accounts,
+    return OnboardingService(store=SqlVerificationStore(), accounts=accounts,
                              sender=sender_from_env(),
                              verify_url=os.getenv("ONBOARDING_VERIFY_URL", DEFAULT_VERIFY_URL))
 
@@ -69,14 +73,21 @@ class StartBody(BaseModel):
             raise ValueError("enter a valid email address") from None
 
 
-MIN_PASSWORD_LEN = 10
+MIN_PASSWORD_LEN = 12
 MAX_PASSWORD_BYTES = 72  # bcrypt reads at most 72 bytes
 
 
 class CompleteBody(BaseModel):
     token: str = Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     password: str = Field(min_length=MIN_PASSWORD_LEN, max_length=MAX_PASSWORD_BYTES, repr=False)
-    display_name: str | None = Field(default=None, max_length=80)
+    # Optional profile fields, checked by validate_profile (field errors, 422). Bounded here so an
+    # oversized body is refused before any parsing.
+    first_name: str | None = Field(default=None, max_length=200, repr=False)
+    last_name: str | None = Field(default=None, max_length=200, repr=False)
+    date_of_birth: str | None = Field(default=None, max_length=40, repr=False)
+    phone: str | None = Field(default=None, max_length=40, repr=False)
+    visit_type: str | None = Field(default=None, max_length=40)
+    visit_date: str | None = Field(default=None, max_length=40, repr=False)
 
     @field_validator("password")
     @classmethod
@@ -86,16 +97,6 @@ class CompleteBody(BaseModel):
         if not v.strip():
             raise ValueError("password cannot be blank")
         return v
-
-    @field_validator("display_name")
-    @classmethod
-    def _clean_name(cls, v: str | None) -> str | None:
-        if v is None:
-            return None
-        v = " ".join(v.split())
-        if any(ord(c) < 32 for c in v):
-            raise ValueError("display name has control characters")
-        return v or None
 
 
 def _invalid(result: OnboardingResult) -> JSONResponse:
@@ -135,15 +136,16 @@ async def verify(token: str = Query(min_length=20, max_length=128, pattern=r"^[A
 async def complete(body: CompleteBody, service: OnboardingService = Depends(get_onboarding_service)):
     from app.services.auth import pwd_ctx
 
+    clean, errors = validate_profile(body.model_dump(include={"first_name", "last_name", "date_of_birth", "phone",
+                                                              "visit_type", "visit_date"}))
+    if errors:
+        return JSONResponse(status_code=422, content={"status": "invalid", "errors": errors})
     password_hash = await asyncio.to_thread(pwd_ctx.hash, body.password)
-    result = await service.complete_signup(body.token, SignupProfile(display_name=body.display_name,
-                                                                     password_hash=password_hash))
-    if result.status == "no_unclaimed_patient":
-        return JSONResponse(status_code=409, content={"status": "unavailable",
-                                                      "message": "No demo patient record is free right now.",
-                                                      "request_id": result.verification_id})
+    result = await service.complete_signup(body.token, SignupProfile(
+        first_name=clean.first_name, last_name=clean.last_name, date_of_birth=clean.date_of_birth,
+        phone=clean.phone, visit_type=clean.visit_type, visit_date=clean.visit_date, password_hash=password_hash))
     if not result.ok:
         return _invalid(result)
     # username: what to sign in with (the verified email), so the page can sign the patient straight in.
-    return {"status": "linked", "mrn": result.mrn, "username": result.username, "display_name": body.display_name,
+    return {"status": "created", "mrn": result.mrn, "username": result.username,
             "request_id": result.verification_id}

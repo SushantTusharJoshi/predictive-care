@@ -54,7 +54,7 @@ export default function PatientHome() {
       </Section>
 
       <Section title="Today's dose reminders">
-        {meds.length === 0 && <div style={{ color: 'var(--tx3)' }}>No active medications.</div>}
+        {meds.length === 0 && <div style={{ color: 'var(--tx3)' }}>No medications on file yet.</div>}
         {meds.map((m: any) => (
           <div key={m.medication_id || m.medication_name}
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
@@ -83,7 +83,7 @@ export default function PatientHome() {
       </Section>
 
       <Section title="My adherence">
-        {summary.length === 0 ? <div style={{ color: 'var(--tx3)' }}>No doses recorded yet.</div> : (
+        {summary.length === 0 ? <div style={{ color: 'var(--tx3)' }}>No adherence data yet.</div> : (
           <div style={{ width: '100%', height: 240 }} aria-label="Doses taken per medication, percent">
             <ResponsiveContainer>
               <BarChart data={summary}>
@@ -113,15 +113,15 @@ export default function PatientHome() {
       </Section>
 
       <Section title="Upcoming visits">
-        {visits.length === 0 ? <div style={{ color: 'var(--tx3)' }}>No upcoming visits.</div> : (
+        {visits.length === 0 ? <div style={{ color: 'var(--tx3)' }}>No visits scheduled.</div> : (
           <table style={{ width: '100%', fontSize: 13 }}>
             <thead><tr><th align="left">Visit</th><th align="left">Date</th><th align="left">Status</th></tr></thead>
             <tbody>
               {visits.map((v: any) => (
-                <tr key={v.recommendation_id}>
+                <tr key={v.recommendation_id || `self-${v.visit_type}-${v.visit_date}`}>
                   <td style={{ textTransform: 'capitalize' }}>{pretty(v.visit_type)}</td>
                   <td>{v.visit_date || `Between ${v.window_start} and ${v.window_end}`}</td>
-                  <td>{v.visit_date ? 'Booked' : v.status === 'pending' ? 'Awaiting approval' : 'Approved, date to be set'}</td>
+                  <td>{v.status === 'self_reported' ? 'Added at sign-up' : v.visit_date ? 'Booked' : v.status === 'pending' ? 'Awaiting approval' : 'Approved, date to be set'}</td>
                 </tr>
               ))}
             </tbody>

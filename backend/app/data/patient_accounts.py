@@ -8,7 +8,12 @@ Demo patient logins (patient1..3) stay in the in-memory user table with password
 patient_accounts rows have no password_hash, so this lookup never authenticates them.
 
 ensure_schema() runs at startup and is idempotent: it adds password_hash and a unique index on
-patient_id to a patient_accounts table that was created before either existed.
+patient_id to a patient_accounts table that was created before either existed, and patients.source
+(default 'synthetic') and patients.phone to an older patients table.
+
+create_signup_patient() is the only writer of sign-up patients: one new patients row with source 'signup'
+and only the entered fields, the next MRN, the seeded care team (assign_care_teams.team_for), the optional
+signup_visits row and the account, all in one transaction. No clinical rows are created or copied.
 """
 from __future__ import annotations
 
@@ -21,11 +26,13 @@ from sqlalchemy.exc import IntegrityError
 
 import app.data.models_onboarding  # noqa: F401  registers email_verifications before init_db's create_all
 from app.data.models_pg import PatientAccount
-from app.services.onboarding import EmailAlreadyLinked, PatientAlreadyClaimed
+from app.services.onboarding import EmailAlreadyLinked, PatientAlreadyClaimed, PatientRef, SignupProfile
 
 logger = logging.getLogger(__name__)
 
 SCHEMA_SQL = (
+    "ALTER TABLE patients ADD COLUMN IF NOT EXISTS source VARCHAR(20) NOT NULL DEFAULT 'synthetic'",
+    "ALTER TABLE patients ADD COLUMN IF NOT EXISTS phone VARCHAR(20)",
     "ALTER TABLE patient_accounts ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_patient_accounts_patient_id ON patient_accounts (patient_id)",
 )
@@ -47,11 +54,16 @@ class SqlPatientAccounts:
 
     async def is_email_linked(self, email: str) -> bool:
         from app.data.database_pg import get_session
+        from app.data.models_staff import StaffAccount
 
         address = email.strip().lower()
         if address in _static_usernames():
             return True
         async with get_session() as session:
+            # an invited staff login (staff_accounts) counts as taken: same generic answer, nothing sent
+            staff = await session.execute(select(StaffAccount.username).where(StaffAccount.username == address))
+            if staff.first() is not None:
+                return True
             row = await session.execute(select(PatientAccount.username).where(
                 or_(PatientAccount.email == address, PatientAccount.username == address)).limit(1))
             return row.first() is not None
@@ -84,6 +96,43 @@ class SqlPatientAccounts:
                 raise PatientAlreadyClaimed() from None
             raise
 
+    async def create_signup_patient(self, email: str, profile: SignupProfile) -> PatientRef:
+        """One transaction: patient (source 'signup'), care team, optional visit, account."""
+        from app.data.assign_care_teams import team_for
+        from app.data.assign_mrn import format_mrn
+        from app.data.database_pg import get_session
+        from app.data.models_onboarding import SignupVisit
+        from app.data.models_pg import CareTeam, Patient
+        from app.services.signup_profile import age_on
+
+        address = email.strip().lower()
+        if address in _static_usernames():
+            raise EmailAlreadyLinked()
+        pid = uuid.uuid4()
+        now = datetime.now(UTC).replace(tzinfo=None)
+        try:
+            async with get_session() as session:
+                # the sequence assign_mrns keeps in step with the highest MRN at startup
+                mrn = format_mrn(int((await session.execute(text("SELECT nextval('patient_mrn_seq')"))).scalar()))
+                dob = profile.date_of_birth
+                session.add(Patient(patient_id=pid, mrn=mrn, source="signup",
+                                    first_name=profile.first_name or "", last_name=profile.last_name or "",
+                                    date_of_birth=dob, age=age_on(dob, now.date()) if dob else None,
+                                    phone=profile.phone, smoker=None, n_sdoh_risks=None, sdoh_risk_factors=None))
+                await session.flush()
+                for username, role in team_for(str(pid)):
+                    session.add(CareTeam(patient_id=pid, staff_username=username, role=role))
+                if profile.visit_type and profile.visit_date:
+                    session.add(SignupVisit(patient_id=pid, visit_type=profile.visit_type,
+                                            visit_date=profile.visit_date))
+                session.add(PatientAccount(username=address, patient_id=pid, email=address, email_verified_at=now,
+                                           password_hash=profile.password_hash))
+                await session.flush()
+        except IntegrityError:
+            if await self.is_email_linked(address):
+                raise EmailAlreadyLinked() from None
+            raise
+        return PatientRef(patient_id=str(pid), mrn=mrn)
 
     async def find_reset_account(self, email: str) -> str | None:
         """Password reset: the username of the verified sign-up account with this email and a password, or None."""

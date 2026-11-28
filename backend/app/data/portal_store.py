@@ -7,7 +7,7 @@ from datetime import date
 
 from sqlalchemy import select
 
-from app.data.database_pg import _care_team_ids, get_session
+from app.data.database_pg import _care_team_ids, get_session, signup_visits_for
 from app.data.models_pg import Medication, Patient, PatientAccount, SchedulingRecommendation
 from app.data.models_portal import RefillFlag, ScheduledVisit
 
@@ -48,7 +48,7 @@ async def visits_for(patient_ids: list) -> dict[str, list[dict]]:
             .where(SchedulingRecommendation.patient_id.in_(patient_ids),
                    SchedulingRecommendation.status.in_(UPCOMING_STATUSES))
             .order_by(SchedulingRecommendation.recommended_window_start))
-        out: dict[str, list[dict]] = {}
+        out: dict[str, list[dict]] = await signup_visits_for(patient_ids)
         for r, visit_date in result:
             out.setdefault(str(r.patient_id), []).append({
                 "recommendation_id": str(r.recommendation_id), "visit_type": r.recommended_visit_type,

@@ -442,7 +442,9 @@ async def _patient_record(user: dict, patient_id: str) -> dict:
         if MODELS and FEATURE_COLS:
             try:
                 features = await get_patient_features(patient_id)
-                detail["predictions"] = _predict_with_shap(features) if features else {"error": "No features"}
+                # no feature row: a sign-up patient (excluded from scoring) or no data yet
+                detail["predictions"] = (_predict_with_shap(features) if features
+                                         else {"error": "Not enough data", "status": "insufficient_data"})
             except Exception:
                 logger.exception("Prediction failed for a patient detail request")
                 detail["predictions"] = {"error": "Prediction unavailable"}

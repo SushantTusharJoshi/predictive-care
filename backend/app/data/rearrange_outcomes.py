@@ -154,11 +154,14 @@ SELECT p.patient_id::text AS patient_id, p.age, p.bmi, CASE WHEN p.smoker THEN 1
 FROM patients p
 LEFT JOIN adh ON adh.patient_id = p.patient_id
 LEFT JOIN dx ON dx.patient_id = p.patient_id
+WHERE COALESCE(p.source, 'synthetic') <> 'signup'
 """.replace(":idx", "CAST(:idx AS date)")
 
+# Signup patients (real people) are never part of the planted signal, so their encounters are never moved.
 _ENCOUNTERS_SQL = """
-SELECT encounter_id::text AS encounter_id, patient_id::text AS patient_id, encounter_type
-FROM encounters WHERE encounter_type IS NOT NULL
+SELECT e.encounter_id::text AS encounter_id, e.patient_id::text AS patient_id, e.encounter_type
+FROM encounters e JOIN patients p ON p.patient_id = e.patient_id
+WHERE e.encounter_type IS NOT NULL AND COALESCE(p.source, 'synthetic') <> 'signup'
 """
 
 _TYPE_COUNTS_SQL = "SELECT encounter_type, COUNT(*) FROM encounters GROUP BY encounter_type"

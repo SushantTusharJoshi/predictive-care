@@ -7,7 +7,7 @@ export const TOKEN_KEY = 'signup_token';
 export const PORTAL_LOGIN_PATH = '/';
 // The portal's patient home (reads GET /patients/me); a patient lands here after sign-up.
 export const PATIENT_HOME_PATH = '/portal/patient';
-export const MIN_PASSWORD_LEN = 10;
+export const MIN_PASSWORD_LEN = 12;
 
 export type ApiResult = { status: number; body: Record<string, any> };
 
