@@ -274,6 +274,8 @@ class PatientAccount(Base):
     """A patient login mapped to exactly one patient record (PC-R1).
 
     email is contact data, stored lowercased; email_verified_at stays empty until an onboarding flow verifies it.
+    password_hash (bcrypt) is set only for email sign-up accounts, whose username is the verified email
+    (app/data/patient_accounts.py); demo patient logins have none.
     """
     __tablename__ = "patient_accounts"
     username = Column(String(100), primary_key=True)
@@ -281,6 +283,7 @@ class PatientAccount(Base):
                         nullable=False, unique=True)
     email = Column(String(254), unique=True)
     email_verified_at = Column(DateTime)
+    password_hash = Column(String(255))
     created_at = Column(DateTime, server_default=func.now())
     __table_args__ = (CheckConstraint("email = lower(email)", name="ck_patient_accounts_email_lower"),)
 

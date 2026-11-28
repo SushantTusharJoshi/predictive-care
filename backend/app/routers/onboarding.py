@@ -1,15 +1,16 @@
 """Onboarding routes: POST /onboarding/start, GET /onboarding/verify, POST /onboarding/complete.
 
-Not included in main.py yet. To wire it in:
+main.py includes the router; app.data.patient_accounts.wire_onboarding() sets the service at startup
+(Postgres store, SqlPatientAccounts, sender from EMAIL_PROVIDER). Until then every route answers 503.
 
-    from app.routers.onboarding import router as onboarding_router, set_onboarding_service
-    app.include_router(onboarding_router)
-    set_onboarding_service(build_default_service(accounts=<patient_accounts implementation>))
+/complete takes the password for the new patient login. It is hashed with bcrypt here and only the
+hash goes to the service and the patient_accounts row; the login username is the verified email.
 
 Responses are generic: /start answers the same for a new address and one that already has
 an account, and /verify and /complete answer the same for an unknown, used or expired token.
 Each body carries a request_id (the verification id) so it can be matched to the audit row.
 """
+import asyncio
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -68,9 +69,23 @@ class StartBody(BaseModel):
             raise ValueError("enter a valid email address") from None
 
 
+MIN_PASSWORD_LEN = 10
+MAX_PASSWORD_BYTES = 72  # bcrypt reads at most 72 bytes
+
+
 class CompleteBody(BaseModel):
     token: str = Field(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
+    password: str = Field(min_length=MIN_PASSWORD_LEN, max_length=MAX_PASSWORD_BYTES, repr=False)
     display_name: str | None = Field(default=None, max_length=80)
+
+    @field_validator("password")
+    @classmethod
+    def _password_fits_bcrypt(cls, v: str) -> str:
+        if len(v.encode()) > MAX_PASSWORD_BYTES:
+            raise ValueError(f"password must be at most {MAX_PASSWORD_BYTES} bytes")
+        if not v.strip():
+            raise ValueError("password cannot be blank")
+        return v
 
     @field_validator("display_name")
     @classmethod
@@ -118,7 +133,11 @@ async def verify(token: str = Query(min_length=20, max_length=128, pattern=r"^[A
 
 @router.post("/complete")
 async def complete(body: CompleteBody, service: OnboardingService = Depends(get_onboarding_service)):
-    result = await service.complete_signup(body.token, SignupProfile(display_name=body.display_name))
+    from app.services.auth import pwd_ctx
+
+    password_hash = await asyncio.to_thread(pwd_ctx.hash, body.password)
+    result = await service.complete_signup(body.token, SignupProfile(display_name=body.display_name,
+                                                                     password_hash=password_hash))
     if result.status == "no_unclaimed_patient":
         return JSONResponse(status_code=409, content={"status": "unavailable",
                                                       "message": "No demo patient record is free right now.",

@@ -12,6 +12,7 @@ ends up in a log line or an HTTP body.
 from __future__ import annotations
 
 import hashlib
+import html
 import logging
 import os
 import smtplib
@@ -42,6 +43,7 @@ class VerificationEmail:
     subject: str
     text: str
     link: str
+    html: str = ""
 
 
 @dataclass(frozen=True)
@@ -57,15 +59,36 @@ def email_ref(email: str) -> str:
     return hashlib.sha256(email.strip().lower().encode()).hexdigest()[:12]
 
 
+VERIFY_SUBJECT = "Verify your PredictiveCare email"
+DEMO_DISCLAIMER = ("PredictiveCare is a demo. Every patient record in it is synthetic (generated data, "
+                   "not a real person), and nothing in it is medical advice.")
+
+
 def build_verification_email(to: str, link: str, minutes: int) -> VerificationEmail:
     text = (
-        "Confirm your email to open your PredictiveCare demo portal.\n\n"
+        "Verify your email to open your PredictiveCare demo patient portal.\n\n"
+        "Open this link, then press Verify on the page:\n"
         f"{link}\n\n"
         f"The link works once and expires in {minutes} minutes. "
         "If you did not ask for this, ignore this message.\n\n"
-        "PredictiveCare uses synthetic patient data only.\n"
+        f"{DEMO_DISCLAIMER}\n"
     )
-    return VerificationEmail(to=to, subject="Confirm your email for PredictiveCare", text=text, link=link)
+    href = html.escape(link, quote=True)
+    body = (
+        '<!doctype html><html lang="en"><body style="font-family:Arial,sans-serif;color:#1f2937;'
+        'line-height:1.5;max-width:560px">'
+        "<h1 style=\"font-size:20px\">Verify your PredictiveCare email</h1>"
+        "<p>Open the link below, then press <strong>Verify</strong> on the page to open your demo "
+        "patient portal.</p>"
+        f'<p><a href="{href}" style="display:inline-block;background:#2563eb;color:#ffffff;'
+        f'padding:10px 18px;border-radius:6px;text-decoration:none">Verify my email</a></p>'
+        f'<p style="font-size:13px">Or paste this address into your browser:<br>{href}</p>'
+        f"<p style=\"font-size:13px\">The link works once and expires in {minutes} minutes. "
+        "If you did not ask for this, ignore this message.</p>"
+        f'<p style="font-size:12px;color:#6b7280">{html.escape(DEMO_DISCLAIMER)}</p>'
+        "</body></html>"
+    )
+    return VerificationEmail(to=to, subject=VERIFY_SUBJECT, text=text, link=link, html=body)
 
 
 class EmailSender(Protocol):
@@ -109,6 +132,8 @@ class SmtpEmailSender:
         msg["Date"] = formatdate(localtime=False)
         msg["Message-ID"] = make_msgid(domain=self.sender.rpartition("@")[2] or None)
         msg.set_content(message.text)
+        if message.html:
+            msg.add_alternative(message.html, subtype="html")
         return msg
 
     def _send_once(self, msg: EmailMessage) -> None:
@@ -172,6 +197,8 @@ class SesEmailSender:
                 "Body": {"Text": {"Data": message.text, "Charset": "UTF-8"}},
             }},
         }
+        if message.html:
+            kwargs["Content"]["Simple"]["Body"]["Html"] = {"Data": message.html, "Charset": "UTF-8"}
         if self.configuration_set:
             kwargs["ConfigurationSetName"] = self.configuration_set
         try:

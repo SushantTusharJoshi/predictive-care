@@ -23,6 +23,17 @@ def message():
     return build_verification_email(TO, LINK, 30)
 
 
+def test_verification_email_copy():
+    msg = build_verification_email(TO, LINK + "&x=<b>", 30)
+    assert msg.subject == "Verify your PredictiveCare email"
+    for body in (msg.text, msg.html):
+        assert "synthetic" in body and "30 minutes" in body and "Verify" in body
+    assert LINK + "&x=<b>" in msg.text
+    # the link is escaped in the HTML part, so it cannot break out of the href
+    assert 'href="' + LINK + '&amp;x=&lt;b&gt;"' in msg.html and "<b>\"" not in msg.html
+    assert "\u2014" not in msg.text + msg.html
+
+
 def test_console_returns_link_and_logs_no_secrets(caplog):
     caplog.set_level(logging.DEBUG)
     result = ConsoleEmailSender().send(message())
@@ -86,9 +97,11 @@ def test_smtp_builds_message_and_uses_starttls():
     assert smtp.calls == ["ehlo", "starttls", "ehlo", "login:mailer", "send", "quit"]
     (msg,) = smtp.sent
     assert msg["From"] == "noreply@example.test" and msg["To"] == TO
-    assert msg["Subject"] == "Confirm your email for PredictiveCare"
+    assert msg["Subject"] == "Verify your PredictiveCare email"
     assert msg["Message-ID"] == result.message_id and msg["Date"]
-    assert LINK in msg.get_content() and "synthetic" in msg.get_content()
+    plain, html = msg.get_body(("plain",)).get_content(), msg.get_body(("html",)).get_content()
+    assert LINK in plain and "synthetic" in plain
+    assert f'href="{LINK}"' in html and "synthetic" in html
     assert result.verification_link is None
 
 
@@ -142,6 +155,7 @@ def test_ses_sends_simple_text_email():
     assert call["Destination"] == {"ToAddresses": [TO]}
     assert call["ConfigurationSetName"] == "onboarding"
     assert LINK in call["Content"]["Simple"]["Body"]["Text"]["Data"]
+    assert f'href="{LINK}"' in call["Content"]["Simple"]["Body"]["Html"]["Data"]
 
 
 def test_ses_error_exposes_only_the_code():
