@@ -307,6 +307,7 @@ fails if a route is added without a limit.
 | Setting | Default | What it does |
 |---|---|---|
 | `RATE_LIMIT_STORAGE_URI` | `memory://` | Where the counts live. `memory://` is per process, and a restart clears it. A Redis URI (`redis://host:6379/0`; also `memcached://` or `mongodb://`) shares the counts across processes and restarts; install that client package first, none is in requirements.txt. The `limits` package has no Postgres storage, so a `postgresql://` URI is refused at startup rather than ignored. |
+| `RATELIMIT_ENABLED` | unset (on) | Read by slowapi itself, from the environment or `.env`: `false` turns every limit off. Only for measuring raw capacity in a load test ([docs/load](docs/load/load-stress-2026-11-28.md)); never set it in production. |
 | `RATE_LIMIT_TRUSTED_PROXIES` | `0` | How many proxies in front of the app append to `X-Forwarded-For`. At 0 the header is ignored and the peer address is used, so a client cannot pick its own address. At N the Nth entry from the right is used (the one the outermost trusted proxy wrote); entries to its left are the client's own claims and are ignored. |
 
 Behind a proxy with the default of 0, every anonymous caller has the proxy's address and shares one budget. On a

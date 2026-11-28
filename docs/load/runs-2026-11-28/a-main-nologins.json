@@ -1,0 +1,312 @@
+{
+ "base": "http://127.0.0.1:8765",
+ "profile": "local",
+ "label": "",
+ "accounts": [
+  "physician",
+  "dr.patel",
+  "nurse",
+  "rn.williams",
+  "coordinator",
+  "pharmacist",
+  "ph.chen",
+  "admin",
+  "patient1",
+  "patient2",
+  "patient3"
+ ],
+ "think_s": 0.0,
+ "started": "2026-11-28T17:24:02-0500",
+ "steps": [
+  {
+   "level": 5,
+   "kind": "users",
+   "seconds": 25.0,
+   "sent": 4014,
+   "throughput_rps": 160.46,
+   "ok_rps": 160.46,
+   "outcomes": {
+    "ok": 4014
+   },
+   "error_rate": 0.0,
+   "rate_limited_share": 0.0,
+   "p50_ms": 22.3,
+   "p95_ms": 90.5,
+   "p99_ms": 125.4,
+   "max_ms": 213.5,
+   "health_p95_ms": 44.8,
+   "routes": {
+    "approvals_queue": {
+     "sent": 715,
+     "ok": 715,
+     "p50_ms": 16.2,
+     "p95_ms": 72.9,
+     "p99_ms": 81.3,
+     "max_ms": 98.4
+    },
+    "auth_me": {
+     "sent": 82,
+     "ok": 82,
+     "p50_ms": 3.6,
+     "p95_ms": 7.6,
+     "p99_ms": 67.0,
+     "max_ms": 67.0
+    },
+    "health": {
+     "sent": 97,
+     "ok": 97,
+     "p50_ms": 4.7,
+     "p95_ms": 44.8,
+     "p99_ms": 62.6,
+     "max_ms": 62.6
+    },
+    "patient_detail": {
+     "sent": 1099,
+     "ok": 1099,
+     "p50_ms": 40.2,
+     "p95_ms": 100.5,
+     "p99_ms": 112.7,
+     "max_ms": 141.5
+    },
+    "patients_list": {
+     "sent": 1292,
+     "ok": 1292,
+     "p50_ms": 18.5,
+     "p95_ms": 72.9,
+     "p99_ms": 81.9,
+     "max_ms": 110.9
+    },
+    "portal_care_team": {
+     "sent": 323,
+     "ok": 323,
+     "p50_ms": 25.0,
+     "p95_ms": 35.2,
+     "p99_ms": 89.1,
+     "max_ms": 92.0
+    },
+    "predict_shap": {
+     "sent": 168,
+     "ok": 168,
+     "p50_ms": 26.1,
+     "p95_ms": 34.5,
+     "p99_ms": 89.5,
+     "max_ms": 92.1
+    },
+    "reminders": {
+     "sent": 172,
+     "ok": 172,
+     "p50_ms": 20.2,
+     "p95_ms": 32.8,
+     "p99_ms": 82.6,
+     "max_ms": 83.2
+    },
+    "shap_narrative": {
+     "sent": 83,
+     "ok": 83,
+     "p50_ms": 34.5,
+     "p95_ms": 95.1,
+     "p99_ms": 102.4,
+     "max_ms": 102.4
+    },
+    "similar": {
+     "sent": 80,
+     "ok": 80,
+     "p50_ms": 125.4,
+     "p95_ms": 182.4,
+     "p99_ms": 213.5,
+     "max_ms": 213.5
+    }
+   },
+   "resources": {
+    "cpu_pct_avg": 194.7,
+    "cpu_pct_max": 198.2,
+    "rss_mb_avg": 239.1,
+    "rss_mb_max": 239.2,
+    "pg_cpu_pct_avg": 51.4,
+    "pg_cpu_pct_max": 96.7,
+    "threads_avg": 22.0,
+    "threads_max": 22,
+    "load1_avg": 8.4,
+    "load1_max": 9.0,
+    "db_conns_max": 22,
+    "db_active_max": 4,
+    "db_idle_in_tx_max": 5,
+    "db_conns_last": {
+     "active": 3,
+     "idle": 17,
+     "idle in transaction": 2
+    }
+   }
+  },
+  {
+   "level": 20,
+   "kind": "users",
+   "seconds": 25.1,
+   "sent": 3780,
+   "throughput_rps": 150.85,
+   "ok_rps": 150.85,
+   "outcomes": {
+    "ok": 3780
+   },
+   "error_rate": 0.0,
+   "rate_limited_share": 0.0,
+   "p50_ms": 114.7,
+   "p95_ms": 256.5,
+   "p99_ms": 491.7,
+   "max_ms": 652.1,
+   "health_p95_ms": 95.2,
+   "routes": {
+    "approvals_queue": {
+     "sent": 365,
+     "ok": 365,
+     "p50_ms": 70.8,
+     "p95_ms": 155.1,
+     "p99_ms": 176.3,
+     "max_ms": 196.7
+    },
+    "auth_me": {
+     "sent": 159,
+     "ok": 159,
+     "p50_ms": 19.9,
+     "p95_ms": 86.0,
+     "p99_ms": 93.8,
+     "max_ms": 99.8
+    },
+    "health": {
+     "sent": 89,
+     "ok": 89,
+     "p50_ms": 20.6,
+     "p95_ms": 95.2,
+     "p99_ms": 109.2,
+     "max_ms": 109.2
+    },
+    "oversight": {
+     "sent": 51,
+     "ok": 51,
+     "p50_ms": 202.3,
+     "p95_ms": 253.8,
+     "p99_ms": 292.9,
+     "max_ms": 292.9
+    },
+    "patient_detail": {
+     "sent": 877,
+     "ok": 877,
+     "p50_ms": 173.0,
+     "p95_ms": 269.3,
+     "p99_ms": 287.9,
+     "max_ms": 406.2
+    },
+    "patients_list": {
+     "sent": 944,
+     "ok": 944,
+     "p50_ms": 75.9,
+     "p95_ms": 152.8,
+     "p99_ms": 163.2,
+     "max_ms": 178.4
+    },
+    "patients_list_admin": {
+     "sent": 65,
+     "ok": 65,
+     "p50_ms": 508.8,
+     "p95_ms": 606.5,
+     "p99_ms": 652.1,
+     "max_ms": 652.1
+    },
+    "portal_care_team": {
+     "sent": 140,
+     "ok": 140,
+     "p50_ms": 124.0,
+     "p95_ms": 191.5,
+     "p99_ms": 210.5,
+     "max_ms": 230.3
+    },
+    "portal_inventory": {
+     "sent": 248,
+     "ok": 248,
+     "p50_ms": 69.0,
+     "p95_ms": 142.1,
+     "p99_ms": 150.2,
+     "max_ms": 154.3
+    },
+    "portal_own_record": {
+     "sent": 431,
+     "ok": 431,
+     "p50_ms": 178.9,
+     "p95_ms": 236.1,
+     "p99_ms": 260.3,
+     "max_ms": 271.2
+    },
+    "portal_preferences": {
+     "sent": 189,
+     "ok": 189,
+     "p50_ms": 94.1,
+     "p95_ms": 174.3,
+     "p99_ms": 184.5,
+     "max_ms": 192.1
+    },
+    "predict_shap": {
+     "sent": 67,
+     "ok": 67,
+     "p50_ms": 115.2,
+     "p95_ms": 200.2,
+     "p99_ms": 209.2,
+     "max_ms": 209.2
+    },
+    "reminders": {
+     "sent": 69,
+     "ok": 69,
+     "p50_ms": 93.5,
+     "p95_ms": 164.4,
+     "p99_ms": 174.8,
+     "max_ms": 174.8
+    },
+    "shap_narrative": {
+     "sent": 55,
+     "ok": 55,
+     "p50_ms": 188.7,
+     "p95_ms": 229.6,
+     "p99_ms": 240.7,
+     "max_ms": 240.7
+    },
+    "similar": {
+     "sent": 54,
+     "ok": 54,
+     "p50_ms": 261.8,
+     "p95_ms": 326.6,
+     "p99_ms": 364.2,
+     "max_ms": 364.2
+    },
+    "stats": {
+     "sent": 66,
+     "ok": 66,
+     "p50_ms": 75.0,
+     "p95_ms": 144.3,
+     "p99_ms": 157.7,
+     "max_ms": 157.7
+    }
+   },
+   "resources": {
+    "cpu_pct_avg": 194.2,
+    "cpu_pct_max": 198.2,
+    "rss_mb_avg": 239.2,
+    "rss_mb_max": 239.3,
+    "pg_cpu_pct_avg": 58.7,
+    "pg_cpu_pct_max": 93.9,
+    "threads_avg": 21.0,
+    "threads_max": 21,
+    "load1_avg": 7.5,
+    "load1_max": 7.8,
+    "db_conns_max": 31,
+    "db_active_max": 6,
+    "db_idle_in_tx_max": 19,
+    "db_conns_last": {
+     "active": 1,
+     "idle": 16,
+     "idle in transaction": 8
+    }
+   }
+  }
+ ],
+ "login_requests_setup": 11,
+ "total_requests": 7794
+}

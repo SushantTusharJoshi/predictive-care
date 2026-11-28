@@ -262,7 +262,9 @@ async def health():  # no limit: platform health checks call it, and it reads no
 @limiter.limit("10/minute", key_func=ip_key)
 async def login(request: Request):
     body = await request.json()
-    user = authenticate(body.get("username", ""), body.get("password", ""))
+    # bcrypt (about 0.2 s of CPU) and the account lookups are blocking: off the event loop, so a login does not
+    # stall every other request in flight (docs/load/load-stress-2026-11-28.md)
+    user = await asyncio.to_thread(authenticate, body.get("username", ""), body.get("password", ""))
     if not user:
         raise HTTPException(401, "Invalid credentials")
     token = create_token(user)
