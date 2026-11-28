@@ -87,6 +87,45 @@ Command: `python -m app.ml.train --source memory --n 20000 --label "demo: in-mem
 
 The logistic baseline wins here because the simulated outcome is itself logistic; XGBoost and LightGBM land 0.004 to 0.012 ROC-AUC below it (see the json). This is a check of the code, not evidence about real patients.
 
+## Real-data benchmark
+
+The live demo model above is trained on synthetic data only and is not changed by this section. A separate
+benchmark runs the same training machinery on a public de-identified dataset; full report, column mapping and
+sources in [benchmark/uci-diabetes.md](benchmark/uci-diabetes.md), numbers in
+[benchmark/uci-diabetes.json](benchmark/uci-diabetes.json).
+
+- Data: UCI dataset 296, "Diabetes 130-US Hospitals for Years 1999-2008" (Clore, Cios, DeShazo and Strack, 2014,
+  [doi:10.24432/C5230J](https://doi.org/10.24432/C5230J)), CC BY 4.0. Archive sha256
+  `f82ac129da2ddd2299391ff6fbae3a6a58b3edcf59ac9d7bd480c00fe453112a`, 3,170,254 bytes; fetched by
+  `backend/scripts/uci_diabetes.py fetch`, never committed.
+- Cohort: 99,340 of 101,766 encounters (2,423 discharged to hospice or as expired and 3 with unknown gender
+  removed), 69,987 patients. Label: readmitted within 30 days of discharge (`<30`), positive rate 11.4%.
+- Features: 26 model features from 14 dataset columns, mapped to the closest live-pipeline features (age band midpoint, sex, race, admission type,
+  diagnosis and medication counts, prior-year outpatient, emergency and inpatient visits, lab procedures, A1C
+  result, insulin and diabetes-medication changes). BMI, smoking, SDOH, insurance, adherence and vitals have no
+  usable equivalent and are left out.
+- Split: unique patients shuffled with seed 42 and cut 70/10/20, so no patient is in two slices (the file has no
+  dates, so the live time-ordered split cannot be used).
+
+| Model (test slice, 19,886 encounters, 2,199 positives) | ROC-AUC | PR-AUC | F1 at chosen threshold | Brier |
+|---|---|---|---|---|
+| Logistic regression, uncalibrated | 0.635 | 0.194 | 0.251 | 0.096 |
+| XGBoost, uncalibrated | 0.641 | 0.198 | 0.251 | 0.228 |
+| LightGBM, uncalibrated | 0.641 | 0.200 | 0.257 | 0.228 |
+| Selected: ensemble + sigmoid calibration | 0.641 | 0.199 | 0.256 (threshold 0.130) | 0.095 |
+
+Calibration: sigmoid, chosen on the calibration slice; test ECE 0.359 before and 0.005 after, Brier 0.228 to 0.095
+(always predicting the base rate scores 0.098). 95% interval for the selected model's ROC-AUC from a patient-level
+bootstrap: 0.626 to 0.656. On the first encounter per patient (69,987 rows, positive rate 9.0%) ROC-AUC is 0.604.
+Published predictive work on this dataset reports AUC of about 0.58 to 0.67 for 30-day readmission
+([Shang et al., 2021](https://doi.org/10.1186/s12911-021-01423-y);
+[Emi-Johnson and Nkrumah, 2025](https://doi.org/10.7759/cureus.82437)), with splits not described as patient-level.
+
+Limits: this shows the pipeline on real de-identified data; it does not show clinical value. The records are from
+1999 to 2008, there is one random patient split and no external or prospective validation, discrimination is
+modest, race is a model input because it was requested (contested in clinical models; rates by race and sex are
+in the report), and only the requested columns are used.
+
 ## Fairness by adherence archetype (test slice)
 
 Each run reports, per archetype, the observed and mean predicted rate, the share flagged at the chosen threshold, recall, false positive rate and ROC-AUC (`targets.<target>.fairness` in the json; shown on the admin page). A group needs 5 positives and 5 negatives before its rates are compared. On the 1,000-patient run only care_need_90d had enough cases per group, and its gaps were within noise.
