@@ -82,16 +82,15 @@ def test_jpeg_is_accepted(client, fake):
 
 
 @pytest.mark.parametrize("username", ["nurse", "coordinator", "admin", "patient1"])
-def test_other_roles_are_refused(client, fake, username):
+def test_other_roles_are_refused(client, fake, username, refusals):
     headers = _login(client, username)   # the login writes its own audit row
-    with patch("app.data.database_pg.log_audit", new=AsyncMock()) as route_audit, \
-            patch("app.main.log_audit", new=AsyncMock()) as refused_audit:
+    with patch("app.data.database_pg.log_audit", new=AsyncMock()) as route_audit:
         resp = _post(client, headers, _image())
     assert resp.status_code == 403
     assert fake.seen == [] and route_audit.await_count == 0
     # the refusal is audited by the middleware in main.py, since /prescriptions is a PHI path
-    assert refused_audit.await_count == 1
-    assert refused_audit.await_args.kwargs["details"]["outcome"] == "denied"
+    [refused] = refusals.rows
+    assert refused["details"]["outcome"] == "denied"
 
 
 def test_no_token_is_401(client, fake):

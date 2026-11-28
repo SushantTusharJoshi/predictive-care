@@ -334,9 +334,8 @@ def test_every_router_route_writes_an_audit_row():
     assert not missing, missing
 
 
-def test_refused_calls_are_audited_by_the_middleware(client, world):
-    import app.main as m
+def test_refused_calls_are_audited_by_the_middleware(client, world, refusals):
     client.post(f"/approvals/{R2}/decision", headers=auth_header(_token(client, "coordinator")),
                 json={"action": "approved"})
-    assert m.log_audit.await_args.args[2] == "access_denied"
-    assert m.log_audit.await_args.args[3] == "/approvals/{rec_id}/decision"
+    assert refusals.rows[-1]["action"] == "access_denied"
+    assert refusals.rows[-1]["resource"] == "/approvals/{rec_id}/decision"

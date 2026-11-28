@@ -77,6 +77,17 @@ def _care_team_lookups(monkeypatch, request):
     monkeypatch.setattr("app.main.ensure_care_team", AsyncMock())
 
 
+@pytest.fixture(autouse=True)
+def refusals(monkeypatch, request):
+    """The refused-request audit trail (app/data/audit_store.py) on an in-memory store, so its policy runs on the
+    mocked database. Tests read `refusals.rows`. Postgres tests keep the real upserts (and get None)."""
+    if request.node.get_closest_marker("postgres"):
+        return None
+    from tests.audit_fakes import FakeAuditStore
+
+    return FakeAuditStore().install(monkeypatch)
+
+
 def pg_urls(url: str) -> SimpleNamespace:
     """The same database as an async (asyncpg) and a sync (psycopg) SQLAlchemy URL."""
     from sqlalchemy import make_url

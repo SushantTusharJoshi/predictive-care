@@ -5,12 +5,14 @@ import logging
 import re
 import uuid as uuid_mod
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from sqlalchemy import String as SAString
 from sqlalchemy import and_, asc, create_engine, desc, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.config import get_settings
 from app.data.models_pg import (
@@ -37,16 +39,108 @@ _async_engine = None
 _async_session_factory = None
 _sync_engine = None
 _sync_session_factory = None
+# Set by check_connection_budget() at startup when it had to cap an overflow; None = the configured values
+_pool_plan = None
+
+
+@dataclass(frozen=True)
+class PoolPlan:
+    """The most connections each engine may open: pool_size kept open, plus max_overflow opened under load."""
+    async_size: int
+    async_overflow: int
+    sync_size: int
+    sync_overflow: int
+    reserve: int
+
+    @property
+    def pools(self) -> int:
+        return self.async_size + self.async_overflow + self.sync_size + self.sync_overflow
+
+    @property
+    def needed(self) -> int:
+        return self.pools + self.reserve
+
+    def describe(self) -> str:
+        return (f"async {self.async_size} + {self.async_overflow}, sync {self.sync_size} + {self.sync_overflow}, "
+                f"reserve {self.reserve}")
+
+
+def configured_pools(settings=None) -> PoolPlan:
+    s = settings or get_settings()
+    return PoolPlan(s.db_pool_size, s.db_max_overflow, s.db_sync_pool_size, s.db_sync_max_overflow,
+                    s.db_connection_reserve)
+
+
+def fit_pools(plan: PoolPlan, max_connections: int) -> tuple[PoolPlan, str | None]:
+    """Cap the two overflows so both pools plus the reserve fit in max_connections. Returns (plan, warning).
+
+    Pool sizes are never changed. The room left for overflow is shared in proportion to the configured
+    overflows (the sync share rounded down, the request engine gets the rest). If the pool sizes alone do not
+    fit, both overflows go to 0 and the warning says to lower DB_POOL_SIZE.
+    """
+    if plan.needed <= max_connections:
+        return plan, None
+    room = max_connections - plan.reserve - plan.async_size - plan.sync_size
+    overflow = plan.async_overflow + plan.sync_overflow
+    if room <= 0:
+        sync_o = async_o = 0
+    else:
+        sync_o = plan.sync_overflow * room // overflow
+        async_o = room - sync_o
+    capped = PoolPlan(plan.async_size, async_o, plan.sync_size, sync_o, plan.reserve)
+    msg = (f"Database pools could open {plan.pools} connections ({plan.describe()}), {plan.needed} with the "
+           f"reserve, but Postgres max_connections is {max_connections}. Overflow capped: async "
+           f"{plan.async_overflow} -> {async_o}, sync {plan.sync_overflow} -> {sync_o}.")
+    if room < 0:
+        msg += (f" The pool sizes alone need {plan.async_size + plan.sync_size + plan.reserve}: lower DB_POOL_SIZE "
+                f"or DB_SYNC_POOL_SIZE, or raise max_connections.")
+    else:
+        msg += " Lower DB_POOL_SIZE / DB_MAX_OVERFLOW or raise max_connections to remove this cap."
+    return capped, msg
+
+
+def pool_plan() -> PoolPlan:
+    return _pool_plan or configured_pools()
+
+
+async def check_connection_budget() -> PoolPlan:
+    """Startup check (first step of init_db): read SHOW max_connections and cap the overflows if needed.
+
+    One short-lived connection, outside the pools. Engines built afterwards use the result; an engine that
+    already exists keeps its pool. If the value cannot be read, the configured pools are used as they are.
+    """
+    global _pool_plan
+    plan = configured_pools()
+    url = _async_engine.url if _async_engine is not None else get_settings().database_url
+    probe = create_async_engine(url, poolclass=NullPool)
+    try:
+        async with probe.connect() as conn:
+            max_connections = int((await conn.execute(text("SHOW max_connections"))).scalar())
+    except Exception as exc:
+        logger.warning("Could not read max_connections (%s); database pools as configured: %s",
+                       type(exc).__name__, plan.describe())
+        return plan
+    finally:
+        await probe.dispose()
+    fitted, warning = fit_pools(plan, max_connections)
+    if warning:
+        logger.warning(warning)
+    else:
+        logger.info("Database pools: up to %s connections plus a reserve of %s, within max_connections %s (%s)",
+                    plan.pools, plan.reserve, max_connections, plan.describe())
+    _pool_plan = fitted if fitted != plan else None
+    return fitted
 
 
 def get_async_engine():
     global _async_engine
     if _async_engine is None:
         settings = get_settings()
+        plan = pool_plan()
         _async_engine = create_async_engine(
             settings.database_url,
-            pool_size=settings.db_pool_size,
-            max_overflow=settings.db_max_overflow,
+            pool_size=plan.async_size,
+            max_overflow=plan.async_overflow,
             pool_pre_ping=True,
             echo=(settings.log_level == "debug"),
         )
@@ -79,10 +173,11 @@ def get_sync_engine():
     global _sync_engine
     if _sync_engine is None:
         settings = get_settings()
+        plan = pool_plan()
         _sync_engine = create_engine(
             sync_url(settings.database_url_sync),
-            pool_size=settings.db_pool_size,
-            max_overflow=settings.db_max_overflow,
+            pool_size=plan.sync_size,
+            max_overflow=plan.sync_overflow,
             pool_pre_ping=True,
         )
     return _sync_engine
@@ -133,7 +228,32 @@ def widen_account_names(conn) -> list[str]:
     return [f"{t}.{c}" for t, c in narrow]
 
 
+def add_audit_aggregate_columns(conn) -> list[str]:
+    """Sync connection (run_sync). audit_log.event_count, audit_log.aggregate_key and its partial unique index on
+    a table created before them. Each is added only when missing, so a restart takes no lock on audit_log.
+    Adding a column with a constant default rewrites no rows; the index holds aggregated rows only."""
+    have = set(conn.execute(text(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND table_name = 'audit_log'")).scalars())
+    added = []
+    if "event_count" not in have:
+        conn.execute(text("ALTER TABLE audit_log ADD COLUMN event_count INTEGER NOT NULL DEFAULT 1"))
+        added.append("event_count")
+    if "aggregate_key" not in have:
+        conn.execute(text("ALTER TABLE audit_log ADD COLUMN aggregate_key VARCHAR(64)"))
+        added.append("aggregate_key")
+    has_index = conn.execute(text(
+        "SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'ux_audit_aggregate_key'"
+    )).first()
+    if not has_index:
+        conn.execute(text("CREATE UNIQUE INDEX ux_audit_aggregate_key ON audit_log (aggregate_key) "
+                          "WHERE aggregate_key IS NOT NULL"))
+        added.append("ux_audit_aggregate_key")
+    return added
+
+
 async def init_db():
+    await check_connection_budget()  # before the engines exist, so a cap applies to them
     engine = get_async_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -144,6 +264,7 @@ async def init_db():
         for stmt in SCHEDULING_COLUMN_DDL:
             await conn.execute(text(stmt))
         await conn.run_sync(widen_account_names)
+        await conn.run_sync(add_audit_aggregate_columns)
     # PC-R1: number any patient without an MRN (a no-op once every patient has one)
     from app.data.assign_mrn import assign_mrns
     async with engine.begin() as conn:
@@ -575,13 +696,15 @@ async def log_audit(username: str, role: str, action: str, resource: str = "",
                      patient_id: str = None, details: dict = None,
                      ip: str = "", user_agent: str = ""):
     async with get_session() as session:
-        event = AuditLog(
-            username=username, role=role, action=action, resource=resource,
-            resource_type=_classify_resource(resource),
-            patient_id_accessed=patient_id, details=details or {},
-            ip_address=ip, user_agent=user_agent,
-        )
-        session.add(event)
+        session.add(AuditLog(**audit_fields(username, role, action, resource, patient_id, details, ip, user_agent)))
+
+
+def audit_fields(username: str, role: str, action: str, resource: str = "", patient_id: str = None,
+                 details: dict = None, ip: str = "", user_agent: str = "") -> dict:
+    """The audit_log columns of one event (shared by log_audit and app/data/audit_store.py)."""
+    return {"username": username, "role": role, "action": action, "resource": resource,
+            "resource_type": _classify_resource(resource), "patient_id_accessed": patient_id,
+            "details": details or {}, "ip_address": ip, "user_agent": user_agent}
 
 
 def _classify_resource(resource: str) -> str:
@@ -622,12 +745,15 @@ def audit_row(a, mrn: str | None, actor_mrn: str | None) -> dict:
     if a.patient_id_accessed and resource == a.patient_id_accessed:
         resource = mrn or "patient"
     details = {k: v for k, v in (a.details or {}).items() if k in AUDIT_DETAIL_KEYS}
+    if getattr(a, "aggregate_key", None):  # one row standing for many requests: show how many
+        details["count"] = a.event_count
     return {"timestamp": str(a.timestamp), "user": user, "username": user, "role": a.role,
             "action": a.action, "resource": resource, "patient_mrn": mrn, "details": details}
 
 
 # Only these keys of audit_log.details reach the audit view; free text never does.
-AUDIT_DETAIL_KEYS = {"outcome", "status", "method", "rows_returned", "model_version", "run_id", "trigger", "state"}
+AUDIT_DETAIL_KEYS = {"outcome", "status", "method", "rows_returned", "model_version", "run_id", "trigger", "state",
+                     "aggregate", "window_start", "budget"}
 
 
 async def get_dashboard_stats() -> dict:

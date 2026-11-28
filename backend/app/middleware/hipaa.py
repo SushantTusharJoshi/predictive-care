@@ -23,6 +23,13 @@ def is_phi_path(path: str) -> bool:
     return path.startswith(PHI_PATHS)
 
 
+def unmatched_resource(path: str) -> str:
+    """What the audit trail stores for a patient-data path no route matched: its prefix, never the raw path,
+    which the caller wrote (and which could hold any text, of any length)."""
+    prefix = next((p for p in PHI_PATHS if path.startswith(p)), "")
+    return f"{prefix} (no matching route)"
+
+
 def audit_outcome(status: int) -> str:
     """The outcome field written to audit_log for a response status."""
     if status < 400:
