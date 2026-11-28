@@ -73,10 +73,10 @@ def test_sign_up_then_log_in_as_the_linked_patient(flow):
     c, accounts = flow
     done = _sign_up(c)
     assert done.status_code == 200 and done.json()["status"] == "linked"
-    assert done.json()["mrn"] == "PC-0000001"
+    assert done.json()["mrn"] == "PC-0000001" and done.json()["username"] == NORMAL
     assert accounts.by_email == {NORMAL: LINKED}
 
-    login = c.post("/auth/login", json={"username": EMAIL, "password": PASSWORD})
+    login = c.post("/auth/login", json={"username": done.json()["username"], "password": PASSWORD})
     assert login.status_code == 200, login.text
     body = login.json()
     assert body["role"] == "patient" and body["username"] == NORMAL and body["demo"] is False

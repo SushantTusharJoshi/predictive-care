@@ -113,19 +113,42 @@ describe('/signup/complete', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Finish sign-up' }));
   }
 
-  it('sets the password, then shows the linked MRN and a button to the patient portal login', async () => {
+  it('sets the password, signs the patient in and sends them to /portal/patient', async () => {
     sessionStorage.setItem(TOKEN_KEY, TOKEN);
-    const fetchMock = mockFetch(200, { status: 'linked', mrn: 'PC-0000042', display_name: null });
+    const fetchMock = vi.fn(async (input: string) => new Response(JSON.stringify(
+      new URL(String(input)).pathname === '/auth/login'
+        ? { token: 'jwt-1', role: 'patient', name: 'Patient', username: 'new@example.org', demo: false }
+        : { status: 'linked', mrn: 'PC-0000042', username: 'new@example.org', display_name: null },
+    ), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
     render(<CompletePage />);
     await screen.findByRole('heading', { name: 'Set your password' });
     fill('a-long-demo-password');
 
     expect((await screen.findByTestId('linked-mrn')).textContent).toBe('MRN PC-0000042');
-    expect(screen.getByRole('link', { name: 'Go to patient portal login' }).getAttribute('href')).toBe('/');
-    const { url, init } = call(fetchMock);
-    expect(url.pathname).toBe('/onboarding/complete');
-    expect(JSON.parse(String(init.body))).toEqual({ token: TOKEN, password: 'a-long-demo-password' });
+    expect(screen.getByRole('link', { name: 'Open my patient portal' }).getAttribute('href')).toBe('/portal/patient');
+    const complete = call(fetchMock as any, 0);
+    expect(complete.url.pathname).toBe('/onboarding/complete');
+    expect(JSON.parse(String(complete.init.body))).toEqual({ token: TOKEN, password: 'a-long-demo-password' });
+    const login = call(fetchMock as any, 1);
+    expect(login.url.pathname).toBe('/auth/login');
+    expect(JSON.parse(String(login.init.body))).toEqual({ username: 'new@example.org', password: 'a-long-demo-password' });
+    expect(localStorage.getItem('token')).toBe('jwt-1');
+    expect(localStorage.getItem('role')).toBe('patient');
     expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
+
+  it('falls back to the login page when the automatic sign-in fails', async () => {
+    sessionStorage.setItem(TOKEN_KEY, TOKEN);
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => new URL(String(input)).pathname === '/auth/login'
+      ? new Response('{}', { status: 401 })
+      : new Response(JSON.stringify({ status: 'linked', mrn: 'PC-0000042', username: 'new@example.org' }),
+        { status: 200 })));
+    render(<CompletePage />);
+    await screen.findByRole('heading', { name: 'Set your password' });
+    fill('a-long-demo-password');
+    expect(await screen.findByRole('link', { name: 'Go to patient portal login' })).toBeTruthy();
+    expect(localStorage.getItem('token')).toBeNull();
   });
 
   it('checks length and match before calling the API', async () => {

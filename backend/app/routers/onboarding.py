@@ -144,5 +144,6 @@ async def complete(body: CompleteBody, service: OnboardingService = Depends(get_
                                                       "request_id": result.verification_id})
     if not result.ok:
         return _invalid(result)
-    return {"status": "linked", "mrn": result.mrn, "display_name": body.display_name,
+    # username: what to sign in with (the verified email), so the page can sign the patient straight in.
+    return {"status": "linked", "mrn": result.mrn, "username": result.username, "display_name": body.display_name,
             "request_id": result.verification_id}

@@ -1,9 +1,30 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { clearToken, MIN_PASSWORD_LEN, onboardingCall, PORTAL_LOGIN_PATH, readToken, SignupShell } from '../shared';
+import { apiBase, login as storeLogin } from '../../../lib/api';
+import { homeFor } from '../../../lib/roles';
+import { resetMe } from '../../../lib/session';
+import {
+  clearToken, MIN_PASSWORD_LEN, onboardingCall, PATIENT_HOME_PATH, PORTAL_LOGIN_PATH, readToken, SignupShell,
+} from '../shared';
 
 // Step 3: set the password for the new patient login. The API links one existing synthetic patient
-// and returns its MRN; the login username is the verified email.
+// and returns its MRN and the login username (the verified email). The page then signs the patient in
+// with that username and password, so the button opens the portal's patient home (/portal/patient).
+async function signIn(username: string, password: string): Promise<string | null> {
+  try {
+    const r = await fetch(`${apiBase()}/auth/login`, {
+      method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    if (!r.ok) return null;
+    const res = await r.json();
+    storeLogin(res.token, res.role, res.name, !!res.demo);
+    resetMe();
+    return homeFor(res.role);
+  } catch {
+    return null;
+  }
+}
 export default function CompletePage() {
   const [token, setToken] = useState<string | null>(null);
   const [password, setPassword] = useState('');
@@ -12,6 +33,7 @@ export default function CompletePage() {
   const [loading, setLoading] = useState(false);
   const [mrn, setMrn] = useState('');
   const [expired, setExpired] = useState(false);
+  const [home, setHome] = useState<string | null>(null);
 
   useEffect(() => { setToken(readToken()); }, []);
 
@@ -37,6 +59,7 @@ export default function CompletePage() {
     setLoading(false);
     if (status === 200 && body.mrn) {
       clearToken();
+      setHome(body.username ? await signIn(body.username, password) : null);
       setMrn(body.mrn);
     } else if (status === 400) {
       clearToken();
@@ -62,11 +85,19 @@ export default function CompletePage() {
           MRN {mrn}
         </div>
         <p style={{ color: 'var(--tx3)', fontSize: 13, marginBottom: 16 }}>
-          Sign in with your email address and the password you just set.
+          {home
+            ? 'You are signed in. Next time, sign in with your email address and the password you just set.'
+            : 'Sign in with your email address and the password you just set.'}
         </p>
-        <a href={PORTAL_LOGIN_PATH} className="btn btn-primary" style={{ display: 'block', textAlign: 'center' }}>
-          Go to patient portal login
-        </a>
+        {home ? (
+          <a href={home || PATIENT_HOME_PATH} className="btn btn-primary" style={{ display: 'block', textAlign: 'center' }}>
+            Open my patient portal
+          </a>
+        ) : (
+          <a href={PORTAL_LOGIN_PATH} className="btn btn-primary" style={{ display: 'block', textAlign: 'center' }}>
+            Go to patient portal login
+          </a>
+        )}
       </SignupShell>
     );
   }

@@ -3,8 +3,10 @@ import { apiBase } from '../../lib/api';
 
 // The verified token travels from /signup/verify to /signup/complete in sessionStorage, not the URL.
 export const TOKEN_KEY = 'signup_token';
-// The patient portal signs in on the main login page; a sign-up account uses its email as the username.
+// The main login page; a sign-up account uses its email as the username.
 export const PORTAL_LOGIN_PATH = '/';
+// The portal's patient home (reads GET /patients/me); a patient lands here after sign-up.
+export const PATIENT_HOME_PATH = '/portal/patient';
 export const MIN_PASSWORD_LEN = 10;
 
 export type ApiResult = { status: number; body: Record<string, any> };

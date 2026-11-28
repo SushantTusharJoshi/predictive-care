@@ -44,6 +44,7 @@ from app.data.database_pg import (
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, audit_outcome, is_phi_path
 from app.routers.onboarding import router as onboarding_router
+from app.routers.portal import router as portal_router
 from app.services import visibility as vis
 from app.services.auth import (
     ALL_ROLES,
@@ -191,6 +192,7 @@ def cors_origins(cfg=settings) -> list[str]:
 
 app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_credentials=True,
                    allow_methods=["*"], allow_headers=["*"])
+app.include_router(portal_router)
 
 
 def _caller(authorization: str | None) -> tuple[str, str]:

@@ -2,33 +2,28 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { getName, getRole, logout } from '../lib/api';
+import { logout } from '../lib/api';
+import { homeFor, navItems, roleLabel, type Me } from '../lib/roles';
+import { loadMe } from '../lib/session';
 
+// Items come from GET /auth/me (role and permissions), so each role sees only what it may use.
 export default function Nav() {
   const path = usePathname();
-  const [mounted, setMounted] = useState(false);
-  const [role, setRole] = useState('');
-  const [name, setName] = useState('');
+  const [me, setMe] = useState<Me | null>(null);
 
   useEffect(() => {
-    setMounted(true);
-    setRole(getRole());
-    setName(getName());
+    if (!localStorage.getItem('token')) return;
+    loadMe().then(setMe).catch(() => setMe(null));
   }, []);
 
-  const links = [
-    { href: '/dashboard', label: 'Dashboard' },
-    { href: '/dashboard/patients', label: 'Patients' },
-    { href: '/alerts', label: 'Alerts' },
-    ...(['admin', 'physician', 'coordinator'].includes(role) ? [{ href: '/approvals', label: 'Approvals' }] : []),
-    ...(role === 'admin' ? [{ href: '/admin', label: 'Admin' }] : []),
-  ];
+  const links = navItems(me);
 
   return (
-    <nav style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+    <nav aria-label="Main" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                  flexWrap: 'wrap', gap: 12,
                   padding: '12px 24px', background: 'var(--bg2)', borderBottom: '1px solid var(--border)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-        <Link href="/dashboard" style={{ fontSize: 18, fontWeight: 700, textDecoration: 'none', color: 'var(--tx1)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+        <Link href={me ? homeFor(me.role) : '/'} style={{ fontSize: 18, fontWeight: 700, textDecoration: 'none', color: 'var(--tx1)' }}>
           <span style={{ color: 'var(--accent)' }}>Predictive</span>Care
         </Link>
         {links.map(l => (
@@ -39,9 +34,12 @@ export default function Nav() {
         ))}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        {mounted && (
+        {me && (
           <>
-            <span style={{ fontSize: 13, color: 'var(--tx3)' }}>{name} ({role})</span>
+            <span style={{ fontSize: 13, color: 'var(--tx3)' }}>{me.name}</span>
+            <span data-testid="header-role" className="badge badge-low" style={{ fontSize: 12 }}>
+              {roleLabel(me.role)}
+            </span>
             <button className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 12px' }} onClick={logout}>
               Logout
             </button>

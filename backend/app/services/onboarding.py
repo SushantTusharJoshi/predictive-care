@@ -162,9 +162,13 @@ class OnboardingResult:
     provider: str | None = None
     # Console provider only; kept out of audit().
     verification_link: str | None = field(default=None, repr=False)
+    # complete_signup only: the login username (the verified email) for the person who holds the token.
+    # Kept out of repr and audit(), which carry email_ref instead.
+    username: str | None = field(default=None, repr=False)
 
     def audit(self) -> dict:
-        return {k: v for k, v in self.__dict__.items() if k != "verification_link" and v is not None}
+        return {k: v for k, v in self.__dict__.items()
+                if k not in ("verification_link", "username") and v is not None}
 
 
 @dataclass(frozen=True)
@@ -277,7 +281,7 @@ class OnboardingService:
                     return self._result(False, "invalid_or_expired", "onboarding.complete", **common)
                 logger.info("onboarding.complete linked email_ref=%s verification_id=%s", ref, record.id)
                 return self._result(True, "linked", "onboarding.complete", mrn=patient.mrn,
-                                    patient_id=patient.patient_id, **common)
+                                    patient_id=patient.patient_id, username=record.email, **common)
         return self._result(False, "no_unclaimed_patient", "onboarding.complete", **common)
 
     async def _first_unclaimed(self) -> PatientRef | None:
