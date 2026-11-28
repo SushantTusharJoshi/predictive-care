@@ -11,6 +11,10 @@ and /confirm answers 503. To wire it:
     from app.routers.password_reset import set_credential_store
     set_credential_store(<store with find_reset_account and update_password_hash>)
 
+At startup (app.data.patient_accounts.wire_onboarding) that store is AccountCredentials over invited
+staff accounts (staff_accounts) and patient sign-up accounts (patient_accounts): both reset through
+these same two routes with the same answers. Demo logins are never resettable.
+
 Audit rows (audit_log) carry email_ref / account_ref pseudonyms and the reset id: never the address,
 the token or the password.
 """

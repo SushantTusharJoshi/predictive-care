@@ -29,6 +29,7 @@ from app.data.database_pg import (
     get_medication_inventory,
     get_medication_reminders,
     get_patient_detail,
+    get_patient_feature_status,
     get_patient_features,
     get_patient_refills,
     get_upcoming_visits,
@@ -42,6 +43,7 @@ from app.data.database_pg import (
 )
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, audit_outcome, is_phi_path
+from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
 from app.routers.onboarding import router as onboarding_router
@@ -441,16 +443,24 @@ async def _patient_record(user: dict, patient_id: str) -> dict:
     if role in roles_with("view_predictions"):
         if MODELS and FEATURE_COLS:
             try:
-                features = await get_patient_features(patient_id)
-                # no feature row: a sign-up patient (excluded from scoring) or no data yet
-                detail["predictions"] = (_predict_with_shap(features) if features
-                                         else {"error": "Not enough data", "status": "insufficient_data"})
+                detail["predictions"] = await _predictions_or_reason(patient_id)
             except Exception:
                 logger.exception("Prediction failed for a patient detail request")
                 detail["predictions"] = {"error": "Prediction unavailable"}
         else:
             detail["predictions"] = {"error": "Models not loaded. Run: python -m app.ml.train"}
     return vis.redact_record(detail, role)
+
+
+async def _predictions_or_reason(patient_id: str) -> dict:
+    """Scores with SHAP, or {"status": "insufficient_data", "reason": ...} only for a patient who
+    fails the per-patient data sufficiency rule (app.ml.sufficiency). 404 when there is no row."""
+    features, reason = await get_patient_feature_status(patient_id)
+    if features:
+        return _predict_with_shap(features)
+    if reason:
+        return insufficient(reason)
+    raise HTTPException(404, "Patient not found")
 
 
 # ━━━ Predictions ━━━
@@ -460,9 +470,7 @@ async def predict_patient(request: Request, patient_id: str,
     user=Depends(require_role(roles_with("view_predictions")))):
     patient_id = await vis.authorize_patient(user, patient_id)
     if not MODELS: raise HTTPException(503, "Models not loaded")
-    features = await get_patient_features(patient_id)
-    if not features: raise HTTPException(404, "Patient not found")
-    preds = _predict_with_shap(features)
+    preds = await _predictions_or_reason(patient_id)
     await log_audit(user["username"], user["role"], "run_prediction", patient_id, patient_id=patient_id)
     return vis.redact_record({"patient_id": patient_id, "mrn": await patient_mrn(patient_id), "predictions": preds},
                              user["role"])

@@ -320,33 +320,54 @@ async def get_patient_detail(patient_id: str) -> dict | None:
 # system would see at that moment. Anchoring on CURRENT_DATE instead left every
 # "last 90 days" window empty on a database whose events ended months ago.
 _TRAIN_COHORT_FILTER = "WHERE COALESCE(enc.first_encounter, p.created_at::date) < :idx"
+# Training's signup exclusion (app.ml.train.SIGNUP_EXCLUSION) is about model data. Serving drops it
+# with the cohort filter; app.ml.sufficiency decides per patient whether there is enough to score.
+_TRAIN_SIGNUP_LINE = ("\n  AND COALESCE(p.source, 'synthetic') <> 'signup'"
+                      "  -- SIGNUP_EXCLUSION: self-registered people are never model data")
 _DATA_AS_OF_SQL = "SELECT MAX(encounter_date) FROM encounters"
+# A signup patient's own events (doses logged today) can be later than the synthetic data's latest
+# encounter; their window then ends the day after their own latest event, so that data is seen.
+_OWN_LATEST_SQL = """
+SELECT GREATEST(
+    (SELECT MAX(a.event_date) FROM adherence_events a WHERE a.patient_id = p.patient_id),
+    (SELECT MAX(e.encounter_date) FROM encounters e WHERE e.patient_id = p.patient_id))
+FROM patients p WHERE p.patient_id = CAST(:pid AS uuid) AND p.source = 'signup'
+"""
 
 
 def serving_features_sql() -> str:
     """Training's feature SQL for one patient (:pid) at index date :idx, plus the
-    non-model display columns, all anchored on :idx."""
+    non-model display columns and the data sufficiency counts, all anchored on :idx."""
     from app.ml.train import POSTGRES_SQL
 
-    if _TRAIN_COHORT_FILTER not in POSTGRES_SQL:
+    if _TRAIN_COHORT_FILTER not in POSTGRES_SQL or _TRAIN_SIGNUP_LINE not in POSTGRES_SQL:
         raise RuntimeError("app.ml.train.POSTGRES_SQL changed; update serving_features_sql to match")
-    one_patient = POSTGRES_SQL.replace(_TRAIN_COHORT_FILTER, "WHERE p.patient_id = CAST(:pid AS uuid)")
+    one_patient = (POSTGRES_SQL.replace(_TRAIN_SIGNUP_LINE, "")
+                   .replace(_TRAIN_COHORT_FILTER, "WHERE p.patient_id = CAST(:pid AS uuid)"))
     sql = f"""
         SELECT f.*,
                (SELECT COUNT(*) FROM encounters e WHERE e.patient_id = CAST(:pid AS uuid)
                 AND e.encounter_type = 'er'
                 AND e.encounter_date >= :idx - 365 AND e.encounter_date < :idx) AS er_visits_1y,
                (SELECT COUNT(*) FROM pharmacy_refills r WHERE r.patient_id = CAST(:pid AS uuid)
-                AND r.refill_date >= :idx - 180 AND r.refill_date < :idx) AS refills_6m
+                AND r.refill_date >= :idx - 180 AND r.refill_date < :idx) AS refills_6m,
+               (SELECT COUNT(*) FROM adherence_events a WHERE a.patient_id = CAST(:pid AS uuid)
+                AND a.event_date >= :idx - 365 AND a.event_date < :idx) AS n_adherence_window,
+               (SELECT COUNT(*) FROM encounters e WHERE e.patient_id = CAST(:pid AS uuid)
+                AND e.encounter_date < :idx) AS n_encounters_before,
+               (SELECT COUNT(*) FROM vitals v WHERE v.patient_id = CAST(:pid AS uuid)
+                AND v.vital_date < :idx) AS n_vitals_before
         FROM ({one_patient}) f
     """
     return sql.replace(":idx", "CAST(:idx AS date)")
 
 
-def serving_index_date(data_as_of: date | None) -> date:
+def serving_index_date(data_as_of: date | None, own_latest: date | None = None) -> date:
     """Day after the data's latest encounter, so events on that day are included
-    (features are strictly before the index date, as in training)."""
-    return (data_as_of or date.today()) + timedelta(days=1)
+    (features are strictly before the index date, as in training). For a signup patient
+    whose own latest event is later, the day after that event."""
+    known = [d for d in (data_as_of, own_latest) if d]
+    return (max(known) if known else date.today()) + timedelta(days=1)
 
 
 def features_from_row(row: dict) -> dict:
@@ -366,23 +387,40 @@ def features_from_row(row: dict) -> dict:
     return out
 
 
-async def get_patient_features(patient_id: str, index_date: date | None = None) -> dict | None:
-    """Model features for one patient, computed exactly as in training.
+async def get_patient_feature_status(patient_id: str, index_date: date | None = None) -> tuple[dict | None, str | None]:
+    """(features, None) when the patient can be scored, (None, reason) when they lack data
+    (app.ml.sufficiency), (None, None) when there is no such patient.
 
-    index_date defaults to serving_index_date(latest encounter in the data)."""
+    index_date defaults to serving_index_date(latest encounter in the data, the patient's own
+    latest event when they signed up themselves)."""
+    from app.ml.sufficiency import insufficiency_reason
+
     try:
         pid = uuid_mod.UUID(patient_id)
     except ValueError:
-        return None
+        return None, None
 
     async with get_session() as session:
         if index_date is None:
-            index_date = serving_index_date((await session.execute(text(_DATA_AS_OF_SQL))).scalar())
+            data_as_of = (await session.execute(text(_DATA_AS_OF_SQL))).scalar()
+            own_latest = (await session.execute(text(_OWN_LATEST_SQL), {"pid": str(pid)})).scalar()
+            index_date = serving_index_date(data_as_of, own_latest)
         result = await session.execute(text(serving_features_sql()), {"pid": str(pid), "idx": index_date})
         row = result.mappings().first()
         if not row:
-            return None
-        return features_from_row(dict(row))
+            return None, None
+        row = dict(row)
+        reason = insufficiency_reason(row)
+        if reason:
+            return None, reason
+        return features_from_row(row), None
+
+
+async def get_patient_features(patient_id: str, index_date: date | None = None) -> dict | None:
+    """Model features for one patient, computed exactly as in training; None when there is no
+    such patient or they do not have enough data to score (app.ml.sufficiency)."""
+    features, _ = await get_patient_feature_status(patient_id, index_date)
+    return features
 
 
 async def get_longitudinal_analysis(patient_id: str) -> dict:

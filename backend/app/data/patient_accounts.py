@@ -35,6 +35,8 @@ SCHEMA_SQL = (
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS phone VARCHAR(20)",
     "ALTER TABLE patient_accounts ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_patient_accounts_patient_id ON patient_accounts (patient_id)",
+    # reset rows hold a qualified account id ("staff:" or "patient:" plus a username of up to 254)
+    "ALTER TABLE IF EXISTS password_resets ALTER COLUMN username TYPE VARCHAR(300)",
 )
 
 
@@ -194,9 +196,11 @@ def wire_onboarding() -> bool:
     from app.services.email_sender import EmailConfigError
 
     set_account_lookup(lookup_login)
+    from app.data.models_staff import SqlStaffCredentials
     from app.routers.password_reset import set_credential_store
+    from app.services.password_reset import AccountCredentials
 
-    set_credential_store(SqlPatientAccounts())
+    set_credential_store(AccountCredentials(staff=SqlStaffCredentials(), patients=SqlPatientAccounts()))
     try:
         set_onboarding_service(build_default_service(accounts=SqlPatientAccounts()))
     except EmailConfigError as exc:

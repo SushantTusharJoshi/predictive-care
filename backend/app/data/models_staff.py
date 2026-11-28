@@ -180,6 +180,35 @@ class SqlStaffDirectory:
             raise AccountExists() from None
 
 
+class SqlStaffCredentials:
+    """Password reset (app.services.password_reset.CredentialStore) for invited staff in staff_accounts only.
+
+    Demo logins (app.services.auth.USERS) are never found, and no query reads or writes patient_accounts.
+    """
+
+    async def find_reset_account(self, email: str) -> str | None:
+        from app.data.database_pg import get_session
+        from app.services.auth import USERS
+
+        address = (email or "").strip().lower()
+        if "@" not in address or len(address) > 254 or address in {u.lower() for u in USERS}:
+            return None
+        async with get_session() as session:
+            return (await session.execute(select(StaffAccount.username).where(
+                StaffAccount.username == address, StaffAccount.password_hash.is_not(None)))).scalar()
+
+    async def update_password_hash(self, username: str, password_hash: str) -> bool:
+        from app.data.database_pg import get_session
+        from app.services.auth import USERS
+
+        if (username or "").lower() in {u.lower() for u in USERS}:
+            return False
+        async with get_session() as session:
+            res = await session.execute(update(StaffAccount).where(StaffAccount.username == username)
+                                        .values(password_hash=password_hash))
+            return (res.rowcount or 0) > 0
+
+
 def lookup_staff_login(username: str) -> dict | None:
     """Sync lookup for auth.authenticate: the invited staff account behind an email, or None.
 

@@ -136,9 +136,11 @@ WHERE COALESCE(enc.first_encounter, p.created_at::date) < :idx
   AND COALESCE(p.source, 'synthetic') <> 'signup'  -- SIGNUP_EXCLUSION: self-registered people are never model data
 """
 
-# Patients who signed up by email (patients.source = 'signup') are real people with no clinical history:
-# they are kept out of training, the drift live population (load_live reuses this SQL), the
-# recommendation seed (via load_live) and, through serving_features_sql, out of per-patient scoring.
+# Patients who signed up by email (patients.source = 'signup') are real people, not model data: they are
+# kept out of training, the drift live population (load_live reuses this SQL) and the recommendation seed
+# (via load_live). This is about model data only. Serving (database_pg.serving_features_sql) drops the
+# whole cohort filter, this line included, and decides per patient with app.ml.sufficiency whether there
+# is enough data to score, so a signup patient is scored once they have data.
 SIGNUP_EXCLUSION = "COALESCE(p.source, 'synthetic') <> 'signup'"
 
 

@@ -76,6 +76,7 @@ def world(monkeypatch):
                  "get_medication_inventory", "create_scheduling_recommendation"):
         monkeypatch.setattr(f"app.main.{name}", AsyncMock(return_value={} if "dashboard" in name else []))
     monkeypatch.setattr("app.main.get_patient_features", AsyncMock(return_value=None))
+    monkeypatch.setattr("app.main.get_patient_feature_status", AsyncMock(return_value=(None, None)))
 
 
 def _token(client, username):
@@ -256,7 +257,7 @@ def test_admin_list_queue_and_prediction_are_deidentified(client, world):
     queue = client.get("/schedule/pending", headers=auth_header(token)).json()["recommendations"]
     assert queue[0]["mrn"] == MRN[P1] and not ADMIN_FORBIDDEN & _keys(queue)
     with patch.dict(m.MODELS, {"er_visit_30d": {"model": object()}}), \
-            patch("app.main.get_patient_features", new=AsyncMock(return_value={"age": 66})), \
+            patch("app.main.get_patient_feature_status", new=AsyncMock(return_value=({"age": 66}, None))), \
             patch("app.main._predict_with_shap", return_value={"er_visit_30d": {
                 "probability": 0.7, "top_features": [{"feature": "avg_sbp", "value": 150}]}}):
         pred = client.post(f"/predict/{MRN[P1]}", headers=auth_header(token)).json()
