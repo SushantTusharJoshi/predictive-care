@@ -228,6 +228,35 @@ Model card: [docs/model-card.md](docs/model-card.md). Security findings and stat
 
 ---
 
+## Staff invitations
+
+An admin adds clinical staff from `/admin/invites`; nobody else can (permission `invite_staff`, admin only, and
+view-only for a restricted demo admin).
+
+1. The admin enters an email, a role (`physician`, `nurse`, `pharmacist` or `coordinator`; never `admin` or
+   `patient`) and, optionally, care-team patients by MRN and/or "same team as" an existing staff username.
+   `POST /staff/invites` stores a single-use token (sha256 only) that expires in 48 hours, emails the link, and
+   writes an `invite_staff` audit row with an email pseudonym, the invite id and the role, never the token.
+2. `GET /staff/invites` lists invites with the email masked (`n***@clinic.example`), role, MRNs and status
+   (`pending`, `accepted`, `expired`, `revoked`); `POST /staff/invites/{id}/revoke` revokes a pending one.
+3. The invitee opens `/invite/accept?token=...`. Opening the link calls nothing (link scanners); pressing
+   Create account sends the token and a password (at least 12 characters, bcrypt with the shared
+   `CryptContext`) to `POST /staff/invites/accept`. That creates a `staff_accounts` row (username = lowercased
+   email, role, password_hash, created_at, invited_by) with exactly the invited role, adds the `care_team` rows,
+   and uses the token up.
+4. The account signs in on the normal login page through `/auth/login`: the staff lookup runs before the
+   patient sign-up lookup, and only the four invitable roles can log in this way. Visibility is the role's usual
+   scope, so a physician, nurse or coordinator sees only its care team.
+
+The admin stays de-identified: this flow shows MRNs only, never patient names or clinical data. An address that
+already has an account or a pending invite gets the same answer as a new one, and an unknown, used, revoked or
+expired token gets one generic answer. Tokens and passwords never appear in responses, logs or audit rows; the
+one exception is `EMAIL_PROVIDER=console` (the demo), where the create response carries the link so the admin
+page can show it on screen. SMTP, SES and the other providers email it instead. Set `STAFF_INVITE_URL`
+(default `http://localhost:3000/invite/accept`) to the deployed `/invite/accept` page.
+
+---
+
 ## Run locally
 
 ```bash

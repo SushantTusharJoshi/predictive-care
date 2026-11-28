@@ -96,7 +96,7 @@ ROLE_PERMISSIONS = {
     # System overview and oversight on de-identified data. Never approves, rejects or overrides.
     "admin": ["view_patients", "view_deidentified", "view_predictions", "view_admin", "view_alerts",
               "manage_users", "view_ml_metrics", "view_audit", "view_hitl", "view_scheduling",
-              "view_oversight", "flag_decisions"],
+              "view_oversight", "flag_decisions", "invite_staff"],
     "physician": ["view_patients", "search_patients", "view_clinical", "view_predictions", "view_alerts",
                   "approve_recommendations", "view_shap", "view_trust_scores", "view_longitudinal",
                   "view_adherence", "view_reminders", "view_scheduling", "view_hitl", "view_ml_metrics",
@@ -125,7 +125,7 @@ def roles_with(permission: str) -> list[str]:
 # Real AUTH_USERS keep their full role permissions either way.
 DEMO_DENIED = {"approve_recommendations", "override_predictions", "create_patients",
                "view_audit", "manage_users", "record_responses", "create_recommendations",
-               "flag_decisions", "flag_refills", "schedule_visits"}
+               "flag_decisions", "flag_refills", "schedule_visits", "invite_staff"}
 
 USERS = build_users()
 
@@ -169,8 +169,41 @@ def set_account_lookup(lookup: Callable[[str], dict | None] | None) -> None:
     _account_lookup = lookup
 
 
+# Invited staff accounts live in staff_accounts (app.data.models_staff). Looked up before patient accounts;
+# the lookup returns {"username", "role", "password_hash", "name"} or None, and only invitable roles log in.
+STAFF_ACCOUNT_ROLES = ("physician", "nurse", "pharmacist", "coordinator")
+
+
+def _default_staff_lookup(username: str) -> dict | None:
+    from app.data.models_staff import lookup_staff_login
+    return lookup_staff_login(username)
+
+
+_staff_lookup: Callable[[str], dict | None] | None = _default_staff_lookup
+
+
+def set_staff_lookup(lookup: Callable[[str], dict | None] | None) -> None:
+    global _staff_lookup
+    _staff_lookup = lookup
+
+
+def _authenticate_staff(username: str, password: str) -> dict | None | bool:
+    """An invited staff account with exactly its stored role. False when no staff account has this name."""
+    staff = _staff_lookup(username) if _staff_lookup else None
+    if not staff:
+        return False
+    if (staff.get("role") not in STAFF_ACCOUNT_ROLES or not staff.get("password_hash")
+            or not pwd_ctx.verify(password, staff["password_hash"])):
+        return None
+    return {"username": staff["username"], "role": staff["role"], "name": staff.get("name") or staff["role"],
+            "demo": False}
+
+
 def _authenticate_account(username: str, password: str) -> dict | None:
-    """A sign-up account: always the patient role, never a demo account."""
+    """An invited staff account first, else a sign-up account: always the patient role, never a demo account."""
+    staff = _authenticate_staff(username, password)
+    if staff is not False:
+        return staff
     account = _account_lookup(username) if _account_lookup else None
     if not account or not account.get("password_hash") or not pwd_ctx.verify(password, account["password_hash"]):
         return None

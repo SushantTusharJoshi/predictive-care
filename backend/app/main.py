@@ -889,3 +889,8 @@ from app.routers.password_reset import router as password_reset_router  # noqa: 
 
 app.include_router(password_reset_router)
 app.include_router(notifications_router)
+
+# ━━━ Staff invitations (app/routers/staff_invites.py) ━━━
+from app.routers.staff_invites import router as staff_invites_router  # noqa: E402
+
+app.include_router(staff_invites_router)
