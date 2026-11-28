@@ -116,3 +116,11 @@ def test_team_assignment_is_a_pure_function_of_the_patient():
     pid = str(uuid.UUID(int=12345))
     assert act.team_for(pid) == act.team_for(pid)
     assert [r for _, r in act.team_for(pid)] == list(act.DEMO_STAFF)
+
+
+def test_demo_logins_never_take_a_patient_an_email_sign_up_holds():
+    candidates = [str(uuid.UUID(int=i)) for i in range(1, 6)]
+    first = act.pick_patient_accounts(candidates)
+    held = first["patient1"]
+    again = act.pick_patient_accounts(candidates, {"new.patient@example.org": held}, set(candidates))
+    assert held not in again.values() and len(set(again.values())) == len(act.DEMO_PATIENT_LOGINS)

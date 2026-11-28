@@ -2,6 +2,7 @@
 import hmac
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Header, HTTPException
@@ -158,10 +159,31 @@ def effective_permissions(role: str, demo: bool) -> list[str]:
     return [p for p in perms if p not in DEMO_DENIED] if demo else list(perms)
 
 
+# Email sign-up accounts live in patient_accounts, not in USERS. The lookup is set at startup
+# (app.data.patient_accounts.wire_onboarding) and returns {"username", "password_hash", "name"} or None.
+_account_lookup: Callable[[str], dict | None] | None = None
+
+
+def set_account_lookup(lookup: Callable[[str], dict | None] | None) -> None:
+    global _account_lookup
+    _account_lookup = lookup
+
+
+def _authenticate_account(username: str, password: str) -> dict | None:
+    """A sign-up account: always the patient role, never a demo account."""
+    account = _account_lookup(username) if _account_lookup else None
+    if not account or not account.get("password_hash") or not pwd_ctx.verify(password, account["password_hash"]):
+        return None
+    return {"username": account["username"], "role": "patient", "name": account.get("name") or "Patient",
+            "demo": False}
+
+
 def authenticate(username: str, password: str) -> dict | None:
     """Validate credentials and return user info (no token yet)."""
     user = USERS.get(username)
-    if not user or not pwd_ctx.verify(password, user["password"]):
+    if not user:
+        return _authenticate_account(username, password)
+    if not pwd_ctx.verify(password, user["password"]):
         return None
     return {"username": username, "role": user["role"], "name": user["name"],
             "demo": _restricted(user.get("demo", False), username)}

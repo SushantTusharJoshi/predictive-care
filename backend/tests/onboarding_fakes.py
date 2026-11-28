@@ -72,6 +72,7 @@ class InMemoryPatientAccounts:
 
     def __init__(self):
         self.by_email: dict[str, str] = {}
+        self.password_hash: dict[str, str | None] = {}
 
     async def is_email_linked(self, email: str) -> bool:
         return email.lower() in self.by_email
@@ -79,12 +80,23 @@ class InMemoryPatientAccounts:
     async def claimed_patient_ids(self) -> set[str]:
         return set(self.by_email.values())
 
-    async def link_patient_account(self, email: str, patient_id: str) -> None:
+    async def link_patient_account(self, email: str, patient_id: str, password_hash: str | None = None) -> None:
         if email.lower() in self.by_email:
             raise EmailAlreadyLinked()
         if patient_id in self.by_email.values():
             raise PatientAlreadyClaimed()
         self.by_email[email.lower()] = patient_id
+        self.password_hash[email.lower()] = password_hash
+
+    # The same two reads the app makes from patient_accounts: the login lookup and the login's patient.
+    def lookup_login(self, username: str) -> dict | None:
+        address = username.strip().lower()
+        if not self.password_hash.get(address):
+            return None
+        return {"username": address, "password_hash": self.password_hash[address], "name": "Patient"}
+
+    async def account_patient_id(self, username: str) -> str | None:
+        return self.by_email.get(username)
 
 
 class RecordingSender:

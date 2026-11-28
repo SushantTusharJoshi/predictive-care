@@ -14,6 +14,13 @@ function renderLogin() {
   return render(<LoginPage />);
 }
 
+describe('login page sign-up link', () => {
+  it('links new patients to /signup', () => {
+    renderLogin();
+    expect(screen.getByRole('link', { name: 'New patient? Sign up' }).getAttribute('href')).toBe('/signup');
+  });
+});
+
 describe('login page accessibility (PC-N7)', () => {
   it('has no serious or critical axe violations', async () => {
     const { container } = renderLogin();

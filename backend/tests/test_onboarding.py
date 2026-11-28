@@ -20,6 +20,7 @@ from tests.onboarding_fakes import (
 
 EMAIL = "Jordan.Test@Example.org"
 NORMAL = "jordan.test@example.org"
+PASSWORD = "correct-horse-battery"
 
 
 def run(coro):
@@ -225,17 +226,26 @@ def api():
 
 
 def test_routes_full_flow(api):
-    c, _ = api
+    c, parts = api
     r = c.post("/onboarding/start", json={"email": EMAIL})
     assert r.status_code == 202 and r.json()["status"] == "accepted"
     token = r.json()["verification_link"].split("token=", 1)[1]
     r = c.get("/onboarding/verify", params={"token": token})
     assert r.status_code == 200 and r.json()["status"] == "verified"
-    r = c.post("/onboarding/complete", json={"token": token, "display_name": "  Jordan   T "})
+    r = c.post("/onboarding/complete", json={"token": token, "password": PASSWORD, "display_name": "  Jordan   T "})
     assert r.status_code == 200
     body = r.json()
     assert body["mrn"] == "PC-0000001" and body["display_name"] == "Jordan T"
-    assert "patient_id" not in body
+    assert "patient_id" not in body and "password" not in repr(body)
+    stored = parts["accounts"].password_hash[NORMAL]
+    assert stored.startswith("$2") and PASSWORD not in stored
+
+
+@pytest.mark.parametrize("password", ["short", " " * 12, "x" * 73, "\u00e9" * 37])
+def test_complete_rejects_weak_or_overlong_passwords(api, password):
+    c, parts = api
+    r = c.post("/onboarding/complete", json={"token": "A" * 43, "password": password})
+    assert r.status_code == 422 and not parts["accounts"].by_email
 
 
 def test_start_answer_is_the_same_for_linked_and_new_emails(api):
@@ -255,7 +265,8 @@ def test_bad_tokens_get_one_generic_answer(api):
     unknown = c.get("/onboarding/verify", params={"token": "A" * 43})
     assert unknown.status_code == 400 and unknown.json()["status"] == "invalid_or_expired"
     assert c.get("/onboarding/verify", params={"token": "bad token!"}).status_code == 422
-    assert c.post("/onboarding/complete", json={"token": "A" * 43}).json()["status"] == "invalid_or_expired"
+    r = c.post("/onboarding/complete", json={"token": "A" * 43, "password": PASSWORD})
+    assert r.status_code == 400 and r.json()["status"] == "invalid_or_expired"
 
 
 @pytest.mark.parametrize("email", ["nope", "a@b", "x" * 300 + "@example.org"])
@@ -282,6 +293,8 @@ def test_routes_return_503_until_wired():
         assert c.post("/onboarding/start", json={"email": EMAIL}).status_code == 503
 
 
-def test_router_is_not_in_main_yet():
-    main = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text()
-    assert "routers.onboarding" not in main
+def test_router_is_wired_in_main():
+    from app.main import app
+
+    paths = {route.path for route in app.routes}
+    assert {"/onboarding/start", "/onboarding/verify", "/onboarding/complete"} <= paths

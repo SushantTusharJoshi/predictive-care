@@ -41,7 +41,9 @@ from app.data.database_pg import (
     search_mode,
     search_patients,
 )
+from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, audit_outcome, is_phi_path
+from app.routers.onboarding import router as onboarding_router
 from app.routers.portal import router as portal_router
 from app.services import visibility as vis
 from app.services.auth import (
@@ -159,6 +161,7 @@ def get_retrainer():
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
     await init_db()
+    wire_onboarding()
     load_models()
     check_default_credentials()
     logger.info("PredictiveCare v3.1 started")
@@ -170,6 +173,7 @@ app = FastAPI(title="PredictiveCare API", version="3.1.0", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(HipaaAuditMiddleware)
+app.include_router(onboarding_router)
 
 
 

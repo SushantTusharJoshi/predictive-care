@@ -111,6 +111,9 @@ async def init_db():
     engine = get_async_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Email sign-up: password_hash and the patient_id unique index on an older patient_accounts table
+        from app.data.patient_accounts import ensure_schema
+        await conn.run_sync(ensure_schema)
     # PC-R1: number any patient without an MRN (a no-op once every patient has one)
     from app.data.assign_mrn import assign_mrns
     async with engine.begin() as conn:

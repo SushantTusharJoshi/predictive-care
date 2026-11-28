@@ -330,6 +330,34 @@ time. Without `OPS_TOKEN` they return 503. Generate one with `openssl rand -hex 
   "Models not loaded". `POST /ops/retrain` (or `python -m app.ml.train` in the service) creates it. `/health` reports
   `models_loaded` and `model_version`.
 
+### Patient email sign-up
+
+`/signup` asks for an email, `/signup/verify` verifies it on a button press (link scanners open links, so the
+page calls the API only when the person presses Verify), and `/signup/complete` sets a password and links one
+existing, unclaimed synthetic patient (never a new patient row), shows its MRN and signs the patient in, with a
+button to the portal's patient home `/portal/patient`. The login page links new patients to `/signup`. API:
+`POST /onboarding/start`, `GET /onboarding/verify?token=`, `POST /onboarding/complete`.
+
+Credential model: the login username is the verified email, lowercased. The password is hashed with bcrypt
+(passlib, the same `CryptContext` as `AUTH_USERS`) and stored in `patient_accounts.password_hash`; the row also
+holds `email`, `email_verified_at` and the claimed `patient_id` (unique). The account signs in on the normal
+login page through `/auth/login` with the `patient` role and is not a demo account. Demo patient logins
+(`patient1` to `patient3`) are unchanged: password = username, in the in-memory user table. The API adds the
+`password_hash` column and the unique index on `patient_id` at startup if an older table lacks them.
+
+Email provider, on the Railway service `predictive-care-api`:
+
+| Setup | Variables |
+|---|---|
+| Demo, no mail (default) | `EMAIL_PROVIDER=console`: the API returns the link and `/signup` shows it with a demo mode note |
+| SMTP (free-tier service, now) | `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` (an address the service lets you send from), `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify` |
+| Amazon SES (later) | `EMAIL_PROVIDER=ses`, `EMAIL_FROM` (a verified SES identity), `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (an IAM user allowed `ses:SendEmail`), optional `SES_CONFIGURATION_SET`, `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify`; remove the `SMTP_*` variables |
+
+With SMTP or SES the API never returns the link, so the page shows only the generic "check your email" answer.
+A missing required variable is logged by name at startup and the onboarding routes answer 503; the rest of the
+API keeps running. The email has the subject "Verify your PredictiveCare email", a plain-text and a simple HTML
+part, and a synthetic-data disclaimer.
+
 ---
 
 ## Code map

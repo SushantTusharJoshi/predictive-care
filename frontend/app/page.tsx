@@ -73,6 +73,10 @@ export default function LoginPage() {
           </button>
         </form>
 
+        <p style={{ fontSize: 13, marginTop: 12 }}>
+          <a href="/signup" style={{ color: 'var(--accent)' }}>New patient? Sign up</a>
+        </p>
+
         {showDemoLogins && <div style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 16 }}>
           <div style={{ fontSize: 12, color: 'var(--tx3)', marginBottom: 8 }}>Quick Login (Demo)</div>
           {DEMO_ACCOUNTS.map(group => (

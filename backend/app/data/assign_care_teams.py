@@ -63,7 +63,8 @@ def pick_patient_accounts(candidates: list[str], existing: dict[str, str] | None
     existing = dict(existing or {})
     known = set(candidates) if known_patients is None else known_patients
     out = {u: p for u, p in existing.items() if u in DEMO_PATIENT_LOGINS and p in known}
-    taken = set(out.values())
+    # Patients held by any other account (email sign-ups included) are never handed to a demo login.
+    taken = set(out.values()) | {p for u, p in existing.items() if u not in DEMO_PATIENT_LOGINS}
     queue = sorted((c for c in set(candidates) if c not in taken), key=lambda c: (_bucket("account", c), c))
     for username in DEMO_PATIENT_LOGINS:
         if username not in out and queue:

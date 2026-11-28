@@ -104,8 +104,8 @@ class PatientAccounts(Protocol):
 
     async def is_email_linked(self, email: str) -> bool: ...
     async def claimed_patient_ids(self) -> set[str]: ...
-    async def link_patient_account(self, email: str, patient_id: str) -> None:
-        """Write the patient_accounts row for a verified, lowercased email.
+    async def link_patient_account(self, email: str, patient_id: str, password_hash: str | None = None) -> None:
+        """Write the patient_accounts row for a verified, lowercased email (email_verified_at = now).
 
         Raise EmailAlreadyLinked if the email has an account, PatientAlreadyClaimed if the
         patient does."""
@@ -162,14 +162,20 @@ class OnboardingResult:
     provider: str | None = None
     # Console provider only; kept out of audit().
     verification_link: str | None = field(default=None, repr=False)
+    # complete_signup only: the login username (the verified email) for the person who holds the token.
+    # Kept out of repr and audit(), which carry email_ref instead.
+    username: str | None = field(default=None, repr=False)
 
     def audit(self) -> dict:
-        return {k: v for k, v in self.__dict__.items() if k != "verification_link" and v is not None}
+        return {k: v for k, v in self.__dict__.items()
+                if k not in ("verification_link", "username") and v is not None}
 
 
 @dataclass(frozen=True)
 class SignupProfile:
     display_name: str | None = None
+    # bcrypt hash of the password chosen on /onboarding/complete; the plain password never reaches the service.
+    password_hash: str | None = field(default=None, repr=False)
 
 
 # --- service ---
@@ -255,6 +261,7 @@ class OnboardingService:
             return self._result(False, "invalid_or_expired", "onboarding.complete")
         ref = email_ref(record.email)
         common = {"email_ref": ref, "verification_id": record.id}
+        password_hash = profile.password_hash if profile else None
 
         async with self._link_lock:
             if await self.accounts.is_email_linked(record.email):
@@ -266,14 +273,15 @@ class OnboardingService:
                     logger.warning("onboarding.complete no_unclaimed_patient email_ref=%s", ref)
                     return self._result(False, "no_unclaimed_patient", "onboarding.complete", **common)
                 try:
-                    await self.accounts.link_patient_account(record.email, patient.patient_id)
+                    await self.accounts.link_patient_account(record.email, patient.patient_id,
+                                                             password_hash=password_hash)
                 except PatientAlreadyClaimed:
                     continue
                 except EmailAlreadyLinked:
                     return self._result(False, "invalid_or_expired", "onboarding.complete", **common)
                 logger.info("onboarding.complete linked email_ref=%s verification_id=%s", ref, record.id)
                 return self._result(True, "linked", "onboarding.complete", mrn=patient.mrn,
-                                    patient_id=patient.patient_id, **common)
+                                    patient_id=patient.patient_id, username=record.email, **common)
         return self._result(False, "no_unclaimed_patient", "onboarding.complete", **common)
 
     async def _first_unclaimed(self) -> PatientRef | None:
