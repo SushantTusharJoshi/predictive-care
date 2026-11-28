@@ -43,6 +43,7 @@ jobs:
           JWT_SECRET: "test-secret"
           ENVIRONMENT: "test"
       - name: Rules-only eval on the 3000-image split (test split)
+        if: ${{ !cancelled() }}
         run: python -m app.ml.rx.evaluate --total 3000 --out "$RUNNER_TEMP/rx" --report "$RUNNER_TEMP/eval-rules-only.md" --json "$RUNNER_TEMP/eval-rules-only.json" > /dev/null && cat "$RUNNER_TEMP/eval-rules-only.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
