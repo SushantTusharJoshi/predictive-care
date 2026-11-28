@@ -1,0 +1,179 @@
+"""Staff invitation routes.
+
+    POST /staff/invites              admin (invite_staff): email, role, optional care-team MRNs / same_team_as
+    GET  /staff/invites              admin: masked email, role, status, MRNs
+    POST /staff/invites/{id}/revoke  admin: a pending invite only
+    POST /staff/invites/accept       public: token and password; creates the staff login with the invited role
+
+The service is built on first use (Postgres stores, sender from EMAIL_PROVIDER, link base from
+STAFF_INVITE_URL). A bad email configuration answers 503 and logs the variable names only.
+
+Responses and audit rows never carry the token, the password or the full invitee address: the create
+response is the same for a new address and one that already has an account or a pending invite, and
+/accept answers one generic 400 for an unknown, used, revoked or expired token. With EMAIL_PROVIDER=console
+(the demo) the create response carries invite_link so the admin can copy it from the screen.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator
+
+import app.data.models_staff  # noqa: F401  (creates staff_invites and staff_accounts at init_db)
+from app.data import database_pg as db
+from app.services.auth import require_role, roles_with
+from app.services.email_sender import EmailConfigError, sender_from_env
+from app.services.onboarding import MAX_EMAIL_LEN
+from app.services.staff_invites import (
+    INVITABLE_ROLES,
+    MAX_CARE_TEAM_MRNS,
+    MIN_PASSWORD_LEN,
+    InviteInputError,
+    InviteRateLimited,
+    StaffInviteService,
+)
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/staff/invites", tags=["staff-invites"])
+
+DEFAULT_ACCEPT_URL = "http://localhost:3000/invite/accept"
+CREATE_MESSAGE = "If this address can be invited, an invitation is on its way. It works once, for 48 hours."
+INVALID_MESSAGE = "This invitation is invalid or has expired. Ask your administrator for a new one."
+MAX_PASSWORD_BYTES = 72  # bcrypt reads at most 72 bytes
+
+_service: StaffInviteService | None = None
+
+
+def set_staff_invite_service(service: StaffInviteService | None) -> None:
+    global _service
+    _service = service
+
+
+def build_default_service() -> StaffInviteService:
+    from app.data.models_staff import SqlInviteStore, SqlStaffDirectory
+
+    return StaffInviteService(store=SqlInviteStore(), directory=SqlStaffDirectory(), sender=sender_from_env(),
+                              accept_url=os.getenv("STAFF_INVITE_URL", DEFAULT_ACCEPT_URL))
+
+
+def get_staff_invite_service() -> StaffInviteService:
+    global _service
+    if _service is None:
+        try:
+            _service = build_default_service()
+        except EmailConfigError as exc:
+            logger.error("Staff invitations disabled: %s", exc)
+            raise HTTPException(status_code=503, detail="Staff invitations are not configured") from None
+    return _service
+
+
+admin_only = require_role(roles_with("invite_staff"), permission="invite_staff")
+
+
+class InviteBody(BaseModel):
+    email: str = Field(min_length=3, max_length=MAX_EMAIL_LEN)
+    role: str
+    care_team_mrns: list[str] = Field(default_factory=list, max_length=MAX_CARE_TEAM_MRNS)
+    same_team_as: str | None = Field(default=None, max_length=254)
+
+    @field_validator("role")
+    @classmethod
+    def _invitable(cls, v: str) -> str:
+        if v not in INVITABLE_ROLES:
+            raise ValueError("role must be physician, nurse, pharmacist or coordinator")
+        return v
+
+    @field_validator("care_team_mrns")
+    @classmethod
+    def _short_mrns(cls, v: list[str]) -> list[str]:
+        if any(len(m) > 32 for m in v):
+            raise ValueError("an MRN is at most 32 characters")
+        return v
+
+
+class AcceptBody(BaseModel):
+    # Checked in the route, not by field constraints: a validation error body echoes its input,
+    # and neither the token nor the password may come back in a response.
+    token: str = Field(repr=False)
+    password: str = Field(repr=False)
+
+
+def password_problem(password: str) -> str | None:
+    if len(password) < MIN_PASSWORD_LEN:
+        return f"Use at least {MIN_PASSWORD_LEN} characters."
+    if len(password.encode()) > MAX_PASSWORD_BYTES:
+        return f"Use at most {MAX_PASSWORD_BYTES} bytes."
+    if not password.strip():
+        return "The password cannot be blank."
+    return None
+
+
+@router.post("", status_code=202)
+async def create_invite(body: InviteBody, user: dict = Depends(admin_only),
+                        service: StaffInviteService = Depends(get_staff_invite_service)):
+    try:
+        result = await service.create_invite(user["username"], body.email, body.role, body.care_team_mrns,
+                                             body.same_team_as)
+    except InviteInputError as exc:
+        return JSONResponse(status_code=400, content={"status": "invalid", "message": str(exc)})
+    except InviteRateLimited:
+        return JSONResponse(status_code=429, content={"status": "rate_limited",
+                                                      "message": "Too many invitations. Try again later."})
+    await db.log_audit(user["username"], user["role"], "invite_staff", "staff/invites", details=result.audit())
+    if result.status == "send_failed":
+        return JSONResponse(status_code=503, content={"status": "unavailable",
+                                                      "message": "The invitation could not be sent. Try again later.",
+                                                      "invite_id": result.invite_id})
+    content = {"status": "accepted", "message": CREATE_MESSAGE, "invite_id": result.invite_id}
+    if result.invite_link:
+        content["invite_link"] = result.invite_link
+    return content
+
+
+@router.get("")
+async def list_invites(user: dict = Depends(admin_only),
+                       service: StaffInviteService = Depends(get_staff_invite_service)):
+    invites = await service.list_invites()
+    await db.log_audit(user["username"], user["role"], "list_staff_invites", "staff/invites",
+                       details={"count": len(invites)})
+    return {"invites": invites, "roles": list(INVITABLE_ROLES)}
+
+
+@router.post("/accept")
+async def accept_invite(body: AcceptBody, request: Request,
+                        service: StaffInviteService = Depends(get_staff_invite_service)):
+    from app.services.auth import pwd_ctx
+
+    if not service.accept_allowed(request.client.host if request.client else ""):
+        return JSONResponse(status_code=429, content={"status": "rate_limited",
+                                                      "message": "Too many attempts. Try again later."})
+    problem = password_problem(body.password)
+    if problem:
+        return JSONResponse(status_code=422, content={"status": "weak_password", "message": problem})
+    if len(body.token) > 128:
+        return JSONResponse(status_code=400, content={"status": "invalid_or_expired", "message": INVALID_MESSAGE})
+    password_hash = await asyncio.to_thread(pwd_ctx.hash, body.password)
+    result = await service.accept(body.token, password_hash)
+    if not result.ok:
+        return JSONResponse(status_code=400, content={"status": "invalid_or_expired", "message": INVALID_MESSAGE})
+    await db.log_audit(result.username or "", result.role or "", "accept_staff_invite", "staff/invites",
+                       details=result.audit())
+    return {"status": "created", "username": result.username, "role": result.role,
+            "message": "Your account is ready. Sign in with your email address and the password you chose."}
+
+
+@router.post("/{invite_id}/revoke")
+async def revoke_invite(invite_id: str, user: dict = Depends(admin_only),
+                        service: StaffInviteService = Depends(get_staff_invite_service)):
+    result = await service.revoke(invite_id)
+    if not result.ok:
+        return JSONResponse(status_code=404, content={"status": "not_pending",
+                                                      "message": "No pending invitation has this id."})
+    await db.log_audit(user["username"], user["role"], "revoke_staff_invite", "staff/invites",
+                       details=result.audit())
+    return {"status": "revoked", "invite_id": result.invite_id}
