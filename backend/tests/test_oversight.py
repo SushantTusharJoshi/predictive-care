@@ -181,7 +181,7 @@ def test_model_thresholds_from_bundle():
 PG_URL = os.getenv("PC_TEST_DATABASE_URL")
 
 
-@pytest.mark.skipif(not PG_URL, reason="set PC_TEST_DATABASE_URL to a throwaway Postgres")
+@pytest.mark.postgres
 def test_oversight_on_postgres_with_mrn(monkeypatch):
     from sqlalchemy import make_url, text
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine

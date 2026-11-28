@@ -36,6 +36,59 @@ jobs:
           JWT_SECRET: "test-secret"
           ENVIRONMENT: "test"
 
+  # Real Postgres: the schema the API creates at startup (init_db plus the idempotent migrations, run twice),
+  # then every test marked `postgres`. Each of those tests also builds its own database with init_db.
+  test-postgres:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: "postgresql+asyncpg://ci:ci@localhost:5432/ci"
+      DATABASE_URL_SYNC: "postgresql://ci:ci@localhost:5432/ci"
+      PC_TEST_DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci"
+      JWT_SECRET: "test-secret"
+      ENVIRONMENT: "test"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest pytest-asyncio httpx
+      - name: Create the schema the way the API does at startup (twice, to check the migrations are idempotent)
+        run: |
+          python - <<'PY'
+          import asyncio
+
+          import app.main  # noqa: F401  registers every table, as the running API does
+          from app.data.database_pg import close_db, init_db
+
+          async def main():
+              await init_db()
+              await init_db()
+              await close_db()
+
+          asyncio.run(main())
+          print("init_db ran twice")
+          PY
+      - run: python -m pytest tests/ -m postgres -v -rs
+
   # PC-F8 / PC-N7: frontend UI tests (patients search) and the login accessibility floor.
   test-frontend:
     runs-on: ubuntu-latest

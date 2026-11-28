@@ -157,7 +157,7 @@ class TestPipelineRecoversPlantedSignal:
 PG_URL = os.getenv("PC_TEST_DATABASE_URL")
 
 
-@pytest.mark.skipif(not PG_URL, reason="set PC_TEST_DATABASE_URL to a throwaway Postgres to run")
+@pytest.mark.postgres
 def test_postgres_in_place_is_idempotent_and_keeps_counts(monkeypatch):
     from sqlalchemy import create_engine, make_url, text
 

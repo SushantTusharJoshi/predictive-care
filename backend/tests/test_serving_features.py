@@ -114,7 +114,7 @@ def test_get_patient_features_anchors_on_data_not_today(monkeypatch):
 PG_URL = os.getenv("PC_TEST_DATABASE_URL")
 
 
-@pytest.mark.skipif(not PG_URL, reason="set PC_TEST_DATABASE_URL to a throwaway Postgres to run")
+@pytest.mark.postgres
 def test_serving_matches_training_on_seeded_postgres(monkeypatch):
     from sqlalchemy import create_engine, make_url, text
 

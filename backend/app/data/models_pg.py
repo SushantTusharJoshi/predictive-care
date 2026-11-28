@@ -223,7 +223,7 @@ class SchedulingRecommendation(Base):
     recommended_window_start = Column(Date)
     recommended_window_end = Column(Date)
     status = Column(String(20), default="pending")
-    actioned_by = Column(String(100))
+    actioned_by = Column(String(254))
     actioned_at = Column(DateTime)
     modification_reason = Column(Text)
     # PC-F5: reject and modify carry a category with the free text; the admin sees the category only
@@ -236,7 +236,7 @@ class HitlAction(Base):
     __tablename__ = "hitl_actions"
     id = Column(Integer, primary_key=True, autoincrement=True)
     patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"))
-    clinician_username = Column(String(100), nullable=False)
+    clinician_username = Column(String(254), nullable=False)
     action_type = Column(String(50))
     prediction_type = Column(String(50))
     original_value = Column(Float)
@@ -251,7 +251,7 @@ class AuditLog(Base):
     __tablename__ = "audit_log"
     id = Column(Integer, primary_key=True, autoincrement=True)
     timestamp = Column(DateTime, server_default=func.now(), nullable=False)
-    username = Column(String(100))
+    username = Column(String(254))
     role = Column(String(50))
     action = Column(String(100), nullable=False)
     resource = Column(String(200))
@@ -271,7 +271,7 @@ class CareTeam(Base):
     """
     __tablename__ = "care_team"
     patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"), primary_key=True)
-    staff_username = Column(String(100), primary_key=True)
+    staff_username = Column(String(254), primary_key=True)
     role = Column(String(30), nullable=False)
     assigned_at = Column(DateTime, server_default=func.now())
     __table_args__ = (Index("ix_care_team_staff", "staff_username"),)
@@ -285,7 +285,7 @@ class PatientAccount(Base):
     (app/data/patient_accounts.py); demo patient logins have none.
     """
     __tablename__ = "patient_accounts"
-    username = Column(String(100), primary_key=True)
+    username = Column(String(254), primary_key=True)
     patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"),
                         nullable=False, unique=True)
     email = Column(String(254), unique=True)
