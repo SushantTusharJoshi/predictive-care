@@ -9,6 +9,7 @@
 name: Monitor
 
 on:
+  # Schedules run from main only; GitHub can start a scheduled run late or skip one under load.
   schedule:
     - cron: "17 6 * * *"   # 06:17 UTC daily
   workflow_dispatch:

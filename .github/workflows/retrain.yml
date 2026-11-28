@@ -7,6 +7,7 @@
 name: Retrain
 
 on:
+  # Schedules run from main only; GitHub can start a scheduled run late or skip one under load.
   schedule:
     - cron: "41 7 * * 1"   # Mondays 07:41 UTC
   workflow_dispatch:
