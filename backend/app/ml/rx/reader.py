@@ -9,6 +9,10 @@ become the row text, and the text goes through the same parse_fields as the OCR 
 
 Per-row confidence is the weakest character's probability: one doubtful digit in a date makes the date doubtful.
 
+After decoding, constrained re-reads fix what the peak picker gets wrong (docs/rx/reader.md): a strength that is not
+one of the drug's catalogue strengths and a missing tablet count are re-read from the same column probabilities
+(reread), and the sig wording and allergy note are snapped to the form's vocabulary (clean_sig, clean_allergies).
+
 Needs numpy and Pillow only (no Tesseract). train_reader.py builds the weights from generated images.
 """
 from __future__ import annotations
@@ -31,6 +35,16 @@ MIN_SEP = 2.5         # ... or closer than this many strip pixels
 SPACE_P = 0.3         # insert a space where P(space) between two characters reaches this (None: off)
 CLEAN_DATES = True    # snap the date row to the form's date layouts (clean_date)
 SPACE_GAP = None      # insert a space where a gap exceeds the advances plus this share of a space (None: off)
+CLEAN_STRENGTH = True     # check the strength against the drug's catalogue strengths, re-read if off (clean_strength)
+CLEAN_ALLERGIES = True    # snap the allergy row to the known notes and allergy terms (clean_allergies)
+CLEAN_DOSE = True         # re-read a tablet count missing between "Take" and "tablets" (clean_dose)
+CLEAN_SIG = True          # snap the sig row's route and frequency to the form's wordings (clean_sig)
+REREAD_EPS = 1e-4         # probability floor inside the constrained re-read's logs
+CATALOGUE_PRIOR = 5.0     # log-odds added to a catalogue strength against the digits as read, in the re-read
+REREAD_MIN_P = 0.02       # a re-read strength is used only if its weakest digit reaches this probability
+ALLERGY_NOTE_MIN = 0.6    # similarity for snapping the allergy row to a known note
+ALLERGY_TERM_MIN = 0.8    # similarity for finding an allergy term inside the row
+SIG_PHRASE_MIN = 0.6      # similarity for snapping the sig's route and frequency
 NONE, SPACE, SCRIBBLE = "", " ", "~"
 
 
@@ -306,6 +320,248 @@ def clean_date(text: str) -> str:
     return text
 
 
+# ---------------------------------------------------------------- constrained re-reads
+
+def _strength_span(peaks: list[tuple[int, str, float]]) -> tuple[int, int] | None:
+    """(index of the drug name's last letter, index of the "m" of "mg") in the drug row's peaks, or None.
+
+    The "m" is the first one followed within two characters by a g (or the q / 9 it is misread as); the drug name
+    ends at the last letter before it. Whatever lies between is the strength.
+    """
+    chars = [ch for _, ch, _ in peaks]
+    for j, ch in enumerate(chars):
+        if ch == "m" and any(c in "gq9" for c in chars[j + 1:j + 3]):
+            i = next((i for i in range(j - 1, -1, -1) if chars[i].isalpha()), None)
+            return (i, j) if i is not None else None
+    return None
+
+
+def reread(probs, classes: list[str], adv, lo: int, hi: int, candidates: list[str]) -> list[tuple[float, str, float]]:
+    """Score each candidate string as the text between strip columns lo and hi, best first.
+
+    A constrained Viterbi read with the network's own column probabilities: the candidate's characters are placed
+    at increasing columns, consecutive centres between 0.55 and 1.5 of their mean advance apart (the renderer's
+    handwriting jitter), and a placement scores log P(char | column) for each character plus log P(none or space)
+    for every column no character claims (a character claims its centre plus or minus 2 columns, as in training).
+    So a candidate that leaves a digit-shaped peak unexplained pays for it, and one that invents a digit where the
+    network sees paper pays too: the number of digits is decided by the same probabilities as their values.
+    Returns (score, candidate, weakest character probability in the best placement).
+    """
+    import numpy as np
+
+    idx = {c: i for i, c in enumerate(classes)}
+    width = probs.shape[0]
+    lo, hi = max(lo, 0), min(hi, width - 1)
+    if hi < lo:
+        return []
+    background = probs[:, idx[NONE]] + (probs[:, idx[SPACE]] if SPACE in idx else 0.0)
+    log_bg = np.log(np.clip(background, REREAD_EPS, 1.0))
+    padded = np.pad(log_bg, 2)
+    zone = sum(padded[2 + d:2 + d + width] for d in range(-2, 3))   # background a centre takes over
+    cols = np.arange(lo, hi + 1)
+    out = []
+    for cand in candidates:
+        if any(ch not in idx for ch in cand):
+            continue
+        gains = [np.log(np.clip(probs[cols, idx[ch]], REREAD_EPS, 1.0)) - zone[cols] for ch in cand]
+        best, backs = gains[0].copy(), []
+        for i in range(1, len(cand)):
+            a = (adv[idx[cand[i - 1]]] + adv[idx[cand[i]]]) / 2
+            gmin, gmax = max(5, int(round(0.55 * a))), max(6, int(round(1.5 * a)))
+            new, arg = np.full(len(cols), -np.inf), np.zeros(len(cols), dtype=int)
+            for j in range(gmin, len(cols)):
+                window = best[max(0, j - gmax):j - gmin + 1]
+                k = int(np.argmax(window))
+                new[j], arg[j] = window[k] + gains[i][j], max(0, j - gmax) + k
+            best = new
+            backs.append(arg)
+        j = int(np.argmax(best))
+        if not np.isfinite(best[j]):
+            continue
+        pos = [j]
+        for arg in reversed(backs):
+            pos.append(int(arg[pos[-1]]))
+        pos.reverse()
+        weakest = min(float(probs[cols[q], idx[ch]]) for q, ch in zip(pos, cand, strict=True))
+        out.append((float(best[j]), cand, weakest))
+    return sorted(out, reverse=True)
+
+
+def clean_strength(peaks, probs, classes: list[str], adv, drug: str | None) -> tuple[str | None, float | None]:
+    """The drug row with its strength checked against the drug's tablet strengths, and the strength's confidence.
+
+    The strength is the digits between the drug name and "mg" (spaces and stray marks inside it dropped, so
+    "50 0" is 500). When those digits are one of the drug's strengths in the app's synthetic medication catalogue
+    (rules.TABLET_STRENGTHS_MG, from app/data/prescriptions/spec.py; illustrative, not clinical data) the read
+    stands. When they are not ("30 mg" for a drug made only in 100 and 300 mg, usually a zero the peak picker
+    merged into its neighbour), the span is re-read with `reread` constrained to that drug's strengths, and the
+    best one is used if its weakest digit has probability at least REREAD_MIN_P. Below that the network does not
+    see the digits a catalogue strength needs, so the read is left as it was rather than replaced by a guess.
+    Returns (row text, the strength's weakest character probability), or (None, None) when there is nothing to
+    check (no drug, no "mg", or a drug outside the catalogue).
+    """
+    from app.ml.rx.rules import TABLET_STRENGTHS_MG
+
+    if drug not in TABLET_STRENGTHS_MG:
+        return None, None
+    span = _strength_span(peaks)
+    if span is None:
+        return None, None
+    i, j = span
+    chars = [ch for _, ch, _ in peaks]
+    inside = peaks[i + 1:j]
+    digits = "".join(ch for _, ch, _ in inside if ch.isdigit())
+    valid = [str(s) for s in TABLET_STRENGTHS_MG[drug]]
+    if digits in valid:
+        conf = min((p for _, ch, p in inside if ch.isdigit()), default=None)
+        strength = digits
+    else:
+        half = lambda k: adv[classes.index(chars[k])] / 2 if chars[k] in classes else 0.0  # noqa: E731
+        lo, hi = int(peaks[i][0] + half(i)) + 1, int(peaks[j][0] - half(j)) - 1
+        # the digits as read compete with the catalogue strengths: a strength really written off the catalogue
+        # ("400 mg" for a drug made in 10, 20 and 40 mg) keeps its read instead of becoming the nearest one
+        scored = reread(probs, classes, adv, lo, hi, valid + ([digits] if digits else []))
+        scored = sorted(((sc + CATALOGUE_PRIOR * (c in valid), c, w) for sc, c, w in scored), reverse=True)
+        if not scored or scored[0][1] not in valid or scored[0][2] < REREAD_MIN_P:
+            return None, None
+        strength, conf = scored[0][1], scored[0][2]
+    text = "".join(chars[:i + 1]) + f" {strength} " + "".join(chars[j:])
+    return " ".join(text.split()), conf
+
+
+DOSE_CANDIDATES = tuple(str(n) for n in range(1, 13))   # the tablet counts parse_fields accepts
+
+
+def clean_dose(peaks, probs, classes: list[str], adv) -> tuple[str | None, float | None]:
+    """The sig row with a tablet count re-read where "Take" is followed directly by "tablet(s)", and the count's
+    probability; (None, None) when there is no such gap or the re-read is too weak.
+
+    A count the peak picker missed ("Take tablets by mouth") is re-read between the two words with `reread`,
+    constrained to 1 to 12, and used if its probability reaches REREAD_MIN_P. Only that gap is re-read: an
+    illegible dose (a scribble, read as "~") has no "tablet" after it and stays illegible.
+    """
+    chars = [ch for _, ch, _ in peaks]
+    first = next((i for i, ch in enumerate(chars) if ch.isalpha()), None)
+    if first is None:
+        return None, None
+    end = first
+    while end + 1 < len(chars) and chars[end + 1].isalpha():
+        end += 1
+    k = next((k for k in range(end + 1, len(chars)) if chars[k] in "tT" and "b" in chars[k + 1:k + 4]), None)
+    if k is None or any(ch.isdigit() or ch == SCRIBBLE or ch.isalpha() for ch in chars[end + 1:k]):
+        return None, None
+    half = lambda q: adv[classes.index(chars[q])] / 2 if chars[q] in classes else 0.0  # noqa: E731
+    scored = reread(probs, classes, adv, int(peaks[end][0] + half(end)) + 1, int(peaks[k][0] - half(k)) - 1,
+                    list(DOSE_CANDIDATES))
+    if not scored or scored[0][2] < REREAD_MIN_P:
+        return None, None
+    return " ".join(("".join(chars[:end + 1]) + f" {scored[0][1]} " + "".join(chars[k:])).split()), scored[0][2]
+
+
+def _compact(text: str) -> str:
+    return "".join(text.lower().split())
+
+
+@lru_cache(maxsize=1)
+def allergy_notes() -> tuple[str, ...]:
+    """The allergy notes the generator writes: the drug-class conflicts and the harmless ones (spec.py)."""
+    from app.data.prescriptions.spec import ALLERGY_CONFLICTS, SAFE_ALLERGIES
+
+    return tuple(sorted(set(ALLERGY_CONFLICTS.values()) | set(SAFE_ALLERGIES)))
+
+
+@lru_cache(maxsize=1)
+def allergy_terms() -> tuple[str, ...]:
+    """Every allergy word the rules match against a drug (rules.ALLERGY_TERMS), longest first."""
+    from app.ml.rx.rules import ALLERGY_TERMS
+
+    return tuple(sorted({t for terms in ALLERGY_TERMS.values() for t in terms}, key=lambda t: (-len(t), t)))
+
+
+def clean_allergies(text: str) -> str:
+    """The allergy row snapped to the closest known allergy note, or with the allergy terms it contains spelled out.
+
+    1. The whole row against the generator's notes (allergy_notes), spaces ignored: the single closest note with
+       a similarity of at least ALLERGY_NOTE_MIN replaces the read ("AC inhibltors (angbedera)" -> "ACE inhibitors
+       (angioedema)").
+    2. Then each allergy term of the rules (allergy_terms, 5 letters or more) is looked for as a near match
+       (ALLERGY_TERM_MIN) anywhere in the read row, and the terms found that step 1 did not already give are
+       appended, so the rules' drug-class check sees them. A note listing two allergies therefore never loses
+       the second one to the snap. A short term (ARB, PPI, ACEI) is matched only exactly, by the rules, since a near miss of three
+       letters is any word.
+    Text that matches nothing is returned unchanged.
+    """
+    import difflib
+
+    flat = _compact(text)
+    if not flat:
+        return text
+    scores = sorted(((difflib.SequenceMatcher(None, flat, _compact(n)).ratio(), n) for n in allergy_notes()),
+                    reverse=True)
+    out = scores[0][1] if scores[0][0] >= ALLERGY_NOTE_MIN and scores[0][0] > scores[1][0] else text
+    found = []
+    for term in allergy_terms():
+        t = term.replace(" ", "").replace("-", "")
+        if len(t) < 5:
+            continue
+        if any(t in f.replace(" ", "").replace("-", "") for f in found) or t in _compact(out).replace("-", ""):
+            continue   # already given by the snap or by a longer term
+        for k in range(max(1, len(flat) - len(t) + 1)):
+            for w in (len(t) - 1, len(t), len(t) + 1):
+                if difflib.SequenceMatcher(None, flat[k:k + w], t).ratio() >= ALLERGY_TERM_MIN:
+                    found.append(term)
+                    break
+            else:
+                continue
+            break
+    return f"{out} ({'; '.join(found)})" if found else out
+
+
+@lru_cache(maxsize=1)
+def sig_phrases() -> tuple[tuple[str, str], ...]:
+    """(compact phrase, phrase) for every route + frequency wording the form uses (render.ROUTE_TEXT, FREQ_TEXT)."""
+    from app.data.prescriptions.render import FREQ_TEXT, ROUTE_TEXT
+
+    phrases = [f"{r} {f}" for rs in ROUTE_TEXT.values() for r in rs for fs in FREQ_TEXT.values() for f in fs]
+    return tuple((_compact(p), p) for p in phrases)
+
+
+def clean_sig(text: str) -> str:
+    """The sig row with its route and frequency snapped to the form's wordings, and "7tablets" split.
+
+    The form writes "Take <dose> <route> <frequency>", the route and frequency from fixed wordings ("orally",
+    "by mouth", "PO"; "twice daily", "BID", "two times a day", ...). The last one to five words of the read are
+    compared with every route + frequency wording (spaces ignored); the single closest with a similarity of at
+    least SIG_PHRASE_MIN replaces them ("twioe daily" -> "twice daily", "BD" -> "BID"). The dose words before
+    them are kept as read: a digit glued to "tablets" is split off, and an illegible dose stays illegible.
+    """
+    import difflib
+    import re
+
+    words = text.split()
+    if len(words) < 2:
+        return text
+    best = (0.0, None, None)
+    ties = False
+    for n in range(1, min(5, len(words) - 1) + 1):
+        tail = _compact(" ".join(words[-n:]))
+        for flat, phrase in sig_phrases():
+            r = difflib.SequenceMatcher(None, tail, flat).ratio()
+            if r > best[0]:
+                best, ties = (r, n, phrase), False
+            elif r == best[0] and phrase != best[2]:
+                ties = True
+    head = words
+    if best[0] >= SIG_PHRASE_MIN and not ties:
+        head = words[:-best[1]] + [best[2]]
+    # the row always starts with the printed-by-hand word "Take" ("Taike", "1ake", "Talk e")
+    n = 2 if len(head) > 3 and head[1].isalpha() and len(head[1]) <= 2 else 1   # a split word: "Talk e"
+    if len(head) > n and difflib.SequenceMatcher(None, _compact("".join(head[:n])), "take").ratio() >= 0.75:
+        head = ["Take"] + head[n:]
+    out = " ".join(head)
+    return re.sub(r"\b(\d+)(t\w*b\w*)", r"\1 \2", out)
+
+
 def compose(rows: dict[str, str]) -> str:
     return "\n".join([
         rows["header"],
@@ -322,16 +578,36 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
     """Read every value row of a form image (PIL image, path or bytes) and parse the fields."""
     model = model or default_model()
     ink, angle = normalized_ink(image)
-    rows = {}
+    rows, raw = {}, {}
     for row in ROWS:
         strip, scale = row_strip(ink, row)
         probs = model.predict_proba(windows(strip))
-        text, conf, _ = decode(probs, model.classes, model.none_index, char_advances(model.classes, row, scale))
+        adv = char_advances(model.classes, row, scale)
+        text, conf, peaks = decode(probs, model.classes, model.none_index, adv)
         rows[row.name] = {"text": text, "confidence": conf}
+        raw[row.name] = (probs, adv, peaks)
     texts = {k: v["text"] for k, v in rows.items()}
     if CLEAN_DATES:
         texts["date"] = clean_date(texts["date"])
+    if CLEAN_DOSE:
+        probs, adv, peaks = raw["sig"]
+        sig_text, dose_conf = clean_dose(peaks, probs, model.classes, adv)
+        if sig_text is not None:
+            texts["sig"] = sig_text
+            rows["sig"]["confidence"] = min(rows["sig"]["confidence"], dose_conf)
+    if CLEAN_SIG:
+        texts["sig"] = clean_sig(texts["sig"])
+    if CLEAN_ALLERGIES:
+        texts["allergies"] = clean_allergies(texts["allergies"])
+    fields = parse_fields(compose(texts))
+    if CLEAN_STRENGTH:
+        probs, adv, peaks = raw["drug"]
+        drug_text, strength_conf = clean_strength(peaks, probs, model.classes, adv, fields.get("drug_name"))
+        if drug_text is not None:
+            texts["drug"] = drug_text
+            # the row's confidence covers the digits the strength was finally read from
+            rows["drug"]["confidence"] = min(rows["drug"]["confidence"], strength_conf)
+            fields = parse_fields(compose(texts))
     composed = compose(texts)
-    fields = parse_fields(composed)
     field_conf = {f: rows[r]["confidence"] for f, r in FIELD_ROWS.items()}
     return Reading(rows=rows, text=composed, fields=fields, field_confidence=field_conf, angle=angle)

@@ -16,11 +16,12 @@ from app.ml.rx.train_reader import image_samples, traced_render  # noqa: E402
 
 # CI accuracy gate: the first GATE_IMAGES images of the 450-image test split (seed 20261128, 3000-image set).
 # Measured on exactly these images with the committed weights and calibration (docs/rx/eval-trained.md, "CI gate"):
-# accuracy 0.900 (54/60), macro F1 0.935, handwriting-style accuracy 0.806 (25/31). Each floor is the measured
-# value less a margin of 3 images, so a few borderline images flipping on another CPU or BLAS do not fail CI
-# while a real regression does: 51/60 = 0.85, 22/31 = 0.709 (floor 0.70), macro F1 less 0.05.
+# accuracy 0.983 (59/60), macro F1 0.988, handwriting-style accuracy 0.968 (30/31), with the constrained re-reads
+# (before them: 0.900, 0.935, 0.806). Each floor is the measured value less a margin of 3 images, so a few
+# borderline images flipping on another CPU or BLAS do not fail CI while a real regression does: 56/60 = 0.933
+# (floor 0.93), 27/31 = 0.871 (floor 0.87), macro F1 less 0.05 (0.938, floor 0.93).
 GATE_IMAGES = 60
-GATE = {"accuracy": 0.85, "macro_f1": 0.88, "handwritten_accuracy": 0.70}
+GATE = {"accuracy": 0.93, "macro_f1": 0.93, "handwritten_accuracy": 0.87}
 
 
 @pytest.fixture(scope="module")
@@ -150,3 +151,121 @@ def test_a_blank_image_does_not_crash_and_abstains():
 
     result = LocalRxClassifier().classify(Image.new("RGB", (800, 600), "white"))
     assert result.abstained and result.confidence == 0.0
+
+
+# ---------- constrained re-reads (strength, dose) and the allergy and sig snaps
+
+def _probs(width: int, classes: list[str], marks: list[tuple[int, str, float]]):
+    """Column probabilities: paper everywhere, each mark a 3-column plateau of P(char) = p (rest is none)."""
+    probs = np.zeros((width, len(classes)))
+    probs[:, classes.index(R.NONE)] = 1.0
+    for col, ch, p in marks:
+        for c in (col - 1, col, col + 1):
+            probs[c] = 0.0
+            probs[c, classes.index(ch)] = p
+            probs[c, classes.index(R.NONE)] = 1.0 - p
+    return probs
+
+
+DIGIT_CLASSES = [R.NONE, R.SPACE] + list("0123456789")
+DIGIT_ADV = np.array([0.0, 6.0] + [10.0] * 10)
+
+
+def test_reread_picks_the_catalogue_strength_the_probabilities_support():
+    # "300" with the last zero too weak to be a peak: the free read says 30, the re-read sees the third digit
+    probs = _probs(60, DIGIT_CLASSES, [(15, "3", 0.95), (25, "0", 0.9), (35, "0", 0.45)])
+    scored = R.reread(probs, DIGIT_CLASSES, DIGIT_ADV, 8, 45, ["100", "300", "30"])
+    assert scored[0][1] == "300" and scored[0][2] == pytest.approx(0.45)
+
+
+def test_reread_does_not_invent_a_digit_where_the_network_sees_paper():
+    probs = _probs(60, DIGIT_CLASSES, [(15, "3", 0.95), (25, "0", 0.9)])
+    assert R.reread(probs, DIGIT_CLASSES, DIGIT_ADV, 8, 45, ["300", "30"])[0][1] == "30"
+
+
+def _drug_row(marks, width=120):
+    classes = DIGIT_CLASSES + list("Gabpentimg")
+    adv = np.concatenate([DIGIT_ADV, np.full(len(classes) - len(DIGIT_CLASSES), 10.0)])
+    probs = _probs(width, classes, marks)
+    peaks = [(c, ch, p) for c, ch, p in marks if p >= 0.5]
+    return peaks, probs, classes, adv
+
+
+def test_clean_strength_rereads_a_dropped_zero_against_the_catalogue():
+    # gabapentin is made in 100 and 300 mg (the app's synthetic catalogue): "30 mg" is re-read as 300, the
+    # catalogue prior outweighing a third digit this faint (on its own, reread would keep 30)
+    word = [(5 + 10 * i, ch, 0.95) for i, ch in enumerate("Gabapentin")]
+    marks = word + [(115 - 10, "3", 0.95), (125 - 10, "0", 0.9), (135 - 10, "0", 0.3), (150, "m", 0.95),
+                    (160, "g", 0.95)]
+    text, conf = R.clean_strength(*_drug_row(marks, 180), "gabapentin")
+    assert text == "Gabapentin 300 mg" and conf == pytest.approx(0.3)
+
+
+def test_clean_strength_keeps_a_strength_really_written_off_the_catalogue():
+    word = [(5 + 10 * i, ch, 0.95) for i, ch in enumerate("Gabapentin")]
+    marks = word + [(105, "4", 0.95), (115, "0", 0.95), (125, "0", 0.95), (140, "m", 0.95), (150, "g", 0.95)]
+    assert R.clean_strength(*_drug_row(marks, 170), "gabapentin") == (None, None)
+
+
+def test_clean_strength_joins_a_split_number_and_skips_an_unknown_drug():
+    word = [(5 + 10 * i, ch, 0.95) for i, ch in enumerate("Gabapentin")]
+    marks = word + [(105, "1", 0.95), (115, "0", 0.95), (131, "0", 0.95), (145, "m", 0.95), (155, "g", 0.95)]
+    row = _drug_row(marks, 170)
+    row[0].insert(12, (123, R.SPACE, 1.0))   # "10 0 mg"
+    assert R.clean_strength(*row, "gabapentin")[0] == "Gabapentin 100 mg"
+    assert R.clean_strength(*row, None) == (None, None)
+
+
+def test_clean_dose_rereads_a_missing_count_but_never_a_scribble():
+    classes = DIGIT_CLASSES + list("Takeblts") + [R.SCRIBBLE]
+    adv = np.concatenate([DIGIT_ADV, np.full(len(classes) - len(DIGIT_CLASSES), 10.0)])
+    take = [(5 + 10 * i, ch, 0.95) for i, ch in enumerate("Take")]
+    tablets = [(70 + 10 * i, ch, 0.95) for i, ch in enumerate("tablets")]
+    probs = _probs(150, classes, take + [(52, "2", 0.2)] + tablets)
+    text, conf = R.clean_dose(take + [(52, R.SPACE, 1.0)] + tablets, probs, classes, adv)
+    assert text == "Take 2 tablets" and conf == pytest.approx(0.2)
+    scribble = take + [(52, R.SCRIBBLE, 0.9)] + tablets
+    assert R.clean_dose(scribble, _probs(150, classes, scribble), classes, adv) == (None, None)
+
+
+@pytest.mark.parametrize("raw, clean", [
+    ("Taike 1 tablet PO oncedally", "Take 1 tablet PO once daily"),
+    ("Take 7tablets PO BD", "Take 7 tablets PO BID"),
+    ("Talk e 2 tablets by mouth once daily", "Take 2 tablets by mouth once daily"),
+    ("Take 3 tablets PO twioe daily", "Take 3 tablets PO twice daily"),
+    ("Take ~ ~ ~ orally two times a day", "Take ~ ~ ~ orally two times a day"),
+])
+def test_clean_sig_snaps_route_and_frequency_to_the_form_wordings(raw, clean):
+    assert R.clean_sig(raw) == clean
+
+
+@pytest.mark.parametrize("raw, clean", [
+    ("AC inhibltors (angbedera)", "ACE inhibitors (angioedema)"),
+    ("gabapentinolos raa h)", "gabapentinoids (rash)"),
+    ("shelifish", "shellfish"),
+    ("NKDA", "NKDA"),
+    ("qwzx", "qwzx"),
+])
+def test_clean_allergies_snaps_to_the_known_notes(raw, clean):
+    assert R.clean_allergies(raw) == clean
+
+
+@pytest.mark.parametrize("raw, drug, term", [
+    ("sulfa and gabapentinoid rash, also latex", "gabapentin", "gabapentinoid"),
+    ("penicillin, statns", "atorvastatin", "statin"),   # snapped to "penicillin", the statin is still kept
+])
+def test_clean_allergies_never_drops_a_class_term_it_reads(raw, drug, term):
+    from app.ml.rx.rules import allergy_conflict
+
+    assert allergy_conflict(drug, R.clean_allergies(raw)) == term
+
+
+def test_a_printed_off_catalogue_strength_is_read_as_written(labels):
+    """400 mg omeprazole is not a catalogue tablet: the read must not be moved to 40 mg (that would hide a dose)."""
+    lab = next(lab for lab in labels["test"] if lab["render"]["style"] == "printed" and not lab["render"]["blur_radius"]
+               and lab["fields"]["strength"])
+    fields, true = dict(lab["fields"]), dict(lab["true_values"])
+    fields.update(drug_name="omeprazole", strength="400 mg")
+    true.update(drug_name="omeprazole", strength="400 mg")
+    reading = R.read_image(render({**lab, "fields": fields, "true_values": true}))
+    assert reading.fields["drug_name"] == "omeprazole" and reading.fields["strength"] == "400 mg"

@@ -186,7 +186,7 @@ def build_samples(labels: list[dict], workers: int | None = None):
     return np.concatenate([p[0] for p in parts]), [y for p in parts for y in p[1]]
 
 
-def train(x, y, hidden: tuple[int, ...] = (512, 256), epochs: int = 15, seed: int = 0,
+def train(x, y, hidden: tuple[int, ...] = (512,), epochs: int = 12, seed: int = 0,
           chunk: int = 65536) -> GlyphNet:
     """Adam on shuffled chunks of the uint8 windows (scaled per chunk, so the full set never becomes float)."""
     import numpy as np
@@ -228,8 +228,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--total", type=int, default=dataset.DEFAULT_TOTAL)
     parser.add_argument("--extra", type=int, default=2900, help="generated images beyond the train split")
     parser.add_argument("--images", type=int, default=None, help="use only the first N training images")
-    parser.add_argument("--hidden", type=int, nargs="+", default=[512, 256])
-    parser.add_argument("--epochs", type=int, default=15)
+    parser.add_argument("--hidden", type=int, nargs="+", default=[512])   # the committed reader_model.npz
+    parser.add_argument("--epochs", type=int, default=12)
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--out", type=Path, default=MODEL_PATH)
     args = parser.parse_args(argv)
