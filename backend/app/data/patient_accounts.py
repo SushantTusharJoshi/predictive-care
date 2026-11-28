@@ -108,7 +108,8 @@ class SqlPatientAccounts:
         from app.services.signup_profile import age_on
 
         address = email.strip().lower()
-        if address in _static_usernames():
+        # checked before nextval: a sequence value is never given back, so a duplicate would skip an MRN
+        if await self.is_email_linked(address):
             raise EmailAlreadyLinked()
         pid = uuid.uuid4()
         now = datetime.now(UTC).replace(tzinfo=None)

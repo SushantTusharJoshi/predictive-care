@@ -134,8 +134,7 @@ def test_signup_creates_patient_mrn_care_team_visit_and_account(pg_db):
     assert acct["username"] == acct["email"] == "lena.park@example.org" and acct["email_verified_at"] is not None
     assert pwd_ctx.verify("a-long-demo-password", acct["password_hash"])
     assert signups == 2, "the rejected duplicate left no patient row behind"
-    # a sequence value is not given back by a rolled-back sign-up, so the next MRN may skip one; never reused
-    assert bare_row.mrn > "PC-0000042" and bare_row.first_name == "" and clinical == 0
+    assert bare_row == ("PC-0000043", "") and clinical == 0   # the rejected duplicate used no MRN
     assert lookup_login(" LENA.PARK@example.org ")["username"] == "lena.park@example.org"
     assert pg_db.run(db.signup_visits_for([pid]))[str(pid)][0]["visit_date"] == str(visit)
 
