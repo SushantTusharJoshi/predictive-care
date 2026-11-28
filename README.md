@@ -307,6 +307,31 @@ run, polls until it ends, and fails the job if the run failed or the new model d
 Both `/ops` routes take a machine token, never a user JWT: `Authorization: Bearer $OPS_TOKEN`, compared in constant
 time. Without `OPS_TOKEN` they return 503. Generate one with `openssl rand -hex 32`.
 
+## Notifications
+
+Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `console`, `smtp` or `ses`; on Railway,
+`smtp` with Brevo's SMTP relay: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`).
+
+- Password reset: `POST /auth/password-reset/request {email}` always answers 202 with the same body; a single-use
+  link valid 30 minutes goes to accounts that have a password. `POST /auth/password-reset/confirm {token,
+  new_password}` takes 12 to 72 bytes and stores a bcrypt hash. Pages: `/reset-password`, `/reset-password/confirm`.
+- Visit reminders: one email 24 hours before an approved visit (the coordinator's scheduled date when set, else the
+  window start; 09:00 in `NOTIFY_TIMEZONE`). Visit type and dates only. On by default.
+- Dose reminders: medication name and dose at `reminder_time_1` / `reminder_time_2`, once per dose per day, within
+  45 minutes of the time. Off until the patient turns them on at `/notifications`.
+- Only verified addresses get mail; reserved and demo domains (`example.com`, `example.org`, `example.net`, `*.test`,
+  `*.invalid`, `*.example`, `*.localhost`) never do. Every reminder has a signed unsubscribe link.
+- [notify.yml](.github/workflows/notify.yml) calls `POST /ops/notify` (machine token) every 15 minutes. Each send is
+  recorded in `notification_log` (unique on kind, ref_id, window_key), so repeated or overlapping runs send once.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NOTIFY_DAILY_CAP` | `250` | Reminder emails per UTC day; the run stops cleanly at the cap. Brevo's free plan allows 300 emails a day, so 250 leaves room for sign-up and reset mail, which is not counted here. |
+| `NOTIFY_TIMEZONE` | `UTC` | IANA zone for reminder times and the 09:00 visit time |
+| `NOTIFY_APP_URL` | `http://localhost:3000` | Frontend base for the portal and unsubscribe links |
+| `NOTIFY_SIGNING_KEY` | `JWT_SECRET` | Secret for unsubscribe links (a derived key either way) |
+| `PASSWORD_RESET_URL` | `http://localhost:3000/reset-password/confirm` | Link base in reset emails |
+
 ## Deploy
 
 - The backend image is `backend/Dockerfile`; it starts `uvicorn app.main:app` (`app.main_pg:app` still works as an
@@ -328,6 +353,7 @@ time. Without `OPS_TOKEN` they return 503. Generate one with `openssl rand -hex 
   | deploy.yml | `RAILWAY_TOKEN` (a Railway project token for production) | `API_BASE` |
   | monitor.yml | `OPS_TOKEN` (same value as on Railway) | `API_BASE` |
   | retrain.yml | `OPS_TOKEN` | `API_BASE` |
+  | notify.yml | `OPS_TOKEN` | `API_BASE` |
 
   `API_BASE` is the public API address, for example `https://<service>.up.railway.app`. Each workflow skips with a
   notice when its secret is missing.

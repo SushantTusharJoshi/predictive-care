@@ -881,3 +881,11 @@ def _predict_with_shap(features: dict) -> dict:
             logger.exception("Prediction with SHAP failed for %s", name)
             results[name] = {"error": "Prediction unavailable"}
     return results
+
+
+# ━━━ Password reset and patient email notifications (app/routers) ━━━
+from app.routers.notifications_ops import router as notifications_router  # noqa: E402
+from app.routers.password_reset import router as password_reset_router  # noqa: E402
+
+app.include_router(password_reset_router)
+app.include_router(notifications_router)
