@@ -125,21 +125,40 @@ def medication_catalogue() -> tuple[str, ...]:
     return tuple(load_catalogue()["MED_NAMES"])
 
 
-def match_drug(text: str, cutoff: float = 0.75) -> tuple[str | None, int | None]:
-    """Best fuzzy match of any word in text against the catalogue: (drug, line index)."""
+def _ratio(a: str, b: str) -> float:
+    return difflib.SequenceMatcher(None, a.lower(), b.lower()).ratio()
+
+
+def _best_drug(line: str) -> tuple[str | None, float]:
+    best, best_score = None, 0.0
+    for word in re.findall(r"[A-Za-z]{4,}", line):
+        for drug in medication_catalogue():
+            score = _ratio(word, drug)
+            if score > best_score:
+                best, best_score = drug, score
+    return best, best_score
+
+
+def match_drug(lines: list[str], rx_line: int | None, cutoff: float = 0.75,
+               rx_cutoff: float = 0.5) -> tuple[str | None, int | None]:
+    """Fuzzy match against the catalogue: (drug, line index).
+
+    On the Rx line a looser cutoff applies, since handwriting there is the drug name; elsewhere a word must be close.
+    """
+    if rx_line is not None:
+        drug, score = _best_drug(lines[rx_line])
+        if score >= rx_cutoff:
+            return drug, rx_line
     best, best_score, best_line = None, cutoff, None
-    for i, line in enumerate(text.splitlines()):
-        for word in re.findall(r"[A-Za-z]{4,}", line):
-            w = word.lower()
-            for drug in medication_catalogue():
-                score = difflib.SequenceMatcher(None, w, drug).ratio()
-                if score > best_score:
-                    best, best_score, best_line = drug, score, i
+    for i, line in enumerate(lines):
+        drug, score = _best_drug(line)
+        if score > best_score:
+            best, best_score, best_line = drug, score, i
     return best, best_line
 
 
 def _num(token: str) -> int | None:
-    fixed = token.translate(DIGIT_FIX)
+    fixed = token.strip(".,:;'\"").translate(DIGIT_FIX)
     return int(fixed) if fixed.isdigit() else None
 
 
@@ -148,14 +167,13 @@ def _find_line(lines: list[str], keyword: str, cutoff: float = 0.7) -> int | Non
     best, best_score = None, cutoff
     for i, line in enumerate(lines):
         for word in re.findall(r"[A-Za-z]+", line)[:2]:
-            score = difflib.SequenceMatcher(None, word.lower(), keyword.lower()).ratio()
+            score = _ratio(word, keyword)
             if score > best_score:
                 best, best_score = i, score
     return best
 
 
-def parse_date(text: str) -> str | None:
-    """The first date on the page in any of the generator's formats, as ISO."""
+def _dates(text: str) -> list[tuple[int, date]]:
     cleaned = text.replace("—", "-").replace("–", "-")
     pats = [
         (r"\b(\d{4})\s*-\s*(\d{1,2})\s*-\s*(\d{1,2})\b", "ymd"),
@@ -178,21 +196,31 @@ def parse_date(text: str) -> str | None:
             except ValueError:
                 continue
             found.append((m.start(), d))
-    return min(found)[1].isoformat() if found else None
+    return sorted(found)
+
+
+def parse_date(text: str) -> str | None:
+    """The first date in any of the generator's formats, as ISO; digits misread as letters are retried."""
+    found = _dates(text)
+    if not found:
+        # retry with letter-for-digit fixes inside tokens that already hold a digit (a month name has none)
+        fixed = re.sub(r"\S*\d\S*", lambda m: m.group(0).translate(DIGIT_FIX), text)
+        found = _dates(fixed)
+    return found[0][1].isoformat() if found else None
 
 
 def parse_frequency(text: str) -> str | None:
     t = text.lower()
-    if re.search(r"\btwi\w*\s+da\w*|\bbid\b|\btwo\s+times", t):
+    if re.search(r"\btw\w*ce\b|\bb[i1l]d\b|\bt?wo\s+t\w*s\b", t):
         return "twice_daily"
-    if re.search(r"\bonce\b|\bdaily\b|\bonce\s+a\s+day|\ba\s+day\b", t):
+    if re.search(r"\bon\w?ce\b|\bd\w?a\w?[il1]?ly\b|\ba\s+d\w?y\b", t):
         return "once_daily"
     return None
 
 
 def parse_route(text: str) -> str | None:
     t = text.lower()
-    return "oral" if re.search(r"by\s+mouth|\borally\b|\bpo\b|\bp\.o\.", t) else None
+    return "oral" if re.search(r"\bby\s+m\w*h\b|\bo\w?ral\w*\b|\bp[o0]\b|\bp\.o\.", t) else None
 
 
 def parse_fields(text: str) -> dict:
@@ -201,22 +229,27 @@ def parse_fields(text: str) -> dict:
     body = "\n".join(lines)
     fields: dict = dict.fromkeys(FIELDS)
 
-    drug, drug_line = match_drug(body)
-    fields["drug_name"] = drug
-    if drug_line is not None:
-        m = re.search(r"(\d[\dOolI]*)\s*m\s*[gq9]\b", lines[drug_line])
-        if m and _num(m.group(1)):
-            fields["strength"] = f"{_num(m.group(1))} mg"
-
     sig = _find_line(lines, "Sig")
     if sig is None:
         sig = _find_line(lines, "Take")
+    rx_line = next((i for i, ln in enumerate(lines) if re.match(r"R[xX]\b", ln)), None)
+    if rx_line is None and sig is not None and sig > 0:
+        rx_line = sig - 1
+
+    drug, drug_line = match_drug(lines, rx_line)
+    fields["drug_name"] = drug
+    if drug_line is not None:
+        m = re.search(r"(\d[\dOolI]*)\s*m\s*[gq9o]\b", lines[drug_line])
+        if m and _num(m.group(1)):
+            fields["strength"] = f"{_num(m.group(1))} mg"
+
     if sig is not None:
         sig_text = " ".join(lines[sig:sig + 2]) if len(lines[sig]) < 25 else lines[sig]
-        m = re.search(r"\bTak\w*\s+(\S+)\s+tab", sig_text, flags=re.I)
+        m = re.search(r"\bT\w{2,3}\s+(\S+)\s+\S*t?a?b", sig_text, flags=re.I) or \
+            re.search(r"\bTak\w*\s+(\S+)", sig_text, flags=re.I)
         if m:
             n = _num(m.group(1)) or NUMBER_WORDS.get(m.group(1).lower())
-            if n:
+            if n and n <= 12:
                 fields["dose"] = f"{n} tablet" + ("s" if n > 1 else "")
         fields["frequency"] = parse_frequency(sig_text)
         fields["route"] = parse_route(sig_text)
@@ -226,35 +259,42 @@ def parse_fields(text: str) -> dict:
         fields["route"] = parse_route(body)
 
     disp = _find_line(lines, "Disp")
+    if disp is None or disp == sig:
+        # the first line after the Sig line that counts tablets
+        start = (sig + 1) if sig is not None else 0
+        disp = next((i for i in range(start, len(lines)) if re.search(r"\d\s*t\w*b", lines[i])), None)
     if disp is not None:
-        nums = [_num(t) for t in re.findall(r"(\S+)\s+tab", lines[disp], flags=re.I)]
+        # a crossed-out first attempt comes before the corrected one, so keep the last count on the line
+        nums = [_num(t) for t in re.findall(r"(\S*?\d\S*?)\s*t\w*b\w*", lines[disp])]
         nums = [n for n in nums if n]
         if nums:
-            fields["quantity"] = nums[-1]  # a crossed-out first attempt comes before the corrected one
+            fields["quantity"] = nums[-1]
 
     ref = _find_line(lines, "Refills")
+    if ref is None and disp is not None and disp + 1 < len(lines):
+        ref = disp + 1
     if ref is not None:
-        m = re.search(r"[Rr]\w*[:;.]?\s+(\S+)", lines[ref])
+        m = re.search(r"^\S+\s+(\S+)\s*$", lines[ref]) or re.search(r"[:;.]\s*(\S+)", lines[ref])
         if m:
-            fields["refills"] = _num(m.group(1).strip(".,:;"))
+            fields["refills"] = _num(m.group(1))
 
-    fields["date"] = parse_date(body)
+    date_line = _find_line(lines, "Date")
+    fields["date"] = (parse_date(lines[date_line]) if date_line is not None else None) or parse_date(body)
 
     al = _find_line(lines, "Allergies")
     if al is not None:
-        fields["allergies"] = re.sub(r"^\W*\w+\s*[:;.]?\s*", "", lines[al]).strip() or None
+        fields["allergies"] = re.sub(r"^\W*\w+\s*[:;.]?\s*[=—-]?\s*", "", lines[al]).strip() or None
 
     fields["prescriber"] = match_prescriber(lines)
     return fields
 
 
 def match_prescriber(lines: list[str]) -> str | None:
-    names = [p for p, _ in PRESCRIBERS]
-    best, best_score = None, 0.8
+    """The fictional prescriber whose name best matches the start of a header line."""
+    best, best_score = None, 0.75
     for line in lines[:8]:
-        head = line.split("Synthetic")[0].strip()
-        for name in names:
-            score = difflib.SequenceMatcher(None, head.lower(), name.lower()).ratio()
+        for name, _ in PRESCRIBERS:
+            score = _ratio(line[:len(name)], name)
             if score > best_score:
                 best, best_score = name, score
     return best

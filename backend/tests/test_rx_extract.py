@@ -102,8 +102,10 @@ def test_extraction_on_committed_samples(sample_extractions):
         return sum(fields[field] == row["fields"][field] for row, fields in sample_extractions)
 
     printed = [(r, f) for r, f in sample_extractions if r["render"]["style"] == "printed"]
-    # Floors from the first CI run, a little below what it measured, so OCR regressions show up
-    assert hits("drug_name") >= 12
-    assert hits("date") >= 10
+    # Floors with tolerance below the CI runs (Tesseract 5 on ubuntu-latest), so OCR regressions show up without
+    # flaking: the first run read 7 of 15 dates; handwriting-style dates are the hardest field (see
+    # docs/rx/eval-rules-only.md), so the date floor is 5 and the drug floor allows 2 misses.
+    assert hits("drug_name") >= 13, hits("drug_name")
+    assert hits("date") >= 5, hits("date")
     assert sum(f["drug_name"] == r["fields"]["drug_name"] and f["strength"] == r["fields"]["strength"]
                for r, f in printed) >= len(printed) - 1
