@@ -1,0 +1,46 @@
+{
+  "allergies": "latex",
+  "class_label": "valid",
+  "daily_total_mg": 10,
+  "fields": {
+    "date": "2026-10-31",
+    "dose": "1 tablet",
+    "drug_name": "amlodipine",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Casey Samplewood, MD",
+    "quantity": 180,
+    "refills": 4,
+    "route": "oral",
+    "strength": "5 mg"
+  },
+  "id": "rx_007",
+  "image": "images/rx_007.png",
+  "max_daily_mg": 10,
+  "patient": "Sarah Thomas",
+  "patient_id": "SYN-PT-45276",
+  "prescriber_id": "SYN-PR-0105",
+  "problem": null,
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": true,
+    "low_contrast": false,
+    "noise": 0.0,
+    "rotation_deg": -1.12,
+    "stamp": false,
+    "style": "handwritten"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-10-31",
+    "dose": "1 tablet",
+    "drug_name": "amlodipine",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Casey Samplewood, MD",
+    "quantity": 180,
+    "refills": 4,
+    "route": "oral",
+    "strength": "5 mg"
+  }
+}

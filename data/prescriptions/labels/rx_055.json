@@ -1,0 +1,46 @@
+{
+  "allergies": "SSRIs (serotonin syndrome)",
+  "class_label": "needs_clarification",
+  "daily_total_mg": 200,
+  "fields": {
+    "date": "2026-10-28",
+    "dose": "2 tablets",
+    "drug_name": "sertraline",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Avery Placeholder, MD",
+    "quantity": 180,
+    "refills": 3,
+    "route": "oral",
+    "strength": "100 mg"
+  },
+  "id": "rx_055",
+  "image": "images/rx_055.png",
+  "max_daily_mg": 200,
+  "patient": "Thomas Miller",
+  "patient_id": "SYN-PT-57065",
+  "prescriber_id": "SYN-PR-0101",
+  "problem": "allergy_conflict",
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 1.37,
+    "crossed_out": false,
+    "low_contrast": false,
+    "noise": 0.0,
+    "rotation_deg": 0.42,
+    "stamp": false,
+    "style": "handwritten"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-10-28",
+    "dose": "2 tablets",
+    "drug_name": "sertraline",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Avery Placeholder, MD",
+    "quantity": 180,
+    "refills": 3,
+    "route": "oral",
+    "strength": "100 mg"
+  }
+}

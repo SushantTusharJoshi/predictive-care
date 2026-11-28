@@ -1,0 +1,46 @@
+{
+  "allergies": "penicillin",
+  "class_label": "needs_clarification",
+  "daily_total_mg": 20,
+  "fields": {
+    "date": "2026-10-19",
+    "dose": null,
+    "drug_name": "atorvastatin",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Morgan Fictive, MD",
+    "quantity": 30,
+    "refills": 5,
+    "route": "oral",
+    "strength": "20 mg"
+  },
+  "id": "rx_004",
+  "image": "images/rx_004.png",
+  "max_daily_mg": 80,
+  "patient": "Nancy White",
+  "patient_id": "SYN-PT-30237",
+  "prescriber_id": "SYN-PR-0103",
+  "problem": "illegible_dose",
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": false,
+    "low_contrast": false,
+    "noise": 0.0,
+    "rotation_deg": 0.0,
+    "stamp": true,
+    "style": "printed"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-10-19",
+    "dose": "1 tablet",
+    "drug_name": "atorvastatin",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Morgan Fictive, MD",
+    "quantity": 30,
+    "refills": 5,
+    "route": "oral",
+    "strength": "20 mg"
+  }
+}

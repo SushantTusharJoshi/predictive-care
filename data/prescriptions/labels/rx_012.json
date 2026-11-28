@@ -1,0 +1,46 @@
+{
+  "allergies": "codeine",
+  "class_label": "valid",
+  "daily_total_mg": 80,
+  "fields": {
+    "date": "2026-10-20",
+    "dose": "2 tablets",
+    "drug_name": "furosemide",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Quinn Notreal, PA",
+    "quantity": 120,
+    "refills": 1,
+    "route": "oral",
+    "strength": "20 mg"
+  },
+  "id": "rx_012",
+  "image": "images/rx_012.png",
+  "max_daily_mg": 600,
+  "patient": "Michael Smith",
+  "patient_id": "SYN-PT-91910",
+  "prescriber_id": "SYN-PR-0106",
+  "problem": null,
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.9,
+    "crossed_out": false,
+    "low_contrast": true,
+    "noise": 0.0,
+    "rotation_deg": -1.89,
+    "stamp": false,
+    "style": "handwritten"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-10-20",
+    "dose": "2 tablets",
+    "drug_name": "furosemide",
+    "frequency": "twice_daily",
+    "prescriber": "Dr. Quinn Notreal, PA",
+    "quantity": 120,
+    "refills": 1,
+    "route": "oral",
+    "strength": "20 mg"
+  }
+}

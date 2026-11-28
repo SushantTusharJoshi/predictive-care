@@ -1,0 +1,46 @@
+{
+  "allergies": "NKDA",
+  "class_label": "valid",
+  "daily_total_mg": 100,
+  "fields": {
+    "date": "2026-09-03",
+    "dose": "2 tablets",
+    "drug_name": "sertraline",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Riley Mockwell, NP",
+    "quantity": 60,
+    "refills": 5,
+    "route": "oral",
+    "strength": "50 mg"
+  },
+  "id": "rx_005",
+  "image": "images/rx_005.png",
+  "max_daily_mg": 200,
+  "patient": "Patricia Torres",
+  "patient_id": "SYN-PT-18602",
+  "prescriber_id": "SYN-PR-0104",
+  "problem": null,
+  "reference_date": "2026-11-01",
+  "render": {
+    "blur_radius": 0.0,
+    "crossed_out": false,
+    "low_contrast": false,
+    "noise": 0.0,
+    "rotation_deg": 0.15,
+    "stamp": false,
+    "style": "printed"
+  },
+  "seed": 20261128,
+  "synthetic": true,
+  "true_values": {
+    "date": "2026-09-03",
+    "dose": "2 tablets",
+    "drug_name": "sertraline",
+    "frequency": "once_daily",
+    "prescriber": "Dr. Riley Mockwell, NP",
+    "quantity": 60,
+    "refills": 5,
+    "route": "oral",
+    "strength": "50 mg"
+  }
+}
