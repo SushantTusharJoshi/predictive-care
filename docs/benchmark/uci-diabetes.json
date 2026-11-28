@@ -1,0 +1,806 @@
+{
+  "dataset": {
+    "name": "Diabetes 130-US Hospitals for Years 1999-2008",
+    "uci_id": 296,
+    "citation": "Clore, J., Cios, K., DeShazo, J., & Strack, B. (2014). Diabetes 130-US Hospitals for Years 1999-2008 [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5230J",
+    "page": "https://archive.ics.uci.edu/dataset/296/diabetes+130-us+hospitals+for+years+1999-2008",
+    "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
+    "url": "https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip",
+    "sha256": "f82ac129da2ddd2299391ff6fbae3a6a58b3edcf59ac9d7bd480c00fe453112a",
+    "bytes": 3170254
+  },
+  "main": {
+    "created_at": "2026-11-28T21:26:08+00:00",
+    "cohort": "all encounters",
+    "data": {
+      "rows_raw": 101766,
+      "dropped_expired_or_hospice": 2423,
+      "dropped_unknown_gender": 3,
+      "rows_used": 99340,
+      "patients": 69987,
+      "positives": 11314,
+      "positive_rate": 0.1139,
+      "archive_sha256": "f82ac129da2ddd2299391ff6fbae3a6a58b3edcf59ac9d7bd480c00fe453112a",
+      "archive_bytes": 3170254,
+      "url": "https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip",
+      "rows_in_cohort": 99340,
+      "patients_in_cohort": 69987,
+      "positive_rate_in_cohort": 0.1139
+    },
+    "split": {
+      "method": "patient-grouped random split (all encounters of a patient in one slice)",
+      "group": "patient_nbr",
+      "seed": 42,
+      "fractions": [
+        0.7,
+        0.1,
+        0.2
+      ],
+      "train": {
+        "rows": 69548,
+        "patients": 48991,
+        "positives": 8003
+      },
+      "calibration": {
+        "rows": 9906,
+        "patients": 6999,
+        "positives": 1112
+      },
+      "test": {
+        "rows": 19886,
+        "patients": 13997,
+        "positives": 2199
+      }
+    },
+    "label": {
+      "name": "readmit_30d",
+      "positive": "readmitted == '<30'"
+    },
+    "feature_cols": [
+      "age",
+      "gender_m",
+      "race_african_american",
+      "race_asian",
+      "race_caucasian",
+      "race_hispanic",
+      "race_other",
+      "race_missing",
+      "admission_emergency",
+      "admission_urgent",
+      "admission_elective",
+      "admission_other_or_unknown",
+      "n_diagnoses",
+      "n_active_meds",
+      "n_outpatient_prior_year",
+      "n_emergency_prior_year",
+      "n_inpatient_prior_year",
+      "n_lab_procedures",
+      "a1c_norm",
+      "a1c_gt7",
+      "a1c_gt8",
+      "insulin_prescribed",
+      "insulin_up",
+      "insulin_down",
+      "diabetes_med_change",
+      "diabetes_med"
+    ],
+    "result": {
+      "positive_rate": {
+        "train": 0.1151,
+        "calibration": 0.1123,
+        "test": 0.1106
+      },
+      "positives": {
+        "train": 8003,
+        "calibration": 1112,
+        "test": 2199
+      },
+      "candidates": {
+        "logreg": {
+          "calibration": {
+            "roc_auc": 0.6398,
+            "pr_auc": 0.2128,
+            "brier": 0.0958
+          },
+          "test": {
+            "roc_auc": 0.6352,
+            "pr_auc": 0.1935,
+            "brier": 0.0955,
+            "threshold": 0.1231,
+            "precision": 0.1785,
+            "recall": 0.4206,
+            "f1": 0.2506
+          }
+        },
+        "xgboost": {
+          "calibration": {
+            "roc_auc": 0.6468,
+            "pr_auc": 0.2192,
+            "brier": 0.2279
+          },
+          "test": {
+            "roc_auc": 0.6409,
+            "pr_auc": 0.1979,
+            "brier": 0.2284,
+            "threshold": 0.5678,
+            "precision": 0.2005,
+            "recall": 0.3338,
+            "f1": 0.2506
+          }
+        },
+        "lightgbm": {
+          "calibration": {
+            "roc_auc": 0.6465,
+            "pr_auc": 0.2221,
+            "brier": 0.2277
+          },
+          "test": {
+            "roc_auc": 0.6409,
+            "pr_auc": 0.1995,
+            "brier": 0.2281,
+            "threshold": 0.5455,
+            "precision": 0.1899,
+            "recall": 0.397,
+            "f1": 0.2569
+          }
+        },
+        "ensemble": {
+          "calibration": {
+            "roc_auc": 0.647,
+            "pr_auc": 0.2213,
+            "brier": 0.2277
+          },
+          "test": {
+            "roc_auc": 0.6413,
+            "pr_auc": 0.1991,
+            "brier": 0.2282,
+            "threshold": 0.534,
+            "precision": 0.1829,
+            "recall": 0.4243,
+            "f1": 0.2557
+          }
+        }
+      },
+      "selected": "ensemble",
+      "selected_by": "ROC-AUC on the calibration slice",
+      "calibration": {
+        "status": "applied",
+        "method": "sigmoid",
+        "cv_brier": {
+          "isotonic": 0.09585,
+          "sigmoid": 0.09545
+        },
+        "uncalibrated_brier_on_calibration": 0.2277,
+        "chosen_on": "calibration slice (5-fold CV Brier)"
+      },
+      "calibrated": true,
+      "threshold": {
+        "value": 0.1295,
+        "rule": "max F1",
+        "chosen_on": "calibration slice",
+        "valid": true
+      },
+      "test": {
+        "roc_auc": 0.6413,
+        "pr_auc": 0.1991,
+        "brier": 0.0951,
+        "threshold": 0.1295,
+        "precision": 0.1831,
+        "recall": 0.4243,
+        "f1": 0.2558,
+        "f1_at_0_5": 0.0099,
+        "brier_uncalibrated": 0.2282,
+        "ece_uncalibrated": 0.3586,
+        "ece": 0.0047,
+        "reliability": [
+          {
+            "bin": "0.0-0.1",
+            "n": 10181,
+            "mean_predicted": 0.0722,
+            "observed_rate": 0.075
+          },
+          {
+            "bin": "0.1-0.2",
+            "n": 8216,
+            "mean_predicted": 0.1327,
+            "observed_rate": 0.1279
+          },
+          {
+            "bin": "0.2-0.3",
+            "n": 1136,
+            "mean_predicted": 0.2309,
+            "observed_rate": 0.2183
+          },
+          {
+            "bin": "0.3-0.4",
+            "n": 265,
+            "mean_predicted": 0.3409,
+            "observed_rate": 0.3698
+          },
+          {
+            "bin": "0.4-0.5",
+            "n": 68,
+            "mean_predicted": 0.4358,
+            "observed_rate": 0.3971
+          },
+          {
+            "bin": "0.5-0.6",
+            "n": 19,
+            "mean_predicted": 0.5293,
+            "observed_rate": 0.5263
+          },
+          {
+            "bin": "0.6-0.7",
+            "n": 1,
+            "mean_predicted": 0.6105,
+            "observed_rate": 1.0
+          }
+        ],
+        "brier_base_rate": 0.0984,
+        "calibrated_metrics_valid": true
+      },
+      "test_intervals": {
+        "rounds": 200,
+        "unit": "patient",
+        "roc_auc_95": [
+          0.6262,
+          0.6556
+        ],
+        "pr_auc_95": [
+          0.1814,
+          0.2207
+        ]
+      },
+      "groups": [
+        {
+          "by": "race_group",
+          "slice": "test",
+          "threshold": 0.1295,
+          "min_positives_for_rates": 5,
+          "groups": [
+            {
+              "group": "african_american",
+              "n": 3733,
+              "positives": 424,
+              "observed_rate": 0.1136,
+              "mean_predicted": 0.1092,
+              "flagged_rate": 0.2448,
+              "recall": 0.4175,
+              "false_positive_rate": 0.2227,
+              "roc_auc": 0.6582,
+              "enough_data": true
+            },
+            {
+              "group": "asian",
+              "n": 107,
+              "positives": 8,
+              "observed_rate": 0.0748,
+              "mean_predicted": 0.0797,
+              "flagged_rate": 0.0748,
+              "recall": 0.125,
+              "false_positive_rate": 0.0707,
+              "roc_auc": 0.6035,
+              "enough_data": true
+            },
+            {
+              "group": "caucasian",
+              "n": 14891,
+              "positives": 1657,
+              "observed_rate": 0.1113,
+              "mean_predicted": 0.114,
+              "flagged_rate": 0.2697,
+              "recall": 0.4351,
+              "false_positive_rate": 0.249,
+              "roc_auc": 0.636,
+              "enough_data": true
+            },
+            {
+              "group": "hispanic",
+              "n": 416,
+              "positives": 45,
+              "observed_rate": 0.1082,
+              "mean_predicted": 0.1068,
+              "flagged_rate": 0.2284,
+              "recall": 0.4667,
+              "false_positive_rate": 0.1995,
+              "roc_auc": 0.669,
+              "enough_data": true
+            },
+            {
+              "group": "missing",
+              "n": 473,
+              "positives": 37,
+              "observed_rate": 0.0782,
+              "mean_predicted": 0.0792,
+              "flagged_rate": 0.0825,
+              "recall": 0.1622,
+              "false_positive_rate": 0.0757,
+              "roc_auc": 0.621,
+              "enough_data": true
+            },
+            {
+              "group": "other",
+              "n": 266,
+              "positives": 28,
+              "observed_rate": 0.1053,
+              "mean_predicted": 0.0884,
+              "flagged_rate": 0.0902,
+              "recall": 0.25,
+              "false_positive_rate": 0.0714,
+              "roc_auc": 0.6556,
+              "enough_data": true
+            }
+          ]
+        },
+        {
+          "by": "sex",
+          "slice": "test",
+          "threshold": 0.1295,
+          "min_positives_for_rates": 5,
+          "groups": [
+            {
+              "group": "female",
+              "n": 10771,
+              "positives": 1205,
+              "observed_rate": 0.1119,
+              "mean_predicted": 0.1122,
+              "flagged_rate": 0.2562,
+              "recall": 0.4365,
+              "false_positive_rate": 0.2335,
+              "roc_auc": 0.6448,
+              "enough_data": true
+            },
+            {
+              "group": "male",
+              "n": 9115,
+              "positives": 994,
+              "observed_rate": 0.1091,
+              "mean_predicted": 0.1108,
+              "flagged_rate": 0.2563,
+              "recall": 0.4095,
+              "false_positive_rate": 0.2375,
+              "roc_auc": 0.6371,
+              "enough_data": true
+            }
+          ]
+        }
+      ],
+      "feature_importances": [
+        {
+          "feature": "n_inpatient_prior_year",
+          "mean_abs_shap": 0.3091
+        },
+        {
+          "feature": "age",
+          "mean_abs_shap": 0.1
+        },
+        {
+          "feature": "n_diagnoses",
+          "mean_abs_shap": 0.0741
+        },
+        {
+          "feature": "n_active_meds",
+          "mean_abs_shap": 0.0613
+        },
+        {
+          "feature": "n_lab_procedures",
+          "mean_abs_shap": 0.0498
+        },
+        {
+          "feature": "diabetes_med",
+          "mean_abs_shap": 0.0493
+        },
+        {
+          "feature": "insulin_down",
+          "mean_abs_shap": 0.0321
+        },
+        {
+          "feature": "n_emergency_prior_year",
+          "mean_abs_shap": 0.0316
+        },
+        {
+          "feature": "diabetes_med_change",
+          "mean_abs_shap": 0.0251
+        },
+        {
+          "feature": "insulin_prescribed",
+          "mean_abs_shap": 0.0245
+        }
+      ]
+    }
+  },
+  "first_encounter": {
+    "created_at": "2026-11-28T21:26:19+00:00",
+    "cohort": "first encounter per patient",
+    "data": {
+      "rows_raw": 101766,
+      "dropped_expired_or_hospice": 2423,
+      "dropped_unknown_gender": 3,
+      "rows_used": 99340,
+      "patients": 69987,
+      "positives": 11314,
+      "positive_rate": 0.1139,
+      "archive_sha256": "f82ac129da2ddd2299391ff6fbae3a6a58b3edcf59ac9d7bd480c00fe453112a",
+      "archive_bytes": 3170254,
+      "url": "https://archive.ics.uci.edu/static/public/296/diabetes+130-us+hospitals+for+years+1999-2008.zip",
+      "rows_in_cohort": 69987,
+      "patients_in_cohort": 69987,
+      "positive_rate_in_cohort": 0.0898
+    },
+    "split": {
+      "method": "patient-grouped random split (all encounters of a patient in one slice)",
+      "group": "patient_nbr",
+      "seed": 42,
+      "fractions": [
+        0.7,
+        0.1,
+        0.2
+      ],
+      "train": {
+        "rows": 48991,
+        "patients": 48991,
+        "positives": 4468
+      },
+      "calibration": {
+        "rows": 6999,
+        "patients": 6999,
+        "positives": 594
+      },
+      "test": {
+        "rows": 13997,
+        "patients": 13997,
+        "positives": 1223
+      }
+    },
+    "label": {
+      "name": "readmit_30d",
+      "positive": "readmitted == '<30'"
+    },
+    "feature_cols": [
+      "age",
+      "gender_m",
+      "race_african_american",
+      "race_asian",
+      "race_caucasian",
+      "race_hispanic",
+      "race_other",
+      "race_missing",
+      "admission_emergency",
+      "admission_urgent",
+      "admission_elective",
+      "admission_other_or_unknown",
+      "n_diagnoses",
+      "n_active_meds",
+      "n_outpatient_prior_year",
+      "n_emergency_prior_year",
+      "n_inpatient_prior_year",
+      "n_lab_procedures",
+      "a1c_norm",
+      "a1c_gt7",
+      "a1c_gt8",
+      "insulin_prescribed",
+      "insulin_up",
+      "insulin_down",
+      "diabetes_med_change",
+      "diabetes_med"
+    ],
+    "result": {
+      "positive_rate": {
+        "train": 0.0912,
+        "calibration": 0.0849,
+        "test": 0.0874
+      },
+      "positives": {
+        "train": 4468,
+        "calibration": 594,
+        "test": 1223
+      },
+      "candidates": {
+        "logreg": {
+          "calibration": {
+            "roc_auc": 0.599,
+            "pr_auc": 0.1263,
+            "brier": 0.0769
+          },
+          "test": {
+            "roc_auc": 0.6044,
+            "pr_auc": 0.1298,
+            "brier": 0.0788,
+            "threshold": 0.0909,
+            "precision": 0.1143,
+            "recall": 0.5233,
+            "f1": 0.1876
+          }
+        },
+        "xgboost": {
+          "calibration": {
+            "roc_auc": 0.6044,
+            "pr_auc": 0.1287,
+            "brier": 0.2325
+          },
+          "test": {
+            "roc_auc": 0.6043,
+            "pr_auc": 0.1306,
+            "brier": 0.2317,
+            "threshold": 0.511,
+            "precision": 0.117,
+            "recall": 0.471,
+            "f1": 0.1874
+          }
+        },
+        "lightgbm": {
+          "calibration": {
+            "roc_auc": 0.6035,
+            "pr_auc": 0.1292,
+            "brier": 0.2325
+          },
+          "test": {
+            "roc_auc": 0.6014,
+            "pr_auc": 0.1296,
+            "brier": 0.2318,
+            "threshold": 0.4982,
+            "precision": 0.1143,
+            "recall": 0.5339,
+            "f1": 0.1882
+          }
+        },
+        "ensemble": {
+          "calibration": {
+            "roc_auc": 0.6047,
+            "pr_auc": 0.1293,
+            "brier": 0.2324
+          },
+          "test": {
+            "roc_auc": 0.6035,
+            "pr_auc": 0.1305,
+            "brier": 0.2316,
+            "threshold": 0.4976,
+            "precision": 0.1147,
+            "recall": 0.5388,
+            "f1": 0.1892
+          }
+        }
+      },
+      "selected": "ensemble",
+      "selected_by": "ROC-AUC on the calibration slice",
+      "calibration": {
+        "status": "applied",
+        "method": "sigmoid",
+        "cv_brier": {
+          "isotonic": 0.077,
+          "sigmoid": 0.07665
+        },
+        "uncalibrated_brier_on_calibration": 0.23237,
+        "chosen_on": "calibration slice (5-fold CV Brier)"
+      },
+      "calibrated": true,
+      "threshold": {
+        "value": 0.0875,
+        "rule": "max F1",
+        "chosen_on": "calibration slice",
+        "valid": true
+      },
+      "test": {
+        "roc_auc": 0.6035,
+        "pr_auc": 0.1305,
+        "brier": 0.0787,
+        "threshold": 0.0875,
+        "precision": 0.1148,
+        "recall": 0.538,
+        "f1": 0.1892,
+        "f1_at_0_5": 0.0016,
+        "brier_uncalibrated": 0.2316,
+        "ece_uncalibrated": 0.3846,
+        "ece": 0.003,
+        "reliability": [
+          {
+            "bin": "0.0-0.1",
+            "n": 10724,
+            "mean_predicted": 0.0725,
+            "observed_rate": 0.0747
+          },
+          {
+            "bin": "0.1-0.2",
+            "n": 3131,
+            "mean_predicted": 0.1187,
+            "observed_rate": 0.1239
+          },
+          {
+            "bin": "0.2-0.3",
+            "n": 133,
+            "mean_predicted": 0.2327,
+            "observed_rate": 0.2331
+          },
+          {
+            "bin": "0.3-0.4",
+            "n": 7,
+            "mean_predicted": 0.359,
+            "observed_rate": 0.2857
+          },
+          {
+            "bin": "0.4-0.5",
+            "n": 1,
+            "mean_predicted": 0.4232,
+            "observed_rate": 0.0
+          },
+          {
+            "bin": "0.5-0.6",
+            "n": 1,
+            "mean_predicted": 0.5333,
+            "observed_rate": 1.0
+          }
+        ],
+        "brier_base_rate": 0.0798,
+        "calibrated_metrics_valid": true
+      },
+      "test_intervals": {
+        "rounds": 200,
+        "unit": "patient",
+        "roc_auc_95": [
+          0.5859,
+          0.62
+        ],
+        "pr_auc_95": [
+          0.1173,
+          0.1426
+        ]
+      },
+      "groups": [
+        {
+          "by": "race_group",
+          "slice": "test",
+          "threshold": 0.0875,
+          "min_positives_for_rates": 5,
+          "groups": [
+            {
+              "group": "african_american",
+              "n": 2547,
+              "positives": 221,
+              "observed_rate": 0.0868,
+              "mean_predicted": 0.0786,
+              "flagged_rate": 0.3082,
+              "recall": 0.4661,
+              "false_positive_rate": 0.2932,
+              "roc_auc": 0.6267,
+              "enough_data": true
+            },
+            {
+              "group": "asian",
+              "n": 94,
+              "positives": 8,
+              "observed_rate": 0.0851,
+              "mean_predicted": 0.0682,
+              "flagged_rate": 0.2021,
+              "recall": 0.375,
+              "false_positive_rate": 0.186,
+              "roc_auc": 0.6192,
+              "enough_data": true
+            },
+            {
+              "group": "caucasian",
+              "n": 10452,
+              "positives": 928,
+              "observed_rate": 0.0888,
+              "mean_predicted": 0.0875,
+              "flagged_rate": 0.4546,
+              "recall": 0.5744,
+              "false_positive_rate": 0.4429,
+              "roc_auc": 0.6003,
+              "enough_data": true
+            },
+            {
+              "group": "hispanic",
+              "n": 295,
+              "positives": 23,
+              "observed_rate": 0.078,
+              "mean_predicted": 0.0776,
+              "flagged_rate": 0.3254,
+              "recall": 0.4783,
+              "false_positive_rate": 0.3125,
+              "roc_auc": 0.6058,
+              "enough_data": true
+            },
+            {
+              "group": "missing",
+              "n": 401,
+              "positives": 28,
+              "observed_rate": 0.0698,
+              "mean_predicted": 0.0659,
+              "flagged_rate": 0.1272,
+              "recall": 0.25,
+              "false_positive_rate": 0.118,
+              "roc_auc": 0.6023,
+              "enough_data": true
+            },
+            {
+              "group": "other",
+              "n": 208,
+              "positives": 15,
+              "observed_rate": 0.0721,
+              "mean_predicted": 0.0636,
+              "flagged_rate": 0.1394,
+              "recall": 0.0667,
+              "false_positive_rate": 0.1451,
+              "roc_auc": 0.4722,
+              "enough_data": true
+            }
+          ]
+        },
+        {
+          "by": "sex",
+          "slice": "test",
+          "threshold": 0.0875,
+          "min_positives_for_rates": 5,
+          "groups": [
+            {
+              "group": "female",
+              "n": 7521,
+              "positives": 647,
+              "observed_rate": 0.086,
+              "mean_predicted": 0.0844,
+              "flagged_rate": 0.4116,
+              "recall": 0.5425,
+              "false_positive_rate": 0.3993,
+              "roc_auc": 0.5986,
+              "enough_data": true
+            },
+            {
+              "group": "male",
+              "n": 6476,
+              "positives": 576,
+              "observed_rate": 0.0889,
+              "mean_predicted": 0.0847,
+              "flagged_rate": 0.4069,
+              "recall": 0.533,
+              "false_positive_rate": 0.3946,
+              "roc_auc": 0.609,
+              "enough_data": true
+            }
+          ]
+        }
+      ],
+      "feature_importances": [
+        {
+          "feature": "n_inpatient_prior_year",
+          "mean_abs_shap": 0.1358
+        },
+        {
+          "feature": "age",
+          "mean_abs_shap": 0.132
+        },
+        {
+          "feature": "n_lab_procedures",
+          "mean_abs_shap": 0.087
+        },
+        {
+          "feature": "n_active_meds",
+          "mean_abs_shap": 0.071
+        },
+        {
+          "feature": "n_diagnoses",
+          "mean_abs_shap": 0.0707
+        },
+        {
+          "feature": "diabetes_med",
+          "mean_abs_shap": 0.0681
+        },
+        {
+          "feature": "diabetes_med_change",
+          "mean_abs_shap": 0.0299
+        },
+        {
+          "feature": "insulin_down",
+          "mean_abs_shap": 0.0269
+        },
+        {
+          "feature": "admission_emergency",
+          "mean_abs_shap": 0.0259
+        },
+        {
+          "feature": "n_emergency_prior_year",
+          "mean_abs_shap": 0.0195
+        }
+      ]
+    }
+  }
+}

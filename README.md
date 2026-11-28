@@ -121,6 +121,27 @@ test ROC-AUC 0.689 / 0.691 / 0.695 for the three targets, with sigmoid calibrati
 Fairness: each run reports error rates per adherence archetype on the test slice (admin page, Bias Audit tab). The
 planted rule makes poor adherence a risk factor, so that group is flagged more often by design.
 
+### Real-data benchmark (UCI Diabetes 130-US Hospitals, de-identified)
+
+A separate track runs the same machinery (four candidates, model, calibration and threshold chosen on the
+calibration slice, test read once) on a public de-identified dataset: UCI dataset 296, 101,766 encounters of
+patients with diabetes at 130 US hospitals, 1999 to 2008, CC BY 4.0 (Clore, Cios, DeShazo and Strack, 2014,
+[doi:10.24432/C5230J](https://doi.org/10.24432/C5230J)). Label: readmitted within 30 days (`<30`). The split keeps
+all encounters of a patient (`patient_nbr`) in one slice. The live demo model is unchanged and the data are never
+committed.
+
+```bash
+python -I backend/scripts/uci_diabetes.py fetch --dest DATA_DIR   # one fixed URL, sha256 checked, extracted
+python -I backend/scripts/uci_diabetes.py run --data DATA_DIR     # rewrites docs/benchmark/uci-diabetes.md
+```
+
+99,340 encounters of 69,987 patients (discharges to hospice or death removed), positive rate 11.4%. Selected
+model: XGBoost + LightGBM ensemble with sigmoid calibration, test ROC-AUC 0.641 (95% patient bootstrap 0.626 to
+0.656), PR-AUC 0.199, F1 0.256 at threshold 0.130, Brier 0.095 (0.098 for the base rate), ECE 0.005. The four
+candidates land within 0.635 to 0.641, inside the 0.58 to 0.67 that published predictive work on this dataset
+reports. This shows the pipeline on real de-identified data; it does not show clinical value. Full report, column
+mapping and sources: [docs/benchmark/uci-diabetes.md](docs/benchmark/uci-diabetes.md).
+
 ### Model lifecycle
 
 - Deploy: automatic after CI (lint, test, narrative-eval) passes on `main` (see [Deploy](#deploy)).
