@@ -1,0 +1,209 @@
+"""Outbound email for patient onboarding.
+
+EMAIL_PROVIDER picks the sender:
+  console (default)  logs a redacted line and hands the verification link back to the caller
+  smtp               stdlib smtplib with STARTTLS (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM)
+  ses                Amazon SES v2 send_email (EMAIL_FROM, AWS_REGION, optional SES_CONFIGURATION_SET)
+
+Every sender uses a timeout and retries once. Failures raise EmailSendError with the
+provider name and the error class only, so no host response, credential or address
+ends up in a log line or an HTTP body.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import os
+import smtplib
+import ssl
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
+from typing import Any, Protocol
+
+logger = logging.getLogger(__name__)
+
+SEND_TIMEOUT_S = 10
+SEND_ATTEMPTS = 2  # the first try and one retry
+
+
+class EmailSendError(RuntimeError):
+    """A send failed. The message names the provider and error class, never secrets."""
+
+
+class EmailConfigError(ValueError):
+    """The provider is unknown or a required variable is missing (names only, no values)."""
+
+
+@dataclass(frozen=True)
+class VerificationEmail:
+    to: str
+    subject: str
+    text: str
+    link: str
+
+
+@dataclass(frozen=True)
+class SendResult:
+    provider: str
+    message_id: str | None = None
+    # Only the console sender fills this, so a demo UI can show the link on screen.
+    verification_link: str | None = None
+
+
+def email_ref(email: str) -> str:
+    """A short, stable pseudonym for an address, for logs and audit rows."""
+    return hashlib.sha256(email.strip().lower().encode()).hexdigest()[:12]
+
+
+def build_verification_email(to: str, link: str, minutes: int) -> VerificationEmail:
+    text = (
+        "Confirm your email to open your PredictiveCare demo portal.\n\n"
+        f"{link}\n\n"
+        f"The link works once and expires in {minutes} minutes. "
+        "If you did not ask for this, ignore this message.\n\n"
+        "PredictiveCare uses synthetic patient data only.\n"
+    )
+    return VerificationEmail(to=to, subject="Confirm your email for PredictiveCare", text=text, link=link)
+
+
+class EmailSender(Protocol):
+    name: str
+
+    def send(self, message: VerificationEmail) -> SendResult: ...
+
+
+class ConsoleEmailSender:
+    """Demo sender: logs who (redacted) and what subject, returns the link to the caller."""
+
+    name = "console"
+
+    def send(self, message: VerificationEmail) -> SendResult:
+        # The link carries the token, so it is returned, not logged.
+        logger.info("email.console to_ref=%s subject=%r", email_ref(message.to), message.subject)
+        return SendResult(provider=self.name, verification_link=message.link)
+
+
+class SmtpEmailSender:
+    name = "smtp"
+
+    def __init__(self, host: str, port: int, sender: str, user: str = "", password: str = "",
+                 timeout: float = SEND_TIMEOUT_S, smtp_factory: Callable[..., Any] | None = None):
+        self.host = host
+        self.port = port
+        self.sender = sender
+        self.user = user
+        self._password = password
+        self.timeout = timeout
+        self._smtp_factory = smtp_factory or smtplib.SMTP
+
+    def __repr__(self) -> str:
+        return f"SmtpEmailSender(host={self.host!r}, port={self.port}, user_set={bool(self.user)})"
+
+    def build_message(self, message: VerificationEmail) -> EmailMessage:
+        msg = EmailMessage()
+        msg["From"] = self.sender
+        msg["To"] = message.to
+        msg["Subject"] = message.subject
+        msg["Date"] = formatdate(localtime=False)
+        msg["Message-ID"] = make_msgid(domain=self.sender.rpartition("@")[2] or None)
+        msg.set_content(message.text)
+        return msg
+
+    def _send_once(self, msg: EmailMessage) -> None:
+        with self._smtp_factory(self.host, self.port, timeout=self.timeout) as smtp:
+            smtp.ehlo()
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.ehlo()
+            if self.user:
+                smtp.login(self.user, self._password)
+            smtp.send_message(msg)
+
+    def send(self, message: VerificationEmail) -> SendResult:
+        msg = self.build_message(message)
+        last: BaseException | None = None
+        for attempt in range(1, SEND_ATTEMPTS + 1):
+            try:
+                self._send_once(msg)
+                logger.info("email.smtp sent to_ref=%s attempt=%d", email_ref(message.to), attempt)
+                return SendResult(provider=self.name, message_id=msg["Message-ID"])
+            except (smtplib.SMTPAuthenticationError, smtplib.SMTPRecipientsRefused,
+                    smtplib.SMTPSenderRefused, smtplib.SMTPNotSupportedError) as exc:
+                # Permanent: retrying will not help.
+                last = exc
+                break
+            except (smtplib.SMTPException, OSError) as exc:
+                last = exc
+                logger.warning("email.smtp attempt=%d failed error=%s", attempt, type(exc).__name__)
+        raise EmailSendError(f"smtp send failed: {type(last).__name__}") from None
+
+
+class SesEmailSender:
+    name = "ses"
+
+    def __init__(self, sender: str, region: str = "", configuration_set: str = "",
+                 client_factory: Callable[[], Any] | None = None):
+        self.sender = sender
+        self.region = region
+        self.configuration_set = configuration_set
+        self._client_factory = client_factory
+        self._client = None
+
+    def _get_client(self):
+        if self._client is None:
+            if self._client_factory is not None:
+                self._client = self._client_factory()
+            else:
+                import boto3  # lazy: only an ses deployment needs boto3 loaded
+                from botocore.config import Config
+
+                config = Config(connect_timeout=5, read_timeout=SEND_TIMEOUT_S,
+                                retries={"total_max_attempts": SEND_ATTEMPTS, "mode": "standard"})
+                self._client = boto3.client("sesv2", region_name=self.region or None, config=config)
+        return self._client
+
+    def send(self, message: VerificationEmail) -> SendResult:
+        kwargs: dict[str, Any] = {
+            "FromEmailAddress": self.sender,
+            "Destination": {"ToAddresses": [message.to]},
+            "Content": {"Simple": {
+                "Subject": {"Data": message.subject, "Charset": "UTF-8"},
+                "Body": {"Text": {"Data": message.text, "Charset": "UTF-8"}},
+            }},
+        }
+        if self.configuration_set:
+            kwargs["ConfigurationSetName"] = self.configuration_set
+        try:
+            response = self._get_client().send_email(**kwargs)
+        except Exception as exc:
+            # botocore ClientError carries an error code; that is all that leaves this method.
+            response = getattr(exc, "response", None)
+            code = response.get("Error", {}).get("Code") if isinstance(response, dict) else None
+            raise EmailSendError(f"ses send failed: {code or type(exc).__name__}") from None
+        logger.info("email.ses sent to_ref=%s", email_ref(message.to))
+        return SendResult(provider=self.name, message_id=response.get("MessageId"))
+
+
+def sender_from_env(env: Mapping[str, str] | None = None) -> EmailSender:
+    """Build the sender EMAIL_PROVIDER names. Missing settings are reported by name only."""
+    env = os.environ if env is None else env
+    provider = (env.get("EMAIL_PROVIDER") or "console").strip().lower()
+    if provider == "console":
+        return ConsoleEmailSender()
+    if provider == "smtp":
+        missing = [k for k in ("SMTP_HOST", "EMAIL_FROM") if not env.get(k)]
+        if missing:
+            raise EmailConfigError(f"EMAIL_PROVIDER=smtp needs {', '.join(missing)}")
+        try:
+            port = int(env.get("SMTP_PORT") or 587)
+        except ValueError:
+            raise EmailConfigError("SMTP_PORT must be a number") from None
+        return SmtpEmailSender(host=env["SMTP_HOST"], port=port, sender=env["EMAIL_FROM"],
+                               user=env.get("SMTP_USER", ""), password=env.get("SMTP_PASSWORD", ""))
+    if provider == "ses":
+        if not env.get("EMAIL_FROM"):
+            raise EmailConfigError("EMAIL_PROVIDER=ses needs EMAIL_FROM")
+        return SesEmailSender(sender=env["EMAIL_FROM"], region=env.get("AWS_REGION", ""),
+                              configuration_set=env.get("SES_CONFIGURATION_SET", ""))
+    raise EmailConfigError("EMAIL_PROVIDER must be console, smtp or ses")
