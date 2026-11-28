@@ -35,7 +35,7 @@ def _read_one(args: tuple[str, str]) -> dict:
     path, model_path = args
     reading = read_image(path, _model(model_path))
     return {"fields": reading.fields, "raw_confidence": reading.confidence,
-            "rows": {k: v["text"] for k, v in reading.rows.items()}}
+            "rows": {k: v["text"] for k, v in reading.rows.items()}, "text": reading.text}
 
 
 _MODELS: dict = {}
@@ -59,12 +59,14 @@ def read_split(labels: list[dict], root: Path, model_path: Path = MODEL_PATH, wo
 
 # ---------------------------------------------------------------- calibration
 
-def fit_calibration(labels: list[dict], readings: dict) -> Calibration:
+def fit_calibration(labels: list[dict], readings: dict, threshold: float | None = None) -> Calibration:
     """Isotonic map raw confidence -> P(rules label correct), and the abstain threshold, both from validation.
 
     Below the lowest raw confidence seen on validation there is no evidence, so the map falls linearly to 0 at a
     raw confidence of 0: a reading worse than any validation image (an unfamiliar image) abstains. The threshold
     is the one with the best validation macro F1; among ties the highest, which abstains more at no measured cost.
+    A given `threshold` is kept instead (the sweep is still recorded), so a reader change is not credited with
+    answers an abstain threshold moved.
     """
     import numpy as np
     from sklearn.isotonic import IsotonicRegression
@@ -79,9 +81,11 @@ def fit_calibration(labels: list[dict], readings: dict) -> Calibration:
     identity = Calibration(tuple(xs), tuple(ys), 0.0)
     sweep = threshold_sweep(labels, readings, identity)
     best = max(sweep, key=lambda r: (round(r["macro_f1"], 4), r["threshold"]))
-    return Calibration(identity.x, identity.y, best["threshold"],
-                       {"fitted_on": "validation", "n": len(labels),
-                        "selected_by": "macro F1 on validation, highest threshold among ties",
+    selected_by = "macro F1 on validation, highest threshold among ties"
+    if threshold is not None:
+        selected_by = f"kept at {threshold:.2f} (validation macro F1 would pick {best['threshold']:.2f})"
+    return Calibration(identity.x, identity.y, best["threshold"] if threshold is None else threshold,
+                       {"fitted_on": "validation", "n": len(labels), "selected_by": selected_by,
                         "validation_sweep": sweep})
 
 
@@ -124,7 +128,7 @@ def calibration_report(confidences: list[float], correct: list[bool], bins: int 
 
 def run(out: Path = dataset.DEFAULT_OUT, seed: int = dataset.DEFAULT_SEED, total: int = dataset.DEFAULT_TOTAL,
         model_path: Path = MODEL_PATH, calibration: Calibration | None = None, workers: int | None = None,
-        limit: int | None = None) -> tuple[dict, Calibration]:
+        limit: int | None = None, threshold: float | None = None) -> tuple[dict, Calibration]:
     """Score the trained classifier on the test split; returns (report, calibration used).
 
     Without a calibration, one is fitted on the validation split first.
@@ -133,7 +137,7 @@ def run(out: Path = dataset.DEFAULT_OUT, seed: int = dataset.DEFAULT_SEED, total
     labels = dataset.write_split(out, seed, total, splits, workers)
     if calibration is None:
         val = labels["val"]
-        calibration = fit_calibration(val, read_split(val, out, model_path, workers))
+        calibration = fit_calibration(val, read_split(val, out, model_path, workers), threshold)
     test = labels["test"][:limit]
     readings = read_split(test, out, model_path, workers)
     decisions = {lab["uid"]: decide(readings[lab["uid"]]["fields"], readings[lab["uid"]]["raw_confidence"],
@@ -177,7 +181,35 @@ def _pct(x: float) -> str:
     return f"{100 * x:.1f}%"
 
 
-def to_markdown(report: dict, baseline: dict | None = None) -> str:
+def flagged_called_valid(report: dict) -> int:
+    """Flagged forms (unsafe_dose, needs_clarification, expired) whose final answer is valid: the costly error."""
+    return sum(row["valid"] for true, row in report["confusion"].items() if true != "valid")
+
+
+def before_after(previous: dict, report: dict) -> list[str]:
+    """Markdown rows comparing an earlier report on the same test split with this one."""
+    def style(r, s, key="accuracy"):
+        return r["slices"]["style"][s][key]
+
+    def f3(x):
+        return f"{x:.3f}"
+
+    rows = [("Accuracy", previous["accuracy"], report["accuracy"], _pct),
+            ("Macro F1", previous["macro_f1"], report["macro_f1"], f3),
+            ("Accuracy, printed", style(previous, "printed"), style(report, "printed"), _pct),
+            ("Accuracy, handwriting-style", style(previous, "handwritten"), style(report, "handwritten"), _pct)]
+    rows += [(f"F1 `{c}`", previous["classes"][c]["f1"], report["classes"][c]["f1"], f3) for c in CLASSES]
+    rows += [("Recall `unsafe_dose`", previous["classes"]["unsafe_dose"]["recall"],
+              report["classes"]["unsafe_dose"]["recall"], f3),
+             ("Flagged forms predicted `valid`", flagged_called_valid(previous), flagged_called_valid(report), str),
+             ("Calibration: ECE / Brier", (previous["calibration"]["ece"], previous["calibration"]["brier"]),
+              (report["calibration"]["ece"], report["calibration"]["brier"]), lambda x: f"{x[0]:.3f} / {x[1]:.3f}")]
+    rows += [(f"Field `{f}` exact", previous["fields"][f], report["fields"][f], _pct)
+             for f in ("strength", "dose", "frequency", "date")]
+    return ["| Metric | Before | After |", "|---|---:|---:|"] + [f"| {n} | {fmt(a)} | {fmt(b)} |" for n, a, b, fmt in rows]
+
+
+def to_markdown(report: dict, baseline: dict | None = None, previous: dict | None = None) -> str:
     meta = report["meta"]
     cal = report["calibration"]
     lines = [
@@ -200,6 +232,10 @@ def to_markdown(report: dict, baseline: dict | None = None) -> str:
         f"{_pct(report['abstain']['answered_accuracy'])}.",
         "",
     ]
+    if previous:
+        lines += ["## Before and after the constrained re-reads (same 450 test images)", "",
+                  "Before: the reader as merged in PR #62 (same weights, no re-reads, its calibration). After: this "
+                  "version, calibration refitted on validation.", ""] + before_after(previous, report) + [""]
     if baseline:
         lines += ["## Against the rules-only baseline (same 450 test images)", "",
                   "| Metric | Rules-only (B1, Tesseract) | Trained reader + rules | + abstain path (final) |",
@@ -238,8 +274,8 @@ def to_markdown(report: dict, baseline: dict | None = None) -> str:
     lines += ["", "## Confidence calibration", "",
               "Confidence is the isotonic-calibrated probability that the rules' label on the read fields is right "
               f"(fitted on the {cal['fitted'].get('n', '?')} validation images, never on test). Below "
-              f"{cal['threshold']:.2f} the answer is `needs_clarification` with reason \"low confidence\"; the "
-              "threshold maximised validation macro F1 (highest among ties). Below the lowest raw confidence seen on "
+              f"{cal['threshold']:.2f} the answer is `needs_clarification` with reason \"low confidence\"; threshold "
+              f"{cal['fitted'].get('selected_by', 'chosen on validation')}. Below the lowest raw confidence seen on "
               "validation the map falls linearly to 0, so an unfamiliar image abstains.", "",
               f"Test: expected calibration error {cal['ece']:.3f} ({ECE_BINS} bins), Brier score {cal['brier']:.3f}.",
               "", "| Confidence bin | Images | Mean confidence | Accuracy |", "|---|---:|---:|---:|"]
@@ -279,17 +315,21 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--model", type=Path, default=MODEL_PATH)
     parser.add_argument("--use-committed", action="store_true", help="use reader_calibration.json, skip validation")
     parser.add_argument("--fit-calibration", action="store_true", help="write the fitted calibration file")
+    parser.add_argument("--threshold", type=float, default=None, help="keep this abstain threshold when fitting")
     parser.add_argument("--baseline", type=Path, default=None, help="rules-only report JSON for the comparison")
+    parser.add_argument("--previous", type=Path, default=None, help="an earlier trained report JSON (before/after)")
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--report", type=Path, default=None)
     parser.add_argument("--json", type=Path, default=None)
     args = parser.parse_args(argv)
     calibration = Calibration.load(CALIBRATION_PATH) if args.use_committed else None
-    report, used = run(args.out, args.seed, args.total, args.model, calibration, args.workers)
+    report, used = run(args.out, args.seed, args.total, args.model, calibration, args.workers,
+                       threshold=args.threshold)
     if args.fit_calibration and not args.use_committed:
         used.save(CALIBRATION_PATH)
     baseline = json.loads(args.baseline.read_text()) if args.baseline else None
-    md = to_markdown(report, baseline)
+    previous = json.loads(args.previous.read_text()) if args.previous else None
+    md = to_markdown(report, baseline, previous)
     if args.report:
         args.report.write_text(md)
     if args.json:
