@@ -111,6 +111,27 @@ async def get_session():
 SCHEDULING_COLUMN_DDL = (
     "ALTER TABLE scheduling_recommendations ADD COLUMN IF NOT EXISTS reason_category VARCHAR(30)",)
 
+# Sign-up and invited staff usernames are email addresses (up to 254), so every column that stores one is
+# VARCHAR(254); tables created before that had VARCHAR(100). Only a narrower column is altered, so a restart
+# takes no lock on these tables, and widening a VARCHAR rewrites no rows.
+ACCOUNT_NAME_COLUMNS = (("patient_accounts", "username"), ("care_team", "staff_username"),
+                        ("scheduling_recommendations", "actioned_by"), ("hitl_actions", "clinician_username"),
+                        ("audit_log", "username"), ("approval_flags", "flagged_by"),
+                        ("refill_flags", "flagged_by"), ("scheduled_visits", "scheduled_by"))
+ACCOUNT_NAME_LEN = 254
+
+
+def widen_account_names(conn) -> list[str]:
+    """Sync connection (run_sync). Returns the "table.column" names it widened."""
+    narrow = conn.execute(text(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND character_maximum_length < :n "
+        "AND (table_name || '.' || column_name) = ANY(:cols)"),
+        {"n": ACCOUNT_NAME_LEN, "cols": [f"{t}.{c}" for t, c in ACCOUNT_NAME_COLUMNS]}).all()
+    for table, column in narrow:
+        conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN {column} TYPE VARCHAR({ACCOUNT_NAME_LEN})"))
+    return [f"{t}.{c}" for t, c in narrow]
+
 
 async def init_db():
     engine = get_async_engine()
@@ -122,6 +143,7 @@ async def init_db():
         # create_all adds no columns to an existing table: the approval columns are added here
         for stmt in SCHEDULING_COLUMN_DDL:
             await conn.execute(text(stmt))
+        await conn.run_sync(widen_account_names)
     # PC-R1: number any patient without an MRN (a no-op once every patient has one)
     from app.data.assign_mrn import assign_mrns
     async with engine.begin() as conn:

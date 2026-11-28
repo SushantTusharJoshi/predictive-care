@@ -15,7 +15,7 @@ class ApprovalFlag(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     recommendation_id = Column(UUID(as_uuid=True), ForeignKey("scheduling_recommendations.recommendation_id",
                                                               ondelete="CASCADE"), nullable=False)
-    flagged_by = Column(String(100), nullable=False)
+    flagged_by = Column(String(254), nullable=False)
     reason = Column(Text, nullable=False)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     resolved_at = Column(DateTime)

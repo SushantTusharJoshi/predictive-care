@@ -1,7 +1,8 @@
 """Postgres implementations for password reset and patient notifications.
 
     SqlResetStore              password_resets
-    SqlNotificationSource      reads scheduling_recommendations, medications and patient_accounts (read-only)
+    SqlNotificationSource      reads scheduling_recommendations, scheduled_visits, medications and
+                               patient_accounts (read-only)
     SqlNotificationLog         notification_log (INSERT ... ON CONFLICT DO NOTHING claims a send)
     SqlPreferenceStore         notification_preferences
 
@@ -64,21 +65,18 @@ class SqlResetStore:
                 .where(PasswordReset.email_ref == email_ref, PasswordReset.created_at > since))).scalar() or 0
 
 
-# The coordinator's booked date, when the scheduling work has added it; recommended_window_start otherwise.
-_HAS_SCHEDULED_FOR = text(
-    "SELECT 1 FROM information_schema.columns "
-    "WHERE table_name = 'scheduling_recommendations' AND column_name = 'scheduled_for' LIMIT 1")
-
-_APPOINTMENTS = """
+# The coordinator's booked date (scheduled_visits, PC #47) when there is one; recommended_window_start otherwise.
+_APPOINTMENTS = text("""
 SELECT r.recommendation_id, r.patient_id, r.recommended_visit_type AS visit_type,
        r.recommended_window_start AS window_start, r.recommended_window_end AS window_end,
-       {visit} AS visit_date, a.email
+       COALESCE(v.visit_date, r.recommended_window_start) AS visit_date, a.email
 FROM scheduling_recommendations r
 JOIN patient_accounts a ON a.patient_id = r.patient_id
+LEFT JOIN scheduled_visits v ON v.recommendation_id = r.recommendation_id
 WHERE r.status = 'approved' AND a.email IS NOT NULL AND a.email_verified_at IS NOT NULL
-  AND {visit} BETWEEN :start AND :end
+  AND COALESCE(v.visit_date, r.recommended_window_start) BETWEEN :start AND :end
 ORDER BY visit_date, r.recommendation_id
-"""
+""")
 
 _DOSES = text("""
 SELECT m.medication_id, m.patient_id, m.medication_name, m.dosage, m.reminder_time_1, m.reminder_time_2, a.email
@@ -93,11 +91,7 @@ ORDER BY m.medication_id
 class SqlNotificationSource:
     async def approved_appointments(self, start: date, end: date) -> list[AppointmentDue]:
         async with get_session() as session:
-            has_scheduled = (await session.execute(_HAS_SCHEDULED_FOR)).first() is not None
-            visit = "COALESCE(r.scheduled_for, r.recommended_window_start)" if has_scheduled \
-                else "r.recommended_window_start"
-            rows = (await session.execute(text(_APPOINTMENTS.format(visit=visit)),
-                                          {"start": start, "end": end})).all()
+            rows = (await session.execute(_APPOINTMENTS, {"start": start, "end": end})).all()
         return [AppointmentDue(recommendation_id=str(r.recommendation_id), patient_id=str(r.patient_id),
                                email=r.email, visit_type=r.visit_type, visit_date=r.visit_date,
                                window_start=r.window_start, window_end=r.window_end) for r in rows]

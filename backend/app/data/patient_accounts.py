@@ -21,7 +21,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import null, or_, select, text
 from sqlalchemy.exc import IntegrityError
 
 import app.data.models_onboarding  # noqa: F401  registers email_verifications before init_db's create_all
@@ -120,7 +120,9 @@ class SqlPatientAccounts:
                 session.add(Patient(patient_id=pid, mrn=mrn, source="signup",
                                     first_name=profile.first_name or "", last_name=profile.last_name or "",
                                     date_of_birth=dob, age=age_on(dob, now.date()) if dob else None,
-                                    phone=profile.phone, smoker=None, n_sdoh_risks=None, sdoh_risk_factors=None))
+                                    phone=profile.phone,
+                                    # null(): a plain None lets the column defaults (False, 0) fill in
+                                    smoker=null(), n_sdoh_risks=null(), sdoh_risk_factors=null()))
                 await session.flush()
                 for username, role in team_for(str(pid)):
                     session.add(CareTeam(patient_id=pid, staff_username=username, role=role))

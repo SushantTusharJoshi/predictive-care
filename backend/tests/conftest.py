@@ -1,6 +1,19 @@
-"""Shared fixtures for integration tests."""
+"""Shared fixtures for integration tests.
 
+Postgres tests: mark them `@pytest.mark.postgres` (or `pytestmark = pytest.mark.postgres`). They run only when
+PC_TEST_DATABASE_URL points at a throwaway Postgres (any driver in the URL; for example
+postgresql://postgres@localhost:5432/postgres), and are skipped otherwise. The role in that URL must be able to
+create databases: `pg_db` and `pg_fresh_url` create one per test and drop it afterwards, so tests never share
+tables. CI runs them in the test-postgres job:
+
+    PC_TEST_DATABASE_URL=postgresql://... python -m pytest tests/ -m postgres
+"""
+
+import asyncio
+import os
+import uuid
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -10,6 +23,21 @@ import app.data.database_pg as _db_mod
 
 ALL_DEMO_ACCOUNTS = ("admin,physician,dr.patel,nurse,rn.williams,coordinator,pharmacist,ph.chen,"
                      "patient1,patient2,patient3")
+
+PG_URL = os.getenv("PC_TEST_DATABASE_URL", "")
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "postgres: needs a real Postgres (PC_TEST_DATABASE_URL); skipped without one")
+
+
+def pytest_collection_modifyitems(config, items):
+    if PG_URL:
+        return
+    skip = pytest.mark.skip(reason="set PC_TEST_DATABASE_URL to a throwaway Postgres to run")
+    for item in items:
+        if item.get_closest_marker("postgres"):
+            item.add_marker(skip)
 
 
 @pytest.fixture(autouse=True)
@@ -23,10 +51,12 @@ def _demo_accounts_act_as_their_role(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _care_team_lookups(monkeypatch):
+def _care_team_lookups(monkeypatch, request):
     """The database is mocked, so the PC-R1 lookups are too: by default every staff account is on every
     patient's care team and recommendations belong to patient ...001. tests/test_visibility.py replaces
-    these with a real care-team map to check scoping."""
+    these with a real care-team map to check scoping. Postgres tests keep the real lookups."""
+    if request.node.get_closest_marker("postgres"):
+        return
     monkeypatch.setattr(_db_mod, "care_team_has", AsyncMock(return_value=True))
     monkeypatch.setattr(_db_mod, "account_patient_id", AsyncMock(return_value=None))
     monkeypatch.setattr(_db_mod, "recommendation_patient_id",
@@ -36,6 +66,68 @@ def _care_team_lookups(monkeypatch):
     monkeypatch.setattr("app.main.get_upcoming_visits", AsyncMock(return_value=[]))
     monkeypatch.setattr("app.main.get_patient_refills", AsyncMock(return_value=[]))
     monkeypatch.setattr("app.main.ensure_care_team", AsyncMock())
+
+
+def pg_urls(url: str) -> SimpleNamespace:
+    """The same database as an async (asyncpg) and a sync (psycopg) SQLAlchemy URL."""
+    from sqlalchemy import make_url
+
+    base = make_url(url)
+    return SimpleNamespace(async_url=base.set(drivername="postgresql+asyncpg"),
+                           sync_url=base.set(drivername="postgresql+psycopg"))
+
+
+@pytest.fixture()
+def pg_fresh_url():
+    """A new, empty database on the PC_TEST_DATABASE_URL server, dropped after the test. Yields its sync URL."""
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.pool import NullPool
+
+    server = pg_urls(PG_URL).sync_url
+    name = f"pc_test_{uuid.uuid4().hex[:12]}"
+    admin = create_engine(server, poolclass=NullPool, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    try:
+        yield server.set(database=name)
+    finally:
+        with admin.connect() as conn:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+def run_init_db() -> None:
+    """The API's startup schema step (app.main lifespan): create_all plus the idempotent migrations."""
+    import app.main  # noqa: F401  registers every table on Base, as the running API does
+
+    asyncio.run(_db_mod.init_db())
+
+
+@pytest.fixture()
+def pg_db(pg_fresh_url, monkeypatch):
+    """A fresh database with the schema the API creates at startup; app.data.database_pg points at it.
+
+    Engines use NullPool, so each asyncio.run() in a test opens its own connections. Yields a namespace with
+    `sync` (a sync engine), `run` (asyncio.run) and `init_db` (run the startup step again).
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import NullPool
+
+    urls = pg_urls(pg_fresh_url.render_as_string(hide_password=False))
+    async_engine = create_async_engine(urls.async_url, poolclass=NullPool)
+    sync_engine = create_engine(urls.sync_url, poolclass=NullPool)
+    monkeypatch.setattr(_db_mod, "_async_engine", async_engine)
+    monkeypatch.setattr(_db_mod, "_async_session_factory",
+                        async_sessionmaker(async_engine, class_=AsyncSession, expire_on_commit=False))
+    monkeypatch.setattr(_db_mod, "_sync_engine", sync_engine)
+    monkeypatch.setattr(_db_mod, "_sync_session_factory", sessionmaker(bind=sync_engine))
+    run_init_db()
+    try:
+        yield SimpleNamespace(sync=sync_engine, run=asyncio.run, init_db=run_init_db)
+    finally:
+        sync_engine.dispose()
 
 
 @pytest.fixture()

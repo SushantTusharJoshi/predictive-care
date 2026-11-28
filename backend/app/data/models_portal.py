@@ -17,7 +17,7 @@ class RefillFlag(Base):
     medication_name = Column(String(200), nullable=False)
     issue = Column(String(30), nullable=False)
     note = Column(Text)
-    flagged_by = Column(String(100), nullable=False)
+    flagged_by = Column(String(254), nullable=False)
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     resolved_at = Column(DateTime)
     __table_args__ = (Index("ix_refill_flags_patient", "patient_id"), Index("ix_refill_flags_open", "resolved_at"))
@@ -29,5 +29,5 @@ class ScheduledVisit(Base):
     recommendation_id = Column(UUID(as_uuid=True), ForeignKey("scheduling_recommendations.recommendation_id",
                                                               ondelete="CASCADE"), primary_key=True)
     visit_date = Column(Date, nullable=False)
-    scheduled_by = Column(String(100), nullable=False)
+    scheduled_by = Column(String(254), nullable=False)
     scheduled_at = Column(DateTime, server_default=func.now(), nullable=False)

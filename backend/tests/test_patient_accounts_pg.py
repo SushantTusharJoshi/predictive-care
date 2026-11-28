@@ -1,10 +1,8 @@
-"""SqlPatientAccounts and the login lookup on a real Postgres (PC_TEST_PG_URL, a throwaway database).
+"""SqlPatientAccounts and the login lookup on a real Postgres (PC_TEST_DATABASE_URL, see tests/conftest.py).
 
-Skipped in CI, which has no database; run locally with for example
-PC_TEST_PG_URL=postgresql://localhost/pc_throwaway python -m pytest tests/test_patient_accounts_pg.py
+Each test gets its own empty database (pg_fresh_url): the fixture builds the older patient_accounts shape there.
 """
 import asyncio
-import os
 import uuid
 
 import pytest
@@ -16,21 +14,23 @@ from sqlalchemy.pool import NullPool
 import app.data.database_pg as db
 from app.data import patient_accounts as pa
 from app.data.models_pg import Base, Patient, PatientAccount
+from app.data.models_staff import StaffAccount
 from app.services.auth import pwd_ctx
 from app.services.onboarding import EmailAlreadyLinked, PatientAlreadyClaimed
 
-URL = os.getenv("PC_TEST_PG_URL", "")
-pytestmark = pytest.mark.skipif(not URL, reason="PC_TEST_PG_URL is not set")
+pytestmark = pytest.mark.postgres
 P1, P2 = str(uuid.UUID(int=1)), str(uuid.UUID(int=2))
 
 
 @pytest.fixture()
-def pg(monkeypatch):
-    sync = create_engine(db.sync_url(URL), poolclass=NullPool)
+def pg(monkeypatch, pg_fresh_url):
+    url = pg_fresh_url.render_as_string(hide_password=False)
+    sync = create_engine(url, poolclass=NullPool)
     with sync.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS patient_accounts"))
         conn.execute(text("DROP TABLE IF EXISTS patients CASCADE"))
-        Base.metadata.create_all(conn, tables=[Patient.__table__])
+        # staff_accounts too: is_email_linked checks invited staff logins (PR #54)
+        Base.metadata.create_all(conn, tables=[Patient.__table__, StaffAccount.__table__])
         # the older patient_accounts shape: no password_hash, no unique patient_id
         conn.execute(text("CREATE TABLE patient_accounts (username VARCHAR(100) PRIMARY KEY, patient_id UUID NOT NULL "
                           "REFERENCES patients(patient_id), email VARCHAR(254) UNIQUE, email_verified_at TIMESTAMP, "
@@ -41,7 +41,7 @@ def pg(monkeypatch):
                                                        "last_name": "L", "mrn": f"PC-{pid[-7:]}"}])
         pa.ensure_schema(conn)
         pa.ensure_schema(conn)  # idempotent
-    async_url = "postgresql+asyncpg://" + db.sync_url(URL).split("://", 1)[1]
+    async_url = pg_fresh_url.set(drivername="postgresql+asyncpg")
 
     def session_factory():
         return async_sessionmaker(create_async_engine(async_url, poolclass=NullPool), class_=AsyncSession,
