@@ -44,7 +44,7 @@ jobs:
           ENVIRONMENT: "test"
       - name: TEMP preprocessing experiment
         if: ${{ !cancelled() }}
-        timeout-minutes: 12
+        timeout-minutes: 10
         run: python -u rx_experiment.py "$RUNNER_TEMP/rxx"
       - name: Rules-only eval on the 3000-image split (test split)
         if: ${{ !cancelled() }}
