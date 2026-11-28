@@ -157,7 +157,7 @@ describe('/signup/complete', () => {
     render(<CompletePage />);
     await screen.findByRole('heading', { name: 'Set your password' });
     fill('short');
-    expect((await screen.findByRole('alert')).textContent).toMatch(/at least 10/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/at least 12/);
     fill('a-long-demo-password', 'a-different-password');
     expect((await screen.findByRole('alert')).textContent).toMatch(/do not match/);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -176,12 +176,59 @@ describe('/signup/complete', () => {
     await waitFor(() => expect(screen.getAllByRole('link', { name: 'Start again' }).length).toBe(2));
   });
 
-  it('says when no demo patient record is free', async () => {
+  it('labels every profile field optional and sends only the filled ones', async () => {
     sessionStorage.setItem(TOKEN_KEY, TOKEN);
-    mockFetch(409, { status: 'unavailable', message: 'No demo patient record is free right now.' });
+    const fetchMock = mockFetch(400, { status: 'invalid_or_expired' });
+    render(<CompletePage />);
+    await screen.findByRole('heading', { name: 'Set your password' });
+    for (const label of ['First name (optional)', 'Last name (optional)', 'Date of birth (optional)',
+      'Phone (optional)', 'Visit type (optional)', 'Visit date (optional)']) {
+      expect(screen.getByLabelText(label)).toBeTruthy();
+    }
+    expect(screen.getByText('Upcoming visit (if any)')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('First name (optional)'), { target: { value: "Ana O'Neil" } });
+    fill('a-long-demo-password');
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse(String(call(fetchMock as any, 0).init.body)))
+      .toEqual({ token: TOKEN, password: 'a-long-demo-password', first_name: "Ana O'Neil" });
+  });
+
+  it('shows inline field errors and does not call the API', async () => {
+    sessionStorage.setItem(TOKEN_KEY, TOKEN);
+    const fetchMock = mockFetch(200, {});
+    render(<CompletePage />);
+    await screen.findByRole('heading', { name: 'Set your password' });
+    fireEvent.change(screen.getByLabelText('First name (optional)'), { target: { value: 'J0rdan' } });
+    fireEvent.change(screen.getByLabelText('Phone (optional)'), { target: { value: '12' } });
+    fireEvent.change(screen.getByLabelText('Date of birth (optional)'), { target: { value: '2999-01-01' } });
+    fireEvent.change(screen.getByLabelText('Visit date (optional)'), { target: { value: '2000-01-01' } });
+    fill('a-long-demo-password');
+    expect(await screen.findByText(/letters, spaces, hyphens and apostrophes/)).toBeTruthy();
+    expect(screen.getByText(/7 to 15 digits/)).toBeTruthy();
+    expect(screen.getByText(/cannot be in the future/)).toBeTruthy();
+    expect(screen.getByText(/cannot be in the past/)).toBeTruthy();
+    expect(screen.getByLabelText('First name (optional)').getAttribute('aria-invalid')).toBe('true');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('asks for a visit type when only a visit date is given', async () => {
+    sessionStorage.setItem(TOKEN_KEY, TOKEN);
+    const fetchMock = mockFetch(200, {});
+    render(<CompletePage />);
+    await screen.findByRole('heading', { name: 'Set your password' });
+    const soon = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+    fireEvent.change(screen.getByLabelText('Visit date (optional)'), { target: { value: soon } });
+    fill('a-long-demo-password');
+    expect(await screen.findByText('Choose a visit type for this date.')).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the server field errors from a 422', async () => {
+    sessionStorage.setItem(TOKEN_KEY, TOKEN);
+    mockFetch(422, { status: 'invalid', errors: { last_name: 'Last name must be 1 to 50 characters.' } });
     render(<CompletePage />);
     await screen.findByRole('heading', { name: 'Set your password' });
     fill('a-long-demo-password');
-    expect((await screen.findByRole('alert')).textContent).toBe('No demo patient record is free right now.');
+    expect(await screen.findByText('Last name must be 1 to 50 characters.')).toBeTruthy();
   });
 });

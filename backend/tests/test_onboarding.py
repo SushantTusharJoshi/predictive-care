@@ -13,7 +13,6 @@ from app.services.email_sender import ConsoleEmailSender
 from app.services.onboarding import RateLimited, SignupProfile
 from tests.onboarding_fakes import (
     SYNTHETIC_PATIENTS,
-    InMemoryPatientDirectory,
     make_service,
     token_from,
 )
@@ -104,7 +103,7 @@ def test_malformed_email_rejected(bad):
         run(service.start_signup(bad))
 
 
-# --- linking an existing synthetic patient ---
+# --- creating the person's own patient row (nothing claimed, nothing prefilled) ---
 
 def verified(service, parts, email=EMAIL):
     _, token = started(service, parts, email=email)
@@ -112,38 +111,62 @@ def verified(service, parts, email=EMAIL):
     return token
 
 
-def test_complete_links_lowest_unclaimed_patient_and_returns_its_mrn():
-    service, parts = make_service()
-    before = parts["patients"].snapshot()
-    result = run(service.complete_signup(verified(service, parts), SignupProfile(display_name="Jordan")))
-    assert result.ok and result.status == "linked"
-    assert result.mrn == "PC-0000001"
-    assert parts["accounts"].by_email == {NORMAL: "00000000-0000-4000-8000-000000000001"}
-    assert parts["patients"].snapshot() == before  # no patient rows created
+def _new_rows(parts):
+    return {pid: row for pid, row in parts["accounts"].patients.items() if row["source"] == "signup"}
 
 
-def test_second_account_gets_the_next_patient():
+def test_complete_creates_exactly_one_new_patient_with_mrn_and_care_team():
     service, parts = make_service()
-    run(service.complete_signup(verified(service, parts, "one@example.org")))
-    result = run(service.complete_signup(verified(service, parts, "two@example.org")))
-    assert result.mrn == "PC-0000002"
-    assert len(set(parts["accounts"].by_email.values())) == 2
+    before = {pid: dict(row) for pid, row in parts["accounts"].patients.items()}
+    result = run(service.complete_signup(verified(service, parts), SignupProfile(first_name="Jordan")))
+    assert result.ok and result.status == "created"
+    new = _new_rows(parts)
+    assert len(new) == 1
+    (pid, row), = new.items()
+    assert pid not in {p.patient_id for p in SYNTHETIC_PATIENTS}
+    assert result.patient_id == pid and result.mrn == row["mrn"] == "PC-0000004"  # next after the highest MRN
+    assert parts["accounts"].by_email == {NORMAL: pid}
+    # every existing patient is untouched and nothing was copied from one
+    assert {k: v for k, v in parts["accounts"].patients.items() if k != pid} == before
+    assert row == {"mrn": "PC-0000004", "source": "signup", "first_name": "Jordan", "last_name": "",
+                   "date_of_birth": None, "phone": None}
+    roles = sorted(r for p, _, r in parts["accounts"].care_team if p == pid)
+    assert roles == ["coordinator", "nurse", "pharmacist", "physician"]
+    assert parts["accounts"].visits == []
+
+
+def test_complete_stores_the_entered_visit():
+    from datetime import date
+    service, parts = make_service()
+    run(service.complete_signup(verified(service, parts), SignupProfile(visit_type="telehealth",
+                                                                        visit_date=date(2026, 12, 3))))
+    (pid,) = _new_rows(parts)
+    assert parts["accounts"].visits == [{"patient_id": pid, "visit_type": "telehealth",
+                                         "visit_date": date(2026, 12, 3)}]
+
+
+def test_second_account_gets_its_own_new_patient():
+    service, parts = make_service()
+    first = run(service.complete_signup(verified(service, parts, "one@example.org")))
+    second = run(service.complete_signup(verified(service, parts, "two@example.org")))
+    assert (first.mrn, second.mrn) == ("PC-0000004", "PC-0000005")
+    assert len(_new_rows(parts)) == 2 and len(set(parts["accounts"].by_email.values())) == 2
 
 
 def test_complete_needs_verify_first():
     service, parts = make_service()
     _, token = started(service, parts)
     assert run(service.complete_signup(token)).status == "invalid_or_expired"
-    assert parts["accounts"].by_email == {}
+    assert parts["accounts"].by_email == {} and not _new_rows(parts)
 
 
 def test_complete_is_once_per_email():
     service, parts = make_service()
     token = verified(service, parts)
-    assert run(service.complete_signup(token)).status == "linked"
+    assert run(service.complete_signup(token)).status == "created"
     again = run(service.complete_signup(token))
     assert not again.ok and again.status == "invalid_or_expired"
-    assert len(parts["accounts"].by_email) == 1
+    assert len(parts["accounts"].by_email) == 1 and len(_new_rows(parts)) == 1
 
 
 def test_complete_window_closes():
@@ -153,19 +176,24 @@ def test_complete_window_closes():
     assert run(service.complete_signup(token)).status == "invalid_or_expired"
 
 
-def test_no_unclaimed_patient_left_creates_nothing():
-    service, parts = make_service(patients=InMemoryPatientDirectory(SYNTHETIC_PATIENTS[:1]))
-    run(service.complete_signup(verified(service, parts, "one@example.org")))
-    result = run(service.complete_signup(verified(service, parts, "two@example.org")))
-    assert result.status == "no_unclaimed_patient"
-    assert parts["patients"].snapshot() == SYNTHETIC_PATIENTS[:1]
+def test_signup_write_creates_no_clinical_rows():
+    """The only Postgres writer of sign-up patients adds patients, care_team, signup_visits and
+    patient_accounts rows; no clinical model is ever constructed there."""
+    import inspect
+
+    from app.data.patient_accounts import SqlPatientAccounts
+    src = inspect.getsource(SqlPatientAccounts.create_signup_patient)
+    for model in ("AdherenceEvent", "Encounter", "Medication", "Diagnosis", "LabResult", "Vital", "TrustScore",
+                  "PharmacyRefill", "SchedulingRecommendation", "ReminderLog"):
+        assert model not in src, model
+    assert 'source="signup"' in src and "team_for" in src and "patient_mrn_seq" in src and "format_mrn" in src
 
 
-def test_onboarding_code_never_creates_patients():
+def test_onboarding_service_never_claims_existing_patients():
     app_dir = Path(__file__).resolve().parents[1] / "app"
     for rel in ("services/onboarding.py", "routers/onboarding.py", "data/onboarding_store.py"):
         src = (app_dir / rel).read_text()
-        assert "create_patient" not in src and "INSERT INTO patients" not in src.upper()
+        assert "claimed_patient_ids" not in src and "unclaimed" not in src.replace("no unclaimed", "")
         assert "Patient(" not in src
 
 
@@ -207,7 +235,7 @@ def test_no_email_or_token_in_logs_or_audit(caplog):
     for r in results:
         audit = repr(r.audit()).lower()
         assert NORMAL not in audit and token.lower() not in audit
-    assert results[-1].audit()["event"] == "onboarding.complete" and results[-1].audit()["mrn"] == "PC-0000001"
+    assert results[-1].audit()["event"] == "onboarding.complete" and results[-1].audit()["mrn"] == "PC-0000004"
 
 
 # --- routes ---
@@ -232,16 +260,19 @@ def test_routes_full_flow(api):
     token = r.json()["verification_link"].split("token=", 1)[1]
     r = c.get("/onboarding/verify", params={"token": token})
     assert r.status_code == 200 and r.json()["status"] == "verified"
-    r = c.post("/onboarding/complete", json={"token": token, "password": PASSWORD, "display_name": "  Jordan   T "})
+    r = c.post("/onboarding/complete", json={"token": token, "password": PASSWORD, "first_name": "  Jordan  ",
+                                             "last_name": "O'Neil-Smith"})
     assert r.status_code == 200
     body = r.json()
-    assert body["mrn"] == "PC-0000001" and body["display_name"] == "Jordan T"
+    assert body["mrn"] == "PC-0000004" and body["status"] == "created"
+    (row,) = [r for r in parts["accounts"].patients.values() if r["source"] == "signup"]
+    assert (row["first_name"], row["last_name"]) == ("Jordan", "O'Neil-Smith")
     assert "patient_id" not in body and "password" not in repr(body)
     stored = parts["accounts"].password_hash[NORMAL]
     assert stored.startswith("$2") and PASSWORD not in stored
 
 
-@pytest.mark.parametrize("password", ["short", " " * 12, "x" * 73, "\u00e9" * 37])
+@pytest.mark.parametrize("password", ["short", "elevenchars", " " * 12, "x" * 73, "\u00e9" * 37])
 def test_complete_rejects_weak_or_overlong_passwords(api, password):
     c, parts = api
     r = c.post("/onboarding/complete", json={"token": "A" * 43, "password": password})

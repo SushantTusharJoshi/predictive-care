@@ -746,10 +746,28 @@ async def get_upcoming_visits(patient_id: str, limit: int = 20) -> list[dict]:
             .where(SchedulingRecommendation.patient_id == pid,
                    SchedulingRecommendation.status.in_(("approved", "modified", "pending")))
             .order_by(SchedulingRecommendation.recommended_window_start).limit(limit))
-        return [{"recommendation_id": str(r.recommendation_id), "visit_type": r.recommended_visit_type,
-                 "window_start": str(r.recommended_window_start), "window_end": str(r.recommended_window_end),
-                 "status": r.status, "visit_date": str(visit_date) if visit_date else None}
-                for r, visit_date in result]
+        booked = [{"recommendation_id": str(r.recommendation_id), "visit_type": r.recommended_visit_type,
+                   "window_start": str(r.recommended_window_start), "window_end": str(r.recommended_window_end),
+                   "status": r.status, "visit_date": str(visit_date) if visit_date else None}
+                  for r, visit_date in result]
+    return (await signup_visits_for([pid])).get(str(pid), []) + booked
+
+
+async def signup_visits_for(patient_ids: list) -> dict[str, list[dict]]:
+    """Upcoming visits people entered at sign-up (signup_visits), today or later, per patient."""
+    if not patient_ids:
+        return {}
+    from app.data.models_onboarding import SignupVisit
+    async with get_session() as session:
+        rows = await session.execute(select(SignupVisit).where(SignupVisit.patient_id.in_(patient_ids),
+                                                               SignupVisit.visit_date >= date.today())
+                                     .order_by(SignupVisit.visit_date))
+        out: dict[str, list[dict]] = {}
+        for v in rows.scalars():
+            out.setdefault(str(v.patient_id), []).append({
+                "recommendation_id": None, "visit_type": v.visit_type, "window_start": None, "window_end": None,
+                "status": "self_reported", "visit_date": str(v.visit_date)})
+        return out
 
 
 async def get_patient_refills(patient_id: str, limit: int = 20) -> list[dict]:

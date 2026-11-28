@@ -47,6 +47,11 @@ class Patient(Base):
     n_sdoh_risks = Column(Integer, default=0)
     sdoh_risk_factors = Column(JSON, default=[])
     adherence_archetype = Column(String(30))
+    # Email sign-up: 'signup' rows are real people who registered themselves; everything else is 'synthetic'.
+    # Training, drift, the recommendation seed and the outcome rearrangement read synthetic rows only.
+    # Both columns are added to an older table by app.data.patient_accounts.ensure_schema.
+    source = Column(String(20), nullable=False, server_default="synthetic")
+    phone = Column(String(20))
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 

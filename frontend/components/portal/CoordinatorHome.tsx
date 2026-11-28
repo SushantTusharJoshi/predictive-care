@@ -41,7 +41,7 @@ export default function CoordinatorHome({ me }: { me: Me }) {
                 <td>
                   {(p.upcoming_visits || []).length === 0 && <span style={{ color: 'var(--tx3)' }}>None</span>}
                   {(p.upcoming_visits || []).map((v: any) => (
-                    <Visit key={v.recommendation_id} visit={v} mrn={p.mrn} canSchedule={canSchedule} />
+                    <Visit key={v.recommendation_id || `self-${v.visit_type}-${v.visit_date}`} visit={v} mrn={p.mrn} canSchedule={canSchedule} />
                   ))}
                 </td>
               </tr>
@@ -75,7 +75,9 @@ function Visit({ visit, mrn, canSchedule }: { visit: any; mrn: string; canSchedu
   return (
     <div style={{ marginBottom: 6 }}>
       <div style={{ textTransform: 'capitalize' }}>
-        {pretty(visit.visit_type)} <span style={{ color: 'var(--tx3)' }}>({visit.window_start} to {visit.window_end})</span>
+        {pretty(visit.visit_type)} <span style={{ color: 'var(--tx3)' }}>
+          {visit.status === 'self_reported' ? '(added by the patient at sign-up)' : `(${visit.window_start} to ${visit.window_end})`}
+        </span>
       </div>
       {!approved && <div style={{ color: 'var(--tx3)' }}>Awaiting clinician approval</div>}
       {approved && booked && <div>Booked for {booked}</div>}

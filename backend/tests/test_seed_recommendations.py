@@ -68,7 +68,11 @@ def store(monkeypatch):
         return {r["patient_id"] for r in rows if r["status"] == "pending"}
 
     monkeypatch.setattr(db, "create_scheduling_recommendation", create)
+    async def no_signups():
+        return set()
+
     monkeypatch.setattr(seed_mod, "pending_patient_ids", pending)
+    monkeypatch.setattr(seed_mod, "signup_patient_ids", no_signups)
     return rows
 
 

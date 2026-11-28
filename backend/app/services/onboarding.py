@@ -1,19 +1,20 @@
-"""Patient email onboarding: ask for an email, send a link, verify it, link one synthetic patient.
+"""Patient email onboarding: ask for an email, send a link, verify it, create the person's own patient row.
 
     start_signup(email, ip)      single-use token (only its sha256 is stored), 30 minute expiry,
                                  rate-limited per email and per IP, link sent through the EmailSender
     verify(token)                marks the email verified, once
-    complete_signup(token, ...)  links the verified email to ONE existing synthetic patient that no
-                                 account has claimed yet (lowest patient_id first) and returns its MRN.
-                                 No patient rows are created: the portal then shows that existing record.
+    complete_signup(token, ...)  creates ONE new patient row (patients.source = 'signup') holding only what
+                                 the person entered, with the next MRN and the seeded care team, links the
+                                 verified email to it and returns the MRN. No existing patient is claimed
+                                 and no clinical rows are created or copied.
 
 An address that already has an account gets the same public response as a new one (no
 token is stored and no mail is sent), so the endpoints cannot be used to enumerate accounts.
 
-The service talks to three small interfaces so it can be wired to the database later:
-VerificationStore (email_verifications), PatientDirectory (read-only patient ids) and
-PatientAccounts (the patient_accounts table, provided by the roles work). Log lines and
-audit dicts carry an email_ref pseudonym, never the address or the token.
+The service talks to two small interfaces: VerificationStore (email_verifications) and
+PatientAccounts (patients + care_team + patient_accounts + signup_visits, written in one
+transaction). Log lines and audit dicts carry an email_ref pseudonym, never the address,
+the token or any profile value (name, date of birth, phone).
 """
 from __future__ import annotations
 
@@ -26,7 +27,7 @@ import uuid
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
 from urllib.parse import urlencode
 
@@ -40,8 +41,6 @@ COMPLETE_WINDOW = timedelta(minutes=30)
 EMAIL_LIMIT, EMAIL_WINDOW = 3, timedelta(minutes=15)
 IP_LIMIT, IP_WINDOW = 10, timedelta(hours=1)
 MAX_EMAIL_LEN = 254
-PATIENT_PAGE = 200
-LINK_ATTEMPTS = 3
 
 _EMAIL = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
                     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
@@ -93,22 +92,15 @@ class PatientRef:
     mrn: str
 
 
-class PatientDirectory(Protocol):
-    async def patients(self, offset: int, limit: int) -> list[PatientRef]:
-        """Existing patients in a stable order (ascending patient_id). Read-only."""
-        ...
-
-
 class PatientAccounts(Protocol):
-    """Backed by the patient_accounts table (email UNIQUE, lowercased; email_verified_at; patient_id)."""
+    """Backed by patients, care_team, patient_accounts (email UNIQUE, lowercased) and signup_visits."""
 
     async def is_email_linked(self, email: str) -> bool: ...
-    async def claimed_patient_ids(self) -> set[str]: ...
-    async def link_patient_account(self, email: str, patient_id: str, password_hash: str | None = None) -> None:
-        """Write the patient_accounts row for a verified, lowercased email (email_verified_at = now).
+    async def create_signup_patient(self, email: str, profile: SignupProfile) -> PatientRef:
+        """In one transaction: a new patients row (source 'signup', only the entered fields, next MRN),
+        its care team, the optional upcoming visit and the patient_accounts row (email_verified_at = now).
 
-        Raise EmailAlreadyLinked if the email has an account, PatientAlreadyClaimed if the
-        patient does."""
+        Raise EmailAlreadyLinked if the email has an account."""
         ...
 
 
@@ -173,7 +165,14 @@ class OnboardingResult:
 
 @dataclass(frozen=True)
 class SignupProfile:
-    display_name: str | None = None
+    # All optional and already validated (app.services.signup_profile). Kept out of repr so they never
+    # reach a log line by accident.
+    first_name: str | None = field(default=None, repr=False)
+    last_name: str | None = field(default=None, repr=False)
+    date_of_birth: date | None = field(default=None, repr=False)
+    phone: str | None = field(default=None, repr=False)
+    visit_type: str | None = None
+    visit_date: date | None = field(default=None, repr=False)
     # bcrypt hash of the password chosen on /onboarding/complete; the plain password never reaches the service.
     password_hash: str | None = field(default=None, repr=False)
 
@@ -181,10 +180,10 @@ class SignupProfile:
 # --- service ---
 
 class OnboardingService:
-    def __init__(self, store: VerificationStore, patients: PatientDirectory, accounts: PatientAccounts,
+    def __init__(self, store: VerificationStore, accounts: PatientAccounts,
                  sender: EmailSender, verify_url: str, clock: Callable[[], datetime] = utcnow,
                  ip_limiter: SlidingWindowLimiter | None = None, email_limiter: SlidingWindowLimiter | None = None):
-        self.store, self.patients, self.accounts, self.sender = store, patients, accounts, sender
+        self.store, self.accounts, self.sender = store, accounts, sender
         self.verify_url = verify_url
         self.clock = clock
         self.ip_limiter = ip_limiter or SlidingWindowLimiter(IP_LIMIT, IP_WINDOW, clock)
@@ -261,37 +260,16 @@ class OnboardingService:
             return self._result(False, "invalid_or_expired", "onboarding.complete")
         ref = email_ref(record.email)
         common = {"email_ref": ref, "verification_id": record.id}
-        password_hash = profile.password_hash if profile else None
+        profile = profile or SignupProfile()
 
         async with self._link_lock:
             if await self.accounts.is_email_linked(record.email):
                 logger.info("onboarding.complete already_linked email_ref=%s", ref)
                 return self._result(False, "invalid_or_expired", "onboarding.complete", **common)
-            for _ in range(LINK_ATTEMPTS):
-                patient = await self._first_unclaimed()
-                if patient is None:
-                    logger.warning("onboarding.complete no_unclaimed_patient email_ref=%s", ref)
-                    return self._result(False, "no_unclaimed_patient", "onboarding.complete", **common)
-                try:
-                    await self.accounts.link_patient_account(record.email, patient.patient_id,
-                                                             password_hash=password_hash)
-                except PatientAlreadyClaimed:
-                    continue
-                except EmailAlreadyLinked:
-                    return self._result(False, "invalid_or_expired", "onboarding.complete", **common)
-                logger.info("onboarding.complete linked email_ref=%s verification_id=%s", ref, record.id)
-                return self._result(True, "linked", "onboarding.complete", mrn=patient.mrn,
-                                    patient_id=patient.patient_id, username=record.email, **common)
-        return self._result(False, "no_unclaimed_patient", "onboarding.complete", **common)
-
-    async def _first_unclaimed(self) -> PatientRef | None:
-        claimed = await self.accounts.claimed_patient_ids()
-        offset = 0
-        while True:
-            page = await self.patients.patients(offset, PATIENT_PAGE)
-            for patient in page:
-                if patient.patient_id not in claimed:
-                    return patient
-            if len(page) < PATIENT_PAGE:
-                return None
-            offset += PATIENT_PAGE
+            try:
+                patient = await self.accounts.create_signup_patient(record.email, profile)
+            except EmailAlreadyLinked:
+                return self._result(False, "invalid_or_expired", "onboarding.complete", **common)
+        logger.info("onboarding.complete created email_ref=%s verification_id=%s", ref, record.id)
+        return self._result(True, "created", "onboarding.complete", mrn=patient.mrn,
+                            patient_id=patient.patient_id, username=record.email, **common)

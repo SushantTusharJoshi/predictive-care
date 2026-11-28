@@ -7,12 +7,11 @@ from app.services.email_sender import SendResult, VerificationEmail
 from app.services.onboarding import (
     EmailAlreadyLinked,
     OnboardingService,
-    PatientAlreadyClaimed,
     PatientRef,
     VerificationRecord,
 )
 
-# Synthetic ids and MRNs, deliberately out of order to prove the pick sorts.
+# Existing synthetic patients; sign-up never claims or copies them.
 SYNTHETIC_PATIENTS = [
     PatientRef("00000000-0000-4000-8000-000000000003", "PC-0000003"),
     PatientRef("00000000-0000-4000-8000-000000000001", "PC-0000001"),
@@ -55,38 +54,43 @@ class InMemoryVerificationStore:
         return sum(1 for r in self.rows.values() if r.email == email and r.created_at > since)
 
 
-class InMemoryPatientDirectory:
-    def __init__(self, patients=None):
-        self._patients = list(patients if patients is not None else SYNTHETIC_PATIENTS)
-
-    def snapshot(self) -> list[PatientRef]:
-        return list(self._patients)
-
-    async def patients(self, offset: int, limit: int) -> list[PatientRef]:
-        ordered = sorted(self._patients, key=lambda p: p.patient_id)
-        return ordered[offset:offset + limit]
-
-
 class InMemoryPatientAccounts:
-    """Mirrors patient_accounts: email unique and lowercased, one account per patient."""
+    """Mirrors the sign-up write: patients (existing synthetic rows plus new 'signup' rows), care_team,
+    signup_visits and patient_accounts (email unique and lowercased)."""
 
-    def __init__(self):
+    def __init__(self, existing=None):
+        from app.data.assign_mrn import format_mrn
+
+        self.format_mrn = format_mrn
+        self.patients: dict[str, dict] = {p.patient_id: {"mrn": p.mrn, "source": "synthetic", "first_name": "Synthetic",
+                                                         "last_name": "Patient", "phone": "5550100"}
+                                          for p in (existing if existing is not None else SYNTHETIC_PATIENTS)}
+        self.care_team: list[tuple[str, str, str]] = []
+        self.visits: list[dict] = []
         self.by_email: dict[str, str] = {}
         self.password_hash: dict[str, str | None] = {}
 
     async def is_email_linked(self, email: str) -> bool:
         return email.lower() in self.by_email
 
-    async def claimed_patient_ids(self) -> set[str]:
-        return set(self.by_email.values())
+    async def create_signup_patient(self, email: str, profile) -> PatientRef:
+        import uuid
 
-    async def link_patient_account(self, email: str, patient_id: str, password_hash: str | None = None) -> None:
+        from app.data.assign_care_teams import team_for
+
         if email.lower() in self.by_email:
             raise EmailAlreadyLinked()
-        if patient_id in self.by_email.values():
-            raise PatientAlreadyClaimed()
-        self.by_email[email.lower()] = patient_id
-        self.password_hash[email.lower()] = password_hash
+        pid = str(uuid.uuid4())
+        mrn = self.format_mrn(max(int(p["mrn"][3:]) for p in self.patients.values()) + 1 if self.patients else 1)
+        self.patients[pid] = {"mrn": mrn, "source": "signup", "first_name": profile.first_name or "",
+                              "last_name": profile.last_name or "", "date_of_birth": profile.date_of_birth,
+                              "phone": profile.phone}
+        self.care_team += [(pid, u, r) for u, r in team_for(pid)]
+        if profile.visit_type and profile.visit_date:
+            self.visits.append({"patient_id": pid, "visit_type": profile.visit_type, "visit_date": profile.visit_date})
+        self.by_email[email.lower()] = pid
+        self.password_hash[email.lower()] = profile.password_hash
+        return PatientRef(pid, mrn)
 
     # The same two reads the app makes from patient_accounts: the login lookup and the login's patient.
     def lookup_login(self, username: str) -> dict | None:
@@ -113,7 +117,6 @@ class RecordingSender:
 def make_service(sender=None, **kw) -> tuple[OnboardingService, dict]:
     parts = {
         "store": InMemoryVerificationStore(),
-        "patients": InMemoryPatientDirectory(),
         "accounts": InMemoryPatientAccounts(),
         "sender": sender or RecordingSender(),
         "clock": Clock(),
