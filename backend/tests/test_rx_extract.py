@@ -94,16 +94,22 @@ def sample_extractions():
 
 
 def test_extraction_on_committed_samples(sample_extractions):
+    """Exact floors measured on CI (ubuntu-26.04, Tesseract 5.5.0); Tesseract output is deterministic there.
+
+    Printed forms must read fully on drug, strength and date. Handwriting-style dates are Tesseract's weak spot
+    (about 1 in 6 on the test split, see docs/rx/eval-rules-only.md), so they carry no floor here; the drug name
+    must still be found on every sample.
+    """
+    import pytesseract
+
+    version = str(pytesseract.get_tesseract_version())
     assert len(sample_extractions) == 15
     for _, fields in sample_extractions:
         assert set(fields) >= {"drug_name", "strength", "dose", "frequency", "quantity", "refills", "date"}
-
-    def hits(field):
-        return sum(fields[field] == row["fields"][field] for row, fields in sample_extractions)
-
+    misses = [(r["id"], f["drug_name"]) for r, f in sample_extractions if f["drug_name"] != r["fields"]["drug_name"]]
+    assert not misses, (version, misses)
     printed = [(r, f) for r, f in sample_extractions if r["render"]["style"] == "printed"]
-    # Floors, so OCR regressions show up
-    assert hits("drug_name") >= 13, hits("drug_name")
-    assert hits("date") >= 10, hits("date")
-    assert sum(f["drug_name"] == r["fields"]["drug_name"] and f["strength"] == r["fields"]["strength"]
-               for r, f in printed) >= len(printed) - 1
+    assert len(printed) == 6
+    for field in ("drug_name", "strength", "date"):
+        wrong = [(r["id"], f[field], r["fields"][field]) for r, f in printed if f[field] != r["fields"][field]]
+        assert not wrong, (version, field, wrong)

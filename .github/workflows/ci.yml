@@ -20,7 +20,8 @@ jobs:
   # Prescription image rules (app/ml/rx): Tesseract OCR, extraction and rule tests, then the rules-only eval
   # on the held-out test split. Its own job so the OCR install stays out of the main test job.
   test-rx:
-    runs-on: ubuntu-latest
+    # pinned image, so the distro Tesseract (5.5.0) and the OCR floors in test_rx_extract.py stay fixed
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     defaults:
@@ -42,10 +43,6 @@ jobs:
           DATABASE_URL_SYNC: "postgresql://ci@localhost:5432/ci"
           JWT_SECRET: "test-secret"
           ENVIRONMENT: "test"
-      - name: TEMP preprocessing experiment
-        if: ${{ !cancelled() }}
-        timeout-minutes: 10
-        run: python -u rx_experiment.py "$RUNNER_TEMP/rxx"
       - name: Rules-only eval on the 3000-image split (test split)
         if: ${{ !cancelled() }}
         run: python -m app.ml.rx.evaluate --total 3000 --out "$RUNNER_TEMP/rx" --report "$RUNNER_TEMP/eval-rules-only.md" --json "$RUNNER_TEMP/eval-rules-only.json" > /dev/null && cat "$RUNNER_TEMP/eval-rules-only.md" >> "$GITHUB_STEP_SUMMARY"
