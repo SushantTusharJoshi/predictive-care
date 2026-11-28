@@ -9,6 +9,13 @@ Synthetic data only (app/data/prescriptions). Public interface:
     run_rules_eval(out, seed, total, split) -> report  app.ml.rx.evaluate
     build_split_labels(seed, total) / write_split(out, ...)       app.ml.rx.dataset
 
+Stage B2 (docs/rx/reader.md, docs/rx/eval-trained.md):
+
+    read_image(image) -> Reading                       app.ml.rx.reader        trained sliding-window reader
+    LocalRxClassifier / NovaRxClassifier / ChainRxClassifier   app.ml.rx.classifier   (RxClassifier protocol)
+    python -m app.ml.rx.train_reader                   rebuilds reader_model.npz
+    python -m app.ml.rx.evaluate_trained               scores it on the B1 test split
+
 extract_fields is imported lazily so the rules work without Pillow or Tesseract installed.
 """
 from app.ml.rx.rules import CLASSES, classify_rules
