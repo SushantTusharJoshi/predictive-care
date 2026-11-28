@@ -18,6 +18,9 @@ export default function AdminPage() {
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
     if (getRole() !== 'admin') { router.push('/dashboard'); return; }
+    // /admin?tab=audit opens the audit log directly (linked from the admin home and the nav)
+    const wanted = new URLSearchParams(window.location.search).get('tab');
+    if (wanted && ['bias', 'models', 'audit'].includes(wanted)) setTab(wanted);
     loadData();
   }, []);
 

@@ -724,19 +724,23 @@ async def ensure_care_team(patient_id: str, creator: str | None = None, creator_
 
 
 async def get_upcoming_visits(patient_id: str, limit: int = 20) -> list[dict]:
-    """Approved and pending follow-ups for one patient: visit type, window and status only."""
+    """Approved and pending follow-ups for one patient: visit type, window, status and the booked date."""
     pid = _uuid_or_none(patient_id)
     if pid is None:
         return []
+    from app.data.models_portal import ScheduledVisit
     async with get_session() as session:
         result = await session.execute(
-            select(SchedulingRecommendation)
+            select(SchedulingRecommendation, ScheduledVisit.visit_date)
+            .outerjoin(ScheduledVisit,
+                       ScheduledVisit.recommendation_id == SchedulingRecommendation.recommendation_id)
             .where(SchedulingRecommendation.patient_id == pid,
                    SchedulingRecommendation.status.in_(("approved", "modified", "pending")))
             .order_by(SchedulingRecommendation.recommended_window_start).limit(limit))
         return [{"recommendation_id": str(r.recommendation_id), "visit_type": r.recommended_visit_type,
                  "window_start": str(r.recommended_window_start), "window_end": str(r.recommended_window_end),
-                 "status": r.status} for r in result.scalars()]
+                 "status": r.status, "visit_date": str(visit_date) if visit_date else None}
+                for r, visit_date in result]
 
 
 async def get_patient_refills(patient_id: str, limit: int = 20) -> list[dict]:

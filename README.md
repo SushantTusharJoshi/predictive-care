@@ -202,6 +202,14 @@ assessment and written policies.
   the caller's scope gets 403, the same answer as a patient that does not exist, and the audit middleware logs it as
   `access_denied`. Fields leave the server through an allowlist by field group, so a new column stays hidden from
   every limited view until it is classified. `GET /auth/me` returns the caller's permissions and visibility policy.
+- Role portal (PC-R1 screens): after sign-in each role lands on its own home (`/portal/patient`, `/portal/care-team`
+  for nurses and physicians, `/portal/pharmacy`, `/portal/coordinator`, `/portal/admin`), and the nav shows only the
+  items its permissions from `GET /auth/me` allow. The screens never decide access: a refused call (403) shows a
+  short message. Two actions live in [routers/portal.py](backend/app/routers/portal.py), both audit-logged:
+  `POST /patients/{id}/refill-flags` (`flag_refills`, a row in `refill_flags` with a fixed issue code; the optional
+  note never reaches the audit row) and `POST /schedule/{rec_id}/visit-date` (`schedule_visits`, approved
+  recommendations only, stored in `scheduled_visits`). `GET /schedule/care-team` gives the coordinator name,
+  contact and upcoming visits for the care team, redacted to the contact_scheduling view.
 - HIPAA-aligned de-identification for admin (a design control, not HIPAA compliance): the medical record number
   (`patients.mrn`, `PC-0000001`, unique, assigned in a stable order by `python -m app.data.assign_mrn` and at
   startup) is the only patient identifier in admin responses: lists, search, detail, predictions, the approval
