@@ -36,7 +36,7 @@ def tesseract_available() -> bool:
 
 # ---------------------------------------------------------------- preprocessing (Pillow + numpy)
 
-def preprocess(image):
+def preprocess(image, scale: float = 1.0, median: bool = True):
     """Grayscale, deskew and Otsu threshold; returns a binary (mode "L") PIL image.
 
     The grayscale is the red channel: the red banner, watermark and clinic stamp turn near-white there, while
@@ -47,10 +47,13 @@ def preprocess(image):
 
     img = _load(image).convert("RGB")
     gray = img.getchannel("R")
-    gray = gray.filter(ImageFilter.MedianFilter(3))
+    if median:
+        gray = gray.filter(ImageFilter.MedianFilter(3))
     angle = estimate_skew(np.asarray(gray))
     if angle:
         gray = gray.rotate(-angle, resample=Image.BICUBIC, fillcolor=255, expand=False)
+    if scale != 1.0:
+        gray = gray.resize((round(gray.width * scale), round(gray.height * scale)), Image.LANCZOS)
     arr = np.asarray(gray)
     t = otsu_threshold(arr)
     return Image.fromarray(np.where(arr > t, 255, 0).astype(np.uint8), "L")
