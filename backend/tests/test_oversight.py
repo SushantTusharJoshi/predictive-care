@@ -53,9 +53,11 @@ class TestValidateDecision:
         action = AsyncMock(return_value={"recommendation_id": "r", "status": "rejected"})
         monkeypatch.setattr(db, "action_scheduling_recommendation", action)
         rid = str(uuid.uuid4())
-        out = asyncio.run(oversight.record_decision(rid, "rejected", " dr.lee ", " patient declined "))
+        out = asyncio.run(oversight.record_decision(rid, "rejected", " dr.lee ", " patient declined ",
+                                                    "patient_preference"))
         assert out["status"] == "rejected"
-        action.assert_awaited_once_with(rid, "rejected", "dr.lee", "patient declined")
+        action.assert_awaited_once_with(rid, "rejected", "dr.lee", "patient declined",
+                                        reason_category="patient_preference")
 
     def test_record_decision_without_reason_never_writes(self, monkeypatch):
         action = AsyncMock()
@@ -63,6 +65,34 @@ class TestValidateDecision:
         with pytest.raises(oversight.DecisionError):
             asyncio.run(oversight.record_decision(str(uuid.uuid4()), "modified", "dr.lee", ""))
         action.assert_not_awaited()
+
+
+class TestReasonCategory:
+    @pytest.mark.parametrize("action", ["rejected", "modified"])
+    @pytest.mark.parametrize("category", [None, "", "because", "Clinical_Judgement"])
+    def test_reject_and_modify_need_a_known_category(self, action, category):
+        with pytest.raises(oversight.DecisionError):
+            oversight.validate_category(action, category)
+
+    @pytest.mark.parametrize("category", oversight.REASON_CATEGORIES)
+    def test_known_categories(self, category):
+        assert oversight.validate_category("rejected", f" {category} ") == category
+
+    def test_approve_drops_any_category(self):
+        assert oversight.validate_category("approved", "other") is None
+
+    def test_record_decision_without_category_never_writes(self, monkeypatch):
+        action = AsyncMock()
+        monkeypatch.setattr(db, "action_scheduling_recommendation", action)
+        with pytest.raises(oversight.DecisionError):
+            asyncio.run(oversight.record_decision(str(uuid.uuid4()), "rejected", "dr.lee", "seen in clinic"))
+        action.assert_not_awaited()
+
+    def test_admin_row_has_the_category_not_the_text(self):
+        row = oversight.admin_row(rec("rejected", modification_reason="patient said no on the phone",
+                                      reason_category="patient_preference"), TH)
+        assert row["reason_category"] == "patient_preference" and "reason" not in row
+        assert "on the phone" not in json.dumps(row, default=str)
 
 
 class TestAgainstModel:
@@ -87,7 +117,8 @@ class TestAgainstModel:
         out = asyncio.run(oversight.decisions_against_model(TH))
         assert [r["decided_by"] for r in out] == ["dr.b", "dr.a"]       # latest decision first
         assert out[1]["flagged_for_review"] and not out[0]["flagged_for_review"]
-        assert out[1]["reason"] == "seen in clinic" and out[1]["threshold"] == 0.40
+        assert out[1]["threshold"] == 0.40
+        assert "reason" not in out[1] and "seen in clinic" not in json.dumps(out, default=str)   # category only
         assert not PHI_KEYS & {k for r in out for k in r}
         assert "Ana" not in json.dumps(out, default=str) and "Diaz" not in json.dumps(out, default=str)
 
@@ -170,9 +201,7 @@ def test_oversight_on_postgres_with_mrn(monkeypatch):
         monkeypatch.setattr(db, "_async_session_factory", factory)
         try:
             async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-                # the column the patient-accounts work adds
-                await conn.execute(text("ALTER TABLE patients ADD COLUMN mrn VARCHAR(20) UNIQUE"))
+                await conn.run_sync(Base.metadata.create_all)   # patients.mrn is in the model now
             pid = uuid.uuid4()
             async with factory() as s:
                 await s.execute(text("INSERT INTO patients (patient_id, first_name, last_name, date_of_birth, age, mrn) "
@@ -213,5 +242,5 @@ def test_oversight_on_postgres_with_mrn(monkeypatch):
     assert overdue_after[0]["status"] == "pending" and overdue_after[0]["flagged_for_review"]  # flag reopens nothing
     assert resolved["resolved_at"] and open_after == []
     text_out = json.dumps([against, overdue, flags], default=str)
-    for value in ("Ana", "Diaz", "1950-01-02"):
+    for value in ("Ana", "Diaz", "1950-01-02", "seen last week"):
         assert value not in text_out

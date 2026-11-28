@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 # Paths that access PHI and must be audit-logged on every outcome (allowed, refused or failed).
 # Kept in step with PHI_MARKERS in tests/test_audit_coverage.py.
-PHI_PATHS = ("/patients", "/search", "/stats", "/predict", "/schedule", "/audit")
+PHI_PATHS = ("/patients", "/search", "/stats", "/predict", "/schedule", "/audit", "/approvals", "/oversight")
 
 _OUTCOMES = {401: "unauthenticated", 403: "denied", 404: "not_found", 422: "invalid", 429: "rate_limited"}
 

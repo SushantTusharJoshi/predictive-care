@@ -107,6 +107,11 @@ async def get_session():
             raise
 
 
+# PC-F5: columns added to scheduling_recommendations after it first shipped (idempotent on Postgres)
+SCHEDULING_COLUMN_DDL = (
+    "ALTER TABLE scheduling_recommendations ADD COLUMN IF NOT EXISTS reason_category VARCHAR(30)",)
+
+
 async def init_db():
     engine = get_async_engine()
     async with engine.begin() as conn:
@@ -114,6 +119,9 @@ async def init_db():
         # Email sign-up: password_hash and the patient_id unique index on an older patient_accounts table
         from app.data.patient_accounts import ensure_schema
         await conn.run_sync(ensure_schema)
+        # create_all adds no columns to an existing table: the approval columns are added here
+        for stmt in SCHEDULING_COLUMN_DDL:
+            await conn.execute(text(stmt))
     # PC-R1: number any patient without an MRN (a no-op once every patient has one)
     from app.data.assign_mrn import assign_mrns
     async with engine.begin() as conn:
@@ -627,7 +635,7 @@ async def list_pending_recommendations(limit: int = 100, care_team_of: str | Non
 
 
 async def action_scheduling_recommendation(rec_id: str, action: str, clinician: str,
-                                            reason: str = "") -> dict:
+                                            reason: str = "", reason_category: str | None = None) -> dict:
     async with get_session() as session:
         from datetime import UTC, datetime
         result = await session.execute(
@@ -641,6 +649,7 @@ async def action_scheduling_recommendation(rec_id: str, action: str, clinician: 
         # the column is timezone-naive; asyncpg rejects an aware datetime, so store naive UTC
         rec.actioned_at = datetime.now(UTC).replace(tzinfo=None)
         rec.modification_reason = reason
+        rec.reason_category = reason_category
         return {"recommendation_id": str(rec.recommendation_id), "status": action}
 
 

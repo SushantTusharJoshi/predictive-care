@@ -8,7 +8,7 @@ from starlette.testclient import TestClient
 
 import app.services.auth as auth
 from app.services.narratives import safe_insurance
-from tests.conftest import auth_header
+from tests.conftest import auth_header, decision_store
 
 
 def _login(client, username):
@@ -90,9 +90,7 @@ class TestDemoFullRoleByDefault:
     def test_demo_physician_can_approve(self, client):
         login = _login(client, "dr.patel")
         assert login["demo"] is False
-        with patch("app.main.action_scheduling_recommendation",
-                   new=AsyncMock(return_value={"status": "approved"})), \
-                patch("app.main.log_audit", new=AsyncMock()):
+        with decision_store(), patch("app.main.log_audit", new=AsyncMock()):
             resp = client.post("/schedule/00000000-0000-0000-0000-000000000001/action",
                                headers=auth_header(login["token"]), json={"action": "approved"})
         assert resp.status_code == 200
