@@ -196,14 +196,35 @@ the fixed seed regenerates the rest.
 Design controls, not a compliance claim: a real deployment would also need a business associate agreement, a risk
 assessment and written policies.
 
-- Every access to patient data, allowed or refused, writes an audit_log row (user, role, patient, time, IP) on the
+- Every access to patient data, allowed or refused, is in audit_log (user, role, patient, time, IP) on the
   patient, search, stats, prediction, schedule and `/audit` routes, including the admin's own reads of `/audit`.
-  Routes log their successes; a middleware in `main.py` logs refused and failed attempts once each, with action
-  `access_<outcome>` and `details.outcome` set to `unauthenticated` (401), `denied` (403), `not_found` (404),
-  `invalid` (422), `rate_limited` (429), `rejected` (other 4xx) or `error` (5xx); successful `/audit` reads carry
-  `outcome: allowed`. Only the route template, method and status are stored, never request bodies or PHI values.
-  [Tests](backend/tests/test_audit_coverage.py) fail if a route forgets its success row or a refusal is not logged.
-  `/models/metrics` and `/hipaa/data-flow` return no patient data and are not logged.
+  Routes log their successes, one row per request. A middleware in `main.py` records refused and failed attempts,
+  with action `access_<outcome>` and `details.outcome` set to `unauthenticated` (401), `denied` (403), `not_found`
+  (404), `invalid` (422), `rate_limited` (429), `rejected` (other 4xx) or `error` (5xx); successful `/audit` reads
+  carry `outcome: allowed`. Only the route template, method and status are stored, never request bodies or PHI
+  values; a patient-data path that no route matches is stored as its prefix (`/patients (no matching route)`),
+  never as the raw path the caller wrote. [Tests](backend/tests/test_audit_coverage.py) fail if a route forgets its success row or a refusal is not
+  recorded. `/models/metrics` and `/hipaa/data-flow` return no patient data and are not logged.
+- The trail stays complete but bounded under a flood ([data/audit_store.py](backend/app/data/audit_store.py)).
+  Each row has an `event_count`, the number of requests it stands for, so `SUM(event_count)` is the number of
+  requests and no refusal is dropped without being counted:
+
+  | Response | What is written |
+  |---|---|
+  | 2xx (allowed) | One row per request, unchanged |
+  | 429 | One aggregated row per identity, method, route template and minute; its count goes up by one for each 429 |
+  | 401, 403, 404, 422 and other 4xx | One row per request (with the patient id) for the first 30 refusals per identity per minute (`AUDIT_REFUSAL_BUDGET_PER_MINUTE`), counted across all routes; after that, one aggregated row per identity, method, route template, status and minute counts the rest of that minute |
+  | 5xx | One row per request, unchanged |
+
+  The identity is the account (verified JWT subject) for a signed-in caller and the client address for an
+  anonymous one, as the rate limiter counts them. Aggregated rows carry `details.aggregate` (`minute` for 429s,
+  `suppressed` past the budget, which also gives `details.budget`), `details.window_start` (the UTC minute) and no
+  patient id, since one row can cover several patients; the audit view shows their `count`. Both counts are
+  Postgres upserts (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING`) in the same transaction as the row they
+  decide on, so concurrent requests and several processes share one count. The per-identity budget counts live in
+  `audit_refusal_budget`, keyed by a sha256 of the identity (no username or address in that table), and windows
+  older than 5 minutes are deleted. [Postgres tests](backend/tests/test_audit_flood_pg.py) run the upserts
+  concurrently and send 1,000 rate-limited requests through the API: one row, count 1,000.
 - De-identification before any LLM call, and a fixed list for the only free-text field that reaches a prompt.
 - Roles, care teams and field-level visibility (PC-R1), enforced server side in
   [services/visibility.py](backend/app/services/visibility.py) on every patient route. Patient data is visible to
@@ -434,7 +455,9 @@ Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `con
   alias). The Railway service `predictive-care-api` has its root directory set to `backend`.
 - Variables: `DATABASE_URL`, `DATABASE_URL_SYNC`, `JWT_SECRET`, `ENVIRONMENT=production`,
   `FRONTEND_URL=https://predictive-care.vercel.app`, `DEMO_LOGINS=true` for the public demo, `GROQ_API_KEY`,
-  `OPS_TOKEN` for `/ops`. The models volume is mounted at `/app/data/models`, the default `MODEL_DIR`.
+  `OPS_TOKEN` for `/ops`, and the pools from [Database connections](#database-connections): `DB_POOL_SIZE=40`,
+  `DB_MAX_OVERFLOW=20`, `DB_SYNC_POOL_SIZE=5`, `DB_SYNC_MAX_OVERFLOW=5`. The models volume is mounted at
+  `/app/data/models`, the default `MODEL_DIR`.
   Optional: `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
   `BEDROCK_DAILY_CAP`, `GUARDRAIL_DAILY_CAP`, `MODEL_S3_URI`, `MODEL_VERSION`, `DRIFT_MAX_PATIENTS`. AWS policy:
   [infra/aws/](infra/aws/README.md).
@@ -459,6 +482,32 @@ Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `con
 - The API only loads a hashed `models-<version>.pkl` named in `current.json`; until one exists, predictions show
   "Models not loaded". `POST /ops/retrain` (or `python -m app.ml.train` in the service) creates it. `/health` reports
   `models_loaded` and `model_version`.
+
+### Database connections
+
+The API process has two connection pools, each with its own settings. A pool keeps up to `pool_size` connections
+open and opens up to `max_overflow` more under load, so one process can hold the sum of all four values.
+
+| Setting | Default | Production (Railway) | Used by |
+|---|---|---|---|
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | 20 / 10 | 40 / 20 | The async engine: every API request (its reads, its writes and its audit row) |
+| `DB_SYNC_POOL_SIZE` / `DB_SYNC_MAX_OVERFLOW` | 5 / 5 | 5 / 5 | The sync engine: login and sign-up account lookups, `/ops/retrain` training, `/ops/drift`, and the scripts (`app.ml.train`, `app.data.*`) |
+| `DB_CONNECTION_RESERVE` | 10 | 10 | Left free for Postgres's reserved superuser slots, `psql`, and a script run in the service shell (its own sync pool, 5 + 5) |
+
+The production values come from the [load test](docs/load/load-stress-2026-11-28.md): 40 + 20 took 80 users from 84
+to 140 requests per second and p95 from 3.2 s to 1.05 s. Before this split both engines read `DB_POOL_SIZE` and
+`DB_MAX_OVERFLOW`, so setting 40 + 20 would have allowed 120 connections, more than Postgres's default
+`max_connections` of 100. Now it is 40 + 20 + 5 + 5 = 70, plus the reserve of 10 = 80.
+
+At startup `init_db()` reads `SHOW max_connections`. If the pools plus the reserve would not fit, it logs a warning
+naming both totals and caps the two overflows (in proportion, pool sizes unchanged) so they do; if the pool sizes
+alone do not fit, both overflows go to 0 and the warning says to lower `DB_POOL_SIZE`. If the value cannot be read,
+the pools are used as configured. [Tests](backend/tests/test_db_pools.py) cover the settings and the cap.
+
+Run one uvicorn worker (the Dockerfile does). Each worker has its own pools, so N workers need N times the
+connections, and while `RATE_LIMIT_STORAGE_URI` is `memory://` each worker also counts rate limits on its own, so
+N workers would give every account N times its budget. During a deploy the old and new containers overlap for a
+short time; pools open connections only when needed, so that matters only under heavy load.
 
 ### Patient email sign-up
 

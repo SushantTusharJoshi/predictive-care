@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from slowapi.errors import RateLimitExceeded
 
 from app.config import get_settings
+from app.data.audit_store import record_refusal
 from app.data.database_pg import (
     SORT_DIRECTIONS,
     SORTABLE_COLUMNS,
@@ -40,7 +41,7 @@ from app.data.database_pg import (
     search_patients,
 )
 from app.data.patient_accounts import wire_onboarding
-from app.middleware.hipaa import HipaaAuditMiddleware, audit_outcome, is_phi_path
+from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
 from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
@@ -60,7 +61,7 @@ from app.services.auth import (
 )
 from app.services.create_patient import create_patient
 from app.services.narratives import longitudinal_narrative_result, risk_label, shap_narrative_result
-from app.services.rate_limit import READ, ip_key, limiter, rate_limited
+from app.services.rate_limit import READ, client_ip, ip_key, limiter, rate_limited
 from app.services.reminders import (
     check_missed_doses,
     get_patient_reminder_schedule,
@@ -207,29 +208,27 @@ def _caller(authorization: str | None) -> tuple[str, str]:
 
 
 async def _audit_refused(request: Request, status: int) -> None:
-    """Write one audit row for a refused or failed patient-data request.
+    """Record a refused or failed patient-data request in the audit trail (app/data/audit_store.py).
 
     Only the route template, method, status, outcome, IP and user agent are stored:
     never the request body, query values or response content.
     """
-    outcome = audit_outcome(status)
     route = request.scope.get("route")
-    resource = getattr(route, "path", None) or request.url.path
-    patient_id = request.scope.get("path_params", {}).get("patient_id")
+    resource = getattr(route, "path", None) or unmatched_resource(request.url.path)
     username, role = _caller(request.headers.get("authorization"))
     try:
-        await log_audit(username, role, f"access_{outcome}", resource, patient_id=patient_id,
-                        details={"outcome": outcome, "status": status, "method": request.method},
-                        ip=request.client.host if request.client else "",
-                        user_agent=request.headers.get("user-agent", "")[:500])
+        await record_refusal(username=username, role=role, method=request.method, route=resource,
+                             patient_id=request.scope.get("path_params", {}).get("patient_id"), status=status,
+                             ip=client_ip(request), user_agent=request.headers.get("user-agent", "")[:500])
     except Exception:
         logger.exception("Audit write failed for refused request %s %s", request.method, resource)
 
 
 @app.middleware("http")
 async def audit_refused_phi_access(request: Request, call_next):
-    """Every access to patient data is audited: routes log their own successes,
-    this logs the refused and failed ones (401, 403, 404, 422, 429, 5xx) exactly once."""
+    """Every access to patient data is audited: routes log their own successes, this records the refused and
+    failed ones (401, 403, 404, 422, 429, 5xx) once each: one row per request, or a count in an aggregated row
+    for 429s and for refusals past the per-identity budget (app/data/audit_store.py)."""
     if not is_phi_path(request.url.path):
         return await call_next(request)
     try:

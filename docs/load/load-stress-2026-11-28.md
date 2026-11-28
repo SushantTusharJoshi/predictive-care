@@ -166,7 +166,8 @@ Requests: 3,108 in the steps + 11 logins + 7 setup list calls = 3,126. Every one
 
 - `DB_POOL_SIZE=40`, `DB_MAX_OVERFLOW=20` for the single production process, if the Railway Postgres plan allows 60+
   connections for it (Postgres default `max_connections` is 100; training and `/ops/drift` use the sync engine with the
-  same pool settings).
+  same pool settings). Follow-up: the sync engine now has its own `DB_SYNC_POOL_SIZE` / `DB_SYNC_MAX_OVERFLOW`
+  (5 / 5), and startup checks the total against `max_connections`; see README "Database connections".
 - Keep one uvicorn worker for now. More workers did not help here, and with `RATE_LIMIT_STORAGE_URI=memory://` each
   worker counts on its own, so N workers give every account N times its budget; use a shared store (Redis) first.
 - If the admin list or SHAP routes become the limit, run `_attach_list_risk` and `_predict_with_shap` in a thread

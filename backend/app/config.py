@@ -11,8 +11,15 @@ class Settings(BaseSettings):
     # No password in code: set DATABASE_URL / DATABASE_URL_SYNC in .env or the host's variables
     database_url: str = "postgresql+asyncpg://pc_user@localhost:5432/predictive_care"
     database_url_sync: str = "postgresql://pc_user@localhost:5432/predictive_care"
-    db_pool_size: int = 20
-    db_max_overflow: int = 10
+    # Connection pools, one per engine (see README "Database connections"). The async engine serves API requests;
+    # the sync engine serves login lookups, training, drift and the scripts. At startup init_db() reads
+    # SHOW max_connections and caps both overflows if the four values plus the reserve would not fit.
+    db_pool_size: int = Field(20, ge=1)
+    db_max_overflow: int = Field(10, ge=0)
+    db_sync_pool_size: int = Field(5, ge=1)
+    db_sync_max_overflow: int = Field(5, ge=0)
+    # Connections left free for everything else: Postgres's own reserved slots, psql, a script run in the service
+    db_connection_reserve: int = Field(10, ge=0)
     jwt_secret: str = "dev-secret-change-in-prod"
     jwt_algorithm: str = "HS256"
     jwt_expire_hours: int = 24
@@ -46,6 +53,9 @@ class Settings(BaseSettings):
     # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it
     db_volume_limit_mb: int = 5000
     hipaa_audit_enabled: bool = True
+    # Refused patient-data requests (401, 403, 404, 422 and other 4xx) written one row each per identity per
+    # minute; past it they are counted in one aggregated row. See app/data/audit_store.py.
+    audit_refusal_budget_per_minute: int = Field(30, ge=1)
     session_timeout_minutes: int = 30
 
 

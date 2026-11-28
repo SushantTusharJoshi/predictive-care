@@ -195,13 +195,12 @@ def test_patient_cannot_act_for_another_patient(client, world):
     assert not CLINICAL & set(me)
 
 
-def test_denied_attempt_is_audited(client, world):
-    import app.main as m
+def test_denied_attempt_is_audited(client, world, refusals):
     resp = client.get(f"/patients/{P1}", headers=auth_header(_token(client, "dr.patel")))
     assert resp.status_code == 403
-    username, role, action, _ = m.log_audit.await_args.args
-    assert (username, role, action) == ("dr.patel", "physician", "access_denied")
-    assert m.log_audit.await_args.kwargs["patient_id"] == P1
+    [row] = refusals.rows
+    assert (row["username"], row["role"], row["action"]) == ("dr.patel", "physician", "access_denied")
+    assert row["patient_id_accessed"] == P1
 
 
 # ---------- which fields ----------

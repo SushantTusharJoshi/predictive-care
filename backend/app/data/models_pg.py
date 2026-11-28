@@ -18,6 +18,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import declarative_base, relationship
@@ -260,7 +261,25 @@ class AuditLog(Base):
     details = Column(JSON)
     ip_address = Column(String(50))
     user_agent = Column(String(500))
-    __table_args__ = (Index("ix_audit_timestamp", "timestamp"), Index("ix_audit_user", "username"), Index("ix_audit_patient", "patient_id_accessed"))
+    # How many requests this row stands for: 1 for a per-request row; N for an aggregated row (app/data/audit_store.py)
+    event_count = Column(Integer, nullable=False, default=1, server_default=text("1"))
+    # Set only on aggregated rows: sha256 of (kind, identity, method, route template, outcome, minute)
+    aggregate_key = Column(String(64))
+    __table_args__ = (Index("ix_audit_timestamp", "timestamp"), Index("ix_audit_user", "username"), Index("ix_audit_patient", "patient_id_accessed"),
+                      Index("ux_audit_aggregate_key", "aggregate_key", unique=True,
+                            postgresql_where=text("aggregate_key IS NOT NULL")))
+
+
+class AuditRefusalBudget(Base):
+    """Refused patient-data requests per identity per minute, counted atomically (app/data/audit_store.py).
+
+    The identity is stored as a sha256, so no username, email or address is kept here. Rows older than a few
+    minutes are deleted as new windows start.
+    """
+    __tablename__ = "audit_refusal_budget"
+    window_start = Column(DateTime, primary_key=True)
+    identity_hash = Column(String(64), primary_key=True)
+    used = Column(Integer, nullable=False)
 
 
 class CareTeam(Base):
