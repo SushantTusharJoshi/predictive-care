@@ -3,6 +3,8 @@
 #   needs: secrets.OPS_TOKEN (same value as the API's OPS_TOKEN), vars.API_BASE (https://... no trailing path)
 #   on drift: opens or updates the one open issue labelled `drift`, then runs retrain.yml,
 #             which starts POST /ops/retrain and waits for the verified result.
+#   storage: every run writes the database volume estimate to the job summary; at `alert` (90% or more)
+#            it opens or updates the one open issue labelled `storage`. Storage never triggers a retrain.
 # Skips with a notice when the secret or the variable is missing.
 name: Monitor
 
@@ -68,6 +70,25 @@ jobs:
           open("issue.md", "w").write(body + f"\n\nRun: {os.environ['GITHUB_SERVER_URL']}/"
                                       f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\n")
           open(os.environ["GITHUB_OUTPUT"], "a").write(f"status={status}\n")
+
+          s = r.get("storage")
+          if s:
+              wal = "n/a (pg_ls_waldir not permitted)" if s.get("wal_mb") is None else f"{s['wal_mb']:,} MB"
+              storage_status = s.get("status", "unknown")
+              lines = [f"## Database volume: `{storage_status}`", "",
+                       "| Database | WAL | Estimated used | Limit | Percent |", "|---|---|---|---|---|",
+                       f"| {s['database_mb']:,} MB | {wal} | {s['estimated_used_mb']:,} MB | {s['limit_mb']:,} MB "
+                       f"| {s['percent']}% |", "",
+                       "Bands: ok under 80%, watch 80% to 90%, alert at 90% or above. Estimate: database + WAL only, "
+                       "other Postgres files excluded; Railway's volume page is the authoritative number."]
+          else:
+              storage_status = "unknown"
+              lines = ["## Database volume: `unknown`", "", f"Reason: {r.get('storage_reason', 'not in the report')}"]
+          body = "\n".join(lines)
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n" + body + "\n")
+          open("storage.md", "w").write(body + f"\n\nRun: {os.environ['GITHUB_SERVER_URL']}/"
+                                        f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\n")
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"storage_status={storage_status}\n")
           PY
 
       - name: Open or update the drift issue
@@ -83,6 +104,22 @@ jobs:
             gh issue comment "$number" --body "Still drifting on $(date -u +%F). Report updated above."
           else
             gh issue create --title "Production drift detected" --label drift --body-file issue.md
+          fi
+
+      # Issue only; the retrain job below reads `status` (drift), never `storage_status`.
+      - name: Open or update the storage issue
+        if: steps.report.outputs.storage_status == 'alert'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh label create storage --color D93F0B --description "Database volume above 90% from the monitor workflow" --force
+          number=$(gh issue list --label storage --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file storage.md
+            gh issue comment "$number" --body "Still above 90% on $(date -u +%F). Numbers updated above."
+          else
+            gh issue create --title "Database volume above 90%" --label storage --body-file storage.md
           fi
 
   retrain:

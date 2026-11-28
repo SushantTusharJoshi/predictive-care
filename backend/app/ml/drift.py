@@ -14,9 +14,14 @@ the same edges and computes the population stability index per item:
     PSI = sum over bins of (live share - baseline share) * ln(live share / baseline share)
 
 Status bands: ok below 0.1, watch from 0.1 to 0.25, drift above 0.25.
+
+`storage_report` adds an estimate of the database volume in use: pg_database_size plus
+the WAL directory (pg_ls_waldir), against DB_VOLUME_LIMIT_MB. It leaves out the other
+files Postgres keeps on the volume, so the host's volume page stays the authoritative number.
 """
 from __future__ import annotations
 
+import logging
 from datetime import date, timedelta
 
 import numpy as np
@@ -26,6 +31,10 @@ BINS = 10
 EPS = 1e-4  # floor for an empty bin, so ln() stays finite
 WATCH, DRIFT = 0.1, 0.25
 STATUS_ORDER = ("ok", "watch", "drift")
+STORAGE_WATCH, STORAGE_ALERT = 80.0, 90.0  # percent of the volume limit
+MB = 1024 * 1024
+
+logger = logging.getLogger(__name__)
 
 
 def psi_status(value: float) -> str:
@@ -127,3 +136,49 @@ def load_live(engine=None, limit: int | None = None) -> pd.DataFrame:
     df, _ = load_postgres(engine, as_of=anchor + timedelta(days=90), limit=limit)
     df[FEATURE_COLS] = df[FEATURE_COLS].astype(float).fillna(0)
     return df
+
+
+def storage_status(percent: float) -> str:
+    if percent >= STORAGE_ALERT:
+        return "alert"
+    return "watch" if percent >= STORAGE_WATCH else "ok"
+
+
+def storage_report(limit_mb: int, engine=None) -> dict:
+    """Database size and WAL size against the volume limit. Raises when the size query fails;
+    a WAL listing the role may not run (pg_ls_waldir needs superuser or pg_monitor) gives wal_mb null."""
+    from sqlalchemy import text
+
+    if engine is None:
+        from app.data.database_pg import get_sync_engine
+        engine = get_sync_engine()
+    with engine.connect() as conn:
+        database_mb = round(conn.execute(text("SELECT pg_database_size(current_database())")).scalar() / MB, 1)
+    wal_mb, wal_reason = None, None
+    try:
+        with engine.connect() as conn:  # own connection: a refused call aborts its transaction
+            wal_bytes = conn.execute(text("SELECT coalesce(sum(size), 0) FROM pg_ls_waldir()")).scalar()
+        wal_mb = round((wal_bytes or 0) / MB, 1)
+    except Exception as e:
+        logger.warning("WAL size unavailable: %s", e)
+        wal_reason = f"pg_ls_waldir() failed ({type(e).__name__}); the estimate excludes WAL"
+    used = round(database_mb + (wal_mb or 0), 1)
+    percent = round(100 * used / limit_mb, 1) if limit_mb > 0 else None
+    out = {"database_mb": database_mb, "wal_mb": wal_mb, "estimated_used_mb": used,
+           "estimate_note": "database + WAL only; excludes other Postgres files. "
+                            "The host's volume page is the authoritative number.",
+           "limit_mb": limit_mb, "percent": percent,
+           "status": storage_status(percent) if percent is not None else "unknown",
+           "bands": {"ok": "< 80%", "watch": "80% to 90%", "alert": ">= 90%"}}
+    if wal_reason:
+        out["wal_reason"] = wal_reason
+    return out
+
+
+def storage_section(limit_mb: int, engine=None) -> dict:
+    """`storage` for the drift report, or `storage: null` with `storage_reason` when the query fails."""
+    try:
+        return {"storage": storage_report(limit_mb, engine)}
+    except Exception as e:
+        logger.warning("Storage check failed: %s", e)
+        return {"storage": None, "storage_reason": f"storage query failed ({type(e).__name__})"}
