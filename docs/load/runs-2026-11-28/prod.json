@@ -1,0 +1,498 @@
+{
+ "base": "https://predictive-care-api-production-4b9ed00b.up.railway.app",
+ "profile": "prod",
+ "label": "",
+ "accounts": [
+  "physician",
+  "dr.patel",
+  "nurse",
+  "rn.williams",
+  "coordinator",
+  "pharmacist",
+  "ph.chen",
+  "admin",
+  "patient1",
+  "patient2",
+  "patient3"
+ ],
+ "think_s": 0.0,
+ "started": "2026-11-28T17:35:31-0500",
+ "steps": [
+  {
+   "level": 2.0,
+   "kind": "rps",
+   "seconds": 60.0,
+   "sent": 120,
+   "throughput_rps": 2.0,
+   "ok_rps": 2.0,
+   "outcomes": {
+    "ok": 120
+   },
+   "error_rate": 0.0,
+   "rate_limited_share": 0.0,
+   "transport_kinds": {},
+   "p50_ms": 201.3,
+   "p95_ms": 506.0,
+   "p99_ms": 534.4,
+   "max_ms": 546.5,
+   "health_p95_ms": null,
+   "routes": {
+    "approvals_queue": {
+     "sent": 13,
+     "ok": 13,
+     "p50_ms": 166.4,
+     "p95_ms": 201.5,
+     "p99_ms": 201.5,
+     "max_ms": 201.5
+    },
+    "auth_me": {
+     "sent": 11,
+     "ok": 11,
+     "p50_ms": 92.7,
+     "p95_ms": 115.1,
+     "p99_ms": 115.1,
+     "max_ms": 115.1
+    },
+    "patient_detail": {
+     "sent": 21,
+     "ok": 21,
+     "p50_ms": 285.5,
+     "p95_ms": 370.2,
+     "p99_ms": 436.9,
+     "max_ms": 436.9
+    },
+    "patients_list": {
+     "sent": 27,
+     "ok": 27,
+     "p50_ms": 172.4,
+     "p95_ms": 202.8,
+     "p99_ms": 238.9,
+     "max_ms": 238.9
+    },
+    "patients_list_admin": {
+     "sent": 7,
+     "ok": 7,
+     "p50_ms": 512.7,
+     "p95_ms": 546.5,
+     "p99_ms": 546.5,
+     "max_ms": 546.5
+    },
+    "portal_care_team": {
+     "sent": 2,
+     "ok": 2,
+     "p50_ms": 220.2,
+     "p95_ms": 220.2,
+     "p99_ms": 220.2,
+     "max_ms": 220.2
+    },
+    "portal_inventory": {
+     "sent": 6,
+     "ok": 6,
+     "p50_ms": 282.5,
+     "p95_ms": 530.7,
+     "p99_ms": 530.7,
+     "max_ms": 530.7
+    },
+    "portal_own_record": {
+     "sent": 23,
+     "ok": 23,
+     "p50_ms": 254.5,
+     "p95_ms": 458.7,
+     "p99_ms": 461.4,
+     "max_ms": 461.4
+    },
+    "portal_preferences": {
+     "sent": 10,
+     "ok": 10,
+     "p50_ms": 157.7,
+     "p95_ms": 208.6,
+     "p99_ms": 208.6,
+     "max_ms": 208.6
+    }
+   },
+   "resources": {}
+  },
+  {
+   "level": 5.0,
+   "kind": "rps",
+   "seconds": 60.3,
+   "sent": 300,
+   "throughput_rps": 4.97,
+   "ok_rps": 4.97,
+   "outcomes": {
+    "ok": 300
+   },
+   "error_rate": 0.0,
+   "rate_limited_share": 0.0,
+   "transport_kinds": {},
+   "p50_ms": 202.1,
+   "p95_ms": 487.9,
+   "p99_ms": 541.1,
+   "max_ms": 644.9,
+   "health_p95_ms": null,
+   "routes": {
+    "approvals_queue": {
+     "sent": 22,
+     "ok": 22,
+     "p50_ms": 171.6,
+     "p95_ms": 216.0,
+     "p99_ms": 245.5,
+     "max_ms": 245.5
+    },
+    "auth_me": {
+     "sent": 28,
+     "ok": 28,
+     "p50_ms": 92.7,
+     "p95_ms": 102.8,
+     "p99_ms": 152.9,
+     "max_ms": 152.9
+    },
+    "patient_detail": {
+     "sent": 65,
+     "ok": 65,
+     "p50_ms": 282.3,
+     "p95_ms": 336.8,
+     "p99_ms": 484.0,
+     "max_ms": 484.0
+    },
+    "patients_list": {
+     "sent": 68,
+     "ok": 68,
+     "p50_ms": 168.5,
+     "p95_ms": 258.2,
+     "p99_ms": 333.2,
+     "max_ms": 333.2
+    },
+    "patients_list_admin": {
+     "sent": 16,
+     "ok": 16,
+     "p50_ms": 515.7,
+     "p95_ms": 644.9,
+     "p99_ms": 644.9,
+     "max_ms": 644.9
+    },
+    "portal_care_team": {
+     "sent": 8,
+     "ok": 8,
+     "p50_ms": 204.9,
+     "p95_ms": 224.1,
+     "p99_ms": 224.1,
+     "max_ms": 224.1
+    },
+    "portal_inventory": {
+     "sent": 11,
+     "ok": 11,
+     "p50_ms": 200.8,
+     "p95_ms": 242.2,
+     "p99_ms": 242.2,
+     "max_ms": 242.2
+    },
+    "portal_own_record": {
+     "sent": 55,
+     "ok": 55,
+     "p50_ms": 240.2,
+     "p95_ms": 330.4,
+     "p99_ms": 367.0,
+     "max_ms": 367.0
+    },
+    "portal_preferences": {
+     "sent": 27,
+     "ok": 27,
+     "p50_ms": 154.1,
+     "p95_ms": 208.4,
+     "p99_ms": 211.8,
+     "max_ms": 211.8
+    }
+   },
+   "resources": {}
+  },
+  {
+   "level": 10.0,
+   "kind": "rps",
+   "seconds": 60.0,
+   "sent": 600,
+   "throughput_rps": 10.0,
+   "ok_rps": 10.0,
+   "outcomes": {
+    "ok": 600
+   },
+   "error_rate": 0.0,
+   "rate_limited_share": 0.0,
+   "transport_kinds": {},
+   "p50_ms": 211.6,
+   "p95_ms": 522.9,
+   "p99_ms": 717.1,
+   "max_ms": 1104.1,
+   "health_p95_ms": null,
+   "routes": {
+    "approvals_queue": {
+     "sent": 54,
+     "ok": 54,
+     "p50_ms": 176.0,
+     "p95_ms": 295.9,
+     "p99_ms": 306.6,
+     "max_ms": 306.6
+    },
+    "auth_me": {
+     "sent": 54,
+     "ok": 54,
+     "p50_ms": 94.7,
+     "p95_ms": 108.4,
+     "p99_ms": 179.0,
+     "max_ms": 179.0
+    },
+    "patient_detail": {
+     "sent": 139,
+     "ok": 139,
+     "p50_ms": 268.1,
+     "p95_ms": 394.3,
+     "p99_ms": 416.8,
+     "max_ms": 444.5
+    },
+    "patients_list": {
+     "sent": 129,
+     "ok": 129,
+     "p50_ms": 172.3,
+     "p95_ms": 270.3,
+     "p99_ms": 313.2,
+     "max_ms": 322.6
+    },
+    "patients_list_admin": {
+     "sent": 41,
+     "ok": 41,
+     "p50_ms": 564.1,
+     "p95_ms": 900.5,
+     "p99_ms": 1104.1,
+     "max_ms": 1104.1
+    },
+    "portal_care_team": {
+     "sent": 15,
+     "ok": 15,
+     "p50_ms": 214.4,
+     "p95_ms": 284.8,
+     "p99_ms": 284.8,
+     "max_ms": 284.8
+    },
+    "portal_inventory": {
+     "sent": 25,
+     "ok": 25,
+     "p50_ms": 210.8,
+     "p95_ms": 282.7,
+     "p99_ms": 358.7,
+     "max_ms": 358.7
+    },
+    "portal_own_record": {
+     "sent": 98,
+     "ok": 98,
+     "p50_ms": 256.3,
+     "p95_ms": 363.3,
+     "p99_ms": 404.2,
+     "max_ms": 404.2
+    },
+    "portal_preferences": {
+     "sent": 45,
+     "ok": 45,
+     "p50_ms": 160.2,
+     "p95_ms": 220.3,
+     "p99_ms": 304.2,
+     "max_ms": 304.2
+    }
+   },
+   "resources": {}
+  },
+  {
+   "level": 15.0,
+   "kind": "rps",
+   "seconds": 60.3,
+   "sent": 900,
+   "throughput_rps": 14.92,
+   "ok_rps": 14.92,
+   "outcomes": {
+    "ok": 900
+   },
+   "error_rate": 0.0,
+   "rate_limited_share": 0.0,
+   "transport_kinds": {},
+   "p50_ms": 209.4,
+   "p95_ms": 527.3,
+   "p99_ms": 733.3,
+   "max_ms": 869.9,
+   "health_p95_ms": null,
+   "routes": {
+    "approvals_queue": {
+     "sent": 64,
+     "ok": 64,
+     "p50_ms": 157.9,
+     "p95_ms": 209.8,
+     "p99_ms": 310.5,
+     "max_ms": 310.5
+    },
+    "auth_me": {
+     "sent": 72,
+     "ok": 72,
+     "p50_ms": 94.4,
+     "p95_ms": 189.2,
+     "p99_ms": 378.1,
+     "max_ms": 378.1
+    },
+    "patient_detail": {
+     "sent": 206,
+     "ok": 206,
+     "p50_ms": 279.3,
+     "p95_ms": 452.2,
+     "p99_ms": 525.3,
+     "max_ms": 575.5
+    },
+    "patients_list": {
+     "sent": 229,
+     "ok": 229,
+     "p50_ms": 173.3,
+     "p95_ms": 255.8,
+     "p99_ms": 332.4,
+     "max_ms": 517.8
+    },
+    "patients_list_admin": {
+     "sent": 50,
+     "ok": 50,
+     "p50_ms": 608.0,
+     "p95_ms": 853.1,
+     "p99_ms": 869.9,
+     "max_ms": 869.9
+    },
+    "portal_care_team": {
+     "sent": 29,
+     "ok": 29,
+     "p50_ms": 213.4,
+     "p95_ms": 422.3,
+     "p99_ms": 461.5,
+     "max_ms": 461.5
+    },
+    "portal_inventory": {
+     "sent": 38,
+     "ok": 38,
+     "p50_ms": 207.7,
+     "p95_ms": 322.5,
+     "p99_ms": 337.0,
+     "max_ms": 337.0
+    },
+    "portal_own_record": {
+     "sent": 156,
+     "ok": 156,
+     "p50_ms": 247.1,
+     "p95_ms": 367.0,
+     "p99_ms": 522.2,
+     "max_ms": 555.4
+    },
+    "portal_preferences": {
+     "sent": 56,
+     "ok": 56,
+     "p50_ms": 166.6,
+     "p95_ms": 273.2,
+     "p99_ms": 429.2,
+     "max_ms": 429.2
+    }
+   },
+   "resources": {}
+  },
+  {
+   "level": 20.0,
+   "kind": "rps",
+   "seconds": 59.7,
+   "sent": 1188,
+   "throughput_rps": 19.89,
+   "ok_rps": 19.77,
+   "outcomes": {
+    "ok": 1181,
+    "rate_limited": 7
+   },
+   "error_rate": 0.0,
+   "rate_limited_share": 0.0059,
+   "transport_kinds": {},
+   "p50_ms": 241.6,
+   "p95_ms": 792.4,
+   "p99_ms": 1582.6,
+   "max_ms": 2067.1,
+   "health_p95_ms": null,
+   "routes": {
+    "approvals_queue": {
+     "sent": 125,
+     "ok": 125,
+     "p50_ms": 181.3,
+     "p95_ms": 402.5,
+     "p99_ms": 450.6,
+     "max_ms": 523.3
+    },
+    "auth_me": {
+     "sent": 96,
+     "ok": 96,
+     "p50_ms": 96.3,
+     "p95_ms": 159.9,
+     "p99_ms": 227.1,
+     "max_ms": 227.1
+    },
+    "patient_detail": {
+     "sent": 259,
+     "ok": 259,
+     "p50_ms": 289.5,
+     "p95_ms": 673.8,
+     "p99_ms": 1005.6,
+     "max_ms": 1150.5
+    },
+    "patients_list": {
+     "sent": 267,
+     "ok": 267,
+     "p50_ms": 186.6,
+     "p95_ms": 391.3,
+     "p99_ms": 463.5,
+     "max_ms": 605.6
+    },
+    "patients_list_admin": {
+     "sent": 76,
+     "ok": 75,
+     "rate_limited": 1,
+     "p50_ms": 867.0,
+     "p95_ms": 1894.2,
+     "p99_ms": 2067.1,
+     "max_ms": 2067.1
+    },
+    "portal_care_team": {
+     "sent": 35,
+     "ok": 35,
+     "p50_ms": 259.2,
+     "p95_ms": 603.6,
+     "p99_ms": 738.9,
+     "max_ms": 738.9
+    },
+    "portal_inventory": {
+     "sent": 63,
+     "ok": 62,
+     "rate_limited": 1,
+     "p50_ms": 223.8,
+     "p95_ms": 405.1,
+     "p99_ms": 485.0,
+     "max_ms": 485.0
+    },
+    "portal_own_record": {
+     "sent": 180,
+     "ok": 175,
+     "rate_limited": 5,
+     "p50_ms": 262.1,
+     "p95_ms": 724.6,
+     "p99_ms": 907.4,
+     "max_ms": 940.4
+    },
+    "portal_preferences": {
+     "sent": 87,
+     "ok": 87,
+     "p50_ms": 174.1,
+     "p95_ms": 468.1,
+     "p99_ms": 613.4,
+     "max_ms": 613.4
+    }
+   },
+   "resources": {}
+  }
+ ],
+ "login_requests_setup": 11,
+ "total_requests": 3108
+}
