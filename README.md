@@ -278,6 +278,44 @@ page can show it on screen. SMTP, SES and the other providers email it instead. 
 
 ---
 
+## Rate limits
+
+Every route except `/health` has a per-minute limit, set in one place:
+[services/rate_limit.py](backend/app/services/rate_limit.py) (slowapi). Past it the route answers 429 with
+`{"status": "rate_limited", "message": "Too many requests. Try again later."}` and `Retry-After`; the body never
+names the limit. Anonymous routes count per client address. Signed-in routes count per account (the verified JWT
+subject, or the ops token), so staff behind one clinic address do not share a budget; the limit is checked after
+the route's auth, so a bad token gets its 401 without using anyone's budget.
+
+| Routes | Limit | Counted per | Why |
+|---|---|---|---|
+| `GET /health` | none | | Platform health checks call it; it reads nothing |
+| `POST /auth/login` | 10/minute | address | Password guessing; unchanged |
+| `POST /onboarding/start`, `POST /auth/password-reset/request` | 5/minute | address | Each can send an email. The services also allow 3 per email per 15 minutes and 10 per address per hour. The 429 here depends only on the caller's address, so it says nothing about whether an email has an account |
+| `GET /onboarding/verify`, `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
+| `POST /notifications/unsubscribe` | 20/minute | address | A one-click write from a signed link; the signature is the guard, the limit only caps volume |
+| `POST /staff/invites` | 5/minute | admin | Sends an email; the service also allows 20 per admin per hour |
+| `POST /ops/notify` | 5/minute | ops token | Sends the due reminder emails; notify.yml calls it every 15 minutes |
+| `GET /auth/me`, `/models/metrics`, `/hipaa/data-flow`, `/approvals/queue`, `/oversight`, `/schedule/care-team`, `GET /notifications/preferences`, `GET /staff/invites` | 60/minute | account | Reads behind page loads and refreshes; the same as `RATE_LIMIT_PER_MINUTE` |
+| `POST /approvals/{id}/decision`, `/approvals/flags/{id}/resolve`, `/oversight/{id}/flag`, `/patients/{id}/refill-flags`, `/schedule/{id}/visit-date`, `PUT /notifications/preferences`, `POST /staff/invites/{id}/revoke` | 20/minute | account | One person working record by record stays well below; a script changing records in bulk does not |
+| Patient, prediction, schedule, `/stats`, `/audit` and `/pharmacy/inventory` routes in `main.py` | 20, 30 or `RATE_LIMIT_PER_MINUTE` (60)/minute | account | Values unchanged; they used to count per address |
+| `GET /ops/drift` 10, `POST /ops/retrain` 5, `GET /ops/retrain` 30 per minute | as listed | ops token | Values unchanged |
+
+[tests/test_rate_limits.py](backend/tests/test_rate_limits.py) sends each route one request past its budget, and
+fails if a route is added without a limit.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `RATE_LIMIT_STORAGE_URI` | `memory://` | Where the counts live. `memory://` is per process, and a restart clears it. A Redis URI (`redis://host:6379/0`; also `memcached://` or `mongodb://`) shares the counts across processes and restarts; install that client package first, none is in requirements.txt. The `limits` package has no Postgres storage, so a `postgresql://` URI is refused at startup rather than ignored. |
+| `RATE_LIMIT_TRUSTED_PROXIES` | `0` | How many proxies in front of the app append to `X-Forwarded-For`. At 0 the header is ignored and the peer address is used, so a client cannot pick its own address. At N the Nth entry from the right is used (the one the outermost trusted proxy wrote); entries to its left are the client's own claims and are ignored. |
+
+Behind a proxy with the default of 0, every anonymous caller has the proxy's address and shares one budget. On a
+host like Railway, check that its edge appends the client address to `X-Forwarded-For`, then set
+`RATE_LIMIT_TRUSTED_PROXIES=1`. Leave uvicorn's `FORWARDED_ALLOW_IPS` unset (it trusts only 127.0.0.1): with `*`,
+uvicorn replaces the peer with the header's first entry, which the client writes.
+
+---
+
 ## Run locally
 
 ```bash
@@ -478,7 +516,7 @@ Each function below has a `# What it does` / `# Catch it` / `# Card` header and 
 | Synthetic data; the feature-outcome link is planted by a documented rule | Metrics show the pipeline recovers a known signal; nothing here says how the model would do on real patients |
 | Demo cohort of 10,000 synthetic patients | Test ROC-AUC 0.62 to 0.66 on a planted signal; no external validation |
 | Fairness reported by archetype only, on too few cases | No group comparison can be trusted yet; race and sex not reported |
-| Narrative cache, daily caps and rate limits are in-process | Each worker counts separately; restarts reset them |
+| Narrative cache and daily caps are in-process; rate limits are too unless `RATE_LIMIT_STORAGE_URI` points at Redis | Each worker counts separately; restarts reset them |
 | Live Bedrock and Guardrails calls unverified; the app's Groq client is stub-tested | Groq prompts were run live only through the CI eval |
 | JWT in `localStorage`, no MFA or SSO | See [SECURITY.md](SECURITY.md) |
 | Ingest uses ORM inserts | Large cohorts (100K patients) take hours to load |

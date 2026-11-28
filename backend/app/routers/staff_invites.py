@@ -13,8 +13,6 @@ response is the same for a new address and one that already has an account or a 
 /accept answers one generic 400 for an unknown, used, revoked or expired token. With EMAIL_PROVIDER=console
 (the demo) the create response carries invite_link so the admin can copy it from the screen.
 """
-from __future__ import annotations
-
 import asyncio
 import logging
 import os
@@ -28,6 +26,7 @@ from app.data import database_pg as db
 from app.services.auth import require_role, roles_with
 from app.services.email_sender import EmailConfigError, sender_from_env
 from app.services.onboarding import MAX_EMAIL_LEN
+from app.services.rate_limit import READ, SENSITIVE, WRITE, ip_key, limiter
 from app.services.staff_invites import (
     INVITABLE_ROLES,
     MAX_CARE_TEAM_MRNS,
@@ -114,7 +113,8 @@ def password_problem(password: str) -> str | None:
 
 
 @router.post("", status_code=202)
-async def create_invite(body: InviteBody, user: dict = Depends(admin_only),
+@limiter.limit(SENSITIVE)
+async def create_invite(request: Request, body: InviteBody, user: dict = Depends(admin_only),
                         service: StaffInviteService = Depends(get_staff_invite_service)):
     try:
         result = await service.create_invite(user["username"], body.email, body.role, body.care_team_mrns,
@@ -136,7 +136,8 @@ async def create_invite(body: InviteBody, user: dict = Depends(admin_only),
 
 
 @router.get("")
-async def list_invites(user: dict = Depends(admin_only),
+@limiter.limit(READ)
+async def list_invites(request: Request, user: dict = Depends(admin_only),
                        service: StaffInviteService = Depends(get_staff_invite_service)):
     invites = await service.list_invites()
     await db.log_audit(user["username"], user["role"], "list_staff_invites", "staff/invites",
@@ -145,6 +146,7 @@ async def list_invites(user: dict = Depends(admin_only),
 
 
 @router.post("/accept")
+@limiter.limit(SENSITIVE, key_func=ip_key)
 async def accept_invite(body: AcceptBody, request: Request,
                         service: StaffInviteService = Depends(get_staff_invite_service)):
     from app.services.auth import pwd_ctx
@@ -168,7 +170,8 @@ async def accept_invite(body: AcceptBody, request: Request,
 
 
 @router.post("/{invite_id}/revoke")
-async def revoke_invite(invite_id: str, user: dict = Depends(admin_only),
+@limiter.limit(WRITE)
+async def revoke_invite(request: Request, invite_id: str, user: dict = Depends(admin_only),
                         service: StaffInviteService = Depends(get_staff_invite_service)):
     result = await service.revoke(invite_id)
     if not result.ok:

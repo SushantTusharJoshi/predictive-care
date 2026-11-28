@@ -18,11 +18,9 @@ Who sees what:
 Every action writes one audit row (_audit); refused calls are written by the audit middleware in main.py.
 Audit details hold the verb and category only, never the reason text.
 """
-from __future__ import annotations
-
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 import app.data.database_pg as db
@@ -30,6 +28,7 @@ from app.services import approvals as svc
 from app.services import oversight
 from app.services import visibility as vis
 from app.services.auth import effective_permissions, require_role, roles_with
+from app.services.rate_limit import READ, WRITE, limiter
 from app.services.recommendation_rules import VISIT_TYPES
 
 router = APIRouter(tags=["approvals"])
@@ -79,7 +78,9 @@ def _present(row: dict, role: str, thresholds, flag: dict | None) -> dict:
 # ━━━ Queue ━━━
 
 @router.get("/approvals/queue")
+@limiter.limit(READ)
 async def approval_queue(
+    request: Request,
     status: Literal["pending", "approved", "modified", "rejected", "decided", "all"] = "pending",
     visit_type: str = "", prediction_type: str = Query("", max_length=50),
     risk_band: Literal["", "high", "medium", "low"] = "", flagged: bool = False,
@@ -146,7 +147,8 @@ async def apply_decision(user: dict, rec_id: str, action: str, reason: str = "",
 
 
 @router.post("/approvals/{rec_id}/decision")
-async def decide(rec_id: str, body: DecisionRequest,
+@limiter.limit(WRITE)
+async def decide(request: Request, rec_id: str, body: DecisionRequest,
                  user=Depends(require_role(roles_with("approve_recommendations"),
                                            permission="approve_recommendations"))):
     result, patient_id = await apply_decision(user, rec_id, body.action, body.reason, body.reason_category)
@@ -157,7 +159,8 @@ async def decide(rec_id: str, body: DecisionRequest,
 
 
 @router.post("/approvals/flags/{flag_id}/resolve")
-async def resolve_flag(flag_id: int,
+@limiter.limit(WRITE)
+async def resolve_flag(request: Request, flag_id: int,
                        user=Depends(require_role([FLAG_REVIEWER], permission="approve_recommendations"))):
     rec_id = await svc.flag_recommendation_id(flag_id)
     if rec_id is None:
@@ -171,7 +174,8 @@ async def resolve_flag(flag_id: int,
 # ━━━ Oversight (admin) ━━━
 
 @router.get("/oversight")
-async def oversight_view(user=Depends(require_role(roles_with("flag_decisions")))):
+@limiter.limit(READ)
+async def oversight_view(request: Request, user=Depends(require_role(roles_with("flag_decisions")))):
     thresholds = _thresholds()
     against = await oversight.decisions_against_model(thresholds)
     overdue = await oversight.overdue_high_risk(thresholds)
@@ -184,7 +188,8 @@ async def oversight_view(user=Depends(require_role(roles_with("flag_decisions"))
 
 
 @router.post("/oversight/{rec_id}/flag")
-async def flag(rec_id: str, body: FlagRequest,
+@limiter.limit(WRITE)
+async def flag(request: Request, rec_id: str, body: FlagRequest,
                user=Depends(require_role(roles_with("flag_decisions"), permission="flag_decisions"))):
     try:
         result = await oversight.flag_for_physician_review(rec_id, user["username"], body.reason)
