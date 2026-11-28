@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     ops_token: str = ""
     # Newest N patients in the live drift sample
     drift_max_patients: int = 20000
+    # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it
+    db_volume_limit_mb: int = 5000
     hipaa_audit_enabled: bool = True
     session_timeout_minutes: int = 30
 

@@ -241,6 +241,85 @@ class TestDriftBaselinePopulation:
         assert max(s["psi"] for s in report["scores"].values()) >= 0.1, report["scores"]
 
 
+# ━━━ Storage: database + WAL against the volume limit (database mocked) ━━━
+
+def _fake_engine(db_bytes, wal_bytes=0):
+    """Engine whose connections answer pg_database_size and pg_ls_waldir; an exception value is raised."""
+    def execute(stmt):
+        value = wal_bytes if "pg_ls_waldir" in str(stmt) else db_bytes
+        if isinstance(value, Exception):
+            raise value
+        return MagicMock(scalar=MagicMock(return_value=value))
+
+    engine = MagicMock()
+    engine.connect.return_value.__enter__.return_value.execute.side_effect = execute
+    return engine
+
+
+class TestStorage:
+    @pytest.mark.parametrize("percent,status", [(0, "ok"), (79.9, "ok"), (80, "watch"), (89.9, "watch"),
+                                                (90, "alert"), (100, "alert")])
+    def test_status_bands(self, percent, status):
+        assert drift.storage_status(percent) == status
+
+    def test_todays_volume_is_ok(self):
+        out = drift.storage_report(5000, _fake_engine(2572 * drift.MB, 1008 * drift.MB))
+        assert (out["database_mb"], out["wal_mb"], out["estimated_used_mb"]) == (2572.0, 1008.0, 3580.0)
+        assert out["limit_mb"] == 5000 and out["percent"] == 71.6 and out["status"] == "ok"
+        assert "excludes other Postgres files" in out["estimate_note"] and "wal_reason" not in out
+
+    @pytest.mark.parametrize("db_mb,status", [(3000, "watch"), (3492, "alert")])
+    def test_watch_and_alert(self, db_mb, status):
+        out = drift.storage_report(5000, _fake_engine(db_mb * drift.MB, 1008 * drift.MB))
+        assert out["status"] == status
+
+    def test_wal_not_permitted_is_null(self):
+        err = RuntimeError("permission denied for function pg_ls_waldir")
+        out = drift.storage_report(5000, _fake_engine(4600 * drift.MB, err))
+        assert out["wal_mb"] is None and "pg_ls_waldir" in out["wal_reason"]
+        assert out["estimated_used_mb"] == 4600.0 and out["percent"] == 92.0 and out["status"] == "alert"
+
+    def test_empty_wal_dir_is_zero(self):
+        assert drift.storage_report(5000, _fake_engine(100 * drift.MB, None))["wal_mb"] == 0.0
+
+    def test_failed_size_query_gives_null_with_reason(self):
+        out = drift.storage_section(5000, _fake_engine(RuntimeError("connection refused")))
+        assert out == {"storage": None, "storage_reason": "storage query failed (RuntimeError)"}
+
+
+class TestDriftEndpointStorage:
+    @pytest.fixture()
+    def served(self, client, trained):
+        import app.main as m
+        _, model_dir, df = trained
+        m.apply_bundle(*artifacts.load_bundle(model_dir))
+        yield m, df
+        m.MODELS.clear()
+        m.DRIFT_BASELINE.clear()
+
+    def _get(self, client, m, df, engine, limit=5000):
+        with (patch.object(m.settings, "ops_token", TOKEN), patch.object(m.settings, "db_volume_limit_mb", limit),
+              patch("app.data.database_pg.get_sync_engine", return_value=engine),
+              patch.object(drift, "load_live", return_value=df),
+              patch.object(feedback, "load_overrides", return_value=pd.DataFrame(columns=feedback.COLUMNS)),
+              patch.object(m, "log_audit", new_callable=AsyncMock)):
+            r = client.get("/ops/drift", headers=auth_header(TOKEN))
+        assert r.status_code == 200
+        return r.json()
+
+    def test_alert_is_reported_beside_drift_status(self, client, served):
+        m, df = served
+        body = self._get(client, m, df, _fake_engine(3000 * drift.MB, 1008 * drift.MB), limit=4000)
+        assert body["storage"]["limit_mb"] == 4000 and body["storage"]["status"] == "alert"
+        assert body["status"] in ("ok", "watch") and set(body["features"]) == set(tr.FEATURE_COLS)
+
+    def test_drift_report_survives_failed_storage_query(self, client, served):
+        m, df = served
+        body = self._get(client, m, df, _fake_engine(RuntimeError("connection refused")))
+        assert body["storage"] is None and body["storage_reason"] == "storage query failed (RuntimeError)"
+        assert body["status"] in ("ok", "watch") and set(body["scores"]) == set(tr.TARGETS)
+
+
 # ━━━ Retrain: one at a time, and only a verified artifact is swapped in ━━━
 
 def _retrainer(model_dir, train_fn, pinned=None):

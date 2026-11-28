@@ -272,9 +272,17 @@ rebuilds the features with the training SQL, anchored on the day after the data'
 - `overrides`: clinician overrides from `hitl_actions` (total, last 30 days) and how often the recorded model score
   and the clinician's score sit on the same side of the model's threshold, per target.
 - `model_version`, `n_live`, `generated_at`. Each call writes an audit-log row (`view_drift`).
+- `storage`: an estimate of the Postgres volume in use. `database_mb` is `pg_database_size`, `wal_mb` the sum of
+  `pg_ls_waldir()` (`null` with a `wal_reason` when the role may not call it), `estimated_used_mb` their sum,
+  `limit_mb` from `DB_VOLUME_LIMIT_MB` (default 5000), `percent`, and `status`: `ok` under 80%, `watch` 80% to 90%,
+  `alert` at 90% or above. It leaves out the other files Postgres keeps on the volume, so it reads below the real
+  usage; the Railway volume page is the authoritative number. If the size query fails, `storage` is `null` with a
+  `storage_reason` and the drift report is returned as usual.
 
 [monitor.yml](.github/workflows/monitor.yml) calls it nightly (and by hand), writes the table to the job summary,
 opens or updates the one open issue labelled `drift` when the status is `drift`, and then runs the retrain workflow.
+Every run also writes the storage numbers to the job summary; at `alert` it opens or updates the one open issue
+labelled `storage` ("Database volume above 90%"). A storage alert never starts a retrain.
 
 ## Retraining
 

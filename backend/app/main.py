@@ -777,7 +777,8 @@ def _drift_report() -> dict:
     thresholds = {t: float(getattr(m, "threshold", 0.5)) for t, m in models.items()}
     out = {"model_version": MODEL_INFO["version"], "generated_at": datetime.now(UTC).isoformat(),
            "bands": {"ok": "< 0.1", "watch": "0.1 to 0.25", "drift": "> 0.25"},
-           "overrides": feedback.live_agreement(feedback.load_overrides(), thresholds)}
+           "overrides": feedback.live_agreement(feedback.load_overrides(), thresholds),
+           **drift.storage_section(settings.db_volume_limit_mb)}
     if not baseline:
         return {**out, "status": "unknown", "reason": "metrics.json has no drift baseline; retrain to add one"}
     live = drift.load_live(limit=settings.drift_max_patients)
@@ -791,7 +792,7 @@ def _drift_report() -> dict:
 @app.get("/ops/drift")
 @limiter.limit("10/minute")
 async def ops_drift(request: Request, ops=Depends(require_ops_token)):
-    """PSI per feature and per predicted score against the training baseline, plus overrides."""
+    """PSI per feature and per predicted score against the training baseline, plus overrides and storage."""
     if not MODELS or not FEATURE_COLS:
         raise HTTPException(503, "Models not loaded")
     report = await asyncio.to_thread(_drift_report)
