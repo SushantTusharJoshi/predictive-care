@@ -2,7 +2,7 @@
 
 Keys:
     ip_key        anonymous routes: the client address (see client_ip)
-    identity_key  authenticated routes (the default): the verified JWT subject, or the ops machine token.
+    identity_key  authenticated routes (the default): the verified JWT subject, or a digest of the ops token.
                   slowapi checks the limit after FastAPI has run the route's dependencies, so the token
                   has already been accepted when this key is read. Anything else falls back to ip_key.
 
@@ -14,7 +14,7 @@ Storage: RATE_LIMIT_STORAGE_URI, default memory:// (per process). Any `limits` s
 redis://host:6379/0, memcached://host:11211 or mongodb://host:27017, and makes the counts shared across
 processes. The matching client package must be installed; none is in requirements.txt.
 """
-import hmac
+import hashlib
 from urllib.parse import urlparse
 
 from fastapi import Request
@@ -61,9 +61,9 @@ def identity_key(request: Request) -> str:
         payload = auth.verify_token(token)
         if payload and payload.get("sub"):
             return f"user:{payload['sub']}"
-        ops_token = auth.settings.ops_token
-        if ops_token and hmac.compare_digest(token.encode(), ops_token.encode()):
-            return "ops"
+        # Any other bearer token (the ops token) was accepted by the route's auth dependency before this runs,
+        # so its digest names that caller without a second comparison or the token itself in the store.
+        return "token:" + hashlib.sha256(token.encode()).hexdigest()[:32]
     return ip_key(request)
 
 
