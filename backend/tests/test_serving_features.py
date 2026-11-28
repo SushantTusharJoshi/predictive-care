@@ -25,7 +25,8 @@ def _training_row(**over) -> dict:
     row.update(age=67, gender_m=1, bmi=31.2, smoker=1, n_sdoh_risks=2, insurance_medicare=1,
                n_diagnoses=3, n_active_meds=4, adherence_rate_90d=62.5, adherence_rate_1y_ago=80.0,
                avg_response_latency=41.0, avg_sbp=138.0, avg_hr=81.0,
-               adherence_archetype="poor", er_visits_1y=2, refills_6m=5)
+               adherence_archetype="poor", er_visits_1y=2, refills_6m=5,
+               n_adherence_window=120, n_encounters_before=6, n_vitals_before=4)
     row.update(over)
     return row
 
@@ -39,14 +40,21 @@ class TestServingSql:
     def test_reuses_training_sql_for_one_patient(self):
         sql = db.serving_features_sql()
         # training's SQL appears verbatim, only its cohort filter swapped for one patient
+        # (and training's signup exclusion dropped: serving decides per patient, app.ml.sufficiency)
         training = (tr.POSTGRES_SQL
+                    .replace(db._TRAIN_SIGNUP_LINE, "")
                     .replace(db._TRAIN_COHORT_FILTER, "WHERE p.patient_id = CAST(:pid AS uuid)")
                     .replace(":idx", "CAST(:idx AS date)"))
         assert training in sql
-        assert db._TRAIN_COHORT_FILTER not in sql
+        assert db._TRAIN_COHORT_FILTER not in sql and tr.SIGNUP_EXCLUSION not in sql
 
     def test_serving_index_is_day_after_latest_encounter(self):
         assert db.serving_index_date(date(2026, 3, 31)) == date(2026, 4, 1)
+
+    def test_signup_patient_own_later_events_move_their_index(self):
+        # doses a signup patient logged after the synthetic data ends are inside their window
+        assert db.serving_index_date(date(2026, 3, 31), date(2026, 11, 27)) == date(2026, 11, 28)
+        assert db.serving_index_date(date(2026, 3, 31), date(2026, 1, 1)) == date(2026, 4, 1)
 
 
 class TestFeaturesFromRow:
@@ -79,6 +87,8 @@ def test_get_patient_features_anchors_on_data_not_today(monkeypatch):
         res = MagicMock()
         if params is None:
             res.scalar.return_value = latest
+        elif "idx" not in params:
+            res.scalar.return_value = None  # not a signup patient: no own anchor
         else:
             res.mappings.return_value.first.return_value = _training_row()
         return res
@@ -94,7 +104,8 @@ def test_get_patient_features_anchors_on_data_not_today(monkeypatch):
     pid = str(uuid.uuid4())
     out = asyncio.run(db.get_patient_features(pid))
     assert calls[0][0] == db._DATA_AS_OF_SQL
-    assert calls[1][1] == {"pid": pid, "idx": latest + timedelta(days=1)}
+    assert calls[1][0] == db._OWN_LATEST_SQL
+    assert calls[2][1] == {"pid": pid, "idx": latest + timedelta(days=1)}
     assert set(tr.FEATURE_COLS) <= set(out)
     assert asyncio.run(db.get_patient_features("not-a-uuid")) is None
 

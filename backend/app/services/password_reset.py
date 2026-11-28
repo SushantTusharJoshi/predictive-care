@@ -16,8 +16,16 @@ patient_accounts store (or any other account store) can implement it:
     async def update_password_hash(self, username: str, password_hash: str) -> bool
         Replace the account's bcrypt hash; True if a row was updated.
 
-Log lines and audit dicts carry pseudonyms (email_ref, account_ref) and the reset id, never the
-address, the token or the password.
+Staff and patient accounts: AccountCredentials is the CredentialStore the app registers. It puts a
+staff store (staff_accounts, invited staff) and a patient store (patient_accounts, email sign-up)
+behind one interface and qualifies every account it returns with its kind, "staff:<username>" or
+"patient:<username>". That qualified id is what a reset row stores, so a confirm writes to exactly the
+store the reset was issued for: a staff reset never touches a patient account and the other way round.
+Staff is looked up first, as at /auth/login. Demo logins (app.services.auth.USERS) are never resettable;
+each store refuses them. Same generic answers, token rules, password rules and bcrypt for both kinds.
+
+Log lines and audit dicts carry pseudonyms (email_ref, account_ref), the account kind and the reset id,
+never the address, the token or the password.
 """
 from __future__ import annotations
 
@@ -78,6 +86,41 @@ class CredentialStore(Protocol):
     async def update_password_hash(self, username: str, password_hash: str) -> bool: ...
 
 
+STAFF, PATIENT = "staff", "patient"
+ACCOUNT_KINDS = (STAFF, PATIENT)
+
+
+def account_id(kind: str, username: str) -> str:
+    return f"{kind}:{username}"
+
+
+def split_account_id(account: str) -> tuple[str | None, str]:
+    """(kind, username) of a qualified id; (None, account) for an unqualified one."""
+    kind, sep, username = account.partition(":")
+    if sep and kind in ACCOUNT_KINDS:
+        return kind, username
+    return None, account
+
+
+class AccountCredentials:
+    """CredentialStore over staff accounts and patient sign-up accounts (see the module docstring)."""
+
+    def __init__(self, staff: CredentialStore, patients: CredentialStore):
+        self.stores = {STAFF: staff, PATIENT: patients}
+
+    async def find_reset_account(self, email: str) -> str | None:
+        for kind in (STAFF, PATIENT):
+            username = await self.stores[kind].find_reset_account(email)
+            if username:
+                return account_id(kind, username)
+        return None
+
+    async def update_password_hash(self, username: str, password_hash: str) -> bool:
+        kind, name = split_account_id(username)
+        # a reset row written before staff reset existed holds a bare patient username
+        return await self.stores[kind or PATIENT].update_password_hash(name, password_hash)
+
+
 @dataclass
 class ResetRecord:
     id: str
@@ -109,6 +152,7 @@ class ResetResult:
     at: str
     email_ref: str | None = None
     account_ref: str | None = None
+    account_kind: str | None = None
     reset_id: str | None = None
     provider: str | None = None
     message: str | None = None
@@ -174,7 +218,8 @@ class PasswordResetService:
         record = ResetRecord(id=str(uuid.uuid4()), username=username, email_ref=ref, token_sha256=hash_token(token),
                              created_at=now, expires_at=now + TOKEN_TTL)
         await self.store.add(record)
-        common = {"email_ref": ref, "account_ref": account_ref(username), "reset_id": record.id}
+        common = {"email_ref": ref, "account_ref": account_ref(username),
+                  "account_kind": split_account_id(username)[0], "reset_id": record.id}
         message = build_reset_email(address, self._link_for(token), int(TOKEN_TTL.total_seconds() // 60))
         try:
             sent = await asyncio.to_thread(self.sender.send, message)
@@ -200,7 +245,8 @@ class PasswordResetService:
             return self._result(False, "invalid_or_expired", event)
         if not await self.store.mark_used(record.id, now):
             return self._result(False, "invalid_or_expired", event)
-        common = {"email_ref": record.email_ref, "account_ref": account_ref(record.username), "reset_id": record.id}
+        common = {"email_ref": record.email_ref, "account_ref": account_ref(record.username),
+                  "account_kind": split_account_id(record.username)[0], "reset_id": record.id}
         password_hash = await asyncio.to_thread(self.hasher, new_password)
         if not await self.credentials.update_password_hash(record.username, password_hash):
             logger.warning("password_reset.confirm account_missing reset_id=%s", record.id)

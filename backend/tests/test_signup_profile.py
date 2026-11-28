@@ -165,11 +165,13 @@ def test_training_query_excludes_signup_patients():
     assert "WHERE" in tr.POSTGRES_SQL.split(tr.SIGNUP_EXCLUSION)[0].rsplit("FROM patients p", 1)[1]
 
 
-def test_serving_features_also_skip_signup_patients():
-    """serving_features_sql reuses training's SQL, so a signup patient gets no feature row: no score."""
+def test_serving_features_do_not_exclude_signup_patients():
+    """The exclusion is about model data. Serving keeps signup patients and decides per patient
+    (app.ml.sufficiency) whether there is enough data to score; see test_data_sufficiency."""
     import app.data.database_pg as db
     from app.ml import train as tr
-    assert tr.SIGNUP_EXCLUSION in db.serving_features_sql()
+    assert tr.SIGNUP_EXCLUSION not in db.serving_features_sql()
+    assert "'signup'" not in db.serving_features_sql()
 
 
 def test_drift_live_population_excludes_signup_patients(monkeypatch):

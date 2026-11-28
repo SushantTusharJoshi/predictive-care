@@ -170,6 +170,13 @@ function OverviewTab({ patient }: { patient: any }) {
 function PredictionsTab({ patient, narrative, onNarrative }: { patient: any; narrative: any; onNarrative: (t: string) => void }) {
   const preds = patient.predictions || {};
   const [queued, setQueued] = useState('');
+  // only a patient who fails the backend's per-patient data sufficiency rule
+  if (preds.status === 'insufficient_data') return (
+    <div className="card">
+      <div style={{ fontWeight: 600 }}>Not enough data yet</div>
+      {preds.reason && <div style={{ color: 'var(--tx3)', marginTop: 4 }}>{preds.reason}</div>}
+    </div>
+  );
   if (preds.error) return <div className="card"><div style={{ color: 'var(--red)' }}>Error: {preds.error}</div></div>;
 
   // PC-F5: suggest a follow-up; it waits on the Approvals page for a clinician

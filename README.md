@@ -344,6 +344,13 @@ Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `con
 - Password reset: `POST /auth/password-reset/request {email}` always answers 202 with the same body; a single-use
   link valid 30 minutes goes to accounts that have a password. `POST /auth/password-reset/confirm {token,
   new_password}` takes 12 to 72 bytes and stores a bcrypt hash. Pages: `/reset-password`, `/reset-password/confirm`.
+  Invited staff (staff_accounts) and patient sign-up accounts both reset here with the same answers; a reset
+  writes only to the kind of account it was issued for. Demo logins are never resettable.
+- Predictions: a patient is scored when they have data in the model's feature window (at least one adherence
+  event or encounter before the serving anchor, and not every measured input missing; `app/ml/sufficiency.py`).
+  Only a patient who fails that gets `{"status": "insufficient_data", "reason": ...}` ("Not enough data yet").
+  Sign-up patients are scored once they have data; they stay out of training, drift baselines, the
+  recommendation seed and the planted-signal rearrangement.
 - Visit reminders: one email 24 hours before an approved visit (the coordinator's scheduled date when set, else the
   window start; 09:00 in `NOTIFY_TIMEZONE`). Visit type and dates only. On by default.
 - Dose reminders: medication name and dose at `reminder_time_1` / `reminder_time_2`, once per dose per day, within

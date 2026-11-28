@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PatientHome from '../components/portal/PatientHome';
 import PatientPortalPage from '../app/portal/patient/page';
@@ -74,5 +74,56 @@ describe('patient home', () => {
     render(<PatientPortalPage />);
     expect(await screen.findByText('This page is not available for your role.', { exact: false })).toBeTruthy();
     await waitFor(() => expect(calls(fetchMock).map(c => c.path)).not.toContain('/patients/me'));
+  });
+});
+
+// A sign-up patient: only what they entered, no clinical rows yet.
+const NEW_RECORD = {
+  patient_id: OWN_ID, mrn: 'PC-0000042', first_name: 'Jordan', last_name: '', age: null,
+  medications: [], adherence_summary: [], recent_adherence: [], upcoming_visits: [], visibility: 'self',
+};
+
+describe('patient home welcome and empty states', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('welcomes the person by the first name they entered and never logs it', async () => {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(k => vi.spyOn(console, k));
+    signIn('patient');
+    stubFetch({ '/patients/me': NEW_RECORD });
+    render(<PatientHome />);
+
+    expect((await screen.findByTestId('welcome')).textContent).toBe('Welcome, Jordan');
+    for (const spy of spies) {
+      for (const args of spy.mock.calls) expect(JSON.stringify(args)).not.toContain('Jordan');
+    }
+  });
+
+  it('says just Welcome when no first name was given', async () => {
+    signIn('patient');
+    stubFetch({ '/patients/me': { ...NEW_RECORD, first_name: '' } });
+    render(<PatientHome />);
+    expect((await screen.findByTestId('welcome')).textContent).toBe('Welcome');
+  });
+
+  it('shows the empty states for a record with no data yet', async () => {
+    signIn('patient');
+    stubFetch({ '/patients/me': NEW_RECORD });
+    render(<PatientHome />);
+
+    expect(await screen.findByText('No medications on file yet.')).toBeTruthy();
+    expect(screen.getByText('No adherence data yet.')).toBeTruthy();
+    expect(screen.getByText('No visits scheduled.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Taken:/ })).toBeNull();
+  });
+
+  it('shows no empty states when the record has data', async () => {
+    signIn('patient');
+    stubFetch({ '/patients/me': RECORD });
+    render(<PatientHome />);
+
+    expect((await screen.findByTestId('welcome')).textContent).toBe('Welcome, Ana');
+    expect(screen.queryByText('No medications on file yet.')).toBeNull();
+    expect(screen.queryByText('No adherence data yet.')).toBeNull();
+    expect(screen.queryByText('No visits scheduled.')).toBeNull();
   });
 });

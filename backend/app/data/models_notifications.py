@@ -30,7 +30,8 @@ from app.data.models_pg import Base
 class PasswordReset(Base):
     __tablename__ = "password_resets"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    username = Column(String(254), nullable=False)
+    # qualified account id, "staff:<username>" or "patient:<username>" (app.services.password_reset)
+    username = Column(String(300), nullable=False)
     token_sha256 = Column(String(64), nullable=False, unique=True)
     created_at = Column(DateTime(timezone=True), nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)

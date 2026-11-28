@@ -43,8 +43,14 @@ export default function PatientHome() {
     }
   }
 
+  // the first name the person entered at sign-up (optional); shown only, never logged
+  const firstName = (record.first_name || '').trim();
+
   return (
     <div>
+      <h2 data-testid="welcome" style={{ fontSize: 20, fontWeight: 600, marginBottom: 16 }}>
+        {firstName ? `Welcome, ${firstName}` : 'Welcome'}
+      </h2>
       <Section title="My details">
         <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontSize: 14 }}>
           <div><span style={{ color: 'var(--tx3)' }}>Name </span>{record.first_name} {record.last_name}</div>
