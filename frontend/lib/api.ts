@@ -15,8 +15,22 @@ export async function api(path: string, opts?: RequestInit) {
     }
     throw new Error('Unauthorized');
   }
-  if (!r.ok) throw new Error(await r.text());
+  if (!r.ok) throw new ApiError(r.status, await r.text());
   return r.json();
+}
+
+// A refused or failed call. The server is the source of truth for access: screens check status 403
+// and show a "not available for your role" message instead of an error.
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function isForbidden(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 403;
 }
 
 export function getToken() { return typeof window !== 'undefined' ? localStorage.getItem('token') : null; }

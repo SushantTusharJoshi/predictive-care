@@ -1,0 +1,78 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import PatientHome from '../components/portal/PatientHome';
+import PatientPortalPage from '../app/portal/patient/page';
+import { resetMe } from '../lib/session';
+import { calls, meFor, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
+
+// PC-R1 patient portal: the home reads only GET /patients/me, so no other patient is reachable from it.
+
+const OWN_ID = '00000000-0000-0000-0000-0000000000a1';
+const RECORD = {
+  patient_id: OWN_ID, mrn: 'PC-0000001', first_name: 'Ana', last_name: 'Lee', age: 61,
+  medications: [{ medication_id: 'm1', medication_name: 'metformin', dosage: '500mg', frequency: 'twice_daily',
+    active: true, reminder_time_1: '08:00', reminder_time_2: '20:00' }],
+  adherence_summary: [{ medication_name: 'metformin', adherence_pct: 82 }],
+  recent_adherence: [],
+  upcoming_visits: [{ recommendation_id: 'r1', visit_type: 'follow_up', window_start: '2026-12-01',
+    window_end: '2026-12-10', status: 'approved', visit_date: '2026-12-04' }],
+  visibility: 'self',
+};
+
+beforeEach(() => { resetMe(); stubResizeObserver(); });
+
+describe('patient home', () => {
+  it('calls GET /patients/me and nothing else', async () => {
+    signIn('patient');
+    const fetchMock = stubFetch({ '/patients/me': RECORD });
+    render(<PatientHome />);
+
+    expect((await screen.findByTestId('own-mrn')).textContent).toBe('PC-0000001');
+    expect(calls(fetchMock)).toEqual([{ path: '/patients/me', method: 'GET', body: undefined }]);
+    expect(screen.getByText('82% of doses taken', { exact: false })).toBeTruthy();
+    expect(screen.getByText('2026-12-04')).toBeTruthy();
+  });
+
+  it('answers a dose reminder on the own record only', async () => {
+    signIn('patient');
+    const fetchMock = stubFetch({
+      '/patients/me': RECORD,
+      [`/patients/${OWN_ID}/respond`]: { status: 'recorded', taken: true },
+    });
+    render(<PatientHome />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Taken: metformin' }));
+
+    expect(await screen.findByText('Recorded: Taken')).toBeTruthy();
+    expect(calls(fetchMock)).toEqual([
+      { path: '/patients/me', method: 'GET', body: undefined },
+      { path: `/patients/${OWN_ID}/respond`, method: 'POST', body: { medication_name: 'metformin', response: 'YES' } },
+    ]);
+  });
+
+  it('the whole page reads only the account and the own record', async () => {
+    signIn('patient');
+    const fetchMock = stubFetch({ '/auth/me': meFor('patient', 'patient1'), '/patients/me': RECORD });
+    render(<PatientPortalPage />);
+
+    await screen.findByTestId('own-mrn');
+    const paths = new Set(calls(fetchMock).map(c => c.path));
+    expect(paths).toEqual(new Set(['/auth/me', '/patients/me']));
+  });
+
+  it('shows a message, not an error, when the server refuses', async () => {
+    signIn('patient');
+    stubFetch({});
+    const fetchMock = (globalThis.fetch as any);
+    fetchMock.mockImplementation(async () => new Response('forbidden', { status: 403 }));
+    render(<PatientHome />);
+    expect(await screen.findByText('This information is not available for your role.')).toBeTruthy();
+  });
+
+  it('keeps other roles off the patient page', async () => {
+    signIn('nurse');
+    const fetchMock = stubFetch({ '/auth/me': meFor('nurse'), '/patients/me': RECORD });
+    render(<PatientPortalPage />);
+    expect(await screen.findByText('This page is not available for your role.', { exact: false })).toBeTruthy();
+    await waitFor(() => expect(calls(fetchMock).map(c => c.path)).not.toContain('/patients/me'));
+  });
+});

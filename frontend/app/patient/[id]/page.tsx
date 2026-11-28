@@ -2,7 +2,9 @@
 import { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../../components/Nav';
-import { api, getRole } from '../../../lib/api';
+import { api, isForbidden } from '../../../lib/api';
+import { can, homeFor, type Me } from '../../../lib/roles';
+import { loadMe } from '../../../lib/session';
 import { LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer, BarChart, Bar, Legend, AreaChart, Area } from 'recharts';
 
 export default function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -15,15 +17,21 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
   const [longitudinal, setLongitudinal] = useState<any>(null);
   const [narrative, setNarrative] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [forbidden, setForbidden] = useState(false);
+  const [me, setMe] = useState<Me | null>(null);
   const router = useRouter();
 
   useEffect(() => {
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
-    api(`/patients/${id}`).then(p => { setPatient(p); setLoading(false); }).catch(() => setLoading(false));
+    loadMe().then(setMe).catch(() => {});
+    api(`/patients/${id}`).then(p => { setPatient(p); setLoading(false); })
+      .catch(err => { setForbidden(isForbidden(err)); setLoading(false); });
   }, [id]);
 
   if (!mounted || loading) return <div><Nav /><div style={{ padding: 40, textAlign: 'center', color: 'var(--tx3)' }}>Loading...</div></div>;
+  // the server answers 403 both for a patient outside the care team and for one that does not exist
+  if (forbidden) return <div><Nav /><div role="status" style={{ padding: 40, textAlign: 'center' }}>This patient is not visible to your account.</div></div>;
   if (!patient) return <div><Nav /><div style={{ padding: 40, textAlign: 'center' }}>Patient not found</div></div>;
 
   const loadSimilar = () => { if (!similar) api(`/patients/${id}/similar`).then(setSimilar).catch(() => {}); };
@@ -34,17 +42,22 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     api(`/patients/${id}/shap-narrative/${predType}`).then(setNarrative).catch(() => setNarrative({ error: 'Failed' }));
   };
 
-  const role = getRole();
-  const canViewPredictions = role === 'admin' || role === 'physician';
+  // Tabs follow the caller's permissions from GET /auth/me: nurses get no model outputs, physicians get
+  // predictions, SHAP narratives, the 5-year analysis and similar patients. The server enforces the same rules.
+  const canViewPredictions = can(me, 'view_predictions') && !!patient.predictions;
+  const canViewLongitudinal = can(me, 'view_longitudinal');
+  const canViewSimilar = can(me, 'view_shap');
+  const canViewReminders = can(me, 'view_reminders');
+  const clinical = can(me, 'view_clinical');
 
   const tabs = [
     { key: 'overview', label: 'Overview' },
     ...(canViewPredictions ? [{ key: 'predictions', label: 'Risk Predictions' }] : []),
     { key: 'adherence', label: 'Adherence' },
-    { key: 'reminders', label: 'Med Reminders', onSelect: loadReminders },
-    ...(canViewPredictions ? [{ key: 'longitudinal', label: '5-Year Analysis', onSelect: loadLongitudinal }] : []),
-    ...(canViewPredictions ? [{ key: 'similar', label: 'Similar Patients', onSelect: loadSimilar }] : []),
-    { key: 'labs', label: 'Labs & Vitals' },
+    ...(canViewReminders ? [{ key: 'reminders', label: 'Med Reminders', onSelect: loadReminders }] : []),
+    ...(canViewLongitudinal ? [{ key: 'longitudinal', label: '5-Year Analysis', onSelect: loadLongitudinal }] : []),
+    ...(canViewSimilar ? [{ key: 'similar', label: 'Similar Patients', onSelect: loadSimilar }] : []),
+    ...(clinical ? [{ key: 'labs', label: 'Labs & Vitals' }] : []),
   ];
 
   return (
@@ -55,12 +68,15 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20 }}>
           <div>
             <button className="btn btn-secondary" style={{ fontSize: 12, marginBottom: 8 }}
-              onClick={() => router.push('/dashboard/patients')}>← Back</button>
+              onClick={() => router.push(me ? homeFor(me.role) : '/dashboard/patients')}>← Back</button>
             <h1 style={{ fontSize: 24, fontWeight: 700 }}>{patient.first_name} {patient.last_name}</h1>
             <div style={{ color: 'var(--tx3)', fontSize: 14 }}>
               {patient.age}y {patient.gender} · {patient.race} · BMI {patient.bmi} · {patient.insurance_type?.replace('_', ' ')}
             </div>
-            <div style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 4 }}>ID: {patient.patient_id}</div>
+            <div style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 4 }}>MRN: {patient.mrn}</div>
+            {can(me, 'view_scheduling') && (
+              <a href="/approvals" style={{ fontSize: 12, color: 'var(--accent)' }}>Approvals queue</a>
+            )}
           </div>
           <div style={{ textAlign: 'right' }}>
             <span className={`badge badge-${patient.adherence_archetype === 'poor' || patient.adherence_archetype === 'erratic' ? 'high' : patient.adherence_archetype === 'moderate' ? 'moderate' : 'low'}`}
