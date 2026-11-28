@@ -4,6 +4,8 @@ EMAIL_PROVIDER picks the sender:
   console (default)  logs a redacted line and hands the verification link back to the caller
   smtp               stdlib smtplib with STARTTLS (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM)
   ses                Amazon SES v2 send_email (EMAIL_FROM, AWS_REGION, optional SES_CONFIGURATION_SET)
+  brevo              Brevo transactional email API over HTTPS (BREVO_API_KEY, EMAIL_FROM, optional EMAIL_FROM_NAME),
+                     for hosts that block outbound SMTP ports
 
 Every sender uses a timeout and retries once. Failures raise EmailSendError with the
 provider name and the error class only, so no host response, credential or address
@@ -212,6 +214,68 @@ class SesEmailSender:
         return SendResult(provider=self.name, message_id=response.get("MessageId"))
 
 
+BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
+
+
+class BrevoApiEmailSender:
+    """Brevo's transactional email API over HTTPS (port 443), for hosts that block SMTP ports."""
+
+    name = "brevo"
+
+    def __init__(self, api_key: str, sender: str, sender_name: str = "PredictiveCare",
+                 post: Callable[..., Any] | None = None):
+        self._api_key = api_key
+        self.sender = sender
+        self.sender_name = sender_name
+        self._post = post
+
+    def __repr__(self) -> str:
+        return f"BrevoApiEmailSender(sender_set={bool(self.sender)}, key_set={bool(self._api_key)})"
+
+    def payload(self, message: VerificationEmail) -> dict[str, Any]:
+        body: dict[str, Any] = {
+            "sender": {"name": self.sender_name, "email": self.sender},
+            "to": [{"email": message.to}],
+            "subject": message.subject,
+            "textContent": message.text,
+        }
+        if message.html:
+            body["htmlContent"] = message.html
+        return body
+
+    def _do_post(self, body: dict[str, Any]):
+        if self._post is not None:
+            return self._post(BREVO_API_URL, body, self._api_key)
+        import httpx
+
+        return httpx.post(BREVO_API_URL, json=body, timeout=SEND_TIMEOUT_S,
+                          headers={"api-key": self._api_key, "accept": "application/json"})
+
+    def send(self, message: VerificationEmail) -> SendResult:
+        body = self.payload(message)
+        last = "unknown"
+        for attempt in range(1, SEND_ATTEMPTS + 1):
+            try:
+                resp = self._do_post(body)
+            except Exception as exc:  # network errors: retry once
+                last = type(exc).__name__
+                logger.warning("email.brevo attempt=%d failed error=%s", attempt, last)
+                continue
+            status = getattr(resp, "status_code", 0)
+            if 200 <= status < 300:
+                try:
+                    message_id = (resp.json() or {}).get("messageId")
+                except Exception:
+                    message_id = None
+                logger.info("email.brevo sent to_ref=%s attempt=%d", email_ref(message.to), attempt)
+                return SendResult(provider=self.name, message_id=message_id)
+            last = f"HTTP {status}"
+            if status < 500 and status != 429:
+                break  # 4xx other than throttling: permanent (bad key, unverified sender, bad address)
+            logger.warning("email.brevo attempt=%d failed error=%s", attempt, last)
+        raise EmailSendError(f"brevo send failed: {last}") from None
+
+
 def sender_from_env(env: Mapping[str, str] | None = None) -> EmailSender:
     """Build the sender EMAIL_PROVIDER names. Missing settings are reported by name only."""
     env = os.environ if env is None else env
@@ -233,4 +297,10 @@ def sender_from_env(env: Mapping[str, str] | None = None) -> EmailSender:
             raise EmailConfigError("EMAIL_PROVIDER=ses needs EMAIL_FROM")
         return SesEmailSender(sender=env["EMAIL_FROM"], region=env.get("AWS_REGION", ""),
                               configuration_set=env.get("SES_CONFIGURATION_SET", ""))
-    raise EmailConfigError("EMAIL_PROVIDER must be console, smtp or ses")
+    if provider == "brevo":
+        missing = [k for k in ("BREVO_API_KEY", "EMAIL_FROM") if not env.get(k)]
+        if missing:
+            raise EmailConfigError(f"EMAIL_PROVIDER=brevo needs {', '.join(missing)}")
+        return BrevoApiEmailSender(api_key=env["BREVO_API_KEY"], sender=env["EMAIL_FROM"],
+                                   sender_name=env.get("EMAIL_FROM_NAME") or "PredictiveCare")
+    raise EmailConfigError("EMAIL_PROVIDER must be console, smtp, ses or brevo")

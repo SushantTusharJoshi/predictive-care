@@ -309,7 +309,7 @@ time. Without `OPS_TOKEN` they return 503. Generate one with `openssl rand -hex 
 
 ## Notifications
 
-Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `console`, `smtp` or `ses`; on Railway,
+Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `console`, `brevo`, `smtp` or `ses`; on Railway,
 `smtp` with Brevo's SMTP relay: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`).
 
 - Password reset: `POST /auth/password-reset/request {email}` always answers 202 with the same body; a single-use
@@ -384,7 +384,8 @@ Email provider, on the Railway service `predictive-care-api`:
 | Setup | Variables |
 |---|---|
 | Demo, no mail (default) | `EMAIL_PROVIDER=console`: the API returns the link and `/signup` shows it with a demo mode note |
-| SMTP (free-tier service, now) | `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` (an address the service lets you send from), `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify` |
+| Brevo API (live now) | `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY` (Brevo API key, not the SMTP key), `EMAIL_FROM` (a Brevo-verified sender), optional `EMAIL_FROM_NAME` (default PredictiveCare), `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify`. Sends over HTTPS because Railway blocks outbound SMTP ports (587, 2525 and 465 time out from the service). |
+| SMTP (hosts that allow it) | `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` (an address the service lets you send from), `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify` |
 | Amazon SES (later) | `EMAIL_PROVIDER=ses`, `EMAIL_FROM` (a verified SES identity), `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (an IAM user allowed `ses:SendEmail`), optional `SES_CONFIGURATION_SET`, `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify`; remove the `SMTP_*` variables |
 
 With SMTP or SES the API never returns the link, so the page shows only the generic "check your email" answer.
