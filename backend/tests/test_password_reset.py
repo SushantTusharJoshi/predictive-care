@@ -187,7 +187,12 @@ def test_request_answers_the_same_for_every_address(routes):
     assert "token" not in bodies.pop()
 
 
-def test_request_answers_the_same_when_rate_limited(routes):
+def test_request_answers_the_same_when_rate_limited(routes, monkeypatch):
+    # the service's per-email limit, not the route's per-IP limit (tests/test_rate_limits.py), which these
+    # requests from one address would reach first
+    from app.services.rate_limit import limiter
+
+    monkeypatch.setattr(limiter, "enabled", False)
     client, parts, _ = routes
     first = client.post("/auth/password-reset/request", json={"email": EMAIL}).text
     for _ in range(pr.EMAIL_LIMIT + 2):

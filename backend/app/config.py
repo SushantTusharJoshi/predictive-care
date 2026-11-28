@@ -1,7 +1,7 @@
 """Centralized configuration via environment variables."""
 from functools import lru_cache
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 from pydantic_settings import BaseSettings
 
 
@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     auth_users: str = ""
     log_level: str = "info"
     rate_limit_per_minute: int = 60
+    # Where request counts live. memory:// is per process; a redis://, memcached:// or mongodb:// URI shares them
+    # across processes (its client package must be installed). See app/services/rate_limit.py.
+    rate_limit_storage_uri: str = "memory://"
+    # Proxies in front of the app whose X-Forwarded-For entries are trusted. 0 = key on the peer address only.
+    rate_limit_trusted_proxies: int = Field(0, ge=0)
     model_dir: str = "data/models"
     # Pin a model version (models-<version>.pkl); empty = the one named in current.json
     model_version: str = ""

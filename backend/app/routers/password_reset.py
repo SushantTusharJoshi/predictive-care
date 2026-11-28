@@ -18,8 +18,6 @@ these same two routes with the same answers. Demo logins are never resettable.
 Audit rows (audit_log) carry email_ref / account_ref pseudonyms and the reset id: never the address,
 the token or the password.
 """
-from __future__ import annotations
-
 import logging
 import os
 
@@ -30,6 +28,7 @@ from pydantic import BaseModel, Field
 import app.data.models_notifications  # noqa: F401  (creates password_resets at init_db)
 from app.services.email_sender import sender_from_env
 from app.services.password_reset import CredentialStore, PasswordResetService, ResetResult
+from app.services.rate_limit import SENSITIVE, ip_key, limiter
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +103,7 @@ def _ip(request: Request) -> str:
 
 
 @router.post("/request", status_code=202)
+@limiter.limit(SENSITIVE, key_func=ip_key)
 async def request_reset(body: RequestBody, request: Request, background: BackgroundTasks):
     service = current_service()
     if service is not None:
@@ -121,6 +121,7 @@ def _require_service() -> PasswordResetService:
 
 
 @router.post("/confirm")
+@limiter.limit(SENSITIVE, key_func=ip_key)
 async def confirm_reset(body: ConfirmBody, request: Request, service: PasswordResetService = Depends(_require_service)):
     result = await service.confirm_reset(body.token, body.new_password)
     if result.status == "weak_password":

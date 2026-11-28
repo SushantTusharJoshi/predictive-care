@@ -51,6 +51,15 @@ def _demo_accounts_act_as_their_role(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Every route shares one limiter, also when a test mounts a router on its own FastAPI app, so each test
+    starts with empty counts."""
+    from app.services.rate_limit import limiter
+
+    limiter.reset()
+
+
+@pytest.fixture(autouse=True)
 def _care_team_lookups(monkeypatch, request):
     """The database is mocked, so the PC-R1 lookups are too: by default every staff account is on every
     patient's care team and recommendations belong to patient ...001. tests/test_visibility.py replaces

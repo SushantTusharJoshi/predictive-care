@@ -9,8 +9,6 @@
 The service is built on first use from the environment (Postgres stores, EMAIL_PROVIDER sender,
 NOTIFY_DAILY_CAP, NOTIFY_TIMEZONE, NOTIFY_APP_URL, NOTIFY_SIGNING_KEY or JWT_SECRET).
 """
-from __future__ import annotations
-
 import logging
 from datetime import UTC, datetime
 
@@ -30,6 +28,7 @@ from app.services.notifications import (
     notify_timezone,
     signer_from_env,
 )
+from app.services.rate_limit import READ, SENSITIVE, WRITE, ip_key, limiter
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +76,7 @@ def _prefs_body(p: Preferences) -> dict:
 
 
 @router.post("/ops/notify")
+@limiter.limit(SENSITIVE)
 async def ops_notify(request: Request, ops=Depends(require_ops_token),
                      service: NotificationService = Depends(get_notification_service)):
     """Send the reminders that are due now. Safe to call repeatedly: each reminder goes out once."""
@@ -89,6 +89,7 @@ patient_only = require_role(["patient"])
 
 
 @router.get("/notifications/preferences")
+@limiter.limit(READ)
 async def get_preferences(request: Request, user=Depends(patient_only),
                           service: NotificationService = Depends(get_notification_service)):
     patient_id = await vis.own_patient_id(user)
@@ -103,6 +104,7 @@ class PreferencesBody(BaseModel):
 
 
 @router.put("/notifications/preferences")
+@limiter.limit(WRITE)
 async def put_preferences(body: PreferencesBody, request: Request, user=Depends(patient_only),
                           service: NotificationService = Depends(get_notification_service)):
     patient_id = await vis.own_patient_id(user)
@@ -118,6 +120,7 @@ class UnsubscribeBody(BaseModel):
 
 
 @router.post("/notifications/unsubscribe")
+@limiter.limit(WRITE, key_func=ip_key)
 async def unsubscribe(body: UnsubscribeBody, request: Request,
                       service: NotificationService = Depends(get_notification_service)):
     verified = service.signer.verify(body.token)

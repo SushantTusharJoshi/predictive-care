@@ -17,6 +17,7 @@ from app.data import database_pg as db
 from app.data import portal_store as store
 from app.services import visibility as vis
 from app.services.auth import require_role, roles_with
+from app.services.rate_limit import READ, WRITE, limiter
 
 router = APIRouter(tags=["portal"])
 
@@ -32,6 +33,7 @@ class VisitDateBody(BaseModel):
 
 
 @router.post("/patients/{patient_id}/refill-flags", status_code=201)
+@limiter.limit(WRITE)
 async def flag_refill(request: Request, patient_id: str, body: RefillFlagBody,
                       user=Depends(require_role(roles_with("flag_refills"), permission="flag_refills"))):
     """Record a refill problem for one of the patient's medications. It changes nothing else."""
@@ -46,6 +48,7 @@ async def flag_refill(request: Request, patient_id: str, body: RefillFlagBody,
 
 
 @router.get("/schedule/care-team")
+@limiter.limit(READ)
 async def care_team_contacts(request: Request, user=Depends(require_role(roles_with("view_contact")))):
     """The coordinator's patients: MRN, name, contact and upcoming visits, redacted to the role's view."""
     rows = await store.care_team_contacts(**vis.scope_filter(user))
@@ -55,6 +58,7 @@ async def care_team_contacts(request: Request, user=Depends(require_role(roles_w
 
 
 @router.post("/schedule/{rec_id}/visit-date")
+@limiter.limit(WRITE)
 async def schedule_visit(request: Request, rec_id: str, body: VisitDateBody,
                          user=Depends(require_role(roles_with("schedule_visits"), permission="schedule_visits"))):
     """Set the visit date on an approved recommendation; 409 while it is pending or after a rejection."""

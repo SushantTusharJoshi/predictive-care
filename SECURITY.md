@@ -28,7 +28,8 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
 ## Known open items
 
 - The JWT is kept in `localStorage`, so an XSS bug would expose it. No MFA, no SSO.
-- Rate limits and the narrative cache and caps are in-process, per worker.
+- The narrative cache and caps are in-process, per worker. Rate limits are too by default; a Redis
+  `RATE_LIMIT_STORAGE_URI` shares them (see the README's Rate limits section).
 - No encryption at rest is configured by this repo; that is the database host's setting.
 - The model hash check guards against corruption and swapped files, not against someone who can rewrite the
   manifest too. Signing the manifest would close that.

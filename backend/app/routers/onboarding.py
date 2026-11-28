@@ -30,6 +30,7 @@ from app.services.onboarding import (
     SignupProfile,
     normalize_email,
 )
+from app.services.rate_limit import SENSITIVE, ip_key, limiter
 from app.services.signup_profile import validate_profile
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
@@ -105,6 +106,7 @@ def _invalid(result: OnboardingResult) -> JSONResponse:
 
 
 @router.post("/start", status_code=202)
+@limiter.limit(SENSITIVE, key_func=ip_key)
 async def start(body: StartBody, request: Request, service: OnboardingService = Depends(get_onboarding_service)):
     ip = request.client.host if request.client else ""
     try:
@@ -123,7 +125,8 @@ async def start(body: StartBody, request: Request, service: OnboardingService = 
 
 
 @router.get("/verify")
-async def verify(token: str = Query(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
+@limiter.limit(SENSITIVE, key_func=ip_key)
+async def verify(request: Request, token: str = Query(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
                  service: OnboardingService = Depends(get_onboarding_service)):
     result = await service.verify(token)
     if not result.ok:
@@ -133,7 +136,8 @@ async def verify(token: str = Query(min_length=20, max_length=128, pattern=r"^[A
 
 
 @router.post("/complete")
-async def complete(body: CompleteBody, service: OnboardingService = Depends(get_onboarding_service)):
+@limiter.limit(SENSITIVE, key_func=ip_key)
+async def complete(request: Request, body: CompleteBody, service: OnboardingService = Depends(get_onboarding_service)):
     from app.services.auth import pwd_ctx
 
     clean, errors = validate_profile(body.model_dump(include={"first_name", "last_name", "date_of_birth", "phone",

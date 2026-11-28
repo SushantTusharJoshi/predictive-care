@@ -12,9 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 
 from app.config import get_settings
 from app.data.database_pg import (
@@ -62,6 +60,7 @@ from app.services.auth import (
 )
 from app.services.create_patient import create_patient
 from app.services.narratives import longitudinal_narrative_result, risk_label, shap_narrative_result
+from app.services.rate_limit import READ, ip_key, limiter, rate_limited
 from app.services.reminders import (
     check_missed_doses,
     get_patient_reminder_schedule,
@@ -71,7 +70,6 @@ from app.services.trust_score import compute_all_trust_scores, compute_trust_sco
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
-limiter = Limiter(key_func=get_remote_address)
 
 MODELS = {}
 FEATURE_COLS = []
@@ -174,7 +172,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="PredictiveCare API", version="3.1.0", lifespan=lifespan)
 app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_exception_handler(RateLimitExceeded, rate_limited)
 app.add_middleware(HipaaAuditMiddleware)
 app.include_router(onboarding_router)
 app.include_router(approvals_router)
@@ -253,7 +251,7 @@ async def generic_error(request: Request, exc: Exception):
 
 # ━━━ Health ━━━
 @app.get("/health")
-async def health():
+async def health():  # no limit: platform health checks call it, and it reads nothing
     return {"status": "healthy", "version": "3.1.0", "models_loaded": len(MODELS) > 0,
             "model_version": MODEL_INFO["version"],
             "hipaa_audit": True, "timestamp": datetime.now(UTC).isoformat()}
@@ -261,7 +259,7 @@ async def health():
 
 # ━━━ Auth ━━━
 @app.post("/auth/login")
-@limiter.limit("10/minute")
+@limiter.limit("10/minute", key_func=ip_key)
 async def login(request: Request):
     body = await request.json()
     user = authenticate(body.get("username", ""), body.get("password", ""))
@@ -274,7 +272,8 @@ async def login(request: Request):
 
 
 @app.get("/auth/me")
-async def whoami(user=Depends(require_role(ALL_ROLES))):
+@limiter.limit(READ)
+async def whoami(request: Request, user=Depends(require_role(ALL_ROLES))):
     """PC-R1: what this account may do and see, for the portal to build its screens from. No patient data."""
     policy = vis.policy_for(user["role"])
     return {"username": user["username"], "role": user["role"], "name": user["name"], "demo": user["demo"],
@@ -750,7 +749,8 @@ async def audit(request: Request, user=Depends(require_role(roles_with("view_aud
 
 
 @app.get("/models/metrics")
-async def model_metrics(user=Depends(require_role(roles_with("view_ml_metrics")))):
+@limiter.limit(READ)
+async def model_metrics(request: Request, user=Depends(require_role(roles_with("view_ml_metrics")))):
     return METRICS or {}
 
 
@@ -765,7 +765,8 @@ async def pharmacy_inventory(request: Request, user=Depends(require_role(roles_w
 
 
 @app.get("/hipaa/data-flow")
-async def hipaa_data_flow(user=Depends(require_role(roles_with("view_admin")))):
+@limiter.limit(READ)
+async def hipaa_data_flow(request: Request, user=Depends(require_role(roles_with("view_admin")))):
     return {
         "version": "3.1.0",
         "data_flow": [
