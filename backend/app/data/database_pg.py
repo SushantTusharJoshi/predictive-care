@@ -17,11 +17,14 @@ from app.data.models_pg import (
     AdherenceEvent,
     AuditLog,
     Base,
+    CareTeam,
     Encounter,
     HitlAction,
     LabResult,
     Medication,
     Patient,
+    PatientAccount,
+    PharmacyRefill,
     SchedulingRecommendation,
     TrustScore,
     Vital,
@@ -108,7 +111,11 @@ async def init_db():
     engine = get_async_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    logger.info("Database tables initialized")
+    # PC-R1: number any patient without an MRN (a no-op once every patient has one)
+    from app.data.assign_mrn import assign_mrns
+    async with engine.begin() as conn:
+        summary = await conn.run_sync(assign_mrns)
+    logger.info("Database tables initialized; MRNs assigned to %s patients", summary["assigned"])
 
 
 async def close_db():
@@ -132,25 +139,40 @@ _UUID_PREFIX = re.compile(r"^[0-9a-f-]{4,36}$")
 
 def search_mode(q: str) -> str:
     """PC-F8: 'uuid' for a full patient ID, 'uuid_prefix' for a hex prefix with a digit
-    or dash (so a name like 'Abbe' or 'Dee' is still a name), else 'name'."""
+    or dash (so a name like 'Abbe' or 'Dee' is still a name), 'mrn' for a medical record
+    number like PC-0000042, else 'name'."""
+    from app.data.assign_mrn import is_mrn
+    if is_mrn(q):
+        return "mrn"
     if _FULL_UUID.match(q):
         return "uuid"
     if _UUID_PREFIX.match(q) and any(c.isdigit() or c == "-" for c in q):
         return "uuid_prefix"
     return "name"
 
+def _care_team_ids(username: str):
+    return select(CareTeam.patient_id).where(CareTeam.staff_username == username)
+
+
 async def search_patients(
     q: str = "", archetype: str = "", page: int = 1, page_size: int = 50,
-    sort_by: str = "last_name", sort_dir: str = "asc",
+    sort_by: str = "last_name", sort_dir: str = "asc", care_team_of: str | None = None,
 ) -> dict:
+    """care_team_of: only patients with a care_team row for that staff account (None = every patient)."""
     async with get_session() as session:
         query = select(Patient)
         count_query = select(func.count(Patient.patient_id))
+        if care_team_of is not None:
+            query = query.where(Patient.patient_id.in_(_care_team_ids(care_team_of)))
+            count_query = count_query.where(Patient.patient_id.in_(_care_team_ids(care_team_of)))
 
         if q:
             q_lower = q.lower().strip()
             mode = search_mode(q_lower)
-            if mode == "uuid":
+            if mode == "mrn":
+                query = query.where(Patient.mrn == q_lower.upper())
+                count_query = count_query.where(Patient.mrn == q_lower.upper())
+            elif mode == "uuid":
                 query = query.where(Patient.patient_id == uuid_mod.UUID(q_lower))
                 count_query = count_query.where(Patient.patient_id == uuid_mod.UUID(q_lower))
             elif mode == "uuid_prefix":
@@ -253,9 +275,15 @@ async def get_patient_detail(patient_id: str) -> dict | None:
         )
         trust_scores = trust_result.scalars().all()
 
+        email = (await session.execute(
+            select(PatientAccount.email).where(PatientAccount.patient_id == pid))).scalar()
+
         return {
-            "patient_id": str(patient.patient_id),
+            "patient_id": str(patient.patient_id), "mrn": patient.mrn, "email": email,
             "first_name": patient.first_name, "last_name": patient.last_name,
+            "date_of_birth": str(patient.date_of_birth) if patient.date_of_birth else None,
+            "address_city": patient.address_city, "address_state": patient.address_state,
+            "address_zip": patient.address_zip,
             "age": patient.age, "gender": patient.gender, "race": patient.race,
             "ethnicity": patient.ethnicity, "insurance_type": patient.insurance_type,
             "bmi": patient.bmi, "smoker": patient.smoker,
@@ -493,15 +521,42 @@ def _classify_resource(resource: str) -> str:
 
 
 async def get_audit_log(limit: int = 200) -> list[dict]:
+    """PC-R1: the admin's audit view. Patients appear by MRN only (no UUID, name or contact); a patient
+    login appears as "patient <MRN>", since a real patient's username could be their email."""
     async with get_session() as session:
-        result = await session.execute(
-            select(AuditLog).order_by(desc(AuditLog.timestamp)).limit(limit))
-        return [
-            {"timestamp": str(a.timestamp), "user": a.username, "username": a.username,
-             "role": a.role, "action": a.action, "resource": a.resource,
-             "patient_id_accessed": a.patient_id_accessed, "details": a.details}
-            for a in result.scalars()
-        ]
+        events = (await session.execute(
+            select(AuditLog).order_by(desc(AuditLog.timestamp)).limit(limit))).scalars().all()
+        pids = {p for p in (_uuid_or_none(a.patient_id_accessed or "") for a in events) if p}
+        mrn_of = {str(p): m for p, m in (await session.execute(
+            select(Patient.patient_id, Patient.mrn).where(Patient.patient_id.in_(pids))))} if pids else {}
+        logins = {a.username for a in events if a.role == "patient"}
+        actor_mrn = {u: m for u, m in (await session.execute(
+            select(PatientAccount.username, Patient.mrn)
+            .join(Patient, Patient.patient_id == PatientAccount.patient_id)
+            .where(PatientAccount.username.in_(logins))))} if logins else {}
+        return [audit_row(a, mrn_of.get(_canonical(a.patient_id_accessed)), actor_mrn.get(a.username))
+                for a in events]
+
+
+def _canonical(patient_id: str | None) -> str | None:
+    pid = _uuid_or_none(patient_id or "")
+    return str(pid) if pid else None
+
+
+def audit_row(a, mrn: str | None, actor_mrn: str | None) -> dict:
+    user = a.username
+    if a.role == "patient":
+        user = f"patient {actor_mrn}" if actor_mrn else "patient"
+    resource = a.resource
+    if a.patient_id_accessed and resource == a.patient_id_accessed:
+        resource = mrn or "patient"
+    details = {k: v for k, v in (a.details or {}).items() if k in AUDIT_DETAIL_KEYS}
+    return {"timestamp": str(a.timestamp), "user": user, "username": user, "role": a.role,
+            "action": a.action, "resource": resource, "patient_mrn": mrn, "details": details}
+
+
+# Only these keys of audit_log.details reach the audit view; free text never does.
+AUDIT_DETAIL_KEYS = {"outcome", "status", "method", "rows_returned", "model_version", "run_id", "trigger", "state"}
 
 
 async def get_dashboard_stats() -> dict:
@@ -549,21 +604,22 @@ async def create_scheduling_recommendation(patient_id: str, prediction_type: str
         return {"recommendation_id": str(rec.recommendation_id), "status": "pending"}
 
 
-async def list_pending_recommendations(limit: int = 100) -> list[dict]:
-    """PC-F5: the clinician approval queue, newest first."""
+async def list_pending_recommendations(limit: int = 100, care_team_of: str | None = None) -> list[dict]:
+    """PC-F5: the clinician approval queue, newest first. care_team_of limits it to that account's patients."""
     async with get_session() as session:
-        result = await session.execute(
-            select(SchedulingRecommendation, Patient.first_name, Patient.last_name)
-            .join(Patient, Patient.patient_id == SchedulingRecommendation.patient_id)
-            .where(SchedulingRecommendation.status == "pending")
-            .order_by(desc(SchedulingRecommendation.created_at)).limit(limit))
+        query = (select(SchedulingRecommendation, Patient.first_name, Patient.last_name, Patient.mrn)
+                 .join(Patient, Patient.patient_id == SchedulingRecommendation.patient_id)
+                 .where(SchedulingRecommendation.status == "pending"))
+        if care_team_of is not None:
+            query = query.where(SchedulingRecommendation.patient_id.in_(_care_team_ids(care_team_of)))
+        result = await session.execute(query.order_by(desc(SchedulingRecommendation.created_at)).limit(limit))
         return [
             {"recommendation_id": str(r.recommendation_id), "patient_id": str(r.patient_id),
-             "patient_name": f"{first} {last}", "prediction_type": r.prediction_type,
+             "mrn": mrn, "patient_name": f"{first} {last}", "prediction_type": r.prediction_type,
              "predicted_probability": r.predicted_probability, "visit_type": r.recommended_visit_type,
              "window_start": str(r.recommended_window_start), "window_end": str(r.recommended_window_end),
              "created_at": str(r.created_at), "status": r.status}
-            for r, first, last in result
+            for r, first, last, mrn in result
         ]
 
 
@@ -600,11 +656,133 @@ async def log_hitl_action(patient_id: str, clinician: str, action_type: str,
         session.add(action)
 
 
+# --- Care teams and patient accounts (PC-R1): read by app.services.visibility ---
+
+def _uuid_or_none(value: str):
+    try:
+        return uuid_mod.UUID(str(value))
+    except ValueError:
+        return None
+
+
+async def care_team_has(username: str, patient_id: str) -> bool:
+    """True when the staff account has a care_team row for the patient. False for unknown patients too."""
+    pid = _uuid_or_none(patient_id)
+    if pid is None:
+        return False
+    async with get_session() as session:
+        row = await session.execute(select(CareTeam.patient_id).where(
+            CareTeam.staff_username == username, CareTeam.patient_id == pid).limit(1))
+        return row.first() is not None
+
+
+async def account_patient_id(username: str) -> str | None:
+    """The patient_id a patient login maps to (patient_accounts), or None."""
+    async with get_session() as session:
+        pid = (await session.execute(
+            select(PatientAccount.patient_id).where(PatientAccount.username == username))).scalar()
+        return str(pid) if pid else None
+
+
+async def patient_id_for_mrn(mrn: str) -> str | None:
+    async with get_session() as session:
+        pid = (await session.execute(select(Patient.patient_id).where(Patient.mrn == mrn.upper()))).scalar()
+        return str(pid) if pid else None
+
+
+async def patient_mrn(patient_id: str) -> str | None:
+    pid = _uuid_or_none(patient_id)
+    if pid is None:
+        return None
+    async with get_session() as session:
+        return (await session.execute(select(Patient.mrn).where(Patient.patient_id == pid))).scalar()
+
+
+async def recommendation_patient_id(rec_id: str) -> str | None:
+    rid = _uuid_or_none(rec_id)
+    if rid is None:
+        return None
+    async with get_session() as session:
+        pid = (await session.execute(select(SchedulingRecommendation.patient_id)
+                                     .where(SchedulingRecommendation.recommendation_id == rid))).scalar()
+        return str(pid) if pid else None
+
+
+async def ensure_care_team(patient_id: str, creator: str | None = None, creator_role: str | None = None) -> None:
+    """Care-team rows for a newly created patient: the seeded demo team, plus the creating clinician."""
+    from app.data.assign_care_teams import team_for
+    pid = uuid_mod.UUID(patient_id)
+    rows = {u: r for u, r in team_for(patient_id)}
+    if creator and creator_role:
+        rows[creator] = creator_role
+    async with get_session() as session:
+        for username, role in rows.items():
+            session.add(CareTeam(patient_id=pid, staff_username=username, role=role))
+
+
+async def get_upcoming_visits(patient_id: str, limit: int = 20) -> list[dict]:
+    """Approved and pending follow-ups for one patient: visit type, window and status only."""
+    pid = _uuid_or_none(patient_id)
+    if pid is None:
+        return []
+    async with get_session() as session:
+        result = await session.execute(
+            select(SchedulingRecommendation)
+            .where(SchedulingRecommendation.patient_id == pid,
+                   SchedulingRecommendation.status.in_(("approved", "modified", "pending")))
+            .order_by(SchedulingRecommendation.recommended_window_start).limit(limit))
+        return [{"recommendation_id": str(r.recommendation_id), "visit_type": r.recommended_visit_type,
+                 "window_start": str(r.recommended_window_start), "window_end": str(r.recommended_window_end),
+                 "status": r.status} for r in result.scalars()]
+
+
+async def get_patient_refills(patient_id: str, limit: int = 20) -> list[dict]:
+    pid = _uuid_or_none(patient_id)
+    if pid is None:
+        return []
+    async with get_session() as session:
+        result = await session.execute(select(PharmacyRefill).where(PharmacyRefill.patient_id == pid)
+                                       .order_by(desc(PharmacyRefill.refill_date)).limit(limit))
+        return [{"medication_name": r.medication_name, "refill_date": str(r.refill_date),
+                 "supply_days": r.supply_days, "expected_gap_days": r.expected_gap_days,
+                 "actual_gap_days": r.actual_gap_days, "pharmacy_name": r.pharmacy_name}
+                for r in result.scalars()]
+
+
+INVENTORY_SQL = """
+    SELECT m.medication_name,
+           COUNT(DISTINCT m.patient_id) FILTER (WHERE m.active) AS active_patients,
+           COALESCE(r.refills_90d, 0) AS refills_90d,
+           COALESCE(r.late_refills_90d, 0) AS late_refills_90d,
+           r.avg_supply_days
+    FROM medications m
+    LEFT JOIN (
+        SELECT medication_name, COUNT(*) AS refills_90d,
+               SUM(CASE WHEN actual_gap_days > expected_gap_days THEN 1 ELSE 0 END) AS late_refills_90d,
+               ROUND(AVG(supply_days)::numeric, 1) AS avg_supply_days
+        FROM pharmacy_refills
+        WHERE refill_date >= (SELECT MAX(refill_date) FROM pharmacy_refills) - 90
+        GROUP BY medication_name
+    ) r ON r.medication_name = m.medication_name
+    GROUP BY m.medication_name, r.refills_90d, r.late_refills_90d, r.avg_supply_days
+    ORDER BY active_patients DESC, m.medication_name
+"""
+
+
+async def get_medication_inventory() -> list[dict]:
+    """Pharmacy view: per-medication aggregates over medications and pharmacy_refills. No patient rows."""
+    async with get_session() as session:
+        return [{"medication_name": r.medication_name, "active_patients": int(r.active_patients or 0),
+                 "refills_90d": int(r.refills_90d or 0), "late_refills_90d": int(r.late_refills_90d or 0),
+                 "avg_supply_days": float(r.avg_supply_days) if r.avg_supply_days is not None else None}
+                for r in await session.execute(text(INVENTORY_SQL))]
+
+
 # --- Serializers ---
 
 def _patient_to_list_dict(p: Patient) -> dict:
     return {
-        "patient_id": str(p.patient_id), "first_name": p.first_name,
+        "patient_id": str(p.patient_id), "mrn": p.mrn, "first_name": p.first_name,
         "last_name": p.last_name, "age": p.age, "gender": p.gender,
         "race": p.race, "bmi": p.bmi, "insurance_type": p.insurance_type,
         "adherence_archetype": p.adherence_archetype, "n_sdoh_risks": p.n_sdoh_risks,

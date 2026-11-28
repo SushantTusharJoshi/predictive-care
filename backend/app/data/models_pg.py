@@ -4,7 +4,21 @@ HitlAction — all required by the requirements spec.
 """
 import uuid
 
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -14,6 +28,9 @@ Base = declarative_base()
 class Patient(Base):
     __tablename__ = "patients"
     patient_id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # PC-R1: human-readable medical record number, "PC-0000001". Assigned by app.data.assign_mrn in a stable
+    # order; on Postgres that step also makes it NOT NULL with a sequence default for new rows.
+    mrn = Column(String(20), unique=True)
     first_name = Column(String(100), nullable=False)
     last_name = Column(String(100), nullable=False)
     date_of_birth = Column(Date)
@@ -237,6 +254,35 @@ class AuditLog(Base):
     ip_address = Column(String(50))
     user_agent = Column(String(500))
     __table_args__ = (Index("ix_audit_timestamp", "timestamp"), Index("ix_audit_user", "username"), Index("ix_audit_patient", "patient_id_accessed"))
+
+
+class CareTeam(Base):
+    """Which staff account is on which patient's care team (PC-R1). Filled by app.data.assign_care_teams.
+
+    One row per (patient, staff account). Physicians, nurses and coordinators only see patients they have a
+    row for; the pharmacist row is informational, since pharmacy access is shared across all patients.
+    """
+    __tablename__ = "care_team"
+    patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"), primary_key=True)
+    staff_username = Column(String(100), primary_key=True)
+    role = Column(String(30), nullable=False)
+    assigned_at = Column(DateTime, server_default=func.now())
+    __table_args__ = (Index("ix_care_team_staff", "staff_username"),)
+
+
+class PatientAccount(Base):
+    """A patient login mapped to exactly one patient record (PC-R1).
+
+    email is contact data, stored lowercased; email_verified_at stays empty until an onboarding flow verifies it.
+    """
+    __tablename__ = "patient_accounts"
+    username = Column(String(100), primary_key=True)
+    patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"),
+                        nullable=False, unique=True)
+    email = Column(String(254), unique=True)
+    email_verified_at = Column(DateTime)
+    created_at = Column(DateTime, server_default=func.now())
+    __table_args__ = (CheckConstraint("email = lower(email)", name="ck_patient_accounts_email_lower"),)
 
 
 class ModelMetadata(Base):

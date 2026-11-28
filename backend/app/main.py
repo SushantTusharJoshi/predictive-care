@@ -23,25 +23,35 @@ from app.data.database_pg import (
     action_scheduling_recommendation,
     close_db,
     create_scheduling_recommendation,
+    ensure_care_team,
     get_audit_log,
     get_dashboard_stats,
     get_longitudinal_analysis,
+    get_medication_inventory,
     get_medication_reminders,
     get_patient_detail,
     get_patient_features,
+    get_patient_refills,
+    get_upcoming_visits,
     init_db,
     list_pending_recommendations,
     log_audit,
     log_hitl_action,
+    patient_mrn,
+    search_mode,
     search_patients,
 )
 from app.middleware.hipaa import HipaaAuditMiddleware, audit_outcome, is_phi_path
+from app.services import visibility as vis
 from app.services.auth import (
+    ALL_ROLES,
     authenticate,
     check_default_credentials,
     create_token,
+    effective_permissions,
     require_ops_token,
     require_role,
+    roles_with,
     verify_token,
 )
 from app.services.create_patient import create_patient
@@ -253,6 +263,16 @@ async def login(request: Request):
             "demo": user["demo"]}
 
 
+@app.get("/auth/me")
+async def whoami(user=Depends(require_role(ALL_ROLES))):
+    """PC-R1: what this account may do and see, for the portal to build its screens from. No patient data."""
+    policy = vis.policy_for(user["role"])
+    return {"username": user["username"], "role": user["role"], "name": user["name"], "demo": user["demo"],
+            "permissions": effective_permissions(user["role"], user["demo"]),
+            "visibility": {"scope": policy.scope, "view": policy.view, "field_groups": sorted(policy.groups),
+                           "deidentified": policy.deidentified}}
+
+
 # ━━━ Patient CRUD ━━━
 class CreatePatientRequest(BaseModel):
     first_name: str
@@ -274,10 +294,12 @@ class CreatePatientRequest(BaseModel):
 @limiter.limit("30/minute")
 async def create_new_patient(
     request: Request, body: CreatePatientRequest,
-    user=Depends(require_role(["admin", "physician"], permission="create_patients")),
+    user=Depends(require_role(roles_with("create_patients"), permission="create_patients")),
 ):
     """Create a patient → auto-classify adherence archetype → ready for predictions."""
     result = await create_patient(body.model_dump())
+    # PC-R1: the new patient joins the seeded demo care team and the creating clinician's team
+    await ensure_care_team(result["patient_id"], user["username"], user["role"])
     await log_audit(user["username"], user["role"], "create_patient",
                     result["patient_id"], patient_id=result["patient_id"])
     return result
@@ -289,17 +311,25 @@ async def list_patients(
     request: Request, q: str = "", archetype: str = "",
     page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200),
     sort_by: str = "last_name", sort_dir: str = "asc",
-    user=Depends(require_role(["admin", "physician", "nurse", "coordinator"])),
+    user=Depends(require_role(roles_with("view_patients"))),
 ):
     if sort_by not in SORTABLE_COLUMNS or sort_dir not in SORT_DIRECTIONS:
         raise HTTPException(400, "Unsupported sort_by or sort_dir")
-    result = await search_patients(q, archetype, page, page_size, sort_by, sort_dir)
+    scope = vis.scope_filter(user)
+    if not vis.sees(user["role"], "identity"):
+        # PC-R1: de-identified roles search by MRN only and cannot order by name
+        if q and search_mode(q.strip().lower()) != "mrn":
+            raise HTTPException(403, "Your role can search patients by MRN only")
+        if sort_by in ("first_name", "last_name"):
+            sort_by = "age"
+    result = await search_patients(q, archetype, page, page_size, sort_by, sort_dir, **scope)
     # DECISION: model risk on the list is shown to admins only
     if user["role"] == "admin":
         await _attach_list_risk(result["patients"])
     else:
         for p in result["patients"]:
             p["risk_scores"], p["risk_calibrated"] = None, None
+    result["patients"] = vis.redact_rows(result["patients"], user["role"])
     await log_audit(user["username"], user["role"], "list_patients", f"page={page}")
     return result
 
@@ -364,19 +394,43 @@ async def _attach_list_risk(patients: list[dict]) -> None:
 @app.get("/search")
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def quick_search(request: Request, q: str = "",
-    user=Depends(require_role(["admin", "physician", "nurse", "coordinator"]))):
+    user=Depends(require_role(roles_with("search_patients")))):
+    result = await search_patients(q=q, page=1, page_size=20, **vis.scope_filter(user))
+    result["patients"] = vis.redact_rows(result["patients"], user["role"])
     await log_audit(user["username"], user["role"], "search_patients", "quick_search")
-    return await search_patients(q=q, page=1, page_size=20)
+    return result
+
+
+@app.get("/patients/me")
+@limiter.limit(f"{settings.rate_limit_per_minute}/minute")
+async def own_record(request: Request, user=Depends(require_role(roles_with("view_own_record")))):
+    """PC-R1: a patient login's own record (medications, adherence, upcoming visits)."""
+    patient_id = await vis.own_patient_id(user)
+    record = await _patient_record(user, patient_id)
+    await log_audit(user["username"], user["role"], "view_own_record", patient_id, patient_id=patient_id)
+    return record
 
 
 @app.get("/patients/{patient_id}")
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
-async def patient_detail(request: Request, patient_id: str,
-    user=Depends(require_role(["admin", "physician", "nurse", "coordinator"]))):
+async def patient_detail(request: Request, patient_id: str, user=Depends(require_role(ALL_ROLES))):
+    patient_id = await vis.authorize_patient(user, patient_id)
+    detail = await _patient_record(user, patient_id)
+    await log_audit(user["username"], user["role"], "view_patient", patient_id, patient_id=patient_id)
+    return detail
+
+
+async def _patient_record(user: dict, patient_id: str) -> dict:
+    """One patient's record as this role may see it. The caller has already authorized the patient."""
     detail = await get_patient_detail(patient_id)
     if not detail:
         raise HTTPException(404, "Patient not found")
-    if user["role"] in ("admin", "physician"):
+    role = user["role"]
+    if vis.sees(role, "visits"):
+        detail["upcoming_visits"] = await get_upcoming_visits(patient_id)
+    if vis.sees(role, "refills"):
+        detail["refills"] = await get_patient_refills(patient_id)
+    if role in roles_with("view_predictions"):
         if MODELS and FEATURE_COLS:
             try:
                 features = await get_patient_features(patient_id)
@@ -386,29 +440,31 @@ async def patient_detail(request: Request, patient_id: str,
                 detail["predictions"] = {"error": "Prediction unavailable"}
         else:
             detail["predictions"] = {"error": "Models not loaded. Run: python -m app.ml.train"}
-    await log_audit(user["username"], user["role"], "view_patient", patient_id, patient_id=patient_id)
-    return detail
+    return vis.redact_record(detail, role)
 
 
 # ━━━ Predictions ━━━
 @app.post("/predict/{patient_id}")
 @limiter.limit("30/minute")
 async def predict_patient(request: Request, patient_id: str,
-    user=Depends(require_role(["admin", "physician"]))):
+    user=Depends(require_role(roles_with("view_predictions")))):
+    patient_id = await vis.authorize_patient(user, patient_id)
     if not MODELS: raise HTTPException(503, "Models not loaded")
     features = await get_patient_features(patient_id)
     if not features: raise HTTPException(404, "Patient not found")
     preds = _predict_with_shap(features)
     await log_audit(user["username"], user["role"], "run_prediction", patient_id, patient_id=patient_id)
-    return {"patient_id": patient_id, "predictions": preds}
+    return vis.redact_record({"patient_id": patient_id, "mrn": await patient_mrn(patient_id), "predictions": preds},
+                             user["role"])
 
 
 # ━━━ Reminders (FR-3.2.1) ━━━
 @app.get("/patients/{patient_id}/reminder-schedule")
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def reminder_schedule(request: Request, patient_id: str,
-    user=Depends(require_role(["admin", "physician", "nurse", "coordinator"]))):
+    user=Depends(require_role(roles_with("view_reminders")))):
     """Get today's full reminder schedule with trust scores and response status."""
+    patient_id = await vis.authorize_patient(user, patient_id)
     schedule = await get_patient_reminder_schedule(patient_id)
     await log_audit(user["username"], user["role"], "view_reminder_schedule", patient_id, patient_id=patient_id)
     return {"patient_id": patient_id, "date": str(date.today()), "schedule": schedule}
@@ -423,10 +479,11 @@ class PatientResponseRequest(BaseModel):
 @app.post("/patients/{patient_id}/respond")
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def patient_respond(request: Request, patient_id: str, body: PatientResponseRequest,
-    user=Depends(require_role(["admin", "physician", "nurse", "coordinator"], permission="record_responses"))):
+    user=Depends(require_role(roles_with("record_responses"), permission="record_responses"))):
     """Record patient's response to a medication reminder.
     If trust < 0.6 and response is YES → flagged as Unverified (FR-3.2.4).
     """
+    patient_id = await vis.authorize_patient(user, patient_id)
     result = await record_patient_response(
         patient_id, body.medication_name, body.response, body.taken_time or None)
     await log_audit(user["username"], user["role"], "patient_response", patient_id, patient_id=patient_id)
@@ -436,8 +493,9 @@ async def patient_respond(request: Request, patient_id: str, body: PatientRespon
 @app.get("/patients/{patient_id}/missed-doses")
 @limiter.limit("30/minute")
 async def missed_doses(request: Request, patient_id: str,
-    user=Depends(require_role(["admin", "physician", "nurse", "coordinator"]))):
+    user=Depends(require_role(roles_with("view_reminders")))):
     """FR-3.3.4: Check for 3+ consecutive missed doses → care team alert."""
+    patient_id = await vis.authorize_patient(user, patient_id)
     result = await check_missed_doses(patient_id)
     await log_audit(user["username"], user["role"], "view_missed_doses", patient_id, patient_id=patient_id)
     return result
@@ -447,8 +505,9 @@ async def missed_doses(request: Request, patient_id: str,
 @app.get("/patients/{patient_id}/trust-scores")
 @limiter.limit("30/minute")
 async def trust_scores(request: Request, patient_id: str,
-    user=Depends(require_role(["admin", "physician"]))):
+    user=Depends(require_role(roles_with("view_trust_scores")))):
     """Compute live trust scores for all active medications."""
+    patient_id = await vis.authorize_patient(user, patient_id)
     scores = await compute_all_trust_scores(patient_id)
     await log_audit(user["username"], user["role"], "view_trust_scores", patient_id, patient_id=patient_id)
     return {"patient_id": patient_id, "trust_scores": scores}
@@ -457,8 +516,9 @@ async def trust_scores(request: Request, patient_id: str,
 @app.get("/patients/{patient_id}/trust-scores/{medication_name}")
 @limiter.limit("30/minute")
 async def trust_score_single(request: Request, patient_id: str, medication_name: str,
-    user=Depends(require_role(["admin", "physician"]))):
+    user=Depends(require_role(roles_with("view_trust_scores")))):
     """Compute trust score for a specific medication."""
+    patient_id = await vis.authorize_patient(user, patient_id)
     result = await compute_trust_score(patient_id, medication_name)
     result["medication_name"] = medication_name
     await log_audit(user["username"], user["role"], "view_trust_score", patient_id, patient_id=patient_id)
@@ -469,7 +529,8 @@ async def trust_score_single(request: Request, patient_id: str, medication_name:
 @app.get("/patients/{patient_id}/reminders")
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def reminders(request: Request, patient_id: str,
-    user=Depends(require_role(["admin", "physician", "nurse", "coordinator"]))):
+    user=Depends(require_role(roles_with("view_reminders")))):
+    patient_id = await vis.authorize_patient(user, patient_id)
     data = await get_medication_reminders(patient_id)
     await log_audit(user["username"], user["role"], "view_reminders", patient_id, patient_id=patient_id)
     return data
@@ -507,7 +568,8 @@ async def _fill_similar_adherence(similar: list, prediction: dict) -> None:
 @limiter.limit("30/minute")
 async def similar_patients(request: Request, patient_id: str,
     k: int = Query(10, ge=1, le=50),
-    user=Depends(require_role(["admin", "physician"]))):
+    user=Depends(require_role(roles_with("view_shap")))):
+    patient_id = await vis.authorize_patient(user, patient_id)
     if not KNN_INDEX: raise HTTPException(503, "KNN index not loaded")
     from app.ml.similar_patients import find_similar_patients, predict_from_similar
     detail = await get_patient_detail(patient_id)
@@ -516,14 +578,16 @@ async def similar_patients(request: Request, patient_id: str,
     prediction = predict_from_similar(similar) if similar else {}
     await _fill_similar_adherence(similar, prediction)
     await log_audit(user["username"], user["role"], "view_similar", patient_id, patient_id=patient_id)
-    return {"similar_patients": similar, "predicted_behavior": prediction}
+    # PC-R1: similar patients are mostly outside the caller's care team, so no names or ids
+    return {"similar_patients": vis.redact_similar(similar), "predicted_behavior": prediction}
 
 
 # ━━━ Longitudinal & SHAP ━━━
 @app.get("/patients/{patient_id}/longitudinal")
 @limiter.limit("30/minute")
 async def longitudinal(request: Request, patient_id: str,
-    user=Depends(require_role(["admin", "physician"]))):
+    user=Depends(require_role(roles_with("view_longitudinal")))):
+    patient_id = await vis.authorize_patient(user, patient_id)
     trend_data = await get_longitudinal_analysis(patient_id)
     detail = await get_patient_detail(patient_id)
     result = await asyncio.to_thread(longitudinal_narrative_result, detail, trend_data)
@@ -534,7 +598,8 @@ async def longitudinal(request: Request, patient_id: str,
 @app.get("/patients/{patient_id}/adherence-trend")
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def adherence_trend(request: Request, patient_id: str,
-    user=Depends(require_role(["admin", "physician", "nurse", "coordinator"]))):
+    user=Depends(require_role(roles_with("view_adherence")))):
+    patient_id = await vis.authorize_patient(user, patient_id)
     detail = await get_patient_detail(patient_id)
     if not detail: raise HTTPException(404, "Patient not found")
     await log_audit(user["username"], user["role"], "view_adherence_trend", patient_id, patient_id=patient_id)
@@ -544,7 +609,8 @@ async def adherence_trend(request: Request, patient_id: str,
 @app.get("/patients/{patient_id}/shap-narrative/{prediction_type}")
 @limiter.limit("20/minute")
 async def shap_narrative(request: Request, patient_id: str, prediction_type: str,
-    user=Depends(require_role(["admin", "physician"]))):
+    user=Depends(require_role(roles_with("view_shap")))):
+    patient_id = await vis.authorize_patient(user, patient_id)
     detail = await get_patient_detail(patient_id)
     if not detail: raise HTTPException(404, "Patient not found")
     if not MODELS or not FEATURE_COLS:
@@ -583,7 +649,8 @@ class OverrideRequest(BaseModel):
 @app.post("/patients/{patient_id}/schedule-recommendation")
 @limiter.limit("30/minute")
 async def create_recommendation(request: Request, patient_id: str,
-    user=Depends(require_role(["admin", "physician", "coordinator"], permission="create_recommendations"))):
+    user=Depends(require_role(roles_with("create_recommendations"), permission="create_recommendations"))):
+    patient_id = await vis.authorize_patient(user, patient_id)
     features = await get_patient_features(patient_id)
     if not features or not MODELS: raise HTTPException(400, "Cannot generate without features/models")
     preds = _predict(features)
@@ -598,26 +665,32 @@ async def create_recommendation(request: Request, patient_id: str,
 @app.get("/schedule/pending")
 @limiter.limit("30/minute")
 async def pending_recommendations(request: Request,
-    user=Depends(require_role(["admin", "physician", "coordinator"]))):
-    """PC-F5: the approval queue. Everyone with the role can see it; only real accounts can act."""
-    recs = await list_pending_recommendations()
+    user=Depends(require_role(roles_with("view_scheduling")))):
+    """PC-F5: the approval queue, limited to the caller's care team and redacted per role (PC-R1).
+
+    can_approve is true only for a role that holds approve_recommendations, and not for a view-only demo.
+    """
+    recs = await list_pending_recommendations(**vis.scope_filter(user))
     await log_audit(user["username"], user["role"], "view_pending_recommendations", "schedule")
-    return {"recommendations": recs, "can_approve": not user["demo"]}
+    return {"recommendations": [vis.redact_recommendation(r, user["role"]) for r in recs],
+            "can_approve": "approve_recommendations" in effective_permissions(user["role"], user["demo"])}
 
 
 @app.post("/schedule/{rec_id}/action")
 @limiter.limit("30/minute")
 async def action_recommendation(request: Request, rec_id: str, body: ScheduleActionRequest,
-    user=Depends(require_role(["admin", "physician", "coordinator"], permission="approve_recommendations"))):
+    user=Depends(require_role(roles_with("approve_recommendations"), permission="approve_recommendations"))):
+    patient_id = await vis.authorize_recommendation(user, rec_id)
     result = await action_scheduling_recommendation(rec_id, body.action, user["username"], body.reason)
-    await log_audit(user["username"], user["role"], "action_schedule_rec", rec_id)
+    await log_audit(user["username"], user["role"], "action_schedule_rec", rec_id, patient_id=patient_id)
     return result
 
 
 @app.post("/patients/{patient_id}/feedback")
 @limiter.limit("30/minute")
 async def clinician_feedback(request: Request, patient_id: str, body: FeedbackRequest,
-    user=Depends(require_role(["admin", "physician"], permission="override_predictions"))):
+    user=Depends(require_role(roles_with("override_predictions"), permission="override_predictions"))):
+    patient_id = await vis.authorize_patient(user, patient_id)
     await log_hitl_action(patient_id, user["username"], "feedback",
         prediction_type=body.prediction_type, feedback_rating=body.rating, reason=body.reason)
     await log_audit(user["username"], user["role"], "submit_feedback", patient_id, patient_id=patient_id)
@@ -627,7 +700,8 @@ async def clinician_feedback(request: Request, patient_id: str, body: FeedbackRe
 @app.post("/patients/{patient_id}/override")
 @limiter.limit("20/minute")
 async def override_prediction(request: Request, patient_id: str, body: OverrideRequest,
-    user=Depends(require_role(["admin", "physician"], permission="override_predictions"))):
+    user=Depends(require_role(roles_with("override_predictions"), permission="override_predictions"))):
+    patient_id = await vis.authorize_patient(user, patient_id)
     await log_hitl_action(patient_id, user["username"], "override_prediction",
         prediction_type=body.prediction_type, original_value=body.original_value,
         overridden_value=body.overridden_value, reason=body.reason)
@@ -639,7 +713,7 @@ async def override_prediction(request: Request, patient_id: str, body: OverrideR
 @app.get("/stats")
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def stats(request: Request,
-    user=Depends(require_role(["admin", "physician", "nurse", "coordinator"]))):
+    user=Depends(require_role(roles_with("view_patients")))):
     dashboard = await get_dashboard_stats()
     await log_audit(user["username"], user["role"], "view_stats", "dashboard")
     if METRICS: dashboard["model_metrics"] = METRICS
@@ -648,7 +722,7 @@ async def stats(request: Request,
 
 @app.get("/audit")
 @limiter.limit("30/minute")
-async def audit(request: Request, user=Depends(require_role(["admin"], permission="view_audit"))):
+async def audit(request: Request, user=Depends(require_role(roles_with("view_audit"), permission="view_audit"))):
     events = await get_audit_log(limit=200)
     await log_audit(user["username"], user["role"], "view_audit", "audit",
                     details={"outcome": "allowed", "rows_returned": len(events)})
@@ -656,18 +730,28 @@ async def audit(request: Request, user=Depends(require_role(["admin"], permissio
 
 
 @app.get("/models/metrics")
-async def model_metrics(user=Depends(require_role(["admin", "physician"]))):
+async def model_metrics(user=Depends(require_role(roles_with("view_ml_metrics")))):
     return METRICS or {}
 
 
+@app.get("/pharmacy/inventory")
+@limiter.limit("30/minute")
+async def pharmacy_inventory(request: Request, user=Depends(require_role(roles_with("view_inventory")))):
+    """PC-R1: per-medication aggregates over medications and pharmacy_refills; no patient rows."""
+    rows = await get_medication_inventory()
+    await log_audit(user["username"], user["role"], "view_inventory", "pharmacy/inventory",
+                    details={"rows_returned": len(rows)})
+    return {"medications": rows}
+
+
 @app.get("/hipaa/data-flow")
-async def hipaa_data_flow(user=Depends(require_role(["admin"]))):
+async def hipaa_data_flow(user=Depends(require_role(roles_with("view_admin")))):
     return {
         "version": "3.1.0",
         "data_flow": [
             {"step": 1, "name": "Authentication", "description": "JWT + RBAC. No MFA yet."},
             {"step": 2, "name": "HIPAA Audit Middleware", "description": "Every PHI access logged with IP, user, timestamp, patient_id and outcome, including refused and failed attempts and reads of the audit log."},
-            {"step": 3, "name": "Minimum Necessary Access", "description": "RBAC restricts endpoints by role."},
+            {"step": 3, "name": "Minimum Necessary Access", "description": "RBAC restricts endpoints by role; care teams limit which patients each caregiver sees; fields are redacted per role, and the admin sees pseudonymous tokens, never names."},
             {"step": 4, "name": "De-identification for LLM", "description": "Names, dates of birth, address, ZIP and identifiers stripped before any LLM call (Groq or Bedrock)."},
             {"step": 5, "name": "Narrative checks", "description": "Every LLM narrative must match the patient's SHAP output and pass local rules (no dosing, diagnosis or causal wording); Bedrock Guardrails when configured. Otherwise the template is shown."},
             {"step": 6, "name": "Trust Score Gate", "description": "Low-trust self-reports flagged as Unverified (FR-3.2.4)."},

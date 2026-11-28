@@ -73,8 +73,16 @@ class TestRBAC:
         assert not has_permission("unknown_role", "view_patients")
 
     def test_coordinator_permissions(self):
-        assert has_permission("coordinator", "approve_recommendations")
+        # PC-R1: the coordinator suggests and schedules follow-ups; caregivers approve them
+        assert not has_permission("coordinator", "approve_recommendations")
+        assert has_permission("coordinator", "create_recommendations")
+        assert has_permission("coordinator", "schedule_visits")
         assert not has_permission("coordinator", "manage_users")
+
+    def test_admin_never_approves_or_overrides(self):
+        assert not has_permission("admin", "approve_recommendations")
+        assert not has_permission("admin", "override_predictions")
+        assert has_permission("admin", "flag_decisions")
 
 
 class TestExtractUser:

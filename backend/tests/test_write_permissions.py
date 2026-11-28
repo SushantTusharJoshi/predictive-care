@@ -1,8 +1,8 @@
 """Write routes need an action permission, not only an allowed role.
 
-/respond needs record_responses (admin, physician, nurse), /feedback needs
-override_predictions (admin, physician), /schedule-recommendation needs
-create_recommendations (admin, physician, coordinator).
+/respond needs record_responses (physician, nurse, patient), /feedback needs
+override_predictions (physician), /schedule-recommendation needs
+create_recommendations (physician, coordinator). PC-R1: the admin holds none of them.
 """
 from unittest.mock import AsyncMock, patch
 
@@ -17,10 +17,10 @@ def _token(client, username):
 
 
 def test_permission_grants():
-    assert {r for r, p in ROLE_PERMISSIONS.items() if "record_responses" in p} == {"admin", "physician", "nurse"}
+    assert {r for r, p in ROLE_PERMISSIONS.items() if "record_responses" in p} == {"physician", "nurse", "patient"}
     assert {r for r, p in ROLE_PERMISSIONS.items() if "create_recommendations" in p} == {
-        "admin", "physician", "coordinator"}
-    assert {r for r, p in ROLE_PERMISSIONS.items() if "override_predictions" in p} == {"admin", "physician"}
+        "physician", "coordinator"}
+    assert {r for r, p in ROLE_PERMISSIONS.items() if "override_predictions" in p} == {"physician"}
 
 
 RESPOND = ("/patients/p1/respond", {"medication_name": "Metformin", "response": "YES"})
