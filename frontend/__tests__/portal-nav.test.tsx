@@ -11,8 +11,8 @@ import { meFor, signIn, stubFetch } from './helpers/portal';
 const EXPECTED: Record<string, string[]> = {
   patient: ['My health'],
   nurse: ['My patients', 'Patient search', 'Alerts', 'Approvals'],
-  physician: ['My patients', 'Patient search', 'Alerts', 'Approvals'],
-  pharmacist: ['Pharmacy'],
+  physician: ['My patients', 'Patient search', 'Alerts', 'Approvals', 'Prescriptions'],
+  pharmacist: ['Pharmacy', 'Prescriptions'],
   coordinator: ['Scheduling', 'Approvals'],
   admin: ['Overview', 'Approvals', 'Oversight', 'Audit log', 'Models'],
 };

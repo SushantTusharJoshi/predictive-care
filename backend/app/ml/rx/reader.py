@@ -1,0 +1,337 @@
+"""Trained field reader for the synthetic prescription forms (stage B2): a sliding-window character classifier.
+
+Tesseract reads the handwriting-style values badly (13.6% of dates, B1), because every glyph is drawn with its own
+size, angle and baseline and neighbours overlap. This reader skips line segmentation instead: it knows where each
+value row sits on the form, cuts that row into a strip, and runs a small neural network (a one-hidden-layer MLP,
+weights in reader_model.npz) on a window centred at every column. The network answers "which character is centred
+here" or "none", so overlapping glyphs are still read one centre at a time. Peaks of the character probability
+become the row text, and the text goes through the same parse_fields as the OCR path.
+
+Per-row confidence is the weakest character's probability: one doubtful digit in a date makes the date doubtful.
+
+Needs numpy and Pillow only (no Tesseract). train_reader.py builds the weights from generated images.
+"""
+from __future__ import annotations
+
+import io
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+from app.ml.rx.extract import parse_fields
+
+MODEL_PATH = Path(__file__).with_name("reader_model.npz")
+FORM_SIZE = (1200, 900)   # app/data/prescriptions/render.py WIDTH, HEIGHT
+STRIP_H = 32          # strip height after resizing, in pixels
+WIN = 28              # window width, in strip pixels
+TOP, BOTTOM = 0.30, 1.45   # row band above and below the write position, in multiples of the font size
+PEAK_MIN = 0.5        # a column is a character centre when 1 - P(none) peaks above this
+OVERLAP = 0.6         # two centres closer than this share of their mean advance are one character
+MIN_SEP = 2.5         # ... or closer than this many strip pixels
+SPACE_P = 0.3         # insert a space where P(space) between two characters reaches this (None: off)
+CLEAN_DATES = True    # snap the date row to the form's date layouts (clean_date)
+SPACE_GAP = None      # insert a space where a gap exceeds the advances plus this share of a space (None: off)
+NONE, SPACE, SCRIBBLE = "", " ", "~"
+
+
+@dataclass(frozen=True)
+class Row:
+    name: str
+    y: int        # the renderer's write position (app/data/prescriptions/render.py)
+    size: int     # nominal font size of the values on this row
+    x0: int       # first column of the value (after the printed caption)
+    x1: int = 1150
+
+
+# Values only, never the printed captions; x0 sits just after each caption.
+ROWS = (
+    Row("header", 146, 20, 52),
+    Row("allergies", 286, 28, 200),
+    Row("date", 331, 28, 200),
+    Row("drug", 420, 36, 188),
+    Row("sig", 500, 32, 250),
+    Row("disp", 570, 32, 268),
+    Row("refills", 630, 32, 290),
+)
+ROW_BY_NAME = {r.name: r for r in ROWS}
+# Rows each classification-relevant field is read from
+FIELD_ROWS = {"drug_name": "drug", "strength": "drug", "dose": "sig", "route": "sig", "frequency": "sig",
+              "quantity": "disp", "refills": "refills", "prescriber": "header", "date": "date",
+              "allergies": "allergies"}
+DECISION_ROWS = ("allergies", "date", "drug", "sig")
+
+
+# ---------------------------------------------------------------- image to strips
+
+def load_rgb(image):
+    from PIL import Image
+
+    if isinstance(image, (bytes, bytearray)):
+        image = io.BytesIO(image)
+    if isinstance(image, (str, Path, io.BytesIO)):
+        with Image.open(image) as im:
+            return im.convert("RGB")
+    return image.convert("RGB")
+
+
+def normalized_ink(image, angle: float | None = None):
+    """Deskewed ink map in [0, 1] (0 paper, 1 darkest ink) from the red channel, and the skew angle used.
+
+    The red channel drops the red banner, watermark and stamp, as in extract.preprocess. Ink and paper levels come
+    from percentiles, so low-contrast scans are stretched back to the full range.
+    """
+    import numpy as np
+    from PIL import Image
+
+    from app.ml.rx.extract import estimate_skew
+
+    rgb = load_rgb(image)
+    if rgb.size != FORM_SIZE:   # the rows are at the form's positions; other sizes are scaled to it
+        rgb = rgb.resize(FORM_SIZE, Image.BILINEAR)
+    red = rgb.getchannel("R")
+    if angle is None:
+        lo, hi = red.getextrema()
+        angle = estimate_skew(np.asarray(red)) if hi > lo else 0.0   # a blank image has nothing to align
+    if angle:
+        red = red.rotate(-angle, resample=Image.BICUBIC, fillcolor=255, expand=False)
+    arr = np.asarray(red, dtype=np.float32)
+    paper, ink = np.percentile(arr, 90), np.percentile(arr, 0.5)
+    return np.clip((paper - arr) / max(paper - ink, 1.0), 0.0, 1.0), angle
+
+
+def row_strip(ink, row: Row):
+    """The row's band, resized to STRIP_H pixels high; returns (strip, scale from image to strip pixels)."""
+    import numpy as np
+    from PIL import Image
+
+    top, bottom = round(row.y - TOP * row.size), round(row.y + BOTTOM * row.size)
+    band = ink[max(top, 0):bottom, row.x0:row.x1]
+    scale = STRIP_H / (bottom - top)
+    width = max(WIN, round(band.shape[1] * scale))
+    strip = np.asarray(Image.fromarray(band).resize((width, STRIP_H), Image.BILINEAR), dtype=np.float32)
+    return strip, scale
+
+
+def windows(strip, centers=None):
+    """Feature rows: the WIN-wide window centred on each column (or on the given columns), flattened."""
+    import numpy as np
+
+    pad = WIN // 2
+    padded = np.pad(strip, ((0, 0), (pad, pad)))
+    cols = np.arange(strip.shape[1]) if centers is None else np.asarray(centers, dtype=int)
+    view = np.lib.stride_tricks.sliding_window_view(padded, WIN, axis=1)  # (H, W, WIN)
+    return view[:, cols, :].transpose(1, 0, 2).reshape(len(cols), STRIP_H * WIN)
+
+
+# ---------------------------------------------------------------- the network (numpy forward pass)
+
+class GlyphNet:
+    """A one-hidden-layer MLP trained with scikit-learn and stored as plain arrays (no pickle)."""
+
+    def __init__(self, weights: list, biases: list, classes: list[str], meta: dict | None = None):
+        self.weights, self.biases, self.classes = weights, biases, classes
+        self.meta = meta or {}
+        self.none_index = classes.index(NONE)
+
+    @classmethod
+    def load(cls, path: Path = MODEL_PATH) -> GlyphNet:
+        import json
+
+        import numpy as np
+
+        with np.load(path, allow_pickle=False) as z:
+            n = int(z["n_layers"])
+            weights = [z[f"w{i}"].astype(np.float32) for i in range(n)]
+            biases = [z[f"b{i}"].astype(np.float32) for i in range(n)]
+            classes = json.loads(str(z["classes"]))
+            meta = json.loads(str(z["meta"]))
+        return cls(weights, biases, classes, meta)
+
+    def save(self, path: Path) -> None:
+        import json
+
+        import numpy as np
+
+        arrays = {f"w{i}": w.astype(np.float16) for i, w in enumerate(self.weights)}
+        arrays.update({f"b{i}": b.astype(np.float32) for i, b in enumerate(self.biases)})
+        np.savez_compressed(path, n_layers=len(self.weights), classes=json.dumps(self.classes),
+                            meta=json.dumps(self.meta, sort_keys=True), **arrays)
+
+    def predict_proba(self, x):
+        import numpy as np
+
+        h = np.asarray(x, dtype=np.float32)
+        for i, (w, b) in enumerate(zip(self.weights, self.biases, strict=True)):
+            h = h @ w + b
+            if i < len(self.weights) - 1:
+                np.maximum(h, 0.0, out=h)
+        h -= h.max(axis=1, keepdims=True)
+        np.exp(h, out=h)
+        return h / h.sum(axis=1, keepdims=True)
+
+
+@lru_cache(maxsize=1)
+def default_model() -> GlyphNet:
+    return GlyphNet.load(MODEL_PATH)
+
+
+def model_available(path: Path = MODEL_PATH) -> bool:
+    return path.exists()
+
+
+# ---------------------------------------------------------------- decoding
+
+def char_advances(classes: list[str], row: Row, scale: float):
+    """Expected advance of each class on this row, in strip pixels (the renderer's mean jitter is 0.93)."""
+    import numpy as np
+    from PIL import ImageFont
+
+    font = ImageFont.load_default(size=row.size)
+    adv = []
+    for ch in classes:
+        if ch == NONE:
+            adv.append(0.0)
+        elif ch == SCRIBBLE:
+            adv.append(30.0)            # the dose scribble is traced as one "~" every 30 px
+        elif ch == SPACE:
+            adv.append(font.getlength(" ") * 1.15)
+        else:
+            adv.append(font.getlength(ch) * 0.93)
+    return np.asarray(adv) * scale
+
+
+def decode(probs, classes: list[str], none_index: int, adv) -> tuple[str, float, list[tuple[int, str, float]]]:
+    """Row text, the weakest character's probability, and the (column, char, prob) of each character read.
+
+    Peaks of P(character centre) = 1 - P(none), strongest first. A peak is dropped when it sits closer to an
+    accepted one than their glyphs could (OVERLAP of their mean half advances), so a wide glyph is read once.
+    A space goes in where the gap between two characters is wider than their advances plus half a space, even if
+    the network did not mark it.
+    """
+    import numpy as np
+
+    is_char = 1.0 - probs[:, none_index]
+    chars = probs.copy()
+    chars[:, none_index] = -1.0
+    best = chars.argmax(axis=1)
+    accepted: list[tuple[int, int, float]] = []
+    for c in np.argsort(-is_char, kind="stable"):
+        if is_char[c] < PEAK_MIN:
+            break
+        k = int(best[c])
+        if any(abs(c - c2) < max(MIN_SEP, OVERLAP * (adv[k] + adv[k2]) / 2) for c2, k2, _ in accepted):
+            continue
+        accepted.append((int(c), k, float(probs[c, k])))
+    accepted.sort()
+    space = classes.index(SPACE) if SPACE in classes else None
+    peaks: list[tuple[int, str, float]] = []
+    for i, (c, k, p) in enumerate(accepted):
+        if i and space is not None and k != space and accepted[i - 1][1] != space:
+            c0, k0, _ = accepted[i - 1]
+            between = probs[c0 + 1:c, space]
+            if (SPACE_P is not None and between.size and between.max() >= SPACE_P) or (
+                    SPACE_GAP is not None and c - c0 > (adv[k0] + adv[k]) / 2 + SPACE_GAP * adv[space]):
+                peaks.append(((c + c0) // 2, SPACE, 1.0))
+        peaks.append((c, classes[k], p))
+    text = " ".join("".join(ch for _, ch, _ in peaks).split())
+    conf = min((p for _, ch, p in peaks if ch != SPACE), default=0.0)
+    return text, conf, peaks
+
+
+@dataclass
+class Reading:
+    rows: dict          # row name -> {"text", "confidence"}
+    text: str           # the rows assembled as a form, for parse_fields
+    fields: dict
+    field_confidence: dict
+    angle: float
+
+    @property
+    def form_found(self) -> bool:
+        """The form's printed header names one of its prescribers (read on every validation and test image)."""
+        return self.fields.get("prescriber") is not None
+
+    @property
+    def confidence(self) -> float:
+        """The weakest of the rows the rules depend on (allergies, date, drug, sig); 0 when the form's printed
+        header is not found, so an image that is not this form abstains instead of being read as one."""
+        if not self.form_found:
+            return 0.0
+        return min(self.rows[r]["confidence"] for r in DECISION_ROWS)
+
+
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def clean_date(text: str) -> str:
+    """The date row as an ISO date when it fits one of the form's three layouts, else the text unchanged.
+
+    The renderer writes MM/DD/YYYY, "Mon DD, YYYY" or YYYY-MM-DD (strftime, zero padded), so a numeric date has
+    exactly 8 digits and a month-name date 6. Spaces the reader put inside the date are ignored, a letter is read
+    as the digit it resembles (extract.DIGIT_FIX) or, failing that, as a separator, and a month name is snapped to
+    the single closest abbreviation. Anything that is not a real calendar date stays as read, so the rules see
+    an unreadable date rather than a guessed one.
+    """
+    import difflib
+    import re
+    from datetime import date
+
+    from app.ml.rx.extract import DIGIT_FIX
+
+    flat = text.replace(" ", "")
+    if not flat:
+        return text
+
+    def digit_options(part: str) -> list[str]:
+        return [re.sub(r"\D", "", part.translate(DIGIT_FIX)), re.sub(r"\D", "", part)]
+
+    try:
+        if flat[0].isalpha():
+            letters = [i for i, ch in enumerate(flat[:5]) if ch.isalpha()]
+            word, rest = flat[:letters[-1] + 1].lower().replace("0", "o"), flat[letters[-1] + 1:]
+            scores = sorted(((difflib.SequenceMatcher(None, word, m).ratio(), m) for m in MONTHS), reverse=True)
+            if scores[0][0] < 0.5 or scores[0][0] == scores[1][0]:
+                return text
+            for digits in digit_options(rest):
+                if len(digits) == 6:
+                    return date(int(digits[2:]), MONTHS.index(scores[0][1]) + 1, int(digits[:2])).isoformat()
+            return text
+        for digits in digit_options(flat):
+            if len(digits) == 8:
+                if "-" in flat and digits.startswith("20"):
+                    return date(int(digits[:4]), int(digits[4:6]), int(digits[6:])).isoformat()
+                return date(int(digits[4:]), int(digits[:2]), int(digits[2:4])).isoformat()
+    except ValueError:
+        return text
+    return text
+
+
+def compose(rows: dict[str, str]) -> str:
+    return "\n".join([
+        rows["header"],
+        f"Allergies: {rows['allergies']}",
+        f"Date: {rows['date']}",
+        f"Rx {rows['drug']}",
+        f"Sig: {rows['sig']}",
+        f"Disp: {rows['disp']}",
+        f"Refills: {rows['refills']}",
+    ])
+
+
+def read_image(image, model: GlyphNet | None = None) -> Reading:
+    """Read every value row of a form image (PIL image, path or bytes) and parse the fields."""
+    model = model or default_model()
+    ink, angle = normalized_ink(image)
+    rows = {}
+    for row in ROWS:
+        strip, scale = row_strip(ink, row)
+        probs = model.predict_proba(windows(strip))
+        text, conf, _ = decode(probs, model.classes, model.none_index, char_advances(model.classes, row, scale))
+        rows[row.name] = {"text": text, "confidence": conf}
+    texts = {k: v["text"] for k, v in rows.items()}
+    if CLEAN_DATES:
+        texts["date"] = clean_date(texts["date"])
+    composed = compose(texts)
+    fields = parse_fields(composed)
+    field_conf = {f: rows[r]["confidence"] for f, r in FIELD_ROWS.items()}
+    return Reading(rows=rows, text=composed, fields=fields, field_confidence=field_conf, angle=angle)

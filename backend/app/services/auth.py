@@ -100,12 +100,13 @@ ROLE_PERMISSIONS = {
     "physician": ["view_patients", "search_patients", "view_clinical", "view_predictions", "view_alerts",
                   "approve_recommendations", "view_shap", "view_trust_scores", "view_longitudinal",
                   "view_adherence", "view_reminders", "view_scheduling", "view_hitl", "view_ml_metrics",
-                  "override_predictions", "create_patients", "record_responses", "create_recommendations"],
+                  "override_predictions", "create_patients", "record_responses", "create_recommendations",
+                  "classify_prescriptions"],
     "nurse": ["view_patients", "search_patients", "view_clinical", "view_alerts", "view_adherence",
               "view_reminders", "view_scheduling", "view_hitl", "approve_recommendations", "record_responses"],
     # Pharmacy is shared: every patient's medications, refills and adherence, nothing clinical.
     "pharmacist": ["view_patients", "search_patients", "view_medications", "view_adherence", "view_reminders",
-                   "view_refills", "view_inventory", "flag_refills"],
+                   "view_refills", "view_inventory", "flag_refills", "classify_prescriptions"],
     # Names, contact and scheduling for care-team patients; no clinical details.
     "coordinator": ["view_patients", "search_patients", "view_contact", "view_alerts", "view_scheduling",
                     "create_recommendations", "schedule_visits"],

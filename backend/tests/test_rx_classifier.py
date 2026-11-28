@@ -1,0 +1,135 @@
+"""Rx classifier interface (app/ml/rx/classifier.py): the abstain path, the Nova stub and the provider chain.
+
+Pure Python with fakes: no image, model or AWS needed.
+"""
+import pytest
+
+from app.ml.rx import classifier as C
+from app.ml.rx.classifier import (
+    LOW_CONFIDENCE,
+    Calibration,
+    ChainRxClassifier,
+    LocalRxClassifier,
+    NovaNotConfigured,
+    NovaRxClassifier,
+    RxClassifier,
+    RxResult,
+    decide,
+)
+
+VALID_FIELDS = {"drug_name": "metformin", "strength": "500 mg", "dose": "1 tablet", "route": "oral",
+                "frequency": "twice_daily", "quantity": 60, "refills": 1, "prescriber": "Dr. Avery Placeholder, MD",
+                "date": "2026-10-20", "allergies": "NKDA"}
+IDENTITY = Calibration((0.0, 1.0), (0.0, 1.0), 0.5)
+
+
+def _result(provider: str, label: str = "valid") -> RxResult:
+    return RxResult(label=label, confidence=0.9, reasons=["all checks passed"], fields={}, provider=provider)
+
+
+class FakeNova:
+    name = "nova"
+
+    def __init__(self, configured=True, error: Exception | None = None):
+        self.configured, self.error, self.calls = configured, error, 0
+
+    def classify(self, image: bytes) -> RxResult:
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return _result("nova", "expired")
+
+
+class FakeLocal:
+    name = "local"
+
+    def __init__(self):
+        self.calls = 0
+
+    def classify(self, image: bytes) -> RxResult:
+        self.calls += 1
+        return _result("local")
+
+
+# ---------- decision and abstain path
+
+def test_confident_reading_keeps_the_rules_label():
+    label, reasons, conf, abstained, rules_label = decide(VALID_FIELDS, 0.9, IDENTITY)
+    assert (label, reasons, abstained, rules_label) == ("valid", ["all checks passed"], False, "valid")
+    assert conf == pytest.approx(0.9)
+
+
+def test_low_confidence_abstains_to_needs_clarification_with_the_reason():
+    expired = {**VALID_FIELDS, "date": "2024-01-01"}
+    label, reasons, conf, abstained, rules_label = decide(expired, 0.2, IDENTITY)
+    assert label == "needs_clarification" and abstained and rules_label == "expired"
+    assert reasons[0] == LOW_CONFIDENCE and "expired" in reasons[1]
+    assert conf == pytest.approx(0.2)
+
+
+def test_calibration_maps_raw_confidence_and_round_trips(tmp_path):
+    cal = Calibration((0.2, 0.6, 0.9), (0.1, 0.5, 0.95), 0.4, {"fitted_on": "validation"})
+    assert cal(0.0) == pytest.approx(0.1) and cal(1.0) == pytest.approx(0.95)
+    assert cal(0.4) == pytest.approx(0.3)
+    cal.save(tmp_path / "c.json")
+    assert Calibration.load(tmp_path / "c.json") == cal
+
+
+def test_committed_calibration_is_monotone_and_has_a_threshold():
+    cal = C.default_calibration()
+    assert len(cal.x) == len(cal.y) >= 2 and list(cal.x) == sorted(cal.x) and list(cal.y) == sorted(cal.y)
+    assert 0.0 <= cal.threshold < 1.0 and cal.meta["fitted_on"] == "validation"
+
+
+# ---------- providers
+
+def test_both_providers_satisfy_the_protocol():
+    assert isinstance(LocalRxClassifier(), RxClassifier)
+    assert isinstance(NovaRxClassifier(model_id=""), RxClassifier)
+    assert isinstance(ChainRxClassifier(FakeNova(), FakeLocal()), RxClassifier)
+
+
+def test_nova_stub_is_not_configured_without_the_env(monkeypatch):
+    monkeypatch.delenv(C.NOVA_MODEL_ENV, raising=False)
+    nova = NovaRxClassifier()
+    assert not nova.configured
+    with pytest.raises(NovaNotConfigured, match=C.NOVA_MODEL_ENV):
+        nova.classify(b"png")
+
+
+def test_nova_stub_reads_the_model_id_but_still_refuses_until_wired(monkeypatch):
+    monkeypatch.setenv(C.NOVA_MODEL_ENV, "amazon.nova-lite-v1:0")
+    nova = NovaRxClassifier()
+    assert nova.configured and nova.model_id == "amazon.nova-lite-v1:0"
+    with pytest.raises(NovaNotConfigured, match="not wired up yet"):
+        nova.classify(b"png")
+
+
+def test_chain_uses_nova_when_configured():
+    nova, local = FakeNova(), FakeLocal()
+    result = ChainRxClassifier(nova, local).classify(b"img")
+    assert result.provider == "nova" and result.label == "expired"
+    assert (nova.calls, local.calls) == (1, 0)
+
+
+def test_chain_skips_nova_when_unset():
+    nova, local = FakeNova(configured=False), FakeLocal()
+    result = ChainRxClassifier(nova, local).classify(b"img")
+    assert result.provider == "local" and result.fallback_reason is None
+    assert (nova.calls, local.calls) == (0, 1)
+
+
+@pytest.mark.parametrize("error", [TimeoutError("slow"), RuntimeError("throttled"), NovaNotConfigured("stub")])
+def test_chain_falls_back_to_local_when_nova_fails(error):
+    nova, local = FakeNova(error=error), FakeLocal()
+    result = ChainRxClassifier(nova, local).classify(b"img")
+    assert result.provider == "local" and (nova.calls, local.calls) == (1, 1)
+    assert result.fallback_reason == f"nova failed ({type(error).__name__})"
+
+
+def test_default_chain_falls_back_to_the_local_stub_path(monkeypatch):
+    """With the real Nova stub and the variable set, every call ends on the local classifier."""
+    monkeypatch.setenv(C.NOVA_MODEL_ENV, "amazon.nova-lite-v1:0")
+    local = FakeLocal()
+    result = ChainRxClassifier(NovaRxClassifier(), local).classify(b"img")
+    assert result.provider == "local" and result.fallback_reason == "nova failed (NovaNotConfigured)"

@@ -1,0 +1,249 @@
+"""Train the sliding-window reader (reader.py) on generated forms, with character centres traced from the renderer.
+
+Training images come from the train split of the deterministic 3000-image set (dataset.py), rendered in memory.
+The renderer is replayed with its own random stream and a tracing copy of its glyph writer, so every value
+character's centre is known exactly (traced_render; a test checks the traced image equals render()). Windows
+centred on a character are labelled with it, windows between characters with "none", and an MLP
+(scikit-learn, one hidden layer) is fitted on them. The weights are saved as reader_model.npz (float16, no pickle).
+
+Usage (from backend/, needs Pillow, numpy and scikit-learn; CPU only, a few minutes on a laptop):
+    python -m app.ml.rx.train_reader                       # 2100 train images -> app/ml/rx/reader_model.npz
+    python -m app.ml.rx.train_reader --images 300 --out /tmp/reader.npz
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import math
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+from app.data.prescriptions.spec import DEFAULT_SEED
+from app.ml.rx import dataset
+from app.ml.rx.reader import MODEL_PATH, NONE, ROWS, SCRIBBLE, SPACE, STRIP_H, WIN, GlyphNet, Row
+
+# Rows read only for training: more handwriting-style glyphs (names, IDs), never used for a decision
+EXTRA_ROWS = (Row("patient", 196, 28, 200), Row("patient_id", 241, 28, 200))
+TRAIN_ROWS = ROWS + EXTRA_ROWS
+NEG_MIN_DIST = 2.0      # strip pixels: a window this far from every centre is "none"
+EXTRA_OFFSET = 100_000  # extra training chunks are seeded from seed + EXTRA_OFFSET
+NEG_PER_ROW = 24        # random "none" windows per row, besides the midpoints between characters
+
+
+# ---------------------------------------------------------------- traced rendering
+
+@contextlib.contextmanager
+def _tracing(calls: list):
+    """Swap render._write and render._scribble for copies that record what they draw, then restore them."""
+    from PIL import Image, ImageDraw
+
+    from app.data.prescriptions import render as R
+
+    def hand(draw, img, xy, text, size, rng, glyphs):
+        # same random draws, in the same order, as render._hand
+        x, y = xy
+        slant = rng.uniform(-6, 2)
+        for ch in text:
+            s = max(10, int(size * rng.uniform(0.88, 1.12)))
+            font = R._font(s)
+            if ch == " ":
+                adv = int(font.getlength(" ") * rng.uniform(0.9, 1.4))
+                glyphs.append((x + adv / 2, ch))
+                x += adv
+                continue
+            w = int(font.getlength(ch)) + 8
+            tile = Image.new("L", (w + 8, s + 16), 0)
+            ImageDraw.Draw(tile).text((4, 4), ch, font=font, fill=255, stroke_width=rng.choice([0, 1]),
+                                      stroke_fill=255)
+            tile = tile.rotate(slant + rng.uniform(-7, 7), resample=Image.BICUBIC, expand=True)
+            img.paste(R.INK_HAND, (x, y + rng.randint(-3, 3) + (size - s)), tile)
+            box = tile.getbbox()
+            glyphs.append((x + ((box[0] + box[2]) / 2 if box else tile.width / 2), ch))
+            x += int(font.getlength(ch) * rng.uniform(0.86, 1.0))
+        return x
+
+    def write(draw, img, xy, text, size, style, rng, fill=R.INK_PRINT):
+        glyphs: list = []
+        if style == "handwritten":
+            end = hand(draw, img, xy, text, size, rng, glyphs)
+        else:
+            draw.text(xy, text, font=R._font(size), fill=fill)
+            glyphs = printed_glyphs(xy[0], text, size)
+            end = xy[0] + int(R._font(size).getlength(text))
+        calls.append({"kind": "text", "x": xy[0], "y": xy[1], "end": end, "glyphs": glyphs, "size": size})
+        return end
+
+    def scribble(draw, x, y, width, height, rng, color):
+        calls.append({"kind": "scribble", "x": x, "y": y, "end": x + width,
+                      "glyphs": [(x + width * (k + 0.5) / 4, SCRIBBLE) for k in range(4)]})
+        return original_scribble(draw, x, y, width, height, rng, color)
+
+    original_write, original_scribble = R._write, R._scribble
+    R._write, R._scribble = write, scribble
+    try:
+        yield
+    finally:
+        R._write, R._scribble = original_write, original_scribble
+
+
+def printed_glyphs(x: float, text: str, size: int) -> list[tuple[float, str]]:
+    from app.data.prescriptions import render as R
+
+    font = R._font(size)
+    return [(x + font.getlength(text[:i]) + font.getlength(ch) / 2, ch) for i, ch in enumerate(text)]
+
+
+def traced_render(label: dict):
+    """render(label) plus, per row name, the characters written on it as (x centre before degrading, char)."""
+    from app.data.prescriptions import render as R
+
+    calls: list = []
+    with _tracing(calls):
+        image = R.render(label)
+    by_y = {r.y: r.name for r in TRAIN_ROWS}
+    items: dict[str, list] = {r.name: [] for r in TRAIN_ROWS}
+    for call in calls:
+        name = by_y.get(call["y"]) or by_y.get(call["y"] - 2)   # the dose scribble sits 2 px below the sig row
+        if name:
+            items[name].append(call)
+    # printed text the renderer draws directly: the prescriber line and the blank-strength placeholder
+    header = f"{label['fields']['prescriber']}   Synthetic prescriber ID {label['prescriber_id']}"
+    items["header"].append({"x": 60, "end": 60 + R._font(20).getlength(header), "glyphs": printed_glyphs(60, header, 20)})
+    drug = items["drug"]
+    if label["fields"]["strength"] is None and label["render"]["style"] == "printed" and drug:
+        x = drug[0]["end"] + 16
+        text = "Strength: ________"
+        drug.append({"x": x, "end": x + R._font(26).getlength(text), "glyphs": printed_glyphs(x, text, 26)})
+    rows = {}
+    for name, row_calls in items.items():
+        row_calls.sort(key=lambda c: c["x"])
+        glyphs: list = []
+        for prev, call in zip([None] + row_calls[:-1], row_calls, strict=True):
+            if prev is not None and call["x"] - prev["end"] > 4:
+                glyphs.append(((prev["end"] + call["x"]) / 2, SPACE))
+            glyphs += call["glyphs"]
+        rows[name] = glyphs
+    return image, rows
+
+
+# ---------------------------------------------------------------- training windows
+
+def _rotate_x(x: float, y: float, deg: float, cx: float = 600.0, cy: float = 450.0) -> float:
+    """x after PIL's Image.rotate(deg) about (cx, cy) (counter-clockwise on screen, y pointing down)."""
+    a = math.radians(deg)
+    return cx + (x - cx) * math.cos(a) + (y - cy) * math.sin(a)
+
+
+def image_samples(label: dict, seed: int):
+    """(features uint8, labels) for one image: windows on every character centre and on gaps between them."""
+    import numpy as np
+
+    from app.ml.rx.reader import normalized_ink, row_strip, windows
+
+    image, traced = traced_render(label)
+    ink, est = normalized_ink(image)
+    net = label["render"]["rotation_deg"] - est
+    rng = np.random.default_rng(seed)
+    feats, labs = [], []
+    for row in TRAIN_ROWS:
+        glyphs = traced[row.name]
+        if not glyphs:
+            continue
+        strip, scale = row_strip(ink, row)
+        cy = row.y + row.size / 2
+        centers = np.array([(_rotate_x(x, cy, net) - row.x0) * scale for x, _ in glyphs])
+        chars = [c for _, c in glyphs]
+        width = strip.shape[1]
+        cols, ys = [], []
+        for c, ch in zip(centers, chars, strict=True):
+            col = int(round(c + rng.integers(-1, 2) * (ch != SPACE)))
+            if 0 <= col < width:
+                cols.append(col)
+                ys.append(ch)
+        # negatives: midpoints between neighbours plus random columns, all far enough from every centre
+        mids = (centers[:-1] + centers[1:]) / 2
+        cand = np.concatenate([mids, rng.uniform(0, width, NEG_PER_ROW)])
+        for c in cand:
+            if 0 <= c < width and np.abs(centers - c).min() >= NEG_MIN_DIST:
+                cols.append(int(c))
+                ys.append(NONE)
+        feats.append((windows(strip, cols) * 255).round().astype(np.uint8))
+        labs += ys
+    return np.concatenate(feats), labs
+
+
+def _samples_job(args):
+    label, seed = args
+    return image_samples(label, seed)
+
+
+def build_samples(labels: list[dict], workers: int | None = None):
+    import numpy as np
+
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        parts = list(pool.map(_samples_job, [(lab, i) for i, lab in enumerate(labels)], chunksize=4))
+    return np.concatenate([p[0] for p in parts]), [y for p in parts for y in p[1]]
+
+
+def train(x, y, hidden: tuple[int, ...] = (512, 256), epochs: int = 15, seed: int = 0,
+          chunk: int = 65536) -> GlyphNet:
+    """Adam on shuffled chunks of the uint8 windows (scaled per chunk, so the full set never becomes float)."""
+    import numpy as np
+    from sklearn.neural_network import MLPClassifier
+
+    y = np.asarray(y, dtype=object)
+    classes = np.array(sorted(set(y)), dtype=object)
+    clf = MLPClassifier(hidden_layer_sizes=hidden, alpha=1e-4, batch_size=512, learning_rate_init=1e-3,
+                        random_state=seed)
+    rng = np.random.default_rng(seed)
+    for _ in range(epochs):
+        order = rng.permutation(len(y))
+        for i in range(0, len(order), chunk):
+            idx = np.sort(order[i:i + chunk])
+            clf.partial_fit(x[idx].astype(np.float32) / 255.0, y[idx], classes=classes)
+    return GlyphNet([w.astype(np.float32) for w in clf.coefs_], [b.astype(np.float32) for b in clf.intercepts_],
+                    [str(c) for c in clf.classes_], {"hidden": list(hidden), "epochs": epochs,
+                                                     "strip_h": STRIP_H, "win": WIN})
+
+
+def training_labels(seed: int = DEFAULT_SEED, total: int = dataset.DEFAULT_TOTAL, extra: int = 0) -> list[dict]:
+    """The train split, plus `extra` images from generator chunks seeded past the split (seed + EXTRA_OFFSET + k).
+
+    The split uses chunk seeds seed .. seed + total / 30 - 1, so the extra chunks never repeat a validation or test
+    image.
+    """
+    from app.data.prescriptions.spec import build_labels
+
+    labels = dataset.build_split_labels(seed, total)["train"]
+    for k in range((extra + dataset.CHUNK - 1) // dataset.CHUNK):
+        for lab in build_labels(seed=seed + EXTRA_OFFSET + k, count=dataset.CHUNK):
+            labels.append({**lab, "uid": f"x{k:03d}_{lab['id']}", "split": "train-extra"})
+    return labels
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
+    parser.add_argument("--total", type=int, default=dataset.DEFAULT_TOTAL)
+    parser.add_argument("--extra", type=int, default=2900, help="generated images beyond the train split")
+    parser.add_argument("--images", type=int, default=None, help="use only the first N training images")
+    parser.add_argument("--hidden", type=int, nargs="+", default=[512, 256])
+    parser.add_argument("--epochs", type=int, default=15)
+    parser.add_argument("--workers", type=int, default=None)
+    parser.add_argument("--out", type=Path, default=MODEL_PATH)
+    args = parser.parse_args(argv)
+    labels = training_labels(args.seed, args.total, args.extra)[:args.images]
+    t0 = time.time()
+    x, y = build_samples(labels, args.workers)
+    print(f"{len(labels)} training images -> {len(y)} windows, {len(set(y))} classes ({time.time() - t0:.0f}s)",
+          flush=True)
+    model = train(x, y, tuple(args.hidden), args.epochs)
+    model.meta.update({"train_images": len(labels), "windows": len(y), "seed": args.seed, "total": args.total,
+                       "extra": args.extra})
+    model.save(args.out)
+    print(f"saved {args.out} ({args.out.stat().st_size / 1e6:.2f} MB) {model.meta} ({time.time() - t0:.0f}s)")
+
+
+if __name__ == "__main__":
+    main()

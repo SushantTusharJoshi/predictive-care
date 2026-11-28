@@ -53,6 +53,7 @@ const EXTRA_ITEMS: { href: string; label: string; needs: (p: Set<string>, me: Me
   { href: '/dashboard/patients', label: 'Patient search', needs: p => p.has('view_clinical') },
   { href: '/alerts', label: 'Alerts', needs: (p, me) => p.has('view_alerts') && p.has('view_clinical') && !me.visibility?.deidentified },
   { href: '/approvals', label: 'Approvals', needs: p => p.has('view_scheduling') },
+  { href: '/prescriptions', label: 'Prescriptions', needs: p => p.has('classify_prescriptions') },
   { href: '/oversight', label: 'Oversight', needs: p => p.has('view_oversight') },
   { href: '/admin?tab=audit', label: 'Audit log', needs: p => p.has('view_audit') },
   { href: '/admin', label: 'Models', needs: p => p.has('view_admin') },

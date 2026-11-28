@@ -909,3 +909,8 @@ app.include_router(notifications_router)
 from app.routers.staff_invites import router as staff_invites_router  # noqa: E402
 
 app.include_router(staff_invites_router)
+
+# ━━━ Prescription image classification (app/routers/prescriptions.py) ━━━
+from app.routers.prescriptions import router as prescriptions_router  # noqa: E402
+
+app.include_router(prescriptions_router)
