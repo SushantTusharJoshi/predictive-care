@@ -7,6 +7,7 @@
 name: Notify
 
 on:
+  # Schedules run from main only; GitHub can start a scheduled run late or skip one under load.
   schedule:
     - cron: "*/15 * * * *"   # every 15 minutes (GitHub may start a scheduled run late)
   workflow_dispatch:
