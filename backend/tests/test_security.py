@@ -75,12 +75,21 @@ class TestDemoFullRoleByDefault:
     def _full_role(self, monkeypatch):
         monkeypatch.setattr(auth.settings, "demo_read_only", False)
 
-    def test_demo_admin_can_approve(self, client):
+    def test_demo_admin_cannot_approve(self, client):
+        # PC-R1: the admin keeps its full role, which no longer includes approving
         login = _login(client, "admin")
         assert login["demo"] is False
         assert auth.verify_token(login["token"])["demo"] is False
         assert not auth.is_demo_user("admin", None)
-        assert "approve_recommendations" in auth.effective_permissions("admin", login["demo"])
+        assert "approve_recommendations" not in auth.effective_permissions("admin", login["demo"])
+        with patch("app.main.log_audit", new=AsyncMock()):
+            resp = client.post("/schedule/00000000-0000-0000-0000-000000000001/action",
+                               headers=auth_header(login["token"]), json={"action": "approved"})
+        assert resp.status_code == 403
+
+    def test_demo_physician_can_approve(self, client):
+        login = _login(client, "dr.patel")
+        assert login["demo"] is False
         with patch("app.main.action_scheduling_recommendation",
                    new=AsyncMock(return_value={"status": "approved"})), \
                 patch("app.main.log_audit", new=AsyncMock()):
@@ -173,37 +182,37 @@ class TestCors:
         assert "access-control-allow-origin" not in {k.lower() for k in resp.headers}
 
 
-class TestDemoAdminOnlyByDefault:
-    """Production default: only the demo admin acts; other demo accounts are view-only for actions."""
+class TestDemoFullRoleSetting:
+    """DEMO_FULL_ROLE lists the demo accounts that act; any other demo account is view-only for actions."""
 
     @pytest.fixture(autouse=True)
-    def _production_default(self, monkeypatch):
-        monkeypatch.setattr(auth.settings, "demo_full_role", "admin")
+    def _read_write(self, monkeypatch):
         monkeypatch.setattr(auth.settings, "demo_read_only", False)
 
-    def test_demo_admin_is_not_restricted(self, client):
-        login = _login(client, "admin")
-        assert login["demo"] is False
-        assert "approve_recommendations" in auth.effective_permissions("admin", login["demo"])
+    def test_default_lists_caregivers_patients_and_admin(self):
+        from app.config import Settings
+        listed = set(Settings().demo_full_role.split(","))
+        assert listed == set(auth._DEMO_ACCOUNTS)
 
-    @pytest.mark.parametrize("username", ["physician", "dr.patel", "nurse", "rn.williams", "coordinator"])
-    def test_other_demo_accounts_are_view_only(self, client, username):
-        login = _login(client, username)
-        assert login["demo"] is True
-        assert not set(auth.effective_permissions(login["role"], True)) & auth.DEMO_DENIED
+    def test_unlisted_demo_account_is_view_only(self, client, monkeypatch):
+        monkeypatch.setattr(auth.settings, "demo_full_role", "physician")
+        assert _login(client, "physician")["demo"] is False
+        for username in ("nurse", "rn.williams", "coordinator", "ph.chen", "patient1"):
+            login = _login(client, username)
+            assert login["demo"] is True, username
+            assert not set(auth.effective_permissions(login["role"], True)) & auth.DEMO_DENIED
 
-    def test_demo_physician_cannot_approve(self, client):
-        login = _login(client, "physician")
+    def test_unlisted_physician_cannot_approve_or_create(self, client, monkeypatch):
+        monkeypatch.setattr(auth.settings, "demo_full_role", "admin")
+        login = _login(client, "dr.patel")
         resp = client.post("/schedule/00000000-0000-0000-0000-000000000001/action",
                            headers=auth_header(login["token"]), json={"action": "approved"})
         assert resp.status_code == 403
-
-    def test_demo_physician_cannot_create_patients(self, client):
-        login = _login(client, "dr.patel")
         resp = client.post("/patients", headers=auth_header(login["token"]),
                            json={"first_name": "A", "last_name": "B"})
         assert resp.status_code == 403
 
-    def test_demo_read_only_still_restricts_admin(self, client, monkeypatch):
+    def test_demo_read_only_still_restricts_everyone(self, client, monkeypatch):
         monkeypatch.setattr(auth.settings, "demo_read_only", True)
         assert _login(client, "admin")["demo"] is True
+        assert _login(client, "physician")["demo"] is True

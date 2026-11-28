@@ -7,17 +7,34 @@ from starlette.testclient import TestClient
 
 import app.data.database_pg as _db_mod
 
-ALL_DEMO_ACCOUNTS = "admin,physician,dr.patel,nurse,rn.williams,coordinator"
+ALL_DEMO_ACCOUNTS = ("admin,physician,dr.patel,nurse,rn.williams,coordinator,pharmacist,ph.chen,"
+                     "patient1,patient2,patient3")
 
 
 @pytest.fixture(autouse=True)
 def _demo_accounts_act_as_their_role(monkeypatch):
     """Most tests use the demo logins as stand-ins for each role, so they act with their full role here.
 
-    Tests of the demo restriction itself set DEMO_FULL_ROLE back to its production default ("admin").
+    Tests of the demo restriction itself set DEMO_FULL_ROLE to the accounts they need.
     """
     import app.services.auth as auth
     monkeypatch.setattr(auth.settings, "demo_full_role", ALL_DEMO_ACCOUNTS)
+
+
+@pytest.fixture(autouse=True)
+def _care_team_lookups(monkeypatch):
+    """The database is mocked, so the PC-R1 lookups are too: by default every staff account is on every
+    patient's care team and recommendations belong to patient ...001. tests/test_visibility.py replaces
+    these with a real care-team map to check scoping."""
+    monkeypatch.setattr(_db_mod, "care_team_has", AsyncMock(return_value=True))
+    monkeypatch.setattr(_db_mod, "account_patient_id", AsyncMock(return_value=None))
+    monkeypatch.setattr(_db_mod, "recommendation_patient_id",
+                        AsyncMock(return_value="00000000-0000-0000-0000-000000000001"))
+    monkeypatch.setattr(_db_mod, "patient_id_for_mrn", AsyncMock(return_value=None))
+    monkeypatch.setattr("app.main.patient_mrn", AsyncMock(return_value=None))
+    monkeypatch.setattr("app.main.get_upcoming_visits", AsyncMock(return_value=[]))
+    monkeypatch.setattr("app.main.get_patient_refills", AsyncMock(return_value=[]))
+    monkeypatch.setattr("app.main.ensure_care_team", AsyncMock())
 
 
 @pytest.fixture()

@@ -5,7 +5,7 @@ checked plain-English note, and keeps a clinician in charge of every scheduling 
 
 Live demo: [predictive-care.vercel.app](https://predictive-care.vercel.app)
 
-> Synthetic data only. Not clinically validated and not for clinical use. Demo logins use synthetic data. The demo admin acts with its full role; the other demo accounts (physician, nurse, coordinator) can view but not approve, override or create (`DEMO_FULL_ROLE`, default `admin`; `DEMO_READ_ONLY=true` makes every demo account view-only).
+> Synthetic data only. Not clinically validated and not for clinical use. Demo logins use synthetic data. Caregiver demo accounts act on their care teams; the admin sees de-identified data by MRN and never approves or overrides (`DEMO_FULL_ROLE`, default every demo account; `DEMO_READ_ONLY=true` makes every demo account view-only).
 
 **Stack:** FastAPI, PostgreSQL 16, scikit-learn, XGBoost, LightGBM, SHAP, Groq or Amazon Bedrock, Next.js 15
 
@@ -184,12 +184,36 @@ assessment and written policies.
   [Tests](backend/tests/test_audit_coverage.py) fail if a route forgets its success row or a refusal is not logged.
   `/models/metrics` and `/hipaa/data-flow` return no patient data and are not logged.
 - De-identification before any LLM call, and a fixed list for the only free-text field that reaches a prompt.
-- RBAC with four roles (admin, physician, nurse, coordinator); demo accounts use synthetic data; only the demo admin keeps its full role (`DEMO_FULL_ROLE`, default `admin`), the others are view-only for actions, and `DEMO_READ_ONLY=true` restricts the demo admin too.
-  Every write route needs an action permission as well as an allowed role: `record_responses` for
-  `/patients/{id}/respond` (admin, physician, nurse), `override_predictions` for `/feedback` and `/override` (admin,
-  physician), `create_recommendations` for `/schedule-recommendation` (admin, physician, coordinator: suggesting a
-  follow-up is separate from approving it), `approve_recommendations` for `/schedule/{id}/action`, `create_patients`
-  for `POST /patients`.
+- Roles, care teams and field-level visibility (PC-R1), enforced server side in
+  [services/visibility.py](backend/app/services/visibility.py) on every patient route. Patient data is visible to
+  caregivers on the patient's care team; everyone else gets a narrower view or a 403.
+
+  | Role | Which patients | Sees | Can do (permissions) |
+  |---|---|---|---|
+  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients` |
+  | nurse | care team | full clinical record (no model explanations) | `approve_recommendations`, `record_responses` |
+  | pharmacist | all (pharmacy is shared) | MRN, name, age, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact | `flag_refills` |
+  | coordinator | care team | MRN, name, contact (address, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits` |
+  | admin | all, de-identified | MRN, age, gender, insurance, archetype, risk probabilities, `/stats`, `/audit` | `flag_decisions`, `view_audit`; never approves, rejects or overrides |
+  | patient | own record only | own medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
+
+  Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
+  the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
+  the caller's scope gets 403, the same answer as a patient that does not exist, and the audit middleware logs it as
+  `access_denied`. Fields leave the server through an allowlist by field group, so a new column stays hidden from
+  every limited view until it is classified. `GET /auth/me` returns the caller's permissions and visibility policy.
+- HIPAA-aligned de-identification for admin (a design control, not HIPAA compliance): the medical record number
+  (`patients.mrn`, `PC-0000001`, unique, assigned in a stable order by `python -m app.data.assign_mrn` and at
+  startup) is the only patient identifier in admin responses: lists, search, detail, predictions, the approval
+  queue and the audit view. No internal UUID, name, date of birth, address, phone, email, free-text notes or SHAP
+  values. The admin addresses patients by MRN only, searches by MRN only, and lists are never ordered by name. In
+  the audit view a patient login appears as `patient <MRN>`, and only fixed `details` keys are shown.
+- Email is contact data in `patient_accounts` (unique, lowercased, `email_verified_at` empty until verified):
+  visible to the care team, the coordinator and the patient, never to the admin or pharmacist. Demo patient
+  emails use the reserved `example.test` domain.
+- Every write route needs an action permission as well as an allowed role; route role lists come from
+  `ROLE_PERMISSIONS` through `roles_with`. Demo accounts use synthetic data and act with their full role when listed
+  in `DEMO_FULL_ROLE` (default: every demo account); `DEMO_READ_ONLY=true` makes every demo account view-only.
 - JWT on every patient endpoint; CORS with credentials only for `FRONTEND_URL`; generic error bodies.
 
 Model card: [docs/model-card.md](docs/model-card.md). Security findings and status: [SECURITY.md](SECURITY.md).
@@ -206,6 +230,7 @@ pip install -r requirements.txt
 cp .env.example .env                                   # DATABASE_URL, DATABASE_URL_SYNC, JWT_SECRET
 python -m app.data.ingest_synthea --fallback --max-patients 600
 python -m app.ml.train
+python -m app.data.assign_care_teams                   # MRNs, care teams, demo patient logins (idempotent)
 uvicorn app.main:app --reload --port 8000
 
 cd ../frontend && npm ci && npm run dev                # http://localhost:3000
@@ -213,9 +238,12 @@ python -m pytest -q                                    # from backend/
 ```
 
 Demo logins (username = password) are on outside production: `admin`, `physician`, `dr.patel`, `nurse`,
-`rn.williams`, `coordinator`. In production they are off unless `DEMO_LOGINS=true`. They use synthetic data. The demo
-admin acts with its full role; the other demo accounts can view but not approve, override, create patients or read
-the audit log (`DEMO_FULL_ROLE`, default `admin`; `DEMO_READ_ONLY=true` restricts the demo admin too). Real accounts go in `AUTH_USERS` as bcrypt hashes:
+`rn.williams`, `coordinator`, `pharmacist`, `ph.chen`, `patient1`, `patient2`, `patient3`. In production they are off
+unless `DEMO_LOGINS=true`. They use synthetic data and act with their full role (`DEMO_FULL_ROLE` lists them all;
+the admin's full role has no approve or override). `DEMO_READ_ONLY=true` makes every demo account view-only. After
+loading data, run `python -m app.data.assign_care_teams` once so caregivers have care teams and the patient logins
+have records. Real accounts go in `AUTH_USERS` as bcrypt hashes, and real staff see patients once a `care_team` row
+names them:
 
 ```bash
 python -c "from passlib.context import CryptContext; print(CryptContext(schemes=['bcrypt']).hash('your-password'))"
@@ -311,6 +339,7 @@ Each function below has a `# What it does` / `# Catch it` / `# Card` header and 
 | Narrative chain | [services/narratives.py](backend/app/services/narratives.py) `narrate` | Cache, Guardrails, provider then fallback, checks; template on any no ([card](docs/cards/narrative-chain.md)) |
 | Yes-streak | [services/trust_score.py](backend/app/services/trust_score.py) `consecutive_yes_streak` | One pass, reset on a miss ([card](docs/cards/yes-streak.md)) |
 | Role check | [services/auth.py](backend/app/services/auth.py) `require_role` | Role allowed, then action permission with the demo flag ([card](docs/cards/rbac-demo.md)) |
+| Patient scope | [services/visibility.py](backend/app/services/visibility.py) `authorize_patient` | MRN to id, own record, care-team row, else 403; redact on the way out ([card](docs/cards/visibility.md)) |
 | Planted risk | [data/rearrange_outcomes.py](backend/app/data/rearrange_outcomes.py) `planted_risk` | Documented rule from pre-index features only ([card](docs/cards/planted-risk.md)) |
 | Rearrange | [data/rearrange_outcomes.py](backend/app/data/rearrange_outcomes.py) `rearrange_encounters` | Seeded weighted draw moves acute types; rows and counts kept ([card](docs/cards/rearrange-outcomes.md)) |
 

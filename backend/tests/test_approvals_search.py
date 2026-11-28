@@ -21,11 +21,22 @@ class TestApprovalQueue:
                 patch("app.main.log_audit", new=AsyncMock()) as audit:
             resp = client.get("/schedule/pending", headers=auth_header(token))
         assert resp.status_code == 200
-        assert resp.json() == {"recommendations": PENDING, "can_approve": False}
+        # PC-R1: the coordinator sees who and when, not the model risk, and never approves
+        without_risk = [{k: v for k, v in r.items() if k not in ("prediction_type", "predicted_probability")}
+                        for r in PENDING]
+        assert resp.json() == {"recommendations": without_risk, "can_approve": False}
         audit.assert_awaited_once()
 
-    def test_nurse_cannot_see_queue(self, client, nurse_token):
-        assert client.get("/schedule/pending", headers=auth_header(nurse_token)).status_code == 403
+    def test_nurse_sees_queue_and_can_approve(self, client, nurse_token):
+        with patch("app.main.list_pending_recommendations", new=AsyncMock(return_value=PENDING)), \
+                patch("app.main.log_audit", new=AsyncMock()):
+            resp = client.get("/schedule/pending", headers=auth_header(nurse_token))
+        assert resp.status_code == 200
+        assert resp.json() == {"recommendations": PENDING, "can_approve": True}
+
+    def test_patient_cannot_see_queue(self, client):
+        token = client.post("/auth/login", json={"username": "patient1", "password": "patient1"}).json()["token"]
+        assert client.get("/schedule/pending", headers=auth_header(token)).status_code == 403
 
     def test_action_must_be_a_known_verb(self, client):
         import json
@@ -54,6 +65,10 @@ class TestSearchMode:
     def test_prefix_with_digit_or_dash(self):
         assert search_mode("93d7") == "uuid_prefix"
         assert search_mode("abcd-") == "uuid_prefix"
+
+    def test_mrn(self):
+        assert search_mode("pc-0000042") == "mrn"
+        assert search_mode("pc-42") == "name"
 
     def test_hex_only_names_stay_names(self):
         for name in ("abbe", "dee", "face", "bead", "smith"):

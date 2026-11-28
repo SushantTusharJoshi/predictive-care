@@ -27,6 +27,12 @@ _DEMO_ACCOUNTS = {
     "nurse": ("nurse", "RN Williams"),
     "rn.williams": ("nurse", "RN Sarah Williams"),
     "coordinator": ("coordinator", "Care Coordinator"),
+    "pharmacist": ("pharmacist", "Pharmacist"),
+    "ph.chen": ("pharmacist", "PharmD Lin Chen"),
+    # Patient logins: each maps to one existing patient through patient_accounts (app.data.assign_care_teams)
+    "patient1": ("patient", "Demo Patient 1"),
+    "patient2": ("patient", "Demo Patient 2"),
+    "patient3": ("patient", "Demo Patient 3"),
 }
 
 
@@ -52,7 +58,8 @@ def build_users(cfg=settings) -> dict:
 
 
 def default_password_users(users: dict) -> list[str]:
-    return [u for u in users if pwd_ctx.verify(u, users[u]["password"])]
+    """Accounts whose password is their username. Demo accounts are that by construction, so they skip bcrypt."""
+    return [u for u in users if users[u].get("demo") or pwd_ctx.verify(u, users[u]["password"])]
 
 
 def check_default_credentials(cfg=settings, users=None):
@@ -82,39 +89,52 @@ def check_default_credentials(cfg=settings, users=None):
             "Set a strong secret via the JWT_SECRET environment variable.",
         )
 
+# PC-R1: what each role may do. Which patients and which fields it may see is in app/services/visibility.py.
+# Route role lists come from here through roles_with(permission), so this table is the single source.
 ROLE_PERMISSIONS = {
-    "admin": ["view_patients", "view_predictions", "view_admin", "view_alerts",
-              "manage_users", "view_ml_metrics", "view_audit", "approve_recommendations",
-              "view_shap", "view_adherence", "view_reminders", "view_scheduling", "view_hitl",
-              "override_predictions", "create_patients", "record_responses",
-              "create_recommendations"],
-    "physician": ["view_patients", "view_predictions", "view_alerts",
-                  "approve_recommendations", "view_shap", "view_adherence",
-                  "view_reminders", "view_scheduling", "view_hitl",
-                  "override_predictions", "create_patients", "record_responses",
-                  "create_recommendations"],
-    "nurse": ["view_patients", "view_alerts", "view_adherence", "view_reminders",
-              "record_responses"],
-    "coordinator": ["view_patients", "view_alerts", "view_scheduling",
-                    "approve_recommendations", "view_adherence", "view_reminders",
-                    "create_recommendations"],
+    # System overview and oversight on de-identified data. Never approves, rejects or overrides.
+    "admin": ["view_patients", "view_deidentified", "view_predictions", "view_admin", "view_alerts",
+              "manage_users", "view_ml_metrics", "view_audit", "view_hitl", "view_scheduling",
+              "view_oversight", "flag_decisions"],
+    "physician": ["view_patients", "search_patients", "view_clinical", "view_predictions", "view_alerts",
+                  "approve_recommendations", "view_shap", "view_trust_scores", "view_longitudinal",
+                  "view_adherence", "view_reminders", "view_scheduling", "view_hitl", "view_ml_metrics",
+                  "override_predictions", "create_patients", "record_responses", "create_recommendations"],
+    "nurse": ["view_patients", "search_patients", "view_clinical", "view_alerts", "view_adherence",
+              "view_reminders", "view_scheduling", "view_hitl", "approve_recommendations", "record_responses"],
+    # Pharmacy is shared: every patient's medications, refills and adherence, nothing clinical.
+    "pharmacist": ["view_patients", "search_patients", "view_medications", "view_adherence", "view_reminders",
+                   "view_refills", "view_inventory", "flag_refills"],
+    # Names, contact and scheduling for care-team patients; no clinical details.
+    "coordinator": ["view_patients", "search_patients", "view_contact", "view_alerts", "view_scheduling",
+                    "create_recommendations", "schedule_visits"],
+    "patient": ["view_own_record", "view_own_visits", "view_reminders", "view_adherence", "record_responses"],
 }
 
+ALL_ROLES = list(ROLE_PERMISSIONS)
+
+
+def roles_with(permission: str) -> list[str]:
+    """Roles that hold a permission, for require_role's allowed list."""
+    return [r for r, perms in ROLE_PERMISSIONS.items() if permission in perms]
+
+
 # PC-F16: with DEMO_READ_ONLY=true, demo accounts see synthetic data but cannot take actions
-# that a real clinician or admin would own. Off by default: demo accounts act with their full role.
+# that a real clinician or admin would own. Off by default: listed demo accounts act with their full role.
 # Real AUTH_USERS keep their full role permissions either way.
 DEMO_DENIED = {"approve_recommendations", "override_predictions", "create_patients",
-               "view_audit", "manage_users", "record_responses", "create_recommendations"}
+               "view_audit", "manage_users", "record_responses", "create_recommendations",
+               "flag_decisions", "flag_refills", "schedule_visits"}
 
 USERS = build_users()
 
 
 def _full_role_demo_accounts() -> set[str]:
-    return {u.strip() for u in (getattr(settings, "demo_full_role", "admin") or "").split(",") if u.strip()}
+    return {u.strip() for u in (getattr(settings, "demo_full_role", "") or "").split(",") if u.strip()}
 
 
 def _restricted(flag, username: str | None = None) -> bool:
-    """A demo account is view-only for actions unless it is listed in DEMO_FULL_ROLE (default: admin).
+    """A demo account is view-only for actions unless it is listed in DEMO_FULL_ROLE (default: every demo account).
 
     DEMO_READ_ONLY=true makes every demo account view-only, admin included.
     """

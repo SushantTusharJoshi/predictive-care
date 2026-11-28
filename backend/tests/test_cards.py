@@ -20,7 +20,7 @@ def _carded():
 
 
 def test_about_eight_functions_are_carded():
-    assert 6 <= len(list(_carded())) <= 10
+    assert 6 <= len(list(_carded())) <= 12
 
 
 def test_each_card_header_and_flowchart():
