@@ -16,12 +16,12 @@ from app.ml.rx.train_reader import image_samples, traced_render  # noqa: E402
 
 # CI accuracy gate: the first GATE_IMAGES images of the 450-image test split (seed 20261128, 3000-image set).
 # Measured on exactly these images with the committed weights and calibration (docs/rx/eval-trained.md, "CI gate"):
-# accuracy 0.983 (59/60), macro F1 0.988, handwriting-style accuracy 0.968 (30/31), with the constrained re-reads
-# (before them: 0.900, 0.935, 0.806). Each floor is the measured value less a margin of 3 images, so a few
-# borderline images flipping on another CPU or BLAS do not fail CI while a real regression does: 56/60 = 0.933
-# (floor 0.93), 27/31 = 0.871 (floor 0.87), macro F1 less 0.05 (0.938, floor 0.93).
+# accuracy 1.000 (60/60), macro F1 1.000, handwriting-style accuracy 1.000 (31/31), with the date re-read and the
+# dose check (PR #65: 0.983, 0.988, 0.968). Each floor is the measured value less a margin of 3 images, so a few
+# borderline images flipping on another CPU or BLAS do not fail CI while a real regression does: 57/60 = 0.95
+# (floor 0.95), 28/31 = 0.903 (floor 0.90), macro F1 less 0.05 (floor 0.95).
 GATE_IMAGES = 60
-GATE = {"accuracy": 0.93, "macro_f1": 0.93, "handwritten_accuracy": 0.87}
+GATE = {"accuracy": 0.95, "macro_f1": 0.95, "handwritten_accuracy": 0.90}
 
 
 @pytest.fixture(scope="module")
@@ -269,3 +269,97 @@ def test_a_printed_off_catalogue_strength_is_read_as_written(labels):
     true.update(drug_name="omeprazole", strength="400 mg")
     reading = R.read_image(render({**lab, "fields": fields, "true_values": true}))
     assert reading.fields["drug_name"] == "omeprazole" and reading.fields["strength"] == "400 mg"
+
+
+# ---------- the date re-read and the dose check against the quantity
+
+def _date_row(text: str, overrides: dict[int, dict[str, float]] | None = None):
+    """Peaks and column probabilities for a date row written one character every 10 columns, a space 4 more (the
+    model's classes); overrides[i] spreads character i's probability over several characters."""
+    classes = R.default_model().classes
+    adv = np.array([0.0 if ch == R.NONE else 10.0 for ch in classes])
+    probs = np.zeros((20 + 10 * len(text), len(classes)))
+    probs[:, classes.index(R.NONE)] = 1.0
+    peaks, col = [], 0
+    for i, ch in enumerate(text):
+        if ch == " ":
+            col += 4
+            continue
+        col += 10
+        dist = (overrides or {}).get(i, {ch: 1.0})
+        for c in (col - 1, col, col + 1):
+            probs[c] = 0.0
+            for k, p in dist.items():
+                probs[c, classes.index(k)] = p
+        peaks.append((col, max(dist, key=dist.get), max(dist.values())))
+    return peaks, probs, classes, adv
+
+
+def test_reread_date_never_returns_a_date_after_today():
+    from datetime import date
+
+    # "2096": the network's second choice for the third year digit is 2, the only one that is not in the future
+    peaks, probs, classes, adv = _date_row("10/16/2096", {8: {"9": 0.8, "2": 0.2}})
+    iso, conf = R.reread_date(peaks, probs, classes, adv, date(2026, 11, 1))
+    assert iso == "2026-10-16" and conf == pytest.approx(0.2)
+
+
+def test_reread_date_keeps_a_clear_date_and_reads_every_layout():
+    from datetime import date
+
+    for text, iso in (("04/22/2025", "2025-04-22"), ("2025-04-22", "2025-04-22"), ("Apr 22, 2025", "2025-04-22")):
+        peaks, probs, classes, adv = _date_row(text)
+        assert R.reread_date(peaks, probs, classes, adv, date(2026, 11, 1)) == (iso, pytest.approx(1.0))
+    assert R.reread_date([], *_date_row("")[1:], date(2026, 11, 1)) == (None, None)
+
+
+def test_a_year_digit_overlapping_its_neighbour_is_read_from_its_own_column(labels):
+    """Validation form c070_rx_028: the 5 of 2025 overlaps the bold 2 before it; the peak picker read 2026 (valid),
+    the date re-read reads 2025 (expired)."""
+    lab = next(lab for lab in labels["val"] if lab["uid"] == "c070_rx_028")
+    reading = R.read_image(render(lab))
+    assert reading.fields["date"] == "2025-04-22" == lab["fields"]["date"]
+    assert LocalRxClassifier().classify(render(lab)).label == "expired"
+
+
+def _sig_row(count_marks):
+    classes = DIGIT_CLASSES + list("Takeblts") + [R.SCRIBBLE]
+    adv = np.concatenate([DIGIT_ADV, np.full(len(classes) - len(DIGIT_CLASSES), 10.0)])
+    take = [(5 + 10 * i, ch, 0.95) for i, ch in enumerate("Take")]
+    tablets = [(70 + 10 * i, ch, 0.95) for i, ch in enumerate("tablets")]
+    probs = _probs(150, classes, take + tablets)
+    peaks = take + tablets
+    for col, dist in count_marks:
+        for c in (col - 1, col, col + 1):
+            probs[c] = 0.0
+            for ch, p in dist.items():
+                probs[c, classes.index(ch)] = p
+        peaks = take + [(col, max(dist, key=dist.get), max(dist.values()))] + tablets
+    return peaks, probs, classes, adv
+
+
+def test_check_dose_rereads_a_count_the_quantity_contradicts():
+    # "2" at 0.6 over "7" at 0.4: 1260 tablets twice a day is 7 tablets for 90 days, never 2 for a catalogue supply
+    row = _sig_row([(52, {"2": 0.6, "7": 0.4})])
+    text, conf = R.check_dose(*row, quantity=1260, times=2)
+    assert text == "Take 7 tablets" and conf == pytest.approx(0.4)
+    assert R.check_dose(*row, quantity=120, times=2) == (None, None)    # 2 x 2 x 30: agrees, kept
+    assert R.check_dose(*row, quantity=None, times=2) == (None, None)
+
+
+def test_check_dose_keeps_a_clear_count_and_never_reads_a_scribble():
+    clear = _sig_row([(52, {"2": 0.999, "7": 0.001})])
+    assert R.check_dose(*clear, quantity=1260, times=2) == (None, None)   # a misread quantity does not move it
+    scribble = _sig_row([(52, {R.SCRIBBLE: 0.9})])
+    assert R.check_dose(*scribble, quantity=1260, times=2) == (None, None)
+
+
+def test_a_tablet_count_read_smaller_is_corrected_by_the_quantity():
+    """A validation-only unsafe-dose form (chunk seed + 300000 + 19): 7 tablets of albuterol 4 mg twice a day was
+    read as 2 (valid); the quantity, 1260, only fits 7, and the re-read finds it (unsafe_dose)."""
+    from app.data.prescriptions.spec import DEFAULT_SEED, build_labels
+
+    lab = build_labels(seed=DEFAULT_SEED + 300000 + 19, count=dataset.CHUNK)[15]
+    assert lab["fields"]["dose"] == "7 tablets" and lab["class_label"] == "unsafe_dose"
+    result = LocalRxClassifier().classify(render(lab))
+    assert result.fields["dose"] == "7 tablets" and result.label == "unsafe_dose"

@@ -199,13 +199,13 @@ def before_after(previous: dict, report: dict) -> list[str]:
             ("Accuracy, printed", style(previous, "printed"), style(report, "printed"), _pct),
             ("Accuracy, handwriting-style", style(previous, "handwritten"), style(report, "handwritten"), _pct)]
     rows += [(f"F1 `{c}`", previous["classes"][c]["f1"], report["classes"][c]["f1"], f3) for c in CLASSES]
-    rows += [("Recall `unsafe_dose`", previous["classes"]["unsafe_dose"]["recall"],
-              report["classes"]["unsafe_dose"]["recall"], f3),
-             ("Flagged forms predicted `valid`", flagged_called_valid(previous), flagged_called_valid(report), str),
+    rows += [(f"Recall `{c}`", previous["classes"][c]["recall"], report["classes"][c]["recall"], f3)
+             for c in ("unsafe_dose", "expired")]
+    rows += [("Flagged forms predicted `valid`", flagged_called_valid(previous), flagged_called_valid(report), str),
              ("Calibration: ECE / Brier", (previous["calibration"]["ece"], previous["calibration"]["brier"]),
               (report["calibration"]["ece"], report["calibration"]["brier"]), lambda x: f"{x[0]:.3f} / {x[1]:.3f}")]
     rows += [(f"Field `{f}` exact", previous["fields"][f], report["fields"][f], _pct)
-             for f in ("strength", "dose", "frequency", "date")]
+             for f in ("strength", "dose", "quantity", "date")]
     return ["| Metric | Before | After |", "|---|---:|---:|"] + [f"| {n} | {fmt(a)} | {fmt(b)} |" for n, a, b, fmt in rows]
 
 
@@ -233,9 +233,9 @@ def to_markdown(report: dict, baseline: dict | None = None, previous: dict | Non
         "",
     ]
     if previous:
-        lines += ["## Before and after the constrained re-reads (same 450 test images)", "",
-                  "Before: the reader as merged in PR #62 (same weights, no re-reads, its calibration). After: this "
-                  "version, calibration refitted on validation.", ""] + before_after(previous, report) + [""]
+        lines += ["## Before and after the date re-read and the dose check (same 450 test images)", "",
+                  "Before: the reader as merged in PR #65 (same weights, its calibration). After: this version, "
+                  "calibration refitted on validation, same abstain threshold.", ""] + before_after(previous, report) + [""]
     if baseline:
         lines += ["## Against the rules-only baseline (same 450 test images)", "",
                   "| Metric | Rules-only (B1, Tesseract) | Trained reader + rules | + abstain path (final) |",

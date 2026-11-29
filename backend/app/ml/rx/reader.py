@@ -10,8 +10,9 @@ become the row text, and the text goes through the same parse_fields as the OCR 
 Per-row confidence is the weakest character's probability: one doubtful digit in a date makes the date doubtful.
 
 After decoding, constrained re-reads fix what the peak picker gets wrong (docs/rx/reader.md): a strength that is not
-one of the drug's catalogue strengths and a missing tablet count are re-read from the same column probabilities
-(reread), and the sig wording and allergy note are snapped to the form's vocabulary (clean_sig, clean_allergies).
+one of the drug's catalogue strengths, a missing tablet count, a tablet count the quantity dispensed contradicts and
+the whole date row are re-read from the same column probabilities (reread, check_dose, reread_date), and the sig
+wording and allergy note are snapped to the form's vocabulary (clean_sig, clean_allergies).
 
 Needs numpy and Pillow only (no Tesseract). train_reader.py builds the weights from generated images.
 """
@@ -39,6 +40,9 @@ CLEAN_STRENGTH = True     # check the strength against the drug's catalogue stre
 CLEAN_ALLERGIES = True    # snap the allergy row to the known notes and allergy terms (clean_allergies)
 CLEAN_DOSE = True         # re-read a tablet count missing between "Take" and "tablets" (clean_dose)
 CLEAN_SIG = True          # snap the sig row's route and frequency to the form's wordings (clean_sig)
+REREAD_DATES = True       # re-read the date row as a real date no later than today (reread_date)
+CHECK_DOSE = True         # re-read a tablet count that disagrees with the quantity dispensed (check_dose)
+DOSE_QUANTITY_PRIOR = 5.0  # log-odds added to a tablet count that agrees with the quantity, in that re-read
 REREAD_EPS = 1e-4         # probability floor inside the constrained re-read's logs
 CATALOGUE_PRIOR = 5.0     # log-odds added to a catalogue strength against the digits as read, in the re-read
 REREAD_MIN_P = 0.02       # a re-read strength is used only if its weakest digit reaches this probability
@@ -347,44 +351,65 @@ def reread(probs, classes: list[str], adv, lo: int, hi: int, candidates: list[st
     network sees paper pays too: the number of digits is decided by the same probabilities as their values.
     Returns (score, candidate, weakest character probability in the best placement).
     """
+    idx = {c: i for i, c in enumerate(classes)}
+    out = []
+    for cand in candidates:
+        if any(ch not in idx for ch in cand):
+            continue
+        placed = place(probs, classes, adv, lo, hi, [(ch,) for ch in cand])
+        if placed is None:
+            continue
+        score, pos, chars = placed
+        out.append((score, cand, min(float(probs[q, idx[ch]]) for q, ch in zip(pos, chars, strict=True))))
+    return sorted(out, reverse=True)
+
+
+def place(probs, classes: list[str], adv, lo: int, hi: int, slots: list[tuple[str, ...]]):
+    """The constrained Viterbi under `reread`, for a sequence of slots that each allow a set of characters.
+
+    Each slot takes its most probable allowed character at the column it is placed on. Returns (score, strip column
+    of each slot, character of each slot), or None when the slots do not fit between lo and hi.
+    """
     import numpy as np
 
     idx = {c: i for i, c in enumerate(classes)}
     width = probs.shape[0]
     lo, hi = max(lo, 0), min(hi, width - 1)
-    if hi < lo:
-        return []
+    if hi < lo or not slots:
+        return None
     background = probs[:, idx[NONE]] + (probs[:, idx[SPACE]] if SPACE in idx else 0.0)
     log_bg = np.log(np.clip(background, REREAD_EPS, 1.0))
     padded = np.pad(log_bg, 2)
     zone = sum(padded[2 + d:2 + d + width] for d in range(-2, 3))   # background a centre takes over
     cols = np.arange(lo, hi + 1)
-    out = []
-    for cand in candidates:
-        if any(ch not in idx for ch in cand):
-            continue
-        gains = [np.log(np.clip(probs[cols, idx[ch]], REREAD_EPS, 1.0)) - zone[cols] for ch in cand]
-        best, backs = gains[0].copy(), []
-        for i in range(1, len(cand)):
-            a = (adv[idx[cand[i - 1]]] + adv[idx[cand[i]]]) / 2
-            gmin, gmax = max(5, int(round(0.55 * a))), max(6, int(round(1.5 * a)))
-            new, arg = np.full(len(cols), -np.inf), np.zeros(len(cols), dtype=int)
-            for j in range(gmin, len(cols)):
-                window = best[max(0, j - gmax):j - gmin + 1]
-                k = int(np.argmax(window))
-                new[j], arg[j] = window[k] + gains[i][j], max(0, j - gmax) + k
-            best = new
-            backs.append(arg)
-        j = int(np.argmax(best))
-        if not np.isfinite(best[j]):
-            continue
-        pos = [j]
-        for arg in reversed(backs):
-            pos.append(int(arg[pos[-1]]))
-        pos.reverse()
-        weakest = min(float(probs[cols[q], idx[ch]]) for q, ch in zip(pos, cand, strict=True))
-        out.append((float(best[j]), cand, weakest))
-    return sorted(out, reverse=True)
+    logp = np.log(np.clip(probs[cols], REREAD_EPS, 1.0))
+    choice, gains, advs = [], [], []
+    for slot in slots:
+        ks = [idx[ch] for ch in slot]
+        k = np.asarray(ks)[np.argmax(logp[:, ks], axis=1)]
+        choice.append(k)
+        gains.append(logp[np.arange(len(cols)), k] - zone[cols])
+        advs.append(float(np.mean([adv[q] for q in ks])))
+    best, backs = gains[0].copy(), []
+    for i in range(1, len(slots)):
+        a = (advs[i - 1] + advs[i]) / 2
+        gmin, gmax = max(5, int(round(0.55 * a))), max(6, int(round(1.5 * a)))
+        # new[j] = max(best[j - gmax .. j - gmin]) + gains[i][j]
+        view = np.lib.stride_tricks.sliding_window_view(np.concatenate([np.full(gmax, -np.inf), best]),
+                                                        gmax - gmin + 1)[:len(cols)]
+        k = view.argmax(axis=1)
+        arg = np.maximum(np.arange(len(cols)) - gmax + k, 0)
+        best = view[np.arange(len(cols)), k] + gains[i]
+        backs.append(arg)
+    j = int(np.argmax(best))
+    if not np.isfinite(best[j]):
+        return None
+    pos = [j]
+    for arg in reversed(backs):
+        pos.append(int(arg[pos[-1]]))
+    pos.reverse()
+    return (float(best[j]), [int(cols[q]) for q in pos],
+            [classes[int(choice[i][q])] for i, q in enumerate(pos)])
 
 
 def clean_strength(peaks, probs, classes: list[str], adv, drug: str | None) -> tuple[str | None, float | None]:
@@ -429,6 +454,77 @@ def clean_strength(peaks, probs, classes: list[str], adv, drug: str | None) -> t
     return " ".join(text.split()), conf
 
 
+DIGITS = tuple("0123456789")
+
+
+@lru_cache(maxsize=1)
+def _date_templates() -> tuple[tuple[str, list], ...]:
+    """(layout, slots) for the form's three date layouts; a digit slot is DIGITS, spaces are not slots.
+
+    MM/DD/YYYY and YYYY-MM-DD, and "Mon DD, YYYY" once per month name (so the month is one of twelve words).
+    """
+    d = DIGITS
+    templates = [("mdy", [d, d, ("/",), d, d, ("/",), ("2",), ("0",), d, d]),
+                 ("iso", [("2",), ("0",), d, d, ("-",), d, d, ("-",), d, d])]
+    for m in MONTHS:
+        word = m.capitalize()
+        templates.append((m, [(ch,) for ch in word] + [d, d, (",",), ("2",), ("0",), d, d]))
+    return tuple(templates)
+
+
+@lru_cache(maxsize=16)
+def _date_digits(layout: str, today) -> tuple[tuple, object]:
+    """Every real date from 2000-01-01 to today in this layout, and the digits it is written with (one row each)."""
+    from datetime import date, timedelta
+
+    import numpy as np
+
+    start = date(2000, 1, 1)
+    days = [start + timedelta(days=k) for k in range((today - start).days + 1)]
+    fmt = {"mdy": "%m%d%Y", "iso": "%Y%m%d"}.get(layout, "%d%Y")
+    pool = tuple(dd for dd in days if layout in ("mdy", "iso") or MONTHS[dd.month - 1] == layout)
+    return pool, np.array([[int(ch) for ch in dd.strftime(fmt)] for dd in pool])
+
+
+def reread_date(peaks, probs, classes: list[str], adv, today) -> tuple[str | None, float | None]:
+    """The date row re-read as a real calendar date no later than `today`, and its weakest digit's probability.
+
+    The renderer writes the date in one of three layouts (MM/DD/YYYY, "Mon DD, YYYY", YYYY-MM-DD). Each layout is
+    placed on the row with `place` (a digit slot takes its most probable digit at the column it is placed on),
+    and the layout with the best score is kept. With the slots' columns fixed, every real date from 2000-01-01 to
+    `today` written in that layout is scored by the network's probabilities of its digits at those columns, and
+    the best one is the reading. Two things change against the peak picker: a digit is read at the column the
+    whole date's placement gives it, not at the strongest peak (a "5" overlapping the "2" before it peaks over the
+    "2" and reads as "6"), and impossible readings are out of the race (a day "39", a month "00", a year "2096":
+    a prescription cannot be written after the day it is read). The pixels still decide between possible dates;
+    there is no prior on how old a date is. Returns (ISO date, weakest digit probability), or (None, None) for an
+    empty row or one too short for any layout.
+    """
+    import numpy as np
+
+    chars = [(c, ch) for c, ch, _ in peaks if ch != SPACE]
+    if not chars:
+        return None, None
+    idx = {c: i for i, c in enumerate(classes)}
+    half = lambda ch: adv[idx[ch]] / 2 if ch in idx else 0.0  # noqa: E731
+    lo, hi = int(chars[0][0] - half(chars[0][1])) - 2, int(chars[-1][0] + half(chars[-1][1])) + 2
+    best = None
+    for layout, slots in _date_templates():
+        placed = place(probs, classes, adv, lo, hi, slots)
+        if placed is not None and (best is None or placed[0] > best[0]):
+            best = (placed[0], layout, placed[1])
+    if best is None:
+        return None, None
+    _, layout, cols = best
+    digit_cols = [c for c, slot in zip(cols, dict(_date_templates())[layout], strict=True) if slot[0].isdigit()]
+    logp = np.log(np.clip(probs[np.ix_(digit_cols, [idx[d] for d in DIGITS])], REREAD_EPS, 1.0))
+    pool, digits = _date_digits(layout, today)
+    scores = logp[np.arange(len(digit_cols)), digits].sum(axis=1)
+    k = int(np.argmax(scores))
+    weakest = float(np.exp(logp[np.arange(len(digit_cols)), digits[k]].min()))
+    return pool[k].isoformat(), weakest
+
+
 DOSE_CANDIDATES = tuple(str(n) for n in range(1, 13))   # the tablet counts parse_fields accepts
 
 
@@ -454,6 +550,53 @@ def clean_dose(peaks, probs, classes: list[str], adv) -> tuple[str | None, float
     scored = reread(probs, classes, adv, int(peaks[end][0] + half(end)) + 1, int(peaks[k][0] - half(k)) - 1,
                     list(DOSE_CANDIDATES))
     if not scored or scored[0][2] < REREAD_MIN_P:
+        return None, None
+    return " ".join(("".join(chars[:end + 1]) + f" {scored[0][1]} " + "".join(chars[k:])).split()), scored[0][2]
+
+
+@lru_cache(maxsize=1)
+def supply_days() -> tuple[int, ...]:
+    """The days-supply lengths of the app's synthetic medication catalogue (app/data/ingest_synthea.py)."""
+    from app.data.prescriptions.spec import load_catalogue
+
+    return tuple(sorted(load_catalogue()["supply_days"]))
+
+
+def check_dose(peaks, probs, classes: list[str], adv, quantity: int | None,
+               times: int | None) -> tuple[str | None, float | None]:
+    """The sig row with its tablet count re-read when it disagrees with the quantity dispensed, and its probability.
+
+    The form does not print a days supply, but the quantity is tablets x times a day x a days supply from the
+    catalogue (supply_days: 30, 60 or 90). When the count read between "Take" and "tablet(s)" (or a letter or a gap
+    there) gives no catalogue supply with the quantity read, the gap is re-read with `reread` over 1 to 12; the
+    counts that do give one get a prior of DOSE_QUANTITY_PRIOR in log-odds, and the result is used only if it is
+    one of them and its probability reaches REREAD_MIN_P. So a "7" read as "2" (1260 tablets twice a day) is
+    re-read as 7, while a count the network reads clearly stays as read even when the quantity was misread.
+    (None, None) when there is nothing to check: no quantity or frequency, a count that agrees, or a scribble.
+    """
+    if quantity is None or times is None:
+        return None, None
+    consistent = [str(n) for n in range(1, 13) if quantity % (n * times) == 0 and quantity // (n * times) in
+                  supply_days()]
+    chars = [ch for _, ch, _ in peaks]
+    first = next((i for i, ch in enumerate(chars) if ch.isalpha()), None)
+    if first is None or not consistent:
+        return None, None
+    end = first
+    while end + 1 < len(chars) and chars[end + 1].isalpha():
+        end += 1
+    k = next((k for k in range(end + 1, len(chars)) if chars[k] in "tT" and "b" in chars[k + 1:k + 4]), None)
+    if k is None or SCRIBBLE in chars[end + 1:k]:
+        return None, None
+    between = [ch for ch in chars[end + 1:k] if ch != SPACE]
+    if "".join(between) in consistent:
+        return None, None
+    half = lambda q: adv[classes.index(chars[q])] / 2 if chars[q] in classes else 0.0  # noqa: E731
+    lo = int(peaks[end][0] + half(end)) + 1
+    hi = int(peaks[k][0] - half(k)) - 1
+    scored = reread(probs, classes, adv, lo, hi, list(DOSE_CANDIDATES))
+    scored = sorted(((sc + DOSE_QUANTITY_PRIOR * (c in consistent), c, w) for sc, c, w in scored), reverse=True)
+    if not scored or scored[0][1] not in consistent or scored[0][2] < REREAD_MIN_P:
         return None, None
     return " ".join(("".join(chars[:end + 1]) + f" {scored[0][1]} " + "".join(chars[k:])).split()), scored[0][2]
 
@@ -589,6 +732,15 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
     texts = {k: v["text"] for k, v in rows.items()}
     if CLEAN_DATES:
         texts["date"] = clean_date(texts["date"])
+    if REREAD_DATES:
+        from app.ml.rx.rules import REFERENCE_DATE
+
+        probs, adv, peaks = raw["date"]
+        iso, date_conf = reread_date(peaks, probs, model.classes, adv, REFERENCE_DATE)
+        if iso is not None:
+            # the re-read replaces the peak read, so its digits are what the row's confidence covers
+            texts["date"] = iso
+            rows["date"]["confidence"] = date_conf
     if CLEAN_DOSE:
         probs, adv, peaks = raw["sig"]
         sig_text, dose_conf = clean_dose(peaks, probs, model.classes, adv)
@@ -600,6 +752,16 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
     if CLEAN_ALLERGIES:
         texts["allergies"] = clean_allergies(texts["allergies"])
     fields = parse_fields(compose(texts))
+    if CHECK_DOSE:
+        from app.data.prescriptions.spec import TIMES_PER_DAY
+
+        probs, adv, peaks = raw["sig"]
+        sig_text, dose_conf = check_dose(peaks, probs, model.classes, adv, fields.get("quantity"),
+                                         TIMES_PER_DAY.get(fields.get("frequency") or ""))
+        if sig_text is not None:
+            texts["sig"] = clean_sig(sig_text) if CLEAN_SIG else sig_text
+            rows["sig"]["confidence"] = min(rows["sig"]["confidence"], dose_conf)
+            fields = parse_fields(compose(texts))
     if CLEAN_STRENGTH:
         probs, adv, peaks = raw["drug"]
         drug_text, strength_conf = clean_strength(peaks, probs, model.classes, adv, fields.get("drug_name"))

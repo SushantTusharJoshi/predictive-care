@@ -14,15 +14,18 @@ only, and the dose table is illustrative, not clinical ([rules.md](rules.md)).
    "which character is centred here", "space", "scribble" or "none". Peaks of P(character), with overlapping
    peaks suppressed by the expected glyph widths, give the row text; a space is inserted where the network gives
    a space at least `SPACE_P` between two characters.
-3. The date row is snapped to the form's three strftime layouts (`clean_date`): spaces inside the date are
-   ignored, a letter is read as the digit it resembles or as a separator, a month name goes to the single
-   closest abbreviation. A string that is not a real calendar date stays unreadable.
-4. Constrained re-reads of the sig, allergy and drug rows (next section): a missing tablet count and a strength
-   that is not one of the drug's catalogue strengths are re-read from the network's column probabilities, and the
-   sig wording and allergy note are snapped to the form's vocabulary.
+3. The date row is re-read as a real calendar date no later than today (`reread_date`, section "Date re-read
+   and dose check" below). Only when that re-read cannot place a date on the row does the older snap to the
+   form's three strftime layouts (`clean_date`) stand: spaces inside the date are ignored, a letter is read as
+   the digit it resembles or as a separator, a month name goes to the single closest abbreviation, and a string
+   that is not a real calendar date stays unreadable.
+4. Constrained re-reads of the sig, allergy and drug rows (next sections): a missing tablet count, a tablet
+   count that disagrees with the quantity dispensed (`check_dose`) and a strength that is not one of the drug's
+   catalogue strengths are re-read from the network's column probabilities, and the sig wording and allergy note
+   are snapped to the form's vocabulary.
 5. The rows are assembled as a form and parsed by B1's `parse_fields`, then B1's `classify_rules` decides.
 6. Confidence: the weakest character probability over the rows the rules use (allergies, date, drug, sig, and
-   any digit a re-read chose),
+   any digit a re-read chose; for the date row, the weakest digit of the re-read date),
    mapped by an isotonic calibration fitted on the validation split (`reader_calibration.json`). Below the
    threshold chosen on validation the answer is `needs_clarification` with the reason "low confidence" (the
    reader's own suggestion follows as a second reason). When the printed header names none of the form's
@@ -97,6 +100,81 @@ Tried and not shipped (no validation gain):
 - A separate digit-count head: not trained, since the constrained re-read already decides the digit count from
   the network's none probabilities and the strength errors on validation went from 11 to 1 without it.
 
+## Date re-read and dose check (what changed after PR #65, and why)
+
+After PR #65 every flagged form called `valid` on test was one misread digit at high confidence: two expired
+forms whose year 2025 was read as 2026, and two unsafe doses whose tablet count was read smaller. Validation
+said the same thing in more volume: all 9 errors on the 450 validation images were date reads (one 2025 read as
+2026, the rest dates the layout snap could not parse, sent to `needs_clarification`), and the date was read
+exactly on 94.9% of them. On 1200 more validation forms (chunk seeds + 200000, never used for training or test)
+the date caused 28 of 39 errors. No threshold or rule changed; the abstain threshold stays at 0.55.
+
+Root cause of the year misread, on the validation form `c070_rx_028`: the "5" of 2025 overlaps the bold "2"
+before it. The peak picker reads each character at the column where P(character) peaks; that column (41) sees
+part of the "2" and says "6" at 0.998, while the two columns to its right say "5" at 0.85 and 0.78. The digit is
+right in the probabilities and wrong in where it was read.
+
+- `place`: the constrained Viterbi under `reread`, generalised from one character per slot to a set of allowed
+  characters per slot (`reread` now calls it; its results are unchanged, checked image by image on validation).
+- Date (`reread_date`): each of the form's layouts (MM/DD/YYYY, YYYY-MM-DD, and "Mon DD, YYYY" once per month
+  name) is placed on the date row with digit slots, and the best-scoring layout is kept. With the slots' columns
+  fixed, every real calendar date from 2000-01-01 to today in that layout is scored by the network's digit
+  probabilities at those columns, and the best is the read. So a digit is read where the whole date puts it, and
+  impossible reads are out of the race: a day 39, a month 00 and a year after today (a prescription cannot be
+  written after the day it is read; today is the rules' reference date, `rules.REFERENCE_DATE`). There is no
+  prior on how old a date is: the pixels decide between possible dates. The date row's confidence becomes the
+  weakest digit of the chosen date.
+- On the plausibility checks proposed for the date: the form prints one date (written) and no issue or expiry
+  date (the footer only says "Valid for 1 year from the date written"), so there is no second date to check the
+  year against. A check that only fires on an implausible date (after today, or unparseable) misses the case
+  above, since 2026-04-22 is a plausible date; it was measured (below) and the re-read on every form is better.
+- Dose (`check_dose`): the form prints no days supply, but the quantity dispensed is tablets x times a day x a
+  days supply of the app's synthetic catalogue (30, 60 or 90 days, `app/data/ingest_synthea.py`, the same
+  catalogue the strength check uses). When the count read between "Take" and "tablet(s)" gives no catalogue
+  supply with the quantity and frequency read, the gap is re-read over 1 to 12 with `reread`, the counts that do
+  give one get a prior of 5 in log-odds (`DOSE_QUANTITY_PRIOR`, the strength check's value), and the re-read is
+  used only if it is one of them with a probability of at least 0.02. The quantity is the less reliable field
+  (95.6% exact on validation, crossed-out attempts), so a count the network reads clearly is not moved by it: of
+  the 43 validation forms whose quantity as read fits no catalogue supply with the true count, 42 keep the right
+  count and the other was unreadable before the check as well.
+  A scribbled dose has no count to re-read and stays illegible.
+
+Validation, one step at a time (same weights). "Stress" is 450 unsafe-dose forms from chunk seeds + 300000
+(validation only), made because a tablet count read smaller never happens in the 1650 forms above:
+
+| Step | Validation (450) | Second validation set (1200) | Stress: `unsafe_dose` recall | Flagged called `valid` (val / second / stress) |
+|---|---:|---:|---:|---:|
+| PR #65 reader | 98.0% | 96.8% | 0.980 | 1 / 0 / 1 |
+| + date re-read only when the date is implausible | 99.3% | 99.0% | 0.978 | 2 / 0 / 1 |
+| + date re-read on every form | 99.6% | 99.1% | 0.978 | 1 / 0 / 1 |
+| + dose check only | 98.0% | 96.9% | 0.991 | 1 / 0 / 0 |
+| date re-read + dose check (shipped) | 99.6% | 99.3% | 0.989 | 1 / 0 / 0 |
+
+Date read exactly: 94.9% to 98.4% on validation, 94.2% to 98.1% on the second set. Across the 2100 validation
+forms the re-read fixes 90 date reads and breaks 9 that the peak picker had right. The one flagged form still
+called `valid` on validation is `c077_rx_028`, an expired 01/12/2025 whose "5" sits under the "2": the network
+says 6 (0.82 to 0.92) or s, and 5 at most 0.06, so no re-read of these probabilities finds it; before, the day was unreadable and it went to
+`needs_clarification`. The dose prior is not sensitive: 2, 5 or 8 give the same results; 0 loses the stress form
+it is for.
+
+Tried and not shipped:
+
+- Deciding each peak's character from the mean probability over its column and the two beside it (all rows):
+  validation 98.0% to 98.4%, but the overlapping "5" above stays a 6, since the peak column itself is off.
+- In the date re-read, counting a letter's probability for the digit it resembles (o, O, D for 0; l, I, i for
+  1; s, S for 5; z, Z for 2; B for 8): no gain on validation (99.6% either way) and a new error on the second
+  set (a "D"-shaped left edge of a 6 read as 0). Not used.
+- Scoring the dates on the mean probability over each digit's column and its neighbours: the date read improves
+  (98.4% to 99.3% on validation) but two expired forms on the second set read 2025 as 2026 (a 6 next door bleeds
+  into the 5). Flagged forms called `valid` is the costly error, so not used.
+
+Calibration: PR #65 noted the confidence bunched above 0.9. Refitting the isotonic map on validation (the usual
+pipeline, threshold kept at 0.55) and scoring it on the second validation set gives ECE 0.007 and Brier 0.009,
+against 0.017 and 0.014 for the PR #65 map, so the refit is shipped. A logistic (Platt) map gives the same ECE;
+the isotonic one stays. The raw confidence now separates right from wrong answers only moderately (AUROC 0.75 on
+the second set): the errors left are mostly unreadable strengths and counts whose characters the network reads
+with confidence.
+
 ## Training (`train_reader.py`)
 
 - Images: the 2100-image train split of B1's 3000-image set plus 2910 more from generator chunks seeded past the
@@ -128,7 +206,8 @@ validation accuracy 38% to 54%, against 76% with the network's spaces); best-pat
 512-256 network on 5010 images (stopped: training on one CPU core was too slow to iterate on).
 
 Test split, scored once at the end: 85.3% accuracy, macro F1 0.863 (B1: 62.9%, 0.667). With the constrained
-re-reads above (validation 98.0%): 96.2%, macro F1 0.955.
+re-reads above (validation 98.0%): 96.2%, macro F1 0.955. With the date re-read and the dose check (validation
+99.6%): 98.7%, macro F1 0.977.
 
 ## Options considered
 
@@ -149,6 +228,11 @@ re-reads above (validation 98.0%): 96.2%, macro F1 0.955.
 - The reader knows this synthetic form's layout: row positions, fonts and date layouts. A different form
   needs new row positions and retraining. An unknown image is resized to 1200 x 900 and will usually read with
   low confidence, which the abstain path turns into `needs_clarification`.
+- The date re-read has no prior on a date's age, so a year it cannot see well can come out older than written
+  (two test forms read 2020 and 2006 become `expired`), and it overrides a correct peak read now and then (9 of
+  2100 validation forms, one test form whose 2025 became 2026). It also assumes 2000-01-01 or later.
+- The dose check relies on the catalogue's days supply (30, 60, 90); a quantity written for another supply never
+  triggers it, and the count is kept as read.
 - The re-reads know this form's vocabulary too: its route and frequency wordings, its allergy notes and the
   catalogue's tablet strengths. Text outside that vocabulary is kept as read (a wording that matches nothing, an
   off-catalogue strength the network reads clearly), so it reaches the rules unchanged rather than guessed.
