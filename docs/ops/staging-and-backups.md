@@ -94,12 +94,14 @@ contains the staging API address and not the production one.
 
 - Backend: the staging API keeps the GitHub source copied from production (repository
   `SushantTusharJoshi/predictive-care`, root directory `backend`); its first deployment built `main` at
-  `a230e92` when the environment was created. Whether Railway also builds staging on every push to `main` follows
-  the staging service's source trigger in the Railway dashboard (Settings, Source); check it there before relying
-  on it. To deploy by hand from the repo root, as [deploy.yml](../../.github/workflows/deploy.yml) does for production:
+  `a230e92` when the environment was created. Pushes to `main` do not deploy staging: `ac14cd1` and `26b294a`
+  landed on `main` afterwards and no staging deployment followed. Deploy by hand from a checkout of the commit,
+  at the repo root, as [deploy.yml](../../.github/workflows/deploy.yml) does for production (used for `26b294a`,
+  live in about 30 seconds):
 
   ```bash
-  railway up --service predictive-care-api --environment staging --detach
+  git worktree add --detach ../main-src origin/main && cd ../main-src
+  railway up -p 279aa03c-6da3-4c41-8886-a446ec5c35e9 -e staging -s predictive-care-api --detach -m "staging: main $(git log -1 --format=%h)"
   railway redeploy -e staging -s predictive-care-api --yes   # same image, picks up variable changes
   ```
 
