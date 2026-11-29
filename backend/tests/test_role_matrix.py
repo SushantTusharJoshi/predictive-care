@@ -24,6 +24,7 @@ import pytest
 from starlette.testclient import TestClient
 
 import app.data.database_pg as db
+from app.data import patient_rx_store
 from app.services import approvals as approvals_svc
 from app.services import oversight
 from tests.conftest import auth_header
@@ -57,6 +58,8 @@ GET /models/metrics                                       403     403   200     
 GET /pharmacy/inventory                                   403     403   403       200        403         403
 GET /notifications/preferences                            200     403   403       403        403         403
 GET /staff/invites                                        403     403   403       403        403         200
+GET /patients/me/prescriptions                            200     403   403       403        403         403
+GET /prescriptions/patient-uploads                        403     403   200       200        403         403
 """
 
 # Which patients a role reaches: its care team, its own record, or every patient.
@@ -107,6 +110,8 @@ ADMIN_NEVER = [
     ("POST", "/patients/{ref}/override", {"prediction_type": "er_visit_30d", "original_value": 0.8,
                                           "overridden_value": 0.2, "reason": "looks wrong"}),
     ("POST", "/patients/{ref}/feedback", {"prediction_type": "er_visit_30d", "rating": "agree"}),
+    ("POST", "/prescriptions/patient-uploads/{upload}/confirm", {"checked_flags": True}),
+    ("POST", "/prescriptions/patient-uploads/{upload}/reject", {"reason": "not legible"}),
 ]
 
 
@@ -127,6 +132,7 @@ MATRIX = _parse(SPEC)
 P1 = "00000000-0000-0000-0000-0000000000a1"   # on the care team of physician, nurse, coordinator; patient1's record
 P2 = "00000000-0000-0000-0000-0000000000a2"   # on nobody's team; patient2's record
 REC = {P1: "00000000-0000-0000-0000-0000000000c1", P2: "00000000-0000-0000-0000-0000000000c2"}
+UPLOAD = {P1: 1, P2: 2}                         # one pending prescription upload per patient
 TEAM = {"physician": {P1}, "nurse": {P1}, "coordinator": {P1}}
 ACCOUNTS = {"patient1": P1, "patient2": P2}
 ACCOUNT_OF = {"patient": "patient1", "nurse": "nurse", "physician": "physician", "pharmacist": "ph.chen",
@@ -223,7 +229,7 @@ def check_column(http: TestClient, role: str) -> list[tuple]:
 
     if role == "admin":
         for method, path, body in ADMIN_NEVER:
-            url = path.replace("{rec}", REC[P1]).replace("{ref}", ref(role, P1))
+            url = path.replace("{rec}", REC[P1]).replace("{ref}", ref(role, P1)).replace("{upload}", str(UPLOAD[P1]))
             resp = http.request(method, url, headers=headers, json=body)
             if resp.status_code != 403:
                 wrong.append((role, method, path, "admin write", resp.status_code))
@@ -231,7 +237,7 @@ def check_column(http: TestClient, role: str) -> list[tuple]:
 
 
 def test_spec_covers_every_role_and_route():
-    assert len(MATRIX) * len(ROLES) == 144
+    assert len(MATRIX) * len(ROLES) == 156
     assert set(SEES) == set(SCOPE) == set(DETAIL_HAS) == set(ACCOUNT_OF) == set(ROLES)
     for _method, path, codes in MATRIX:
         assert set(codes.values()) <= {200, 403}, path
@@ -394,6 +400,21 @@ def fake_db(monkeypatch, models, services):
     monkeypatch.setattr(m, "compute_all_trust_scores", AsyncMock(side_effect=meds))
     monkeypatch.setattr(m, "get_longitudinal_analysis", AsyncMock(return_value={"months": []}))
     monkeypatch.setattr(m, "_fill_similar_adherence", AsyncMock())
+    monkeypatch.setattr(patient_rx_store, "list_for_patient", AsyncMock(side_effect=lambda pid: [upload_row(pid)]))
+    monkeypatch.setattr(patient_rx_store, "list_pending", AsyncMock(
+        side_effect=lambda care_team_of=None: [{**upload_row(p), "mrn": PATIENT[p]["mrn"],
+                                                "patient_name": f"{PATIENT[p]['first']} {PATIENT[p]['last']}"}
+                                               for p in _in_scope(care_team_of)]))
+    monkeypatch.setattr(patient_rx_store, "get", AsyncMock(
+        side_effect=lambda i: next((upload_row(p) for p in PATIENT if UPLOAD[p] == i), None)))
+
+
+def upload_row(pid: str) -> dict:
+    """A pending prescription upload as patient_rx_store returns it, the medicine being the patient's sentinel."""
+    return {"id": UPLOAD[pid], "patient_id": pid, "fields": {"drug_name": PATIENT[pid]["med"],
+                                                             "frequency": "once_daily"},
+            "label": "valid", "confidence": 0.9, "needs_review": False, "status": "pending", "reject_reason": None,
+            "reminder_times": [], "created_at": "2026-11-29T09:00:00", "decided_at": None}
 
 
 @pytest.mark.parametrize("role", ROLES)
@@ -475,6 +496,10 @@ def _seed(pg_db) -> None:
             for pid in pids:
                 conn.execute(text("INSERT INTO care_team (patient_id, staff_username, role) VALUES (:p, :u, :r)"),
                              {"p": pid, "u": user, "r": user})
+    for pid in PATIENT:
+        row = pg_db.run(patient_rx_store.create_pending(pid, {"drug_name": PATIENT[pid]["med"],
+                                                              "frequency": "once_daily"}, "valid", 0.9, False, "p"))
+        assert row["id"] == UPLOAD[pid]
     pg_db.run(oversight.flag_for_physician_review(REC[P1][:-2] + "d1", "admin", "Please look at this decision again."))
     for user, role, action, pid in [("physician", "physician", "view_patient", P1),
                                     ("patient1", "patient", "view_own_record", P1),

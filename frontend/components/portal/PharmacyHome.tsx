@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, isForbidden } from '../../lib/api';
 import { can, type Me } from '../../lib/roles';
 import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
+import PrescriptionQueue from './PrescriptionQueue';
 import {
   Alert, Badge, Button, Card, DataTable, EmptyState, Field, FilterBar, Input, Select, Skeleton, Stack, Stat, StatGroup,
   type Column, type Tone,
@@ -11,7 +12,8 @@ import {
 // Pharmacist home: per-medication inventory (GET /pharmacy/inventory, aggregates only), the patient list
 // (pharmacy is shared, so every patient), and one patient's medications, adherence and refills from
 // GET /patients/{id}, which the server redacts to the medication view. Refill problems are recorded with
-// POST /patients/{id}/refill-flags (permission flag_refills).
+// POST /patients/{id}/refill-flags (permission flag_refills). Prescriptions patients sent from their portal wait
+// in PrescriptionQueue for a confirm or reject.
 // Only the fields named below are ever rendered (name, MRN, age, medications, adherence, refills), so a
 // diagnosis, lab, vital, note, contact detail or prediction never reaches the page even if a payload carried one.
 const ISSUES = [
@@ -183,6 +185,9 @@ export default function PharmacyHome({ me }: { me: Me }) {
           <InventoryTable inventory={inventory} />
         )}
       </Card>
+
+      {/* last on the page, so the rows arriving never move the cards above */}
+      <PrescriptionQueue me={me} />
     </Stack>
   );
 }
