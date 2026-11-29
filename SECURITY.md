@@ -34,3 +34,9 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
 - The model hash check guards against corruption and swapped files, not against someone who can rewrite the
   manifest too. Signing the manifest would close that.
 - The privacy controls are HIPAA-aligned design choices, not a compliance claim.
+
+## Review of 2026-11-29
+
+Findings, fixes and what was checked: [docs/security/review-2026-11-29.md](docs/security/review-2026-11-29.md).
+Four medium findings fixed (login timing, proxy-keyed service limits, sign-up audit rows, raw paths in logs); low
+findings documented with recommendations.

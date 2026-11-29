@@ -26,7 +26,7 @@ from app.data import database_pg as db
 from app.services.auth import require_role, roles_with
 from app.services.email_sender import EmailConfigError, sender_from_env
 from app.services.onboarding import MAX_EMAIL_LEN
-from app.services.rate_limit import READ, SENSITIVE, WRITE, ip_key, limiter
+from app.services.rate_limit import READ, SENSITIVE, WRITE, client_ip, ip_key, limiter
 from app.services.staff_invites import (
     INVITABLE_ROLES,
     MAX_CARE_TEAM_MRNS,
@@ -151,7 +151,7 @@ async def accept_invite(body: AcceptBody, request: Request,
                         service: StaffInviteService = Depends(get_staff_invite_service)):
     from app.services.auth import pwd_ctx
 
-    if not service.accept_allowed(request.client.host if request.client else ""):
+    if not service.accept_allowed(client_ip(request)):
         return JSONResponse(status_code=429, content={"status": "rate_limited",
                                                       "message": "Too many attempts. Try again later."})
     problem = password_problem(body.password)

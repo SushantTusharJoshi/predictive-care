@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 import app.data.models_notifications  # noqa: F401  (creates password_resets at init_db)
 from app.services.email_sender import sender_from_env
 from app.services.password_reset import CredentialStore, PasswordResetService, ResetResult
-from app.services.rate_limit import SENSITIVE, ip_key, limiter
+from app.services.rate_limit import SENSITIVE, client_ip, ip_key, limiter
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ class ConfirmBody(BaseModel):
 
 
 def _ip(request: Request) -> str:
-    return request.client.host if request.client else ""
+    return client_ip(request)
 
 
 @router.post("/request", status_code=202)

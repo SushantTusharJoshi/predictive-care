@@ -20,6 +20,8 @@ JWT_ALGORITHM = settings.jwt_algorithm
 JWT_EXPIRE_HOURS = settings.jwt_expire_hours
 
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Checked against when no account matches a login, so an unknown name costs the same bcrypt time as a known one
+_NO_ACCOUNT_HASH = pwd_ctx.hash("no-account-matches-this-login")
 
 _DEMO_ACCOUNTS = {
     "admin": ("admin", "System Admin"),
@@ -206,7 +208,11 @@ def _authenticate_account(username: str, password: str) -> dict | None:
     if staff is not False:
         return staff
     account = _account_lookup(username) if _account_lookup else None
-    if not account or not account.get("password_hash") or not pwd_ctx.verify(password, account["password_hash"]):
+    if not account or not account.get("password_hash"):
+        # The same bcrypt work as a wrong password, so the response time does not say whether the account exists
+        pwd_ctx.verify(password, _NO_ACCOUNT_HASH)
+        return None
+    if not pwd_ctx.verify(password, account["password_hash"]):
         return None
     return {"username": account["username"], "role": "patient", "name": account.get("name") or "Patient",
             "demo": False}
@@ -214,6 +220,8 @@ def _authenticate_account(username: str, password: str) -> dict | None:
 
 def authenticate(username: str, password: str) -> dict | None:
     """Validate credentials and return user info (no token yet)."""
+    if not isinstance(username, str) or not isinstance(password, str):
+        return None
     user = USERS.get(username)
     if not user:
         return _authenticate_account(username, password)
