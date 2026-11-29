@@ -294,6 +294,8 @@ h3.ui-card__title { font-size: var(--font-size-md); }
 .ui-input::placeholder { color: var(--color-text-muted); opacity: 1; }
 .ui-input:hover, .ui-select__control:hover { border-color: var(--color-text-muted); }
 .ui-input:focus, .ui-select__control:focus { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
+/* a date input keeps the ring while focus is on its calendar button, where only :focus-within still matches */
+.ui-input[type='date']:focus-within { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .ui-input[aria-invalid='true'], .ui-select__control[aria-invalid='true'] { border-color: var(--color-danger); border-width: 2px; }
 .ui-input:disabled, .ui-select__control:disabled { opacity: 0.6; cursor: not-allowed; }
 
@@ -381,6 +383,38 @@ h3.ui-card__title { font-size: var(--font-size-md); }
 .ui-fieldset__legend + .ui-field__hint { margin-top: var(--space-1); }
 .ui-fieldset__body { display: flex; flex-direction: column; margin-top: var(--space-2); }
 .ui-field + .ui-fieldset, .ui-fieldset + .ui-field, .ui-fieldset + .ui-fieldset { margin-top: var(--space-4); }
+
+/* memorable date: day, month and year boxes in a row, labelled above each */
+.ui-date__parts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-top: var(--space-2); }
+.ui-date__part { display: flex; flex-direction: column; gap: var(--space-1); }
+.ui-date__part--sm { width: 4rem; }
+.ui-date__part--lg { width: 6rem; }
+.ui-date__label { color: var(--color-text-secondary); }
+.ui-date > .ui-field__error { margin-top: var(--space-1); }
+
+/* ---- error summary (top of a form after a failed submit) ---- */
+
+.ui-error-summary {
+  padding: var(--space-4);
+  border: 2px solid var(--color-danger);
+  border-left-width: 6px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.ui-error-summary:focus { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.ui-error-summary__title { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); color: var(--color-text); }
+.ui-error-summary__list { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.ui-error-summary__list li { color: var(--color-danger); font-weight: var(--font-weight-medium); }
+.ui-error-summary__list li + li { margin-top: var(--space-1); }
+.ui-error-summary__list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--color-danger);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* ---- tabs ---- */
 
@@ -644,8 +678,12 @@ h3.ui-card__title { font-size: var(--font-size-md); }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   padding: var(--space-6) var(--container-gutter);
+}
+/* top-aligned from 768 px too, so a card that grows (a form after loading, an error summary) pushes only what is
+   below it instead of moving everything */
+@media (min-width: 768px) {
+  .ui-auth { padding-top: var(--space-16); }
 }
 /* in the flow above the card on phones, so it never covers the card; in the corner from 768 px */
 .ui-auth__top { align-self: flex-end; margin-bottom: var(--space-2); }
@@ -653,6 +691,26 @@ h3.ui-card__title { font-size: var(--font-size-md); }
   .ui-auth__top { position: absolute; top: var(--space-3); right: var(--space-3); margin: 0; }
 }
 .ui-auth__card { width: 100%; max-width: 480px; }
+.ui-auth__brand { font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); line-height: var(--line-height-tight); text-align: center; }
+.ui-auth__title { margin-top: var(--space-4); font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); line-height: var(--line-height-tight); color: var(--color-text); text-align: center; }
+.ui-auth__lead { margin-top: var(--space-2); color: var(--color-text-secondary); text-align: center; }
+.ui-auth__body { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-6); }
+.ui-auth__body form { display: flex; flex-direction: column; gap: var(--space-4); }
+.ui-auth__body .ui-field + .ui-field, .ui-auth__body .ui-field + .ui-fieldset, .ui-auth__body .ui-fieldset + .ui-field,
+.ui-auth__body .ui-fieldset + .ui-fieldset { margin-top: 0; }
+.ui-auth__body .ui-fieldset__body { gap: var(--space-4); }
+.ui-auth__note { margin-top: var(--space-6); font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.ui-auth__links { margin-top: var(--space-2); display: flex; flex-direction: column; align-items: center; }
+.ui-auth__links a, .ui-auth__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ui-auth__value { font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; text-align: center; }
 
 /* ---- layout and text helpers ---- */
 

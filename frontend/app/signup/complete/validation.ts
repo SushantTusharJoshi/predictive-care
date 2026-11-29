@@ -1,4 +1,5 @@
 // Mirrors backend/app/services/signup_profile.py. Every profile field is optional; the server checks again.
+// The page enters the date of birth as day, month and year boxes, so its message gives that format.
 export const NAME_MAX = 50;
 export const MAX_AGE = 120;
 export const VISIT_DAYS_AHEAD = 365;
@@ -56,7 +57,7 @@ export function validateProfile(p: Profile, now: Date = new Date()): Record<stri
   const dobRaw = p.date_of_birth.trim();
   if (dobRaw) {
     const dob = parseDate(dobRaw);
-    if (!dob) errors.date_of_birth = 'Enter a real date (YYYY-MM-DD).';
+    if (!dob) errors.date_of_birth = 'Enter a real date of birth, for example 27 3 1980.';
     else if (dob > today) errors.date_of_birth = 'Date of birth cannot be in the future.';
     else if (ageOn(dob, today) > MAX_AGE) errors.date_of_birth = `Age must be 0 to ${MAX_AGE} years.`;
   }

@@ -336,7 +336,7 @@ the route's auth, so a bad token gets its 401 without using anyone's budget.
 | `GET /health` | none | | Platform health checks call it; it reads nothing |
 | `POST /auth/login` | 10/minute | address | Password guessing. On top, 5 failed sign-ins per username in 5 minutes, from any address, refuse that name until the oldest ages out (any name, known or not; not demo logins, whose passwords are public; in-process) |
 | `POST /onboarding/start`, `POST /auth/password-reset/request` | 5/minute | address | Each can send an email. The services also allow 3 per email per 15 minutes and 10 per address per hour. The 429 here depends only on the caller's address, so it says nothing about whether an email has an account |
-| `POST /onboarding/verify` (and the older `GET`), `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
+| `POST /onboarding/verify`, `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
 | `POST /notifications/unsubscribe` | 20/minute | address | A one-click write from a signed link; the signature is the guard, the limit only caps volume |
 | `POST /staff/invites` | 5/minute | admin | Sends an email; the service also allows 20 per admin per hour |
 | `POST /ops/notify` | 5/minute | ops token | Sends the due reminder emails; notify.yml calls it every 15 minutes |
@@ -552,7 +552,7 @@ short time; pools open connections only when needed, so that matters only under 
 page calls the API only when the person presses Verify), and `/signup/complete` sets a password and links one
 existing, unclaimed synthetic patient (never a new patient row), shows its MRN and signs the patient in, with a
 button to the portal's patient home `/portal/patient`. The login page links new patients to `/signup`. API:
-`POST /onboarding/start`, `GET /onboarding/verify?token=`, `POST /onboarding/complete`.
+`POST /onboarding/start`, `POST /onboarding/verify` (token in the body), `POST /onboarding/complete`.
 
 Credential model: the login username is the verified email, lowercased. The password is hashed with bcrypt
 (passlib, the same `CryptContext` as `AUTH_USERS`) and stored in `patient_accounts.password_hash`; the row also
