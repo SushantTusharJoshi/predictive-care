@@ -796,7 +796,7 @@ async def hipaa_data_flow(request: Request, user=Depends(require_role(roles_with
         "version": "3.1.0",
         "data_flow": [
             {"step": 1, "name": "Authentication", "description": "JWT + RBAC. No MFA yet."},
-            {"step": 2, "name": "HIPAA Audit Middleware", "description": "Every PHI access logged with IP, user, timestamp, patient_id and outcome, including refused and failed attempts and reads of the audit log."},
+            {"step": 2, "name": "HIPAA Audit Middleware", "description": "Every patient-data request logged with IP, user, timestamp and outcome, and the patient_id when the request names one, including refused and failed attempts and reads of the audit log; refusals under a flood share an aggregated row with a count."},
             {"step": 3, "name": "Minimum Necessary Access", "description": "RBAC restricts endpoints by role; care teams limit which patients each caregiver sees; fields are redacted per role, and the admin sees MRNs, never names."},
             {"step": 4, "name": "De-identification for LLM", "description": "Names, dates of birth, address, ZIP and identifiers stripped before any LLM call (Groq or Bedrock)."},
             {"step": 5, "name": "Narrative checks", "description": "Every LLM narrative must match the patient's SHAP output and pass local rules (no dosing, diagnosis or causal wording); Bedrock Guardrails when configured. Otherwise the template is shown."},

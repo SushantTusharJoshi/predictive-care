@@ -85,9 +85,9 @@ _PII_VALUE_PATTERNS = re.compile(
 
 
 def de_identify_for_llm(data: dict) -> dict:
-    """Strip PII before sending patient data to external LLM (Groq).
-    Required by HIPAA Safe Harbor: remove 18 identifiers.
-    Checks both keys (known PII field names) and string values (pattern-based).
+    """Strip PII before sending patient data to an external LLM (Groq).
+    Modelled on HIPAA Safe Harbor but narrower than its 18 identifiers: drops the name, ID, date of birth,
+    address, phone, email, SSN and MRN fields by key, and redacts SSN, email and phone patterns in string values.
     """
     pii_keys = {"first_name", "last_name", "patient_id", "date_of_birth",
                 "address_city", "address_state", "address_zip", "phone",
