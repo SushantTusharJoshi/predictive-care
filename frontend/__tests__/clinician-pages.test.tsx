@@ -1,0 +1,202 @@
+import { Suspense } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import PatientsPage from '../app/dashboard/patients/page';
+import DashboardPage from '../app/dashboard/page';
+import PatientDetailPage from '../app/patient/[id]/page';
+import CareTeamHome from '../components/portal/CareTeamHome';
+import { resetMe } from '../lib/session';
+import { expectNoAxeViolations } from './helpers/axe';
+import { calls, meFor, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
+
+// The clinician pages: patient list (filters, sort and page in the URL, never the search text; model risk only when
+// the server sends it), patient record (identity strip, sections by role, per-patient "Not enough data"), the care
+// team list and the dashboard (four data states).
+
+vi.mock('../components/Nav', () => ({ default: () => null }));
+
+const ROW = {
+  patient_id: 'pt-1', mrn: 'PC-1', first_name: 'Ava', last_name: 'Bennett', age: 72, gender: 'F', race: 'white',
+  bmi: 31.2, insurance_type: 'medicare', adherence_archetype: 'poor', n_sdoh_risks: 2, risk_scores: null,
+  risk_calibrated: null,
+};
+const list = (rows: unknown[]) => ({ patients: rows, total: rows.length, page: 1, page_size: 50, total_pages: 1 });
+
+beforeEach(() => {
+  resetMe();
+  window.history.replaceState(null, '', '/');
+});
+afterEach(() => resetMe());
+
+describe('patients list', () => {
+  it('reads filters, sort and page from the URL and writes them back, but never the search text', async () => {
+    window.history.replaceState(null, '', '/dashboard/patients?group=poor&sort=age&dir=desc&page=2');
+    const fetchMock = stubFetch({ '/patients': { ...list([ROW]), page: 2, total_pages: 3 } });
+    render(<PatientsPage />);
+    await screen.findByRole('rowheader', { name: 'Ava Bennett' });
+    const first = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(first.searchParams.get('archetype')).toBe('poor');
+    expect(first.searchParams.get('sort_by')).toBe('age');
+    expect(first.searchParams.get('sort_dir')).toBe('desc');
+    expect(first.searchParams.get('page')).toBe('2');
+
+    fireEvent.change(screen.getByRole('textbox', { name: /search patients/i }), { target: { value: 'Ava' } });
+    await waitFor(() => expect(window.location.search).toBe('?group=poor&sort=age&dir=desc'));
+    expect(window.location.href).not.toContain('Ava');
+  });
+
+  it('ignores values in the URL that the API does not accept', async () => {
+    window.history.replaceState(null, '', '/dashboard/patients?sort=ssn&dir=sideways&page=-4&group=x');
+    const fetchMock = stubFetch({ '/patients': list([ROW]) });
+    render(<PatientsPage />);
+    await screen.findByRole('rowheader', { name: 'Ava Bennett' });
+    const first = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(first.searchParams.get('sort_by')).toBe('last_name');
+    expect(first.searchParams.get('sort_dir')).toBe('asc');
+    expect(first.searchParams.get('page')).toBe('1');
+    expect(first.searchParams.get('archetype')).toBeNull();
+  });
+
+  it('shows no risk column when the server sends no risk (clinical roles), and a table with a caption', async () => {
+    stubFetch({ '/patients': list([ROW]) });
+    const { container } = render(<PatientsPage />);
+    const table = await screen.findByRole('table');
+    expect(within(table).queryByRole('columnheader', { name: 'Top model risk' })).toBeNull();
+    expect(table.querySelector('caption')?.textContent).toMatch(/sorted by name ascending/);
+    expect(within(table).getByRole('link', { name: 'Ava Bennett' }).getAttribute('href')).toBe('/patient/pt-1');
+    await expectNoAxeViolations(container);
+  });
+
+  it('shows the de-identified admin list with MRN, a Hidden name and the risk as words', async () => {
+    const admin = { mrn: 'PC-9', age: 70, gender: 'M', bmi: 25, adherence_archetype: 'good',
+      risk_scores: { er_visit_30d: 0.82 }, risk_calibrated: { er_visit_30d: true } };
+    stubFetch({ '/patients': list([admin]) });
+    render(<PatientsPage />);
+    await screen.findByRole('rowheader', { name: 'PC-9' });
+    expect(screen.getByRole('cell', { name: 'Hidden' })).toBeTruthy();
+    expect(screen.getByText('High risk')).toBeTruthy();
+  });
+
+  it('offers to clear the filters when nothing matches, and a retry when the list fails', async () => {
+    window.history.replaceState(null, '', '/dashboard/patients?group=erratic');
+    stubFetch({ '/patients': list([]) });
+    render(<PatientsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+
+  });
+
+  it('says what broke and offers a retry when the list fails', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('boom', { status: 500 })));
+    render(<PatientsPage />);
+    expect(await screen.findByText('The patient list could not be loaded.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+});
+
+describe('patient record', () => {
+  const DETAIL = {
+    ...ROW, visibility: 'clinical_full', sdoh_risk_factors: ['food_insecurity'], diagnoses: [], medications: [],
+    adherence_summary: [], recent_adherence: [], encounters: [], labs: [], vitals: [],
+    predictions: { status: 'insufficient_data', reason: 'Fewer than 30 days of dose events.' },
+  };
+
+  async function openRecord(role: string, detail: unknown) {
+    signIn(role);
+    stubResizeObserver();
+    const fetchMock = stubFetch({ '/auth/me': meFor(role), '/patients/pt-1': detail });
+    let utils: ReturnType<typeof render>;
+    await act(async () => {
+      utils = render(<Suspense fallback={null}><PatientDetailPage params={Promise.resolve({ id: 'pt-1' })} /></Suspense>);
+    });
+    await screen.findByRole('heading', { level: 1 });
+    return { fetchMock, ...utils! };
+  }
+
+  it('pins name, age, sex and allergies for a physician, without the MRN', async () => {
+    await openRecord('physician', DETAIL);
+    const strip = screen.getByRole('region', { name: 'Patient' });
+    expect(within(strip).getByRole('heading', { level: 1, name: 'Ava Bennett' })).toBeTruthy();
+    expect(strip.textContent).toContain('72 years');
+    expect(strip.textContent).toContain('Female');
+    expect(strip.textContent).toContain('AllergiesNot recorded');
+    expect(strip.textContent).not.toContain('PC-1');
+  });
+
+  it('shows "Not enough data yet" only for a patient the models cannot score', async () => {
+    await openRecord('physician', DETAIL);
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Risk predictions' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: 'Risk predictions' }));
+    expect(screen.getByText('Not enough data yet')).toBeTruthy();
+    expect(screen.getByText('Fewer than 30 days of dose events.')).toBeTruthy();
+  });
+
+  it('gives the de-identified admin the MRN and "Hidden", no allergies, and no follow-up or explain actions', async () => {
+    const admin = { mrn: 'PC-1', age: 72, gender: 'F', bmi: 31.2, adherence_archetype: 'poor', visibility: 'deidentified',
+      predictions: { er_visit_30d: { probability: 0.82, risk_level: 'high', calibrated: true, threshold: 0.5, flagged: true } } };
+    await openRecord('admin', admin);
+    const strip = screen.getByRole('region', { name: 'Patient' });
+    expect(strip.textContent).toContain('NameHidden');
+    expect(strip.textContent).toContain('MRNPC-1');
+    expect(strip.textContent).not.toContain('Allergies');
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Risk predictions' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: 'Risk predictions' }));
+    expect(screen.getByText('High risk')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /follow-up/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /explain/i })).toBeNull();
+    // sections the admin's view does not carry are left out, not shown empty
+    expect(screen.queryByRole('tab', { name: 'Labs and vitals' })).toBeNull();
+    expect(screen.queryByText('Diagnoses')).toBeNull();
+  });
+
+  it('shows units and an above-threshold word on vitals', async () => {
+    const vitals = [{ vital_id: 'v1', vital_date: '2026-11-01', systolic_bp: 152, diastolic_bp: 90, heart_rate: 71,
+      temperature: 98.6, spo2: 97, weight_lbs: 180.4 }];
+    await openRecord('physician', { ...DETAIL, vitals });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Labs and vitals' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: 'Labs and vitals' }));
+    const table = screen.getByRole('table', { name: /recent vitals/i });
+    expect(table.textContent).toContain('152 mmHg');
+    expect(table.textContent).toContain('Above 140');
+    expect(table.textContent).toContain('98.6 °F');
+    expect(screen.getByText('No lab results on file for this patient.')).toBeTruthy();
+  });
+});
+
+describe('care team list', () => {
+  it('loads one patient risk on request and shows it as words', async () => {
+    stubFetch({
+      '/patients': list([ROW]),
+      '/patients/pt-1': { predictions: { er_visit_30d: { probability: 0.46, risk_level: 'moderate', calibrated: true } } },
+    });
+    const { container } = render(<CareTeamHome me={meFor('physician')} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show top risk for Ava Bennett' }));
+    expect(await screen.findByText('Moderate risk')).toBeTruthy();
+    await expectNoAxeViolations(container);
+  });
+
+  it('gives nurses no risk column', async () => {
+    stubFetch({ '/patients': list([ROW]) });
+    render(<CareTeamHome me={meFor('nurse')} />);
+    await screen.findByRole('rowheader', { name: 'Ava Bennett' });
+    expect(screen.queryByRole('columnheader', { name: 'Top model risk' })).toBeNull();
+  });
+});
+
+describe('dashboard', () => {
+  it('shows a retry after a failure and the figures with units after it', async () => {
+    signIn('physician');
+    let fail = true;
+    const fetchMock = vi.fn(async () => (fail ? new Response('down', { status: 500 }) : new Response(JSON.stringify({
+      total_patients: 1200, avg_age: 61.4, er_visits_30d: 31, pending_recommendations: 4, by_archetype: { good: 900, poor: 300 },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<DashboardPage />);
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    fail = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText('61.4 years')).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '75.0%' })).toBeTruthy();
+    expect(calls(fetchMock as any).filter(c => c.path === '/stats')).toHaveLength(2);
+  });
+});

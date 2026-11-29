@@ -1,9 +1,50 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, useId, useRef } from 'react';
+import Link from 'next/link';
 import Nav from '../../../components/Nav';
+import {
+  Alert, Badge, Button, Card, DataTable, EmptyState, Field, FilterBar, Input, PageContainer, PageHeader, RiskBadge,
+  Select, Skeleton, Stack, type Column,
+} from '../../../components/ui';
+import { HIDDEN } from '../../../components/clinical/IdentityStrip';
+import { num, sentence, sexLabel, targetLabel } from '../../../components/clinical/format';
+import '../../../components/clinical/clinical.css';
 import { api } from '../../../lib/api';
-import { NO_RISK, formatPercent, isUncalibrated, rankLabel, rankOf, topRisk } from '../../../lib/risk';
+import { formatPercent, isUncalibrated, levelFor, rankLabel, rankOf, topRisk } from '../../../lib/risk';
+
+const ARCHETYPES = ['excellent', 'good', 'moderate', 'poor', 'erratic'];
+const SORTS = [
+  { value: 'last_name', label: 'Name' },
+  { value: 'age', label: 'Age' },
+  { value: 'bmi', label: 'BMI' },
+  { value: 'n_sdoh_risks', label: 'Social risk factors' },
+];
+const PAGE_SIZE = 50;
+
+// Filters, sort and page live in the page URL so a view can be bookmarked and the Back button restores it. The
+// search text does not: it can be a patient name, and names never go into page URLs.
+function readUrl() {
+  const sp = new URLSearchParams(window.location.search);
+  const sort = sp.get('sort') || '';
+  const page = Number(sp.get('page'));
+  return {
+    archetype: ARCHETYPES.includes(sp.get('group') || '') ? sp.get('group')! : '',
+    sortBy: SORTS.some(s => s.value === sort) ? sort : 'last_name',
+    sortDir: sp.get('dir') === 'desc' ? 'desc' : 'asc',
+    page: Number.isInteger(page) && page > 1 ? page : 1,
+  };
+}
+
+function writeUrl(archetype: string, sortBy: string, sortDir: string, page: number) {
+  const sp = new URLSearchParams();
+  if (archetype) sp.set('group', archetype);
+  if (sortBy !== 'last_name') sp.set('sort', sortBy);
+  if (sortDir !== 'asc') sp.set('dir', sortDir);
+  if (page > 1) sp.set('page', String(page));
+  const qs = sp.toString();
+  const next = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+  if (next !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, '', next);
+}
 
 export default function PatientsPage() {
   const [mounted, setMounted] = useState(false);
@@ -13,145 +54,150 @@ export default function PatientsPage() {
   const [sortBy, setSortBy] = useState('last_name');
   const [sortDir, setSortDir] = useState('asc');
   const [archetype, setArchetype] = useState('');
-  const [loading, setLoading] = useState(false);
-  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const latest = useRef(0);
+  const pagerId = useId();
 
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => {
+    const u = readUrl();
+    setArchetype(u.archetype); setSortBy(u.sortBy); setSortDir(u.sortDir); setPage(u.page);
+    setMounted(true);
+  }, []);
 
   const fetchPatients = useCallback(async () => {
     if (!mounted) return;
+    writeUrl(archetype, sortBy, sortDir, page);
+    const ticket = ++latest.current;
     setLoading(true);
+    setFailed(false);
     try {
       const params = new URLSearchParams({
-        q: query, page: String(page), page_size: '50',
+        q: query, page: String(page), page_size: String(PAGE_SIZE),
         sort_by: sortBy, sort_dir: sortDir,
       });
       if (archetype) params.set('archetype', archetype);
       const res = await api(`/patients?${params}`);
-      setData(res);
-    } catch (e) { console.error(e); }
-    setLoading(false);
+      // a slower answer to an older search never replaces a newer one
+      if (ticket === latest.current) setData(res);
+    } catch {
+      if (ticket === latest.current) setFailed(true);
+    }
+    if (ticket === latest.current) setLoading(false);
   }, [mounted, query, page, sortBy, sortDir, archetype]);
 
   useEffect(() => { fetchPatients(); }, [fetchPatients]);
 
   if (!mounted) return null;
 
-  const riskColor = (scores: any) => {
-    const top = topRisk(scores);
-    if (!top) return 'var(--tx3)';
-    if (top.prob > 0.7) return 'var(--red)';
-    if (top.prob > 0.4) return 'var(--yellow)';
-    return 'var(--green)';
-  };
+  const patients: any[] = data.patients || [];
+  // the list route returns model risk to the admin only; other roles get no risk column
+  const showRisk = patients.some(p => p.risk_scores != null);
+  const deidentified = patients.length > 0 && patients.every(p => !p.first_name && !p.last_name);
+  const filtered = !!(query || archetype);
 
   // Uncalibrated targets are ranked against the other patients on this page.
-  const riskText = (p: any) => {
+  const riskCell = (p: any) => {
     const top = topRisk(p.risk_scores);
-    if (!top) return NO_RISK;
-    if (!isUncalibrated(p.risk_calibrated, top.target)) return formatPercent(top.prob);
-    const all = data.patients
-      .map((q: any) => q.risk_scores?.[top.target])
-      .filter((v: any) => Number.isFinite(Number(v))).map(Number);
-    return rankLabel(rankOf(top.prob, all), all.length);
+    if (!top) return <RiskBadge level={null} />;
+    if (!isUncalibrated(p.risk_calibrated, top.target)) {
+      return <RiskBadge level={levelFor(top.prob)} value={`${formatPercent(top.prob)}, ${targetLabel(top.target)}`} />;
+    }
+    const all = patients.map(q => q.risk_scores?.[top.target]).filter(v => Number.isFinite(Number(v))).map(Number);
+    return <Badge tone="neutral" icon="info">{rankLabel(rankOf(top.prob, all), all.length)}, {targetLabel(top.target)}</Badge>;
   };
+
+  const columns: Column<any>[] = [
+    deidentified
+      ? { key: 'mrn', header: 'MRN', rowHeader: true, render: p => <span className="ui-tabular">{p.mrn}</span> }
+      : { key: 'name', header: 'Name', rowHeader: true, minWidth: 160, render: p => {
+        const name = [p.first_name, p.last_name].filter(Boolean).join(' ') || HIDDEN;
+        return p.patient_id ? <Link className="cl-row-link" href={`/patient/${p.patient_id}`}>{name}</Link> : name;
+      } },
+    ...(deidentified ? [{ key: 'name', header: 'Name', render: () => HIDDEN }] : []),
+    { key: 'age', header: 'Age', numeric: true, minWidth: 96, render: p => (p.age != null ? `${p.age} years` : '-') },
+    { key: 'gender', header: 'Sex', render: p => sexLabel(p.gender) },
+    ...('race' in (patients[0] || {}) ? [{ key: 'race', header: 'Race', render: (p: any) => sentence(p.race) || '-' }] : []),
+    { key: 'bmi', header: 'BMI (kg/m²)', numeric: true, render: p => num(p.bmi, 1) },
+    ...('n_sdoh_risks' in (patients[0] || {})
+      ? [{ key: 'n_sdoh_risks', header: 'Social risk factors', numeric: true, render: (p: any) => num(p.n_sdoh_risks) }] : []),
+    ...('insurance_type' in (patients[0] || {})
+      ? [{ key: 'insurance_type', header: 'Insurance', render: (p: any) => sentence(p.insurance_type) || '-' }] : []),
+    { key: 'adherence_archetype', header: 'Adherence group', render: p => sentence(p.adherence_archetype) || '-' },
+    ...(showRisk ? [{ key: 'risk', header: 'Top model risk', render: riskCell }] : []),
+  ];
+
+  const total = Number(data.total || 0);
+  const totalPages = Math.max(1, Number(data.total_pages || 1));
+  const clear = () => { setQuery(''); setArchetype(''); setPage(1); };
 
   return (
     <div>
       <Nav />
-      <div style={{ padding: 24, maxWidth: 1400, margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 700 }}>
-            Patients <span style={{ fontSize: 14, color: 'var(--tx3)', fontWeight: 400 }}>
-              ({data.total.toLocaleString()} total)
-            </span>
-          </h1>
-        </div>
+      <PageContainer>
+        <PageHeader title="Patients"
+          description={loading && !patients.length ? 'Loading patients' : `${num(total)} ${total === 1 ? 'patient' : 'patients'}${filtered ? ' match these filters' : ' you can see'}`} />
 
-        {/* Search + Filters */}
-        <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
-          <input style={{ flex: 1, minWidth: 250 }} aria-label="Search patients by name or patient ID"
-            placeholder="Search by name or patient ID..."
-            value={query}
-            onChange={e => { setQuery(e.target.value); setPage(1); }}
-          />
-          <select aria-label="Filter by adherence archetype" value={archetype} onChange={e => { setArchetype(e.target.value); setPage(1); }}>
-            <option value="">All Archetypes</option>
-            {['excellent', 'good', 'moderate', 'poor', 'erratic'].map(a => (
-              <option key={a} value={a}>{a}</option>
-            ))}
-          </select>
-          <select aria-label="Sort by" value={sortBy} onChange={e => setSortBy(e.target.value)}>
-            <option value="last_name">Name</option>
-            <option value="age">Age</option>
-            <option value="bmi">BMI</option>
-            <option value="n_sdoh_risks">SDOH Risks</option>
-          </select>
-          <button className="btn btn-secondary" onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}
-            aria-label={`Sort direction: ${sortDir === 'asc' ? 'ascending' : 'descending'}`}>
-            {sortDir === 'asc' ? '↑' : '↓'}
-          </button>
-        </div>
+        <Stack gap={6}>
+          <Card>
+            <FilterBar label="Find and sort patients">
+              <Field label="Search patients by name or patient ID" hint="A name such as Abbe, or a patient ID">
+                <Input type="text" value={query} onChange={e => { setQuery(e.target.value); setPage(1); }} />
+              </Field>
+              <Field label="Adherence group">
+                <Select value={archetype} onChange={e => { setArchetype(e.target.value); setPage(1); }}>
+                  <option value="">All groups</option>
+                  {ARCHETYPES.map(a => <option key={a} value={a}>{sentence(a)}</option>)}
+                </Select>
+              </Field>
+              <Field label="Sort by">
+                <Select value={sortBy} onChange={e => { setSortBy(e.target.value); setPage(1); }}>
+                  {SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </Select>
+              </Field>
+              <Field label="Order">
+                <Select value={sortDir} onChange={e => { setSortDir(e.target.value); setPage(1); }}>
+                  <option value="asc">Ascending</option>
+                  <option value="desc">Descending</option>
+                </Select>
+              </Field>
+            </FilterBar>
+          </Card>
 
-        {/* Table */}
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                {['Name', 'Age', 'Gender', 'Race', 'BMI', 'Insurance', 'Archetype', 'Risk', 'Actions'].map(h => (
-                  <th key={h} style={{ padding: '12px 16px', textAlign: 'left', color: 'var(--tx3)', fontWeight: 600, fontSize: 12, textTransform: 'uppercase' }}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan={9} style={{ padding: 40, textAlign: 'center', color: 'var(--tx3)' }}>Loading...</td></tr>
-              ) : data.patients.map((p: any) => (
-                <tr key={p.patient_id} style={{ borderBottom: '1px solid var(--border)', cursor: 'pointer' }}
-                    onClick={() => router.push(`/patient/${p.patient_id}`)}>
-                  <td style={{ padding: '10px 16px', fontWeight: 500 }}>{p.first_name} {p.last_name}</td>
-                  <td style={{ padding: '10px 16px' }}>{p.age}</td>
-                  <td style={{ padding: '10px 16px' }}>{p.gender}</td>
-                  <td style={{ padding: '10px 16px', textTransform: 'capitalize' }}>{p.race}</td>
-                  <td style={{ padding: '10px 16px' }}>{p.bmi}</td>
-                  <td style={{ padding: '10px 16px', textTransform: 'capitalize' }}>{p.insurance_type?.replace('_', ' ')}</td>
-                  <td style={{ padding: '10px 16px' }}>
-                    <span className={`badge badge-${p.adherence_archetype === 'poor' || p.adherence_archetype === 'erratic' ? 'high' : p.adherence_archetype === 'moderate' ? 'moderate' : 'low'}`}>
-                      {p.adherence_archetype}
-                    </span>
-                  </td>
-                  <td style={{ padding: '10px 16px' }}>
-                    <span style={{ color: riskColor(p.risk_scores), fontWeight: 600 }}>
-                      {riskText(p)}
-                    </span>
-                  </td>
-                  <td style={{ padding: '10px 16px' }}>
-                    <button className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }}
-                      onClick={e => { e.stopPropagation(); router.push(`/patient/${p.patient_id}`); }}>
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+          {failed ? (
+            <Alert tone="danger" title="The patient list could not be loaded."
+              action={<Button icon="refresh" onClick={fetchPatients}>Try again</Button>}>
+              Your filters are kept. Check your connection, then try again.
+            </Alert>
+          ) : loading && !patients.length ? (
+            <Skeleton label="Loading patients" lines={8} height={44} />
+          ) : patients.length === 0 ? (
+            <EmptyState title={filtered ? 'No patients match these filters.' : 'No patients to show yet.'}
+              description={filtered ? 'Check the spelling, or clear the filters to see every patient you can see.' : undefined}
+              action={filtered ? <Button icon="x" onClick={clear}>Clear filters</Button> : undefined} />
+          ) : (
+            <div aria-busy={loading || undefined}>
+              <DataTable caption={`Patients, sorted by ${SORTS.find(s => s.value === sortBy)?.label.toLowerCase()} ${sortDir === 'asc' ? 'ascending' : 'descending'}, page ${data.page || page} of ${totalPages}`}
+                rows={patients} rowKey={p => p.patient_id || p.mrn} columns={columns} emptyTitle="" captionHidden maxHeight={null} />
+            </div>
+          )}
 
-        {/* Pagination */}
-        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 16 }}>
-          <button className="btn btn-secondary" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
-            ← Prev
-          </button>
-          <span style={{ fontSize: 14, color: 'var(--tx3)' }}>
-            Page {data.page} of {data.total_pages}
-          </span>
-          <button className="btn btn-secondary" disabled={page >= data.total_pages} onClick={() => setPage(p => p + 1)}>
-            Next →
-          </button>
-        </div>
-      </div>
+          {!failed && patients.length > 0 && totalPages > 1 && (
+            <nav className="cl-pager" aria-label="Pages">
+              <Button icon="arrow-left" disabled={page <= 1} aria-describedby={pagerId} onClick={() => setPage(p => p - 1)}>
+                Previous page
+              </Button>
+              <span id={pagerId} className="ui-text-secondary ui-tabular" aria-live="polite">
+                Page {data.page || page} of {totalPages}
+              </span>
+              <Button icon="chevron-right" disabled={page >= totalPages} aria-describedby={pagerId}
+                onClick={() => setPage(p => p + 1)}>
+                Next page
+              </Button>
+            </nav>
+          )}
+        </Stack>
+      </PageContainer>
     </div>
   );
 }
