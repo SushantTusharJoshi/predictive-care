@@ -2,7 +2,9 @@
 
 Every factual claim in README.md, SECURITY.md, `backend/.env.example`, `data/prescriptions/README.md` and docs/
 (model card, cards, benchmark, rx, load, security, ops, metrics), and the code comments that make a privacy or
-behaviour claim, checked against the code on `main` at f614a88. UI and visual claims are out of scope (the frontend
+behaviour claim, checked against the code on `main` at f614a88, then rechecked after #73 and #74 merged (f875735):
+the areas those PRs changed were read again, and the claims #74 added to the README are rows R97 to R105.
+Line numbers marked "before" are those of f614a88. UI and visual claims are out of scope (the frontend
 is being redone); so are edits to `frontend/` and `backend/app/ml/rx/`.
 
 Verdicts: true (evidence given), false, outdated (was true, code moved on), unverifiable (cannot be checked from the
@@ -14,18 +16,18 @@ either attributed to their source, softened, or left where they are dated operat
 
 | Document | Claims | True | False | Outdated | Unverifiable | Fixed here |
 |---|---|---|---|---|---|---|
-| README.md | 96 | 72 | 7 | 11 | 6 | all 18 false or outdated; 2 unverifiable softened |
+| README.md | 105 | 81 | 7 | 11 | 6 | all 18 false or outdated; 2 unverifiable softened |
 | SECURITY.md | 14 | 13 | 0 | 1 | 0 | 1 |
 | backend/.env.example | 5 | 2 | 2 | 1 | 0 | 3 |
 | data/prescriptions/README.md | 4 | 3 | 0 | 1 | 0 | 1 |
 | docs/model-card.md and docs/cards/ (11) | 201 | 164 | 10 | 9 | 18 | all 19; 6 unverifiable attributed or reworded |
-| docs/rx/ (4 files) | 84 | 65 | 2 | 1 | 16 | 1 (rules.md); 2 deferred to open PR #73 |
+| docs/rx/ (4 files) | 84 | 65 | 2 | 1 | 16 | all 3 |
 | docs/load/load-stress-2026-11-28.md | 48 | 39 | 1 | 2 | 6 | 3; 3 unverifiable attributed |
 | docs/benchmark/uci-diabetes.md | 39 | 38 | 0 | 0 | 1 | none needed |
-| docs/security/review-2026-11-29.md | 52 | 46 | 2 | 0 | 4 | 2 |
+| docs/security/review-2026-11-29.md | 53 | 46 | 3 | 0 | 4 | 3 |
 | docs/ops/staging-and-backups.md | 32 | 20 | 0 | 0 | 12 | 1 softened |
 | Code comments and strings (not edited) | 7 | 0 | 3 | 4 | 0 | listed below for a code PR |
-| Total | 582 | 462 | 27 | 30 | 63 | 48 of the 50 false or outdated doc claims (2 deferred to PR #73) |
+| Total | 592 | 471 | 28 | 30 | 63 | all 51 false or outdated doc claims |
 
 Privacy wording: no document or code comment says "HIPAA compliant". README.md, SECURITY.md and
 `services/visibility.py` say HIPAA-aligned and "not a compliance claim". Two docstrings in
@@ -144,6 +146,15 @@ Railway, Vercel, Brevo or Groq.
 | R94 | 541 | "Brevo API (live now)" | unverifiable | Production settings are not in the repo. Softened to "Brevo API (for Railway)" |
 | R95 | 545-548 | Missing email variable: logged, onboarding answers 503 | true | routers/onboarding.py:4, 55, 136 |
 | R96 | 554-569 | Code map headers and flowchart comments checked by a test | true | tests/test_cards.py:22-40 |
+| R97 | 268-270 (after #74) | Staff and sign-up tokens carry `token_version`, refused after a reset; demo token refused once demo logins are off | true | services/auth.py `create_token`, `check_token_current`; test `test_password_reset_and_demo_switch_end_older_tokens` |
+| R98 | 270 (after #74) | A 422 on `/auth`, `/onboarding`, `/staff/invites` names the field and rule, never the value | true | main.py:253-258 (drops `input` and `ctx`) |
+| R99 | 271-273 (after #74) | Frontend security headers: CSP, `X-Frame-Options`, `nosniff`, `Referrer-Policy` | true | frontend/next.config.js:1-34 |
+| R100 | 281-284 (after #74) | Only a real admin creates or revokes invites; the demo admin lists them and gets 403 on create and revoke | true | routers/staff_invites.py:4, 17-18, 82-88, 137, 195 |
+| R101 | 289-290 (after #74) | Invite audit row: pseudonym, invite id, role, MRN count, `same_team`; the audit view shows all but the pseudonym | true | data/database_pg.py:756-757 (`AUDIT_DETAIL_KEYS`) |
+| R102 | 323 (after #74) | 5 failed sign-ins per username in 5 minutes refuse the name; not demo logins; in-process | true | services/auth.py `LoginFailures` (limit 5, 5 minutes, demo names skipped); main.py:283-290 |
+| R103 | 325 (after #74) | `POST /onboarding/verify` and the older `GET`, 5/minute per address | true | routers/onboarding.py:155, 161 |
+| R104 | 438-439, 466-469 (after #74) | Reset increments `token_version`; `RAILWAY_ENVIRONMENT_NAME=production` counts as production; `EMAIL_PROVIDER` required in production | true | config.py `_production_on_railway`; services/email_sender.py:282-290 |
+| R105 | 553 (after #74) | Console is the default only outside production; an unset provider in production turns sign-up, invites and reset off | true | services/email_sender.py:282-290; routers/onboarding.py:55 |
 
 ## SECURITY.md
 
@@ -156,7 +167,7 @@ Railway, Vercel, Brevo or Groq.
 | S5 | 17 | Insurance fixed list before any prompt | true | main.py:294; tests/test_security.py:135 |
 | S6 | 18 | Generic error bodies | true | main.py:244-249; tests/test_security.py:151 |
 | S7 | 19 | CORS only `FRONTEND_URL` | true | main.py:183-193; tests/test_security.py:164 |
-| S8 | 23 | "Demo accounts are view-only for actions: no approvals, overrides, patient creation or audit-log reads" | outdated | Since PC-R1 every demo account acts by default and the demo admin reads the audit log (config.py:35-36; auth.py:140-149). Fixed, keeping the #14 history |
+| S8 | 23 | "Demo accounts are view-only for actions: no approvals, overrides, patient creation or audit-log reads" | outdated | Since PC-R1 every demo account acts by default and the demo admin reads the audit log (config.py:35-36; auth.py `_restricted`). Fixed, keeping the #14 history and adding that the demo admin never creates or revokes invites (#74, routers/staff_invites.py:82-88) |
 | S9 | 24 | Model pickles loaded only on sha256 match | true | ml/artifacts.py:76-102 |
 | S10 | 25 | Narratives: SHAP check, rules, Guardrails when configured, else template | true | services/narratives.py:114-160 |
 | S11 | 26 | Least-privilege AWS policy template | true | infra/aws/ |
@@ -232,8 +243,8 @@ services/visibility.py:41-218; services/trust_score.py:23-115; main.py:131-145, 
 | Doc:line | Claim | Verdict | Fix |
 |---|---|---|---|
 | rules.md:34-35 | Drug name fuzzy match "cutoff 0.75" | false | 0.5 on the Rx line, 0.75 elsewhere (ml/rx/extract.py:145-160). Fixed |
-| reader.md:26-27 | Abstain threshold "chosen on validation" | outdated | `reader_calibration.json` keeps 0.55 from PR #62; the validation sweep alone would pick 0.75 (eval-trained.md:69, 133 say so). Not edited: open PR #73 rewrites reader.md and the calibration |
-| eval-trained.md:5 | Regenerate with `evaluate_trained --use-committed --report ...` | false | Without `--baseline` and `--previous` the two comparison sections are missing. The sentence is generated by ml/rx/evaluate_trained.py:224-225, which is out of scope here and changed by PR #73 |
+| reader.md:31 (after #73) | Abstain threshold "chosen on validation" | outdated | `reader_calibration.json` meta: "kept at 0.55 (validation macro F1 would pick 0.95)". Fixed |
+| eval-trained.md:5 | Regenerate with `evaluate_trained --use-committed --report ...` | false | Without `--baseline` and `--previous` the two comparison sections are left out (ml/rx/evaluate_trained.py:329-330). Fixed in the doc; the sentence is generated at evaluate_trained.py:236, so C7 lists the generator |
 
 Unverifiable, left as dated development records: reader.md 37-42, 57-59, 72-98, 109, 117-128, 142-143 (validation
 runs whose outputs are not committed); eval-rules-only.md 5 (Python patch version), 31-60, 70-72; eval-trained.md 5,
@@ -268,12 +279,13 @@ match backend/scripts/uci_diabetes.py; the checksum refusal is tested (tests/tes
 
 ## docs/security/review-2026-11-29.md
 
-52 claims: 46 true, 2 false, 4 unverifiable.
+53 claims: 46 true, 3 false, 4 unverifiable. Rechecked after #74, which marked L-1 to L-10 fixed.
 
 | Line | Claim | Verdict | Fix |
 |---|---|---|---|
 | 137-138 (L-1) | Old demo tokens keep their role after `DEMO_LOGINS=false` or `DEMO_READ_ONLY=true` | false | Only `DEMO_LOGINS=false` does: with read-only on and logins on, the name is still in `USERS` and the token is restricted (auth.py:140-157). Fixed |
 | 234 | 3 id routes in routers/approvals.py call an authorize helper | false | 2 do; `/oversight/{rec_id}/flag` is admin-only and checks existence (routers/approvals.py:190-201). Fixed |
+| 291-293 (after #74) | "every write route has both a role list ... and a `permission`" | false | `PUT /notifications/preferences` is role-only (routers/notifications_ops.py:88, 106-108); token routes have no role. Fixed |
 
 Unverifiable process records, kept: 8-9 (nothing run against the live site), 59-62 (timing table), 262-264 (uvicorn
 method check), 270-271 (history secret scan; a scan of the current tree is clean). SR-1 to SR-4 fixes and tests
@@ -294,15 +306,15 @@ These are in code, so this docs-only PR leaves them for a code change.
 |---|---|---|---|---|
 | C1 | backend/app/middleware/hipaa.py:1 | "HIPAA compliance middleware ... logs all PHI access, enforces data flow rules" | false | "HIPAA-aligned audit logging (a design control, not a compliance claim): logs patient-data requests by route template and sets security headers". It enforces no data-flow rule; the audit rows come from the routes and `audit_refused_phi_access` in main.py |
 | C2 | backend/app/middleware/hipaa.py:43 | "Logs every request that touches patient data for HIPAA compliance" | false | Same wording fix |
-| C3 | backend/app/main.py:776 (`/hipaa/data-flow` step 3) | "the admin sees pseudonymous tokens, never names" | outdated | The admin sees MRNs (services/visibility.py:68, 78-79) |
-| C4 | backend/app/main.py:781 (step 8) | "All actions persisted to audit_log with patient_id_accessed" | false | Aggregated refusal rows and admin oversight flags carry no patient id (data/audit_store.py:100-112; routers/approvals.py:201) |
-| C5 | backend/app/services/auth.py:152-155 | `is_demo_user`: restricted "if read-only is on" and the name is demo | outdated | Also restricted when the account is not in `DEMO_FULL_ROLE` (`_restricted`, auth.py:140-149) |
+| C3 | backend/app/main.py:800 (`/hipaa/data-flow` step 3) | "the admin sees pseudonymous tokens, never names" | outdated | The admin sees MRNs (services/visibility.py:68, 78-79) |
+| C4 | backend/app/main.py:805 (step 8) | "All actions persisted to audit_log with patient_id_accessed" | false | Aggregated refusal rows and admin oversight flags carry no patient id (data/audit_store.py:100-112; routers/approvals.py:201) |
+| C5 | backend/app/services/auth.py:215-219 | `is_demo_user`: restricted "if read-only is on" and the name is demo | outdated | Also restricted when the account is not in `DEMO_FULL_ROLE` (`_restricted`, auth.py:140-149) |
 | C6 | backend/app/config.py:55, 59 | `hipaa_audit_enabled`, `session_timeout_minutes` settings | outdated | Not read anywhere; remove or wire up |
-| C7 | backend/app/ml/rx/evaluate_trained.py:224-225 | Regenerate command in the generated report | outdated | Add `--baseline` and `--previous` (out of scope here; PR #73 touches this file) |
+| C7 | backend/app/ml/rx/evaluate_trained.py:236 | Regenerate command in the generated report | outdated | Add `--baseline` and `--previous`, as the doc now says (`ml/rx/` is out of scope here) |
 
 ## Noticed in passing (not claim errors)
 
-- `/onboarding/start` returns the service's own 429 before its audit call (routers/onboarding.py:129-132), and
+- `/onboarding/start` returns the service's own 429 before its audit call (routers/onboarding.py:132-135), and
   `/onboarding` is not in `PHI_PATHS`, so a rate-limited sign-up start leaves no audit row.
 - The `PHI_ACCESS` log line uses `request.client.host` (the proxy behind Railway), not `client_ip()`
   (middleware/hipaa.py:50).

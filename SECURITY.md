@@ -23,7 +23,8 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
 - Demo accounts were made view-only for actions in [#14](https://github.com/SushantTusharJoshi/predictive-care/pull/14).
   Since the role split (PC-R1) the demo runs on synthetic data with every demo account acting with its full role by
   default (`DEMO_FULL_ROLE`); the admin role never approves or overrides, and `DEMO_READ_ONLY=true` makes every
-  demo account view-only again, which also withholds the audit log and staff invites from the demo admin.
+  demo account view-only again, which also withholds the audit log from the demo admin. The demo admin can never
+  create or revoke staff invites ([#74](https://github.com/SushantTusharJoshi/predictive-care/pull/74)).
 - Model pickles are loaded only when their sha256 matches the manifest ([#16](https://github.com/SushantTusharJoshi/predictive-care/pull/16)).
 - LLM narratives pass a SHAP check and local rules, and Bedrock Guardrails when configured; otherwise the template is shown ([#18](https://github.com/SushantTusharJoshi/predictive-care/pull/18)).
 - A least-privilege AWS policy template for the runtime ([#20](https://github.com/SushantTusharJoshi/predictive-care/pull/20)).

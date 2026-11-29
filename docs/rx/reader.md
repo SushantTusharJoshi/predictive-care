@@ -28,7 +28,7 @@ only, and the dose table is illustrative, not clinical ([rules.md](rules.md)).
 6. Confidence: the weakest character probability over the rows the rules use (allergies, date, drug, sig, and
    any digit a re-read chose; for the date row, the weakest digit of the date chosen at the re-read's columns),
    mapped by a logistic calibration fitted on the validation split (`reader_calibration.json`). Below the
-   threshold chosen on validation the answer is `needs_clarification` with the reason "low confidence" (the
+   abstain threshold (0.55, kept fixed; validation macro F1 alone would pick 0.95) the answer is `needs_clarification` with the reason "low confidence" (the
    reader's own suggestion follows as a second reason). When the printed header names none of the form's
    prescribers (read on every validation and test image) the raw confidence is 0, and below the lowest
    validation confidence the calibrated value falls linearly to 0, so noise, a blank page or another document
