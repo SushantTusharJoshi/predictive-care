@@ -15,7 +15,8 @@ only, and the dose table is illustrative, not clinical ([rules.md](rules.md)).
    peaks suppressed by the expected glyph widths, give the row text; a space is inserted where the network gives
    a space at least `SPACE_P` between two characters.
 3. The date row is re-read as a real calendar date no later than today (`reread_date`, section "Date re-read
-   and dose check" below). Only when that re-read cannot place a date on the row does the older snap to the
+   and dose check" below); when the peak read of step 2 is already a real date and the re-read beats it only
+   weakly (`DATE_KEEP_MARGIN`), the peak read is kept. Only when that re-read cannot place a date on the row does the older snap to the
    form's three strftime layouts (`clean_date`) stand: spaces inside the date are ignored, a letter is read as
    the digit it resembles or as a separator, a month name goes to the single closest abbreviation, and a string
    that is not a real calendar date stays unreadable.
@@ -25,8 +26,8 @@ only, and the dose table is illustrative, not clinical ([rules.md](rules.md)).
    are snapped to the form's vocabulary.
 5. The rows are assembled as a form and parsed by B1's `parse_fields`, then B1's `classify_rules` decides.
 6. Confidence: the weakest character probability over the rows the rules use (allergies, date, drug, sig, and
-   any digit a re-read chose; for the date row, the weakest digit of the re-read date),
-   mapped by an isotonic calibration fitted on the validation split (`reader_calibration.json`). Below the
+   any digit a re-read chose; for the date row, the weakest digit of the date chosen at the re-read's columns),
+   mapped by a logistic calibration fitted on the validation split (`reader_calibration.json`). Below the
    threshold chosen on validation the answer is `needs_clarification` with the reason "low confidence" (the
    reader's own suggestion follows as a second reason). When the printed header names none of the form's
    prescribers (read on every validation and test image) the raw confidence is 0, and below the lowest
@@ -150,12 +151,12 @@ Validation, one step at a time (same weights). "Stress" is 450 unsafe-dose forms
 | + dose check only | 98.0% | 96.9% | 0.991 | 1 / 0 / 0 |
 | date re-read + dose check (shipped) | 99.6% | 99.3% | 0.989 | 1 / 0 / 0 |
 
-Date read exactly: 94.9% to 98.4% on validation, 94.2% to 98.1% on the second set. Across the 2100 validation
-forms the re-read fixes 90 date reads and breaks 9 that the peak picker had right. The one flagged form still
-called `valid` on validation is `c077_rx_028`, an expired 01/12/2025 whose "5" sits under the "2": the network
-says 6 (0.82 to 0.92) or s, and 5 at most 0.06, so no re-read of these probabilities finds it; before, the day was unreadable and it went to
-`needs_clarification`. The dose prior is not sensitive: 2, 5 or 8 give the same results; 0 loses the stress form
-it is for.
+Date read exactly: 94.9% to 98.4% on validation, 94.2% to 98.1% on the second set. Across the 2100 validation forms
+the re-read fixes 90 date reads and breaks 9 that the peak picker had right (5 with the keep margin below). The one
+flagged form still called `valid` on validation is `c077_rx_028`, an expired 01/12/2025 whose "5" sits under the
+"2": the network says 6 (0.82 to 0.92) or s, and 5 at most 0.06, so no re-read of these probabilities finds it;
+before, the day was unreadable and it went to `needs_clarification`. The dose prior is not sensitive: 2, 5 or 8
+give the same results; 0 loses the stress form it is for.
 
 Tried and not shipped:
 
@@ -168,12 +169,51 @@ Tried and not shipped:
   (98.4% to 99.3% on validation) but two expired forms on the second set read 2025 as 2026 (a 6 next door bleeds
   into the 5). Flagged forms called `valid` is the costly error, so not used.
 
-Calibration: PR #65 noted the confidence bunched above 0.9. Refitting the isotonic map on validation (the usual
-pipeline, threshold kept at 0.55) and scoring it on the second validation set gives ECE 0.007 and Brier 0.009,
-against 0.017 and 0.014 for the PR #65 map, so the refit is shipped. A logistic (Platt) map gives the same ECE;
-the isotonic one stays. The raw confidence now separates right from wrong answers only moderately (AUROC 0.75 on
-the second set): the errors left are mostly unreadable strengths and counts whose characters the network reads
-with confidence.
+Keep margin (`DATE_KEEP_MARGIN`; looked for after the draft of this PR was scored on test, chosen on validation
+only). All 9 reads the re-read broke on validation are a real date read right by the peak picker and moved by the
+re-read, each by one digit of the day (28 to 26, 16 to 10, 05 to 06, ...); none of them is a year. So when the peak
+read (after `clean_date`) is a real date up to today and the re-read's best date beats it by less than a margin in
+summed log probability of the digits at the re-read's columns, the peak read is kept, and the date row's confidence
+is its weakest digit at those columns. On the 24 validation forms where both reads are real dates and disagree, the
+re-read's lead is 0.0 to 0.6 on four broken reads, 1.5 to 3.6 on the other five, and 1.7 or more on all 15 it fixes
+(the smallest is `c070_rx_028`, the overlapping "5" above, at 1.7). Margin 1.0 keeps 4 of the 9 and loses none of
+the 90 fixes; every margin from 0.6 to 1.4 gives the same reads, 1.5 keeps a fifth, and 2.0 loses `c070_rx_028` (an
+expired form back to `valid`). The margin only moves reads that the rules label the same way, so validation
+accuracy and flagged forms called `valid` do not change:
+
+| Date re-read | Validation (450) | Second set (1200) | Stress: `unsafe_dose` recall | Date read exactly (val / second / stress) |
+|---|---:|---:|---:|---:|
+| Always replaces the peak read (PR #73 draft) | 99.6% | 99.3% | 0.989 | 98.4% / 98.1% / 98.9% |
+| Keeps a real peak read it beats by less than 1.0 (shipped) | 99.6% | 99.3% | 0.989 | 98.4% / 98.4% / 98.9% |
+
+A margin on the year digits only, as first proposed for the test form whose 2025 became 2026, changes nothing on
+validation: no validation read had its year moved by the re-read. That test form is not held by the margin either
+(eval-trained.md).
+
+Calibration. The isotonic map refitted on validation for this PR (450 forms, 2 wrong rules labels) is a step: 0.92
+for a raw confidence from 0.0005 to 0.31 and 1.0 above, so almost every image gets the same value and right and
+wrong answers are tied. It is replaced by a logistic map, P(right) = sigmoid(a x logit(raw) + b), fitted by maximum
+likelihood on the same 450 validation forms (a = 0.69, so a temperature of 1.44 with a bias b = 5.46), strictly
+increasing, so it keeps the reader's ranking. A temperature alone (no bias) cannot fit: it keeps a raw confidence
+of 0.5 at 0.5, while 98.5% of the validation forms with a raw confidence from 0.4 to 0.6 are right (ECE 0.196 on
+the second set). The floor is unchanged: below the lowest raw confidence seen on validation the map falls linearly
+to 0. Scored on the validation sets it was not fitted on (shipped reader, threshold 0.55 for both):
+
+| Map, fitted on the 450 validation forms | Scored on | ECE | Brier | AUROC (right above wrong) | Abstained (wrong / right) |
+|---|---|---:|---:|---:|---:|
+| Isotonic (PR #73 draft) | second set, 1200, 9 wrong | 0.006 | 0.0085 | 0.484 | 0 / 1 |
+| Logistic (shipped) | second set, 1200, 9 wrong | 0.006 | 0.0081 | 0.779 | 0 / 1 |
+| Isotonic (PR #73 draft) | stress set, 450, 5 wrong | 0.009 | 0.0109 | 0.588 | 0 / 0 |
+| Logistic (shipped) | stress set, 450, 5 wrong | 0.010 | 0.0110 | 0.878 | 0 / 0 |
+
+Reliability on the second set: isotonic puts 1199 forms in the 0.9 to 1.0 bin (mean 0.998, 99.2% right) and one in
+0.0 to 0.1; the logistic map does the same, with that one form at 0.16. Fitted the other way round (on the second
+set, scored on the 450), the logistic map gives ECE 0.005 and AUROC 0.987 against 0.003 and 0.913. So the
+calibration error is the same and the ranking is kept, and the logistic map is shipped. What it does not do is make
+the abstain path catch the errors left: the least confident validation forms are still almost all right, so every
+wrong rules label on the held-out sets is calibrated at 0.99 or more and the 0.55 threshold (kept) answers them. A
+stricter threshold would need errors that the raw confidence sees; these are misreads the network makes with
+confidence.
 
 ## Training (`train_reader.py`)
 
@@ -207,7 +247,8 @@ validation accuracy 38% to 54%, against 76% with the network's spaces); best-pat
 
 Test split, scored once at the end: 85.3% accuracy, macro F1 0.863 (B1: 62.9%, 0.667). With the constrained
 re-reads above (validation 98.0%): 96.2%, macro F1 0.955. With the date re-read and the dose check (validation
-99.6%): 98.7%, macro F1 0.977.
+99.6%): 98.7%, macro F1 0.977. With the keep margin and the logistic calibration (validation 99.6%): 98.7%, macro
+F1 0.977, date read exactly 97.8% (97.6%).
 
 ## Options considered
 
@@ -229,8 +270,9 @@ re-reads above (validation 98.0%): 96.2%, macro F1 0.955. With the date re-read 
   needs new row positions and retraining. An unknown image is resized to 1200 x 900 and will usually read with
   low confidence, which the abstain path turns into `needs_clarification`.
 - The date re-read has no prior on a date's age, so a year it cannot see well can come out older than written
-  (two test forms read 2020 and 2006 become `expired`), and it overrides a correct peak read now and then (9 of
-  2100 validation forms, one test form whose 2025 became 2026). It also assumes 2000-01-01 or later.
+  (two test forms read 2020 and 2006 become `expired`), and it overrides a correct peak read now and then: 9 of
+  2100 validation forms, 5 with the keep margin, which holds only weak disagreements; one test form whose 2025
+  became 2026 is past the margin. It also assumes 2000-01-01 or later.
 - The dose check relies on the catalogue's days supply (30, 60, 90); a quantity written for another supply never
   triggers it, and the count is kept as read.
 - The re-reads know this form's vocabulary too: its route and frequency wordings, its allergy notes and the

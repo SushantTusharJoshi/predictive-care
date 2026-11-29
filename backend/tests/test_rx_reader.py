@@ -16,8 +16,8 @@ from app.ml.rx.train_reader import image_samples, traced_render  # noqa: E402
 
 # CI accuracy gate: the first GATE_IMAGES images of the 450-image test split (seed 20261128, 3000-image set).
 # Measured on exactly these images with the committed weights and calibration (docs/rx/eval-trained.md, "CI gate"):
-# accuracy 1.000 (60/60), macro F1 1.000, handwriting-style accuracy 1.000 (31/31), with the date re-read and the
-# dose check (PR #65: 0.983, 0.988, 0.968). Each floor is the measured value less a margin of 3 images, so a few
+# accuracy 1.000 (60/60), macro F1 1.000, handwriting-style accuracy 1.000 (31/31), with the date re-read, its keep
+# margin, the dose check and the logistic calibration (PR #65: 0.983, 0.988, 0.968). Each floor is the measured value less a margin of 3 images, so a few
 # borderline images flipping on another CPU or BLAS do not fail CI while a real regression does: 57/60 = 0.95
 # (floor 0.95), 28/31 = 0.903 (floor 0.90), macro F1 less 0.05 (floor 0.95).
 GATE_IMAGES = 60
