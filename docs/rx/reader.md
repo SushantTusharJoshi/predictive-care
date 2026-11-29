@@ -300,6 +300,24 @@ left part the network takes for a 6. The expired set reads 8 of 450 forms (1.8%)
 nine forms in ten carry a date from the last 60 days, so "2026" is far more common than "2025"; the fix tried is
 in the training data (next section).
 
+Tried and not shipped: retraining with 900 extra expired forms (`train_reader.py --old-dates 900`, chunks seeded
+at seed + 600000, 5910 images in all; same seed, size and epochs as the committed weights). Rules labels on the
+validation sets, committed weights against the retrained ones:
+
+| Set | Accuracy | Flagged called `valid` | Year misreads | Date read exactly |
+|---|---:|---:|---:|---:|
+| Validation (450) | 448 -> 447 | 1 -> 0 | 2 -> 0 | 443 -> 444 |
+| Second validation set (1200) | 1191 -> 1191 | 0 -> 0 | 0 -> 1 | 1181 -> 1183 |
+| Expired set (450) | 442 -> 445 | 8 -> 4 | 8 -> 5 | 432 -> 438 |
+
+It fixes `c077_rx_028` and halves the expired forms called `valid` on the expired set, but the acceptance rule
+(on both validation sets: flagged called `valid` does not rise, year misreads fall, accuracy does not drop) fails
+twice: validation accuracy drops by one (three valid forms become `needs_clarification` from other fields while
+the two year errors are fixed), and the second set gains a year misread (a 2026 read as 2025, so a
+`needs_clarification` form becomes `expired`) along with label churn in both directions on 16 forms. Retraining
+moves every row, not only the year, as the augmentation for PR #65 did. The committed weights stay; the test split
+was not scored with the retrained reader.
+
 ## Training (`train_reader.py`)
 
 - Images: the 2100-image train split of B1's 3000-image set plus 2910 more from generator chunks seeded past the
