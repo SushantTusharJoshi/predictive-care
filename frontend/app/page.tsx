@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { api, login as doLogin } from '../lib/api';
 import { DEMO_ACCOUNTS, homeFor, roleLabel } from '../lib/roles';
 import { resetMe } from '../lib/session';
+import { Alert, Button, Card, Field, Input, ThemeToggle } from '../components/ui';
 
 export default function LoginPage() {
   const [username, setUsername] = useState('');
@@ -47,52 +48,51 @@ export default function LoginPage() {
   const showDemoLogins = process.env.NEXT_PUBLIC_DEMO_LOGINS !== 'false';
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div className="card" style={{ width: 440, maxWidth: '100%', textAlign: 'center' }}>
-        <div style={{ fontSize: 28, fontWeight: 700, marginBottom: 4 }}>
-          <span style={{ color: 'var(--accent)' }}>Predictive</span>Care
+    <main id="main" className="ui-auth">
+      <div className="ui-auth__top"><ThemeToggle /></div>
+      <Card as="div" padding="lg" className="ui-auth__card">
+        <div className="ui-login__brand">
+          <span className="ui-brand-accent">Predictive</span>Care
         </div>
-        <div style={{ color: 'var(--tx3)', fontSize: 14, marginBottom: 4 }}>
-          Intelligent Patient Health Forecasting
-        </div>
-        <div style={{ color: 'var(--accent2)', fontSize: 11, marginBottom: 24, fontWeight: 600 }}>
-          HIPAA-Compliant · XGBoost/LightGBM · SHAP Explainability
-        </div>
+        <p className="ui-login__tagline">Intelligent Patient Health Forecasting</p>
+        <p className="ui-login__meta">HIPAA-Compliant · XGBoost/LightGBM · SHAP Explainability</p>
 
-        <form onSubmit={handleLogin} aria-label="Sign in"
-              style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label htmlFor="login-username" className="sr-only">Username</label>
-          <input id="login-username" name="username" autoComplete="username" placeholder="Username"
-                 value={username} onChange={e => setUsername(e.target.value)} />
-          <label htmlFor="login-password" className="sr-only">Password</label>
-          <input id="login-password" name="password" autoComplete="current-password" placeholder="Password"
-                 type="password" value={password} onChange={e => setPassword(e.target.value)} />
-          {error && <div role="alert" style={{ color: 'var(--red)', fontSize: 13 }}>{error}</div>}
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? 'Signing in...' : 'Sign In'}
-          </button>
+        <form onSubmit={handleLogin} aria-label="Sign in" className="ui-login__form">
+          <Field label="Username">
+            <Input id="login-username" name="username" autoComplete="username"
+              value={username} onChange={e => setUsername(e.target.value)} />
+          </Field>
+          <Field label="Password">
+            <Input id="login-password" name="password" autoComplete="current-password"
+              type="password" value={password} onChange={e => setPassword(e.target.value)} />
+          </Field>
+          {error && <Alert tone="danger">{error}</Alert>}
+          <Button type="submit" variant="primary" fullWidth loading={loading} loadingText="Signing in...">
+            Sign In
+          </Button>
         </form>
 
-        <p style={{ fontSize: 13, marginTop: 12 }}>
-          <a href="/signup" style={{ color: 'var(--accent)' }}>New patient? Sign up</a>
+        <p className="ui-login__signup">
+          <a href="/signup">New patient? Sign up</a>
         </p>
 
-        {showDemoLogins && <div style={{ marginTop: 20, borderTop: '1px solid var(--border)', paddingTop: 16 }}>
-          <div style={{ fontSize: 12, color: 'var(--tx3)', marginBottom: 8 }}>Quick Login (Demo)</div>
+        {showDemoLogins && <div className="ui-login__demo">
+          <p className="ui-login__demo-title">Quick Login (Demo)</p>
           {DEMO_ACCOUNTS.map(group => (
             <div key={group.role} role="group" aria-label={`${roleLabel(group.role)} demo logins`}
-              style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
-              <span style={{ fontSize: 12, color: 'var(--tx3)', minWidth: 110, textAlign: 'right' }}>{roleLabel(group.role)}</span>
-              {group.users.map(u => (
-                <button key={u} type="button" className="btn btn-secondary" style={{ fontSize: 12, padding: '4px 12px' }}
-                  onClick={() => quickLogin(u)}>
-                  {u}
-                </button>
-              ))}
+              className="ui-login__demo-group">
+              <span className="ui-login__demo-role">{roleLabel(group.role)}</span>
+              <div className="ui-cluster">
+                {group.users.map(u => (
+                  <Button key={u} variant="secondary" onClick={() => quickLogin(u)}>
+                    {u}
+                  </Button>
+                ))}
+              </div>
             </div>
           ))}
         </div>}
-      </div>
-    </div>
+      </Card>
+    </main>
   );
 }

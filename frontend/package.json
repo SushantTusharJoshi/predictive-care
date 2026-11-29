@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "check:contrast": "node scripts/check-contrast.mjs",
     "e2e:audit": "playwright test -c e2e/playwright.config.ts",
     "e2e:baseline": "E2E_OUT=../docs/ui/baseline-2026-11-29 E2E_TITLE=\"UI baseline before the redo\" playwright test -c e2e/playwright.config.ts"
   },
