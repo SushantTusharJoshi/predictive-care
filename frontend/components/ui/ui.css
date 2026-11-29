@@ -845,29 +845,68 @@ ul.ui-stack, ol.ui-stack, ul.ui-cluster, ol.ui-cluster, ul.ui-grid, ol.ui-grid {
 .ui-figures { list-style: none; margin: var(--space-3) 0 0; padding: 0; color: var(--color-text-secondary); }
 .ui-figures li + li { margin-top: var(--space-1); }
 
-/* ---- patient portal home ---- */
+/* ---- patient pages (/portal/patient, /notifications) ---- */
 
+/* older or stressed readers: 48 px targets for every control inside, 16 px and up for all reading text */
+.ui-patient { --tap-target: 3rem; }
+.ui-patient .ui-empty__description,
+.ui-patient .ui-card__description { font-size: var(--font-size-base); }
+.ui-patient .ui-dl dt { font-size: var(--font-size-base); color: var(--color-text-secondary); }
+.ui-patient .ui-check__hint { font-size: var(--font-size-base); }
+.ui-prefs__status { margin-top: var(--space-4); }
+.ui-prefs__note { margin-top: var(--space-6); color: var(--color-text-secondary); }
 .ui-welcome {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
-  margin-bottom: var(--space-4);
+  color: var(--color-text);
 }
-.ui-dose { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.ui-dose__name { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); text-transform: capitalize; }
-.ui-dose__schedule {
+.ui-patient__lead { margin-top: var(--space-1); color: var(--color-text-secondary); }
+
+.ui-dose { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.ui-dose__text { min-width: 0; }
+.ui-dose__name,
+.ui-visit__type,
+.ui-adherence__name { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.ui-dose__plan { margin-top: var(--space-1); }
+.ui-dose__schedule,
+.ui-visit__when {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  margin-top: 2px;
-  font-size: var(--font-size-sm);
+  gap: var(--space-2);
+  margin-top: var(--space-1);
   color: var(--color-text-secondary);
 }
 .ui-dose__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ui-dose__status { display: flex; margin-top: var(--space-2); }
 @media (max-width: 639px) {
   .ui-dose__actions { width: 100%; }
-  .ui-dose__actions .ui-button { flex: 1 1 auto; }
+  .ui-dose__actions .ui-button { flex: 1 1 100%; justify-content: flex-start; }
+}
+
+.ui-visit .ui-badge { margin-top: var(--space-2); }
+
+.ui-adherence__figure { margin-top: var(--space-1); }
+.ui-adherence__detail { color: var(--color-text-secondary); }
+.ui-adherence__track {
+  height: var(--space-2);
+  margin-top: var(--space-2);
+  max-width: 32rem;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border-strong);
+  overflow: hidden;
+}
+.ui-adherence__bar { height: 100%; background: var(--color-chart-1); }
+
+/* a summary list: one fact per row, label left and value right from 640 px */
+.ui-summary { margin: 0; }
+.ui-summary__row { display: grid; gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+.ui-summary__row:first-child { padding-top: 0; }
+.ui-summary__row:last-child { border-bottom: 0; padding-bottom: 0; }
+.ui-summary__row dt { font-weight: var(--font-weight-semibold); }
+.ui-summary__row dd { margin: 0; color: var(--color-text-secondary); }
+@media (min-width: 640px) {
+  .ui-summary__row { grid-template-columns: minmax(10rem, 1fr) 2fr; gap: var(--space-4); }
 }
 
 /* ---- sign-in page ---- */

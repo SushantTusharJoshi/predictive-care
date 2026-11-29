@@ -233,7 +233,9 @@ the patient record sections, display helpers and `clinical.css`). So are the adm
 `/admin/invites`, `/oversight` and `/portal/admin` (`components/portal/AdminHome.tsx`), which share
 `components/admin/Deidentified.tsx` (the "Hidden" token for a name, date of birth or contact detail).
 The work queues `/approvals` and `/alerts` and the prescription check `/prescriptions` (`RxClassify.tsx`) are moved
-as well.
+as well. The patient's email reminders page `/notifications` is moved too; the patient pages share `.ui-patient` in `ui.css`
+(48 px targets and 16 px reading text for every control inside), and the patient home reads its doses, visits and
+adherence in plain words (for example "500 mg, twice a day", "Reminder at 8:00 AM", "Saturday, December 5, 2026").
 
 The pages used before sign-in share `components/AuthShell.tsx` and the form error flow (`ErrorSummary`, `Field`,
 `DateInput`): `/` (sign in and demo logins), `/signup`, `/signup/verify`, `/signup/complete`, `/reset-password`,
@@ -243,7 +245,6 @@ Still on inline styles, to be redone:
 
 | Route | File |
 | --- | --- |
-| `/notifications` | `app/notifications/page.tsx` |
 | `/notifications/unsubscribe` | `app/notifications/unsubscribe/page.tsx`, `UnsubscribeForm.tsx` |
 
 Until they are redone, those screens read correctly in both themes through the legacy bridge at the end of
