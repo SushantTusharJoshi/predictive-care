@@ -81,6 +81,13 @@ def test_committed_calibration_is_monotone_and_has_a_threshold():
     assert 0.0 <= cal.threshold < 1.0 and cal.meta["fitted_on"] == "validation"
 
 
+def test_committed_calibration_keeps_the_raw_ranking():
+    # strictly increasing, so two raw confidences are never tied by the map (an isotonic fit on two validation errors
+    # mapped 0.0005 to 1 onto two values)
+    cal = C.default_calibration()
+    assert all(a < b for a, b in zip(cal.y, cal.y[1:], strict=False)) and cal(0.0) == 0.0
+
+
 # ---------- providers
 
 def test_both_providers_satisfy_the_protocol():

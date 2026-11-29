@@ -60,7 +60,7 @@ class NovaNotConfigured(RuntimeError):
 
 @dataclass(frozen=True)
 class Calibration:
-    """Isotonic map from the reader's raw confidence to P(label correct), fitted on the validation split."""
+    """Monotone map from the reader's raw confidence to P(label correct), fitted on the validation split."""
 
     x: tuple[float, ...]
     y: tuple[float, ...]
