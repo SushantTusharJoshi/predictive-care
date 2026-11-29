@@ -76,7 +76,7 @@ describe('/signup', () => {
     await submit('nope@x');
     await screen.findByRole('alert');
     expectFieldError(screen.getByLabelText('Email address'), 'Enter a valid email address.');
-    expect(document.title).toMatch(/^Error: /);
+    expect(document.title).toMatch(/^Error:/);
     expect(document.activeElement).toBe(screen.getByRole('alert'));
     expect((screen.getByLabelText('Email address') as HTMLInputElement).value).toBe('nope@x');
   });

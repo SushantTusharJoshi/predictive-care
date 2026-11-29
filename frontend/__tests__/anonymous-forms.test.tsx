@@ -9,6 +9,13 @@ import { ResetPasswordConfirm } from '../app/reset-password/confirm/ConfirmForm'
 import { AcceptInviteForm } from '../app/invite/accept/AcceptForm';
 import { TOKEN_KEY } from '../app/signup/shared';
 import { expectNoAxeViolations } from './helpers/axe';
+import { metadata as rootMeta } from '../app/page';
+import { metadata as signupMeta } from '../app/signup/layout';
+import { metadata as verifyMeta } from '../app/signup/verify/layout';
+import { metadata as completeMeta } from '../app/signup/complete/layout';
+import { metadata as resetMeta } from '../app/reset-password/layout';
+import { metadata as confirmMeta } from '../app/reset-password/confirm/layout';
+import { metadata as inviteMeta } from '../app/invite/accept/layout';
 
 // The form error flow on every page used before sign-in (docs rules 13 to 17): the submit button works at
 // rest, a failed submit shows an error summary at the top whose links point at the fields, the fields carry
@@ -96,16 +103,20 @@ describe('anonymous form error flow', () => {
 });
 
 describe('anonymous pages', () => {
-  it('give every page one h1 and a title of its own', async () => {
-    const titles = new Set<string>();
+  it('give every page one h1', () => {
     for (const page of [<LoginPage key="l" />, <SignupPage key="s" />, <ResetPasswordRequestPage key="r" />]) {
       const { unmount } = render(page);
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-      titles.add(document.title);
       unmount();
     }
-    expect(titles).toEqual(new Set(['Sign in | PredictiveCare', 'New patient? Sign up | PredictiveCare',
-      'Reset your password | PredictiveCare']));
+  });
+
+  it('give every page a browser tab title of its own', () => {
+    const titles = [rootMeta, signupMeta, verifyMeta, completeMeta, resetMeta, confirmMeta, inviteMeta]
+      .map(m => String(m.title));
+    expect(new Set(titles).size).toBe(titles.length);
+    for (const t of titles) expect(t).toMatch(/^[A-Z][a-z].* \| PredictiveCare$/);
+    expect(rootMeta.title).toBe('Sign in | PredictiveCare');
   });
 
   it('sign in has no axe violations at rest', async () => {

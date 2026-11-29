@@ -1,18 +1,12 @@
 'use client';
-import { useEffect, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Card, ThemeToggle } from './ui';
 
 // The frame of the pages people use before they are signed in (sign in, sign-up, password reset, staff
 // invitation): the theme switch, then one card with the brand, the page's one h1, an optional line of context,
-// the page body, an optional note and links. It also names the browser tab after the h1, keeping the "Error: "
-// that an ErrorSummary adds.
+// the page body, an optional note and links. Each route names its browser tab with metadata in its layout.
 export function AuthShell({ title, lead, note, links, children }:
   { title: string; lead?: ReactNode; note?: ReactNode; links?: ReactNode; children: ReactNode }) {
-  useEffect(() => {
-    const error = document.title.startsWith('Error: ') ? 'Error: ' : '';
-    document.title = `${error}${title} | PredictiveCare`;
-  }, [title]);
-
   return (
     <main id="main" tabIndex={-1} className="ui-auth">
       <div className="ui-auth__top"><ThemeToggle /></div>

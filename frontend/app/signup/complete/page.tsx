@@ -5,7 +5,7 @@ import { homeFor } from '../../../lib/roles';
 import { resetMe } from '../../../lib/session';
 import {
   Alert, Button, ButtonLink, DateInput, datePartsToIso, EMPTY_DATE, ErrorSummary, errorFor, Field, Fieldset, Input,
-  Select, Skeleton, type DateParts, type FormError,
+  Select, type DateParts, type FormError,
 } from '../../../components/ui';
 import {
   clearToken, MIN_PASSWORD_LEN, onboardingCall, PATIENT_HOME_PATH, PORTAL_LOGIN_PATH, readToken, SignupShell,
@@ -120,10 +120,6 @@ export default function CompletePage() {
     );
   }
 
-  if (token === null) {
-    return <SignupShell title="Finish sign-up"><Skeleton height={44} lines={3} label="Loading" /></SignupShell>;
-  }
-
   if (mrn) {
     return (
       <SignupShell title="You are signed up">
@@ -143,7 +139,9 @@ export default function CompletePage() {
     );
   }
 
-  if (!token || expired) {
+  // While the token is still being read (null, the first paint) the form shows already, so nothing moves when it
+  // is there; only a missing token swaps the form for the start-again answer.
+  if (token === '' || expired) {
     return (
       <SignupShell title="Finish sign-up">
         <Alert tone="danger">This sign-up link is invalid or has expired. Start again to get a new one.</Alert>
