@@ -20,7 +20,8 @@ const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag2
 const CHECK_WIDTH = 1280;
 const TAB_STOPS = 40;
 
-test.setTimeout(120_000);
+// the 1280 px run adds five loads, a tab walk and a form submit; slow machines need the headroom
+test.setTimeout(300_000);
 
 type LoadOptions = { reducedMotion?: 'reduce' };
 
