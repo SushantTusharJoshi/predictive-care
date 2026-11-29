@@ -28,7 +28,7 @@ python -I backend/scripts/uci_diabetes.py run --data DATA_DIR     # train, rewri
 
 ## Split
 
-The file has no dates, so the live pipeline's time-ordered split cannot be used. Instead, unique `patient_nbr` values are shuffled with seed 42 and cut 70/10/20 into train, calibration and test; every encounter of a patient follows the patient, so no patient is in two slices.
+The file has no dates, so the live pipeline's time-ordered split cannot be used. Instead, unique `patient_nbr` values are shuffled with seed 42 and cut 70/10/20 into train, calibration and test; every encounter of a patient follows the patient, so no patient is in two slices. Both tracks use this one split.
 
 | Slice | Encounters | Patients | Positives |
 |---|---|---|---|
@@ -36,7 +36,25 @@ The file has no dates, so the live pipeline's time-ordered split cannot be used.
 | calibration | 9,906 | 6,999 | 1,112 |
 | test | 19,886 | 13,997 | 2,199 |
 
-## Results (test slice, read once)
+## Both tracks side by side (test slice, read once per track)
+
+- Pipeline-compatible: only dataset columns with an equivalent in the live pipeline, and the live pipeline's fixed hyperparameters.
+- Full-feature: those features plus discharge disposition, admission source, length of stay, grouped diagnoses, the patient's earlier encounters, the number of changed medications and the glucose test; hyperparameters tuned inside the training slice.
+
+Selection, calibration and threshold follow the same rules in both (calibration slice); intervals are 95% from 200 bootstrap resamples of test patients.
+
+| Track | Features | Selected model | ROC-AUC (95% CI) | PR-AUC (95% CI) | F1 (threshold) | Brier | ECE |
+|---|---|---|---|---|---|---|---|
+| pipeline-compatible | 26 | ensemble (XGBoost + LightGBM) + sigmoid calibration | 0.641 (0.626 to 0.656) | 0.199 (0.181 to 0.221) | 0.256 (0.130) | 0.0951 | 0.0047 |
+| full-feature | 63 | ensemble (XGBoost + LightGBM) + isotonic calibration | 0.673 (0.661 to 0.687) | 0.215 (0.197 to 0.232) | 0.276 (0.143) | 0.0937 | 0.0084 |
+
+Both tracks score the same 19,886 test encounters (sha256 of the sorted ids starts `895c40f9f5e2f08d`). Full-feature minus pipeline-compatible, from 200 paired bootstrap resamples of test patients: ROC-AUC +0.032 (95% CI 0.023 to 0.040), PR-AUC +0.016 (95% CI 0.007 to 0.023).
+
+First encounter per patient (same test patients, one row each): ROC-AUC 0.604 pipeline-compatible, 0.648 full-feature.
+
+Before the run, test ROC-AUC above 0.70 was set as the point to stop and look for a leak. The full-feature track scored 0.673, below it. The leakage checks below were run anyway.
+
+## Pipeline-compatible track (test slice, read once)
 
 Same machinery as the live demo (`app.ml.train`): four candidates fitted on train; the model chosen by ROC-AUC on the calibration slice, calibration chosen there by 5-fold CV Brier, and the decision threshold set there to maximise F1. Each uncalibrated row uses its own threshold from the calibration slice. F1 is at that threshold, not at 0.5.
 
@@ -107,9 +125,157 @@ By sex (test slice, threshold 0.130; a group needs 5 positives and negatives bef
 | female | 10771 | 1205 | 11.2% | 11.2% | 25.6% | 0.436 | 0.234 | 0.645 | yes |
 | male | 9115 | 994 | 10.9% | 11.1% | 25.6% | 0.409 | 0.237 | 0.637 | yes |
 
-### Sensitivity: first encounter per patient
+## Full-feature track (test slice, read once)
 
-The introductory paper keeps one encounter per patient. Same pipeline, first encounter (lowest `encounter_id`, assuming ids rise with time; the dataset does not say) of each patient: 69,987 rows, positive rate 9.0%.
+63 features (mapping under [Column mapping](#full-feature-track)). Same selection, calibration and threshold rules as above; the four candidates use the tuned settings below.
+
+### Hyperparameters (training slice only)
+
+Hyperparameters were chosen by 5-fold cross-validation inside the training slice only (69,548 encounters of 48,991 patients; folds grouped by `patient_nbr`, so no patient is in two folds; stratified by the label; seed 42). Each tree model tried the live pipeline's own settings plus up to 16 random draws from a fixed grid; logistic regression tried four values of C. The best mean CV ROC-AUC won. The calibration and test slices were not used.
+
+| Model | Settings tried | CV ROC-AUC, live settings | CV ROC-AUC, chosen (sd over folds) | Chosen settings |
+|---|---|---|---|---|
+| logistic regression | 4 | 0.660 | 0.660 (0.011) | C=0.01 |
+| XGBoost | 17 | 0.670 | 0.673 (0.013) | n_estimators=400, max_depth=5, learning_rate=0.02, subsample=0.7, colsample_bytree=0.8, min_child_weight=20, reg_lambda=1.0 |
+| LightGBM | 17 | 0.672 | 0.674 (0.012) | n_estimators=200, max_depth=-1, num_leaves=31, learning_rate=0.02, subsample=0.9, colsample_bytree=0.5, min_child_samples=300, reg_lambda=0.0 |
+
+The ensemble averages the tuned XGBoost and LightGBM log-odds, as in the live pipeline. On the same features and folds, tuning changed CV ROC-AUC over the live settings by +0.000 for logistic regression, +0.003 for XGBoost, +0.001 for LightGBM. That split of the gain between features and tuning comes from the training folds only; the test slice was not used to measure it.
+
+### Results
+
+| Model | ROC-AUC | PR-AUC | F1 at chosen threshold | Threshold | Precision | Recall | Brier |
+|---|---|---|---|---|---|---|---|
+| logistic regression, uncalibrated | 0.657 | 0.206 | 0.262 | 0.113 | 0.172 | 0.546 | 0.095 |
+| XGBoost, uncalibrated | 0.675 | 0.226 | 0.275 | 0.527 | 0.187 | 0.518 | 0.217 |
+| LightGBM, uncalibrated | 0.675 | 0.224 | 0.279 | 0.547 | 0.200 | 0.462 | 0.215 |
+| ensemble (XGBoost + LightGBM), uncalibrated | 0.676 | 0.226 | 0.276 | 0.564 | 0.207 | 0.412 | 0.216 |
+| selected: ensemble (XGBoost + LightGBM) + isotonic calibration | 0.673 | 0.215 | 0.276 | 0.143 | 0.207 | 0.412 | 0.094 |
+
+Selected by ROC-AUC on the calibration slice. Selected model, 95% interval from 200 bootstrap resamples of test patients: ROC-AUC 0.661 to 0.687, PR-AUC 0.197 to 0.232. Isotonic calibration maps scores onto steps, so encounters with different raw scores can share one calibrated value; that is why ROC-AUC is 0.676 before calibration and 0.673 after.
+
+### Calibration
+
+| Calibration | Brier before | Brier after | Brier of the base rate | ECE before | ECE after | Calibrated metrics claimed |
+|---|---|---|---|---|---|---|
+| isotonic | 0.2161 | 0.0937 | 0.0984 | 0.3417 | 0.0084 | yes |
+
+Reliability on the test slice (equal-width bins of the predicted probability):
+
+| Bin | Encounters | Mean predicted | Observed rate |
+|---|---|---|---|
+| 0.0-0.1 | 9903 | 0.059 | 0.061 |
+| 0.1-0.2 | 8492 | 0.141 | 0.133 |
+| 0.2-0.3 | 1019 | 0.216 | 0.265 |
+| 0.3-0.4 | 232 | 0.341 | 0.379 |
+| 0.4-0.5 | 57 | 0.480 | 0.491 |
+| 0.5-0.6 | 183 | 0.512 | 0.426 |
+
+For scale: always predicting the training positive rate scores Brier 0.0984 on the test slice; the calibrated model scores 0.0937. The tree models' raw scores are pushed up by class weighting (`scale_pos_weight`), which is why their uncalibrated Brier is high and calibration matters.
+
+### What moved the score (mean absolute SHAP on the test slice, top 10)
+
+| Feature | Mean abs SHAP (log-odds) |
+|---|---|
+| `n_inpatient_prior_year` | 0.2136 |
+| `discharge_home` | 0.1841 |
+| `prior_days_in_hospital` | 0.0785 |
+| `age` | 0.0461 |
+| `n_diagnoses` | 0.0459 |
+| `time_in_hospital` | 0.0428 |
+| `diabetes_med` | 0.0426 |
+| `dx1_circulatory` | 0.0420 |
+| `n_lab_procedures` | 0.0417 |
+| `prior_encounters` | 0.0394 |
+
+SHAP describes what moved the model's score, not what causes readmission.
+
+### Rates by group, both tracks
+
+By race group (test slice; pipeline-compatible / full-feature):
+
+| Group | Encounters | Positives | ROC-AUC | Recall | FPR | Mean predicted vs observed |
+|---|---|---|---|---|---|---|
+| african_american | 3733 | 424 | 0.658 / 0.676 | 0.417 / 0.403 | 0.223 / 0.187 | 10.9% / 10.8% vs 11.4% |
+| asian | 107 | 8 | 0.604 / 0.489 | 0.125 / 0.000 | 0.071 / 0.040 | 8.0% / 8.1% vs 7.5% |
+| caucasian | 14891 | 1657 | 0.636 / 0.670 | 0.435 / 0.418 | 0.249 / 0.204 | 11.4% / 11.4% vs 11.1% |
+| hispanic | 416 | 45 | 0.669 / 0.702 | 0.467 / 0.467 | 0.200 / 0.181 | 10.7% / 10.2% vs 10.8% |
+| missing | 473 | 37 | 0.621 / 0.643 | 0.162 / 0.216 | 0.076 / 0.078 | 7.9% / 8.0% vs 7.8% |
+| other | 266 | 28 | 0.656 / 0.806 | 0.250 / 0.429 | 0.071 / 0.109 | 8.8% / 9.0% vs 10.5% |
+
+By sex (test slice; pipeline-compatible / full-feature):
+
+| Group | Encounters | Positives | ROC-AUC | Recall | FPR | Mean predicted vs observed |
+|---|---|---|---|---|---|---|
+| female | 10771 | 1205 | 0.645 / 0.682 | 0.436 / 0.420 | 0.234 / 0.200 | 11.2% / 11.2% vs 11.2% |
+| male | 9115 | 994 | 0.637 / 0.662 | 0.409 / 0.401 | 0.237 / 0.190 | 11.1% / 11.0% vs 10.9% |
+
+Groups with fewer than 50 positives in the test slice (asian (8), hispanic (45), missing (37), other (28)) have no per-group interval here, and their ROC-AUC and recall can swing widely between tracks on a handful of patients; do not read a difference there as real.
+
+Full-feature track in detail:
+
+By race group (test slice, threshold 0.143; a group needs 5 positives and negatives before its rates are compared):
+
+| Group | Encounters | Positives | Observed rate | Mean predicted | Flagged | Recall | FPR | ROC-AUC | Enough data |
+|---|---|---|---|---|---|---|---|---|---|
+| african_american | 3733 | 424 | 11.4% | 10.8% | 21.2% | 0.403 | 0.187 | 0.676 | yes |
+| asian | 107 | 8 | 7.5% | 8.1% | 3.7% | 0.000 | 0.040 | 0.489 | yes |
+| caucasian | 14891 | 1657 | 11.1% | 11.4% | 22.8% | 0.418 | 0.204 | 0.670 | yes |
+| hispanic | 416 | 45 | 10.8% | 10.2% | 21.1% | 0.467 | 0.181 | 0.702 | yes |
+| missing | 473 | 37 | 7.8% | 8.0% | 8.9% | 0.216 | 0.078 | 0.643 | yes |
+| other | 266 | 28 | 10.5% | 9.0% | 14.3% | 0.429 | 0.109 | 0.806 | yes |
+
+By sex (test slice, threshold 0.143; a group needs 5 positives and negatives before its rates are compared):
+
+| Group | Encounters | Positives | Observed rate | Mean predicted | Flagged | Recall | FPR | ROC-AUC | Enough data |
+|---|---|---|---|---|---|---|---|---|---|
+| female | 10771 | 1205 | 11.2% | 11.2% | 22.5% | 0.420 | 0.200 | 0.682 | yes |
+| male | 9115 | 994 | 10.9% | 11.0% | 21.3% | 0.401 | 0.190 | 0.662 | yes |
+
+## Leakage checks
+
+Each check is computed by the run (numbers below come from [uci-diabetes.json](uci-diabetes.json)) or tested on synthetic data in `backend/tests/test_benchmark_uci.py`.
+
+| Check | Result |
+|---|---|
+| Patients in more than one of train, calibration, test | 0 |
+| Both tracks score the same test encounters | yes |
+| First-encounter cohort has the same test patients | yes |
+| Tuning used exactly the training slice's rows | yes (69,548) |
+| Patients in more than one tuning fold | 0 |
+| Calibration method and threshold chosen on | the calibration slice |
+| Test slice reads per track | one (every candidate is scored once; nothing is chosen from those scores) |
+| First encounters with any history value above 0 | 0 |
+
+What each check guards against:
+
+- History features (`prior_encounters`, `prior_readmit_30d`, `prior_days_in_hospital`) are built per patient from rows with a strictly lower `encounter_id`, compared as integers. Tests rebuild them by brute force, change a later encounter and the row's own label and check that nothing earlier moves, and shuffle the file's row order.
+- `prior_readmit_30d` counts earlier encounters labelled `<30`. If `encounter_id` follows time, the readmission an earlier label records happened no later than this admission, so the count is known when this stay ends. The dataset does not say ids follow time, so the run checks it:
+  - among patients with more than one encounter (16,341), 98.5% of encounters followed by another carry a readmission label (`<30` or `>30`), against 33.5% of last encounters;
+  - 98.1% of encounters that follow a `<30` encounter count at least one inpatient visit in the year before admission (`number_inpatient`), against 61.4% when the order is reversed.
+  Both fit ids that rise with time. They do not prove it for every patient.
+- Every split, fold and bootstrap is by patient, so encounters of one patient never sit on both sides.
+- Groupings (discharge, admission source, ICD-9) are fixed in code before any fit; there is no target encoding and no statistic computed across slices. Rows discharged as expired or to hospice are dropped, so `discharge_*` cannot encode death; disposition is recorded at discharge, the prediction point.
+
+Single features on the training slice (ROC-AUC of the feature alone; a lone feature near or above the full model would point at a leak):
+
+| Feature | ROC-AUC alone |
+|---|---|
+| `n_inpatient_prior_year` | 0.606 |
+| `prior_days_in_hospital` | 0.592 |
+| `prior_encounters` | 0.592 |
+| `discharge_home` | 0.565 |
+| `prior_readmit_30d` | 0.560 |
+| `time_in_hospital` | 0.546 |
+| `n_diagnoses` | 0.543 |
+| `n_active_meds` | 0.540 |
+
+Any single feature above 0.70: no.
+
+## Sensitivity: first encounter per patient
+
+The introductory paper keeps one encounter per patient. Same pipeline, first encounter (lowest `encounter_id`, assuming ids rise with time; see the leakage checks) of each patient: 69,987 rows, positive rate 9.0%. The history features are all zero here, by construction. The full-feature track reuses the settings tuned on the all-encounters training slice, which holds the same patients.
+
+Pipeline-compatible track:
 
 | Model | ROC-AUC | PR-AUC | F1 at chosen threshold | Threshold | Precision | Recall | Brier |
 |---|---|---|---|---|---|---|---|
@@ -119,6 +285,16 @@ The introductory paper keeps one encounter per patient. Same pipeline, first enc
 | ensemble (XGBoost + LightGBM), uncalibrated | 0.604 | 0.131 | 0.189 | 0.498 | 0.115 | 0.539 | 0.232 |
 | selected: ensemble (XGBoost + LightGBM) + sigmoid calibration | 0.604 | 0.131 | 0.189 | 0.087 | 0.115 | 0.538 | 0.079 |
 
+Full-feature track:
+
+| Model | ROC-AUC | PR-AUC | F1 at chosen threshold | Threshold | Precision | Recall | Brier |
+|---|---|---|---|---|---|---|---|
+| logistic regression, uncalibrated | 0.638 | 0.161 | 0.217 | 0.112 | 0.154 | 0.365 | 0.078 |
+| XGBoost, uncalibrated | 0.647 | 0.170 | 0.218 | 0.576 | 0.167 | 0.316 | 0.217 |
+| LightGBM, uncalibrated | 0.648 | 0.172 | 0.225 | 0.529 | 0.150 | 0.446 | 0.215 |
+| ensemble (XGBoost + LightGBM), uncalibrated | 0.648 | 0.173 | 0.220 | 0.568 | 0.166 | 0.328 | 0.215 |
+| selected: ensemble (XGBoost + LightGBM) + sigmoid calibration | 0.648 | 0.173 | 0.220 | 0.118 | 0.166 | 0.328 | 0.077 |
+
 ## Comparison with published work
 
 - [Strack et al., 2014, BioMed Research International (the dataset's introductory paper)](https://doi.org/10.1155/2014/781670): Inferential logistic regression on the first encounter per patient after removing discharges to hospice or death (69,984 encounters). It reports coefficients and adjusted readmission rates, no ROC-AUC.
@@ -126,9 +302,11 @@ The introductory paper keeps one encounter per patient. Same pipeline, first enc
 - [Emi-Johnson and Nkrumah, 2025, Cureus 17(4):e82437](https://doi.org/10.7759/cureus.82437): Test ROC-AUC 0.579 (neural network) to 0.667 (XGBoost), logistic regression 0.642, on 101,766 records with a stratified 80/20 split, not described as patient-level.
 - [Sarthak, Shukla and Tripathi, 2020, arXiv:2002.11215 (EmbPred30)](https://arxiv.org/abs/2002.11215): AUROC 0.974 on data from the same 130 hospitals. The abstract does not describe how the data were split or whether a patient's encounters could fall on both sides.
 
-Our test ROC-AUC is 0.635 to 0.641 across the four candidates (selected model 0.641; 0.604 on the first-encounter cohort). That is inside the range the two predictive papers above report for 30-day readmission on this dataset (0.579 to 0.667), with a split that keeps every patient in one slice and no resampling. The records hold what a hospital stay records; much of what drives a readmission (support at home, follow-up care, what happens after discharge) is not in them, which is consistent with modest discrimination. We did not reproduce any of these papers, and their features and cohorts differ from ours, so this compares ranges, not a ranking. Results far above that range, such as the 0.974 AUROC in the arXiv preprint, come without a described split. A patient's encounters on both sides of a split, or resampling before splitting, can inflate scores in general; we have not checked that work and do not claim either happened there.
+Our pipeline-compatible test ROC-AUC is 0.635 to 0.641 across the four candidates (selected model 0.641; 0.604 on the first-encounter cohort). That is inside the range the two predictive papers above report for 30-day readmission on this dataset (0.579 to 0.667), with a split that keeps every patient in one slice and no resampling. The full-feature track scores 0.657 to 0.676 (selected model 0.673), reaching past the top of that range. The records hold what a hospital stay records; much of what drives a readmission (support at home, follow-up care, what happens after discharge) is not in them, which is consistent with modest discrimination. We did not reproduce any of these papers, and their features and cohorts differ from ours, so this compares ranges, not a ranking. Results far above that range, such as the 0.974 AUROC in the arXiv preprint, come without a described split. A patient's encounters on both sides of a split, or resampling before splitting, can inflate scores in general; we have not checked that work and do not claim either happened there.
 
 ## Column mapping
+
+### Pipeline-compatible track
 
 Closest equivalent of each requested column in the live pipeline (`app.ml.train.FEATURE_COLS`). `(none)` means the live pipeline has no such feature and it is added for the benchmark only.
 
@@ -164,19 +342,84 @@ Live pipeline features with no equivalent here (left out, not imputed):
 | `avg_response_latency` | No reminder or response data. |
 | `avg_sbp, avg_hr` | No vital signs in the data. |
 
-Dataset columns not used:
+Dataset columns the pipeline-compatible track does not use:
 
 | Column | Why |
 |---|---|
-| `encounter_id` | Row key only. |
+| `encounter_id` | Row key only (the full track orders a patient's encounters by it). |
 | `weight` | About 97% missing. |
 | `payer_code` | About 40% missing; not requested. |
 | `medical_specialty` | About half missing; not requested. |
-| `admission_source_id` | Not requested; kept the feature set to the listed columns. |
-| `time_in_hospital, num_procedures` | Not requested; no equivalent in the live pipeline. |
-| `diag_1, diag_2, diag_3` | ICD-9 codes; the live pipeline uses a diagnosis count only. |
-| `max_glu_serum` | Not requested; about 95% not measured. |
+| `admission_source_id` | Not requested; kept the feature set to the listed columns. Used by the full track. |
+| `time_in_hospital, num_procedures` | Not requested; no equivalent in the live pipeline. The full track uses time_in_hospital. |
+| `diag_1, diag_2, diag_3` | ICD-9 codes; the live pipeline uses a diagnosis count only. Grouped in the full track. |
+| `max_glu_serum` | Not requested; about 95% not measured. Used by the full track. |
 | `22 other drug columns (metformin ... metformin-pioglitazone)` | Covered in summary by `diabetes_med` and `diabetes_med_change`; not requested one by one. |
+
+### Full-feature track
+
+All 26 pipeline-compatible features plus 37 more (63 in all), from the predictors the dataset's introductory paper adjusts for and the rest of the requested list:
+
+| Dataset column | Feature(s) |
+|---|---|
+| `discharge_disposition_id` | One-hot `discharge_*`, seven groups (table below). Recorded at discharge, the prediction point. |
+| `admission_source_id` | One-hot `source_*`, four groups (table below). |
+| `admission_type_id` | Same `admission_*` one-hot as the pipeline-compatible track. |
+| `time_in_hospital` | `time_in_hospital`: days from admission to discharge (1 to 14). |
+| `diag_1` | One-hot `dx1_*`: the primary diagnosis in one of the nine ICD-9 groups below; `?` is all zeros. |
+| `diag_2, diag_3` | `dx_secondary_*`: how many of the two secondary diagnoses (0 to 2) fall in each group. |
+| (earlier encounters) | `prior_encounters`, `prior_readmit_30d`, `prior_days_in_hospital`: the patient's encounters in this cohort with a lower `encounter_id`, their number, how many were labelled `<30`, and their summed `time_in_hospital`. See the leakage checks. |
+| (23 drug columns) | `n_meds_changed`: how many of the 23 drug columns are `Up` or `Down`. |
+| `A1Cresult` | Same `a1c_*` one-hot as the pipeline-compatible track. |
+| `max_glu_serum` | One-hot `glu_norm`, `glu_gt200`, `glu_gt300`; `None` (not measured) is all zeros. |
+| `insulin` | Same `insulin_prescribed`, `insulin_up`, `insulin_down` as the pipeline-compatible track. |
+| `num_medications` | Same `n_active_meds` as the pipeline-compatible track. |
+| `num_lab_procedures` | Same `n_lab_procedures` as the pipeline-compatible track. |
+
+Discharge disposition groups (`discharge_disposition_id`, codes from `IDS_mapping.csv`):
+
+| Feature | Codes |
+|---|---|
+| `discharge_home` | 1 Discharged to home |
+| `discharge_home_health` | 6 Home with home health service, 8 Home under care of a home IV provider |
+| `discharge_snf_or_icf` | 3 SNF, 4 ICF, 15 Medicare-approved swing bed, 24 Nursing facility certified under Medicaid only |
+| `discharge_rehab` | 22 Rehab facility or rehab unit of a hospital |
+| `discharge_other_inpatient_care` | 2 Another short-term hospital, 5 Another type of inpatient care institution, 9 Admitted as an inpatient to this hospital, 10 Neonate to another hospital, 23 Long-term care hospital, 27 Federal health care facility, 28 Psychiatric hospital or unit, 29 Critical access hospital, 30 Another type of health care institution |
+| `discharge_left_ama` | 7 Left against medical advice |
+| `discharge_other_or_unknown` | 12 Still patient or expected back for outpatient services, 16 and 17 Referred for outpatient services, 18 NULL, 25 Not mapped, 26 Unknown/Invalid |
+
+Admission source groups (`admission_source_id`):
+
+| Feature | Codes |
+|---|---|
+| `source_emergency_room` | 7 Emergency room |
+| `source_referral` | 1 Physician, 2 Clinic, 3 HMO referral |
+| `source_transfer` | 4 From a hospital, 5 From a SNF, 6 From another health care facility, 10 From a critical access hospital, 18 From another home health agency, 22 From hospital inpatient (same facility, separate claim), 25 From an ambulatory surgery center, 26 From hospice |
+| `source_other_or_unknown` | 8 Court or law enforcement, 11 to 14 and 23, 24 birth codes, 9 and 15 Not available, 17 NULL, 19 Readmission to same home health agency, 20 Not mapped, 21 Unknown/Invalid |
+
+ICD-9 groups for `diag_1`, `diag_2`, `diag_3`: Table 2 of [Strack et al., 2014](https://doi.org/10.1155/2014/781670), which folds groups under 3.5% of encounters into other. Decimals are ignored except that every 250.xx code is diabetes.
+
+| Group | ICD-9 codes |
+|---|---|
+| circulatory | 390-459, 785 |
+| respiratory | 460-519, 786 |
+| digestive | 520-579, 787 |
+| diabetes | 250.xx |
+| injury | 800-999 |
+| musculoskeletal | 710-739 |
+| genitourinary | 580-629, 788 |
+| neoplasms | 140-239 |
+| other | every other code, including all V (supplementary) and E (external cause) codes |
+
+Columns the full track still leaves out:
+
+| Column | Why |
+|---|---|
+| `weight` | About 97% missing. |
+| `payer_code` | About 40% missing; not in the requested list. |
+| `medical_specialty` | About half missing; not in the requested list. |
+| `num_procedures` | Not in the requested list. |
+| `the 23 drug columns one by one` | Summarised by `n_meds_changed`, `diabetes_med`, `diabetes_med_change` and the insulin features. |
 
 ## Limits
 
@@ -184,5 +427,6 @@ Dataset columns not used:
 - One dataset and one random patient split. The interval above covers resampling of test patients, not a different split; candidates whose ROC-AUC differs by less than that interval's width are not told apart.
 - No dates in the data, so the split is random by patient, not by time; the live pipeline's time-ordered split is stricter.
 - Race is a model input here because it was requested; using race in a clinical model is contested. Rates by group are reported above.
-- Only the requested columns are used. Diagnosis codes, length of stay, admission source and the single drug columns are left out, so these numbers may not be the best this dataset allows.
+- The pipeline-compatible track uses only the requested live-equivalent columns. The full-feature track adds the dataset's documented predictors but still leaves out medical specialty, payer, procedures and the single drug columns, and its search covered a small fixed grid; neither track is the best this dataset allows.
+- The history features assume `encounter_id` rises with time. The checks above fit that, but the dataset does not state it.
 - The live demo model is unchanged; nothing here is used to train or serve it.

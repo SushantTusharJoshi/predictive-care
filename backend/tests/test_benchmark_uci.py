@@ -15,6 +15,7 @@ DRUGS = ["metformin", "repaglinide", "nateglinide", "chlorpropamide", "glimepiri
          "glyburide", "tolbutamide", "pioglitazone", "rosiglitazone", "acarbose", "miglitol", "troglitazone",
          "tolazamide", "examide", "citoglipton", "insulin", "glyburide-metformin", "glipizide-metformin",
          "glimepiride-pioglitazone", "metformin-rosiglitazone", "metformin-pioglitazone"]
+DIAGS = ["250.83", "428", "786", "V57", "E909", "?", "715", "599", "162", "820", "574", "38"]
 
 
 def synthetic_raw(n_patients: int = 1500, seed: int = 3) -> pd.DataFrame:
@@ -36,7 +37,7 @@ def synthetic_raw(n_patients: int = 1500, seed: int = 3) -> pd.DataFrame:
         "weight": "?",
         "admission_type_id": rng.choice(["1", "2", "3", "5", "6", "7", "8"], n),
         "discharge_disposition_id": rng.choice(["1", "3", "6", "11", "13"], n, p=[0.6, 0.2, 0.16, 0.02, 0.02]),
-        "admission_source_id": "7",
+        "admission_source_id": rng.choice(["7", "1", "4", "17", "2", "6"], n),
         "time_in_hospital": rng.integers(1, 15, n).astype(str),
         "payer_code": "?", "medical_specialty": "?",
         "num_lab_procedures": rng.integers(1, 100, n).astype(str),
@@ -45,13 +46,14 @@ def synthetic_raw(n_patients: int = 1500, seed: int = 3) -> pd.DataFrame:
         "number_outpatient": rng.poisson(0.4, n).astype(str),
         "number_emergency": rng.poisson(0.2, n).astype(str),
         "number_inpatient": inpatient.astype(str),
-        "diag_1": "250.83", "diag_2": "?", "diag_3": "?",
+        "diag_1": rng.choice(DIAGS, n), "diag_2": rng.choice(DIAGS, n), "diag_3": rng.choice(DIAGS, n),
         "number_diagnoses": rng.integers(1, 17, n).astype(str),
-        "max_glu_serum": "None",
+        "max_glu_serum": rng.choice(["None", "Norm", ">200", ">300"], n, p=[0.85, 0.05, 0.05, 0.05]),
         "A1Cresult": rng.choice(["None", "Norm", ">7", ">8"], n),
     })
     for d in DRUGS:
-        raw[d] = rng.choice(["No", "Steady", "Up", "Down"], n) if d == "insulin" else "No"
+        raw[d] = (rng.choice(["No", "Steady", "Up", "Down"], n) if d in ("insulin", "metformin", "glipizide")
+                  else "No")
     raw["change"] = rng.choice(["No", "Ch"], n)
     raw["diabetesMed"] = rng.choice(["Yes", "No"], n)
     raw["readmitted"] = readmitted
@@ -64,11 +66,23 @@ def mapped():
 
 
 @pytest.fixture(scope="module")
-def metrics(mapped):
+def tuned_on():
+    """Every frame pipeline.tune is handed during the run_tracks fixture."""
+    return []
+
+
+@pytest.fixture(scope="module")
+def metrics(mapped, tuned_on):
     df, info = mapped
-    main = pipeline.run(df, info, cohort="all encounters")
-    first = pipeline.run(uci.first_encounters(df), info, cohort="first encounter per patient")
-    return {"dataset": report.dataset_block(), "main": main, "first_encounter": first}
+    real_tune = pipeline.tune
+
+    def spy(train, *a, **k):
+        tuned_on.append(train.copy())
+        return real_tune(train, *a, **k)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(pipeline, "tune", spy)
+        tracks = pipeline.run_tracks(df, info, n_configs=2, folds=3)
+    return {"dataset": report.dataset_block(), **tracks}
 
 
 class TestMapping:
@@ -194,9 +208,16 @@ class TestPipelineAndReport:
         for text in ("CC BY 4.0", "https://doi.org/10.24432/C5230J", uci.ARCHIVE_SHA256, report.STATEMENT,
                      "ROC-AUC", "PR-AUC", "F1 at chosen threshold", "Brier", "Reliability", "ECE",
                      "## Comparison with published work", "## Column mapping", "no equivalent",
-                     f"{metrics['main']['data']['rows_used']:,}", "patient_nbr"):
+                     f"{metrics['main']['data']['rows_used']:,}", "patient_nbr",
+                     "## Both tracks side by side", "## Full-feature track", "## Leakage checks",
+                     "### Hyperparameters (training slice only)", "### Rates by group, both tracks",
+                     "https://doi.org/10.1155/2014/781670", "390-459, 785", "paired bootstrap",
+                     metrics["comparison"]["test_ids_sha256_16"]):
             assert text in md, text
         assert f"{res['test']['roc_auc']:.3f}" in md
+        assert f"{metrics['full']['result']['test']['roc_auc']:.3f}" in md
+        for c in uci.FULL_EXTRA_COLS:
+            assert c in md or c.rsplit("_", 1)[0] in md, c
         for _, url, _ in report.PUBLISHED:
             assert url.startswith("https://") and url in md
         assert chr(0x2014) not in md                          # no em dashes
@@ -204,6 +225,208 @@ class TestPipelineAndReport:
     def test_metrics_are_json(self, metrics):
         back = json.loads(json.dumps(metrics))
         assert back["main"]["result"]["selected"] in back["main"]["result"]["candidates"]
+
+
+def _raw_row(**values) -> pd.DataFrame:
+    raw = synthetic_raw(5).iloc[:1].copy()
+    raw["discharge_disposition_id"], raw["gender"] = "1", "Female"
+    for k, v in values.items():
+        raw[k] = v
+    return raw
+
+
+class TestFullFeatures:
+    def test_full_features_extend_the_pipeline_ones(self, mapped):
+        df, _ = mapped
+        assert uci.FULL_FEATURE_COLS[:len(uci.FEATURE_COLS)] == uci.FEATURE_COLS
+        assert len(set(uci.FULL_FEATURE_COLS)) == len(uci.FULL_FEATURE_COLS)
+        assert set(uci.FULL_FEATURE_COLS) <= set(df.columns)
+        keys = {"race_group", "sex", "patient_id", "encounter_id", uci.LABEL, "readmit_any"}
+        assert not set(uci.FULL_FEATURE_COLS) & keys
+        assert df[uci.FULL_FEATURE_COLS].notna().all().all()
+
+    @pytest.mark.parametrize("code,group", [
+        ("390", "circulatory"), ("459.9", "circulatory"), ("785", "circulatory"), ("428", "circulatory"),
+        ("460", "respiratory"), ("786.05", "respiratory"), ("519", "respiratory"),
+        ("520", "digestive"), ("787", "digestive"), ("579", "digestive"),
+        ("250", "diabetes"), ("250.83", "diabetes"), ("249", "other"), ("251", "other"),
+        ("800", "injury"), ("999", "injury"), ("710", "musculoskeletal"), ("739", "musculoskeletal"),
+        ("580", "genitourinary"), ("629", "genitourinary"), ("788", "genitourinary"),
+        ("140", "neoplasms"), ("239", "neoplasms"), ("240", "other"), ("38", "other"), ("789", "other"),
+        ("V57", "other"), ("V45.81", "other"), ("E909", "other"), ("?", None)])
+    def test_icd9_groups_follow_strack_table_2(self, code, group):
+        assert uci.icd9_group(code) == group
+
+    @pytest.mark.parametrize("bad", ["428x", "", "V5", "E90", "1234", "Q12"])
+    def test_unknown_icd9_format_is_refused(self, bad):
+        with pytest.raises(ValueError, match="ICD-9"):
+            uci.icd9_group(bad)
+
+    def test_known_full_values(self):
+        raw = _raw_row(discharge_disposition_id="22", admission_source_id="4", time_in_hospital="9",
+                       diag_1="428", diag_2="250.01", diag_3="428.2", max_glu_serum=">300",
+                       metformin="Up", glipizide="Down", insulin="Steady")
+        row = uci.map_frame(raw)[0].iloc[0]
+        assert row.discharge_rehab == 1 and row.discharge_home == 0
+        assert row.source_transfer == 1 and row.source_emergency_room == 0
+        assert row.time_in_hospital == 9
+        assert row.dx1_circulatory == 1 and row.dx1_diabetes == 0
+        assert (row.dx_secondary_circulatory, row.dx_secondary_diabetes, row.dx_secondary_other) == (1, 1, 0)
+        assert (row.glu_gt300, row.glu_gt200, row.glu_norm) == (1, 0, 0)
+        assert row.n_meds_changed == 2
+
+    def test_not_measured_and_missing_are_all_zero(self):
+        row = uci.map_frame(_raw_row(max_glu_serum="None", diag_1="?", diag_2="?", diag_3="?"))[0].iloc[0]
+        assert row[[f"glu_{v}" for v in ("norm", "gt200", "gt300")]].sum() == 0
+        assert row[[c for c in uci.FULL_EXTRA_COLS if c.startswith("dx")]].sum() == 0
+
+    def test_every_code_in_ids_mapping_is_grouped(self):
+        discharge = {str(i) for i in range(1, 31)}           # IDS_mapping.csv lists 1 to 30
+        assert set(uci.DISCHARGE) | uci.EXCLUDED_DISCHARGE_IDS == discharge
+        assert not set(uci.DISCHARGE) & uci.EXCLUDED_DISCHARGE_IDS
+        source = {str(i) for i in range(1, 27)} - {"16"}     # 16 is not in the file's mapping
+        assert set(uci.ADMISSION_SOURCE) == source
+        assert set(uci.DISCHARGE.values()) == set(uci.DISCHARGE_GROUPS)
+        assert set(uci.ADMISSION_SOURCE.values()) == set(uci.ADMISSION_SOURCE_GROUPS)
+
+    @pytest.mark.parametrize("col,value", [("discharge_disposition_id", "99"), ("admission_source_id", "16"),
+                                           ("max_glu_serum", ">400"), ("metformin", "Maybe"), ("diag_2", "abc")])
+    def test_unknown_values_are_refused(self, col, value):
+        with pytest.raises(ValueError):
+            uci.map_frame(_raw_row(**{col: value}))
+
+
+def _brute_force_history(df: pd.DataFrame) -> pd.DataFrame:
+    rows = []
+    for _, r in df.iterrows():
+        earlier = df[(df.patient_id == r.patient_id) & (df.encounter_id.astype(int) < int(r.encounter_id))]
+        rows.append([len(earlier), int(earlier[uci.LABEL].sum()), int(earlier.time_in_hospital.sum())])
+    return pd.DataFrame(rows, columns=uci.HISTORY_COLS, index=df.index)
+
+
+@pytest.fixture(scope="module")
+def small():
+    """Few patients with repeat stays, rows shuffled so file order is not encounter order."""
+    return synthetic_raw(150, seed=11).sample(frac=1, random_state=4).reset_index(drop=True)
+
+
+class TestHistoryNoLeakage:
+    """History features use only the same patient's earlier encounters: never later ones, never the row's own label."""
+
+    def test_matches_a_brute_force_rebuild_from_earlier_encounters(self, small):
+        df = uci.map_frame(small)[0]
+        assert (df.prior_encounters > 0).any() and (df.prior_readmit_30d > 0).any()
+        pd.testing.assert_frame_equal(df[uci.HISTORY_COLS], _brute_force_history(df), check_dtype=False)
+
+    def test_later_encounters_and_own_label_do_not_move_history(self, small):
+        base = uci.map_frame(small)[0].set_index("encounter_id")[uci.HISTORY_COLS]
+        rng = np.random.default_rng(0)
+        for i in rng.choice(len(small), 25, replace=False):
+            raw = small.copy()
+            enc, pid = int(raw.at[i, "encounter_id"]), raw.at[i, "patient_nbr"]
+            raw.at[i, "readmitted"] = "NO" if raw.at[i, "readmitted"] == "<30" else "<30"
+            raw.at[i, "time_in_hospital"] = "14" if raw.at[i, "time_in_hospital"] != "14" else "1"
+            later = raw.iloc[[i]].assign(encounter_id=str(10**7 + i), readmitted="<30")   # a new, later stay
+            after = uci.map_frame(pd.concat([raw, later], ignore_index=True))[0].set_index("encounter_id")
+            after = after.loc[base.index, uci.HISTORY_COLS]
+            moved = (after != base).any(axis=1)
+            same_patient_later = (small.set_index("encounter_id").patient_nbr.loc[base.index] == pid) & \
+                (base.index.astype(int) > enc)
+            assert not (moved & ~same_patient_later).any(), "history moved for a row that is not later"
+            assert not moved.loc[str(enc)], "a row's own label or stay changed its own history"
+
+    def test_ids_are_compared_as_numbers(self):
+        raw = pd.concat([_raw_row(encounter_id="1000", readmitted="NO"), _raw_row(encounter_id="999", readmitted="<30")],
+                        ignore_index=True)
+        raw["patient_nbr"] = "7"
+        df = uci.map_frame(raw)[0].set_index("encounter_id")
+        assert df.loc["999", "prior_encounters"] == 0
+        assert (df.loc["1000", "prior_encounters"], df.loc["1000", "prior_readmit_30d"]) == (1, 1)
+
+    def test_row_order_does_not_matter(self, small):
+        a = uci.map_frame(small)[0].set_index("encounter_id")[uci.HISTORY_COLS]
+        b = uci.map_frame(small.iloc[::-1])[0].set_index("encounter_id")[uci.HISTORY_COLS]
+        pd.testing.assert_frame_equal(a.sort_index(), b.sort_index())
+
+    def test_duplicate_encounter_ids_are_refused(self):
+        raw = pd.concat([_raw_row(encounter_id="5"), _raw_row(encounter_id="5")], ignore_index=True)
+        with pytest.raises(ValueError, match="encounter_id"):
+            uci.map_frame(raw)
+
+    def test_first_encounters_have_no_history(self, mapped):
+        first = uci.first_encounters(mapped[0])
+        assert (first[uci.HISTORY_COLS] == 0).all().all()
+
+
+class TestTuning:
+    def test_tuning_sees_only_the_training_slice(self, mapped, metrics, tuned_on):
+        df, _ = mapped
+        train, cal, test = pipeline.patient_split(df)
+        assert len(tuned_on) == 1
+        seen = tuned_on[0]
+        assert sorted(seen.encounter_id) == sorted(train.encounter_id)
+        assert not set(seen.patient_id) & (set(cal.patient_id) | set(test.patient_id))
+        assert metrics["full"]["tuning"]["rows"] == metrics["full"]["split"]["train"]["rows"]
+
+    def test_folds_keep_each_patient_in_one_fold(self, mapped):
+        train = pipeline.patient_split(mapped[0])[0]
+        folds = pipeline.grouped_folds(train, uci.LABEL, 3)
+        pid = train.patient_id.to_numpy()
+        for a, b in folds:
+            assert not set(pid[a]) & set(pid[b])
+        assert sorted(np.concatenate([b for _, b in folds]).tolist()) == list(range(len(train)))
+
+    def test_live_settings_come_first_and_match_fit_candidates(self, mapped):
+        for algorithm in ("logreg", "xgboost", "lightgbm"):
+            configs = pipeline._configs(algorithm, 5)
+            assert configs[0] == pipeline.LIVE_SETTINGS[algorithm]
+            assert len(configs) == len({json.dumps(c, sort_keys=True) for c in configs})
+        df = mapped[0]
+        X, y = df[uci.FEATURE_COLS].astype(float), df[uci.LABEL]
+        live = tr.fit_candidates(X, y)
+        ours = pipeline.fit_tuned(pipeline.LIVE_SETTINGS)(X, y)
+        for name in ("logreg", "xgboost", "lightgbm", "ensemble"):     # same settings, same scores
+            np.testing.assert_allclose(ours[name].raw_proba(X), live[name].raw_proba(X), rtol=1e-6)
+
+
+class TestTracks:
+    def test_both_tracks_score_the_same_test_patients(self, metrics):
+        c = metrics["comparison"]
+        assert c["same_test_encounters"] and c["test_encounters"] == metrics["main"]["split"]["test"]["rows"]
+        assert metrics["full"]["split"]["test"] == metrics["main"]["split"]["test"]
+        assert metrics["full_first_encounter"]["split"]["test"] == metrics["first_encounter"]["split"]["test"]
+
+    def test_full_track_uses_the_full_feature_list(self, metrics):
+        assert metrics["full"]["feature_cols"] == uci.FULL_FEATURE_COLS
+        assert metrics["main"]["feature_cols"] == uci.FEATURE_COLS
+        assert metrics["full"]["result"]["test"]["roc_auc"] > 0.6
+
+    def test_leakage_checks_pass_on_synthetic_data(self, metrics):
+        lk = metrics["leakage"]
+        assert lk["patients_in_two_slices"] == 0 and lk["patients_in_two_tuning_folds"] == 0
+        assert lk["first_encounter_test_patients_same"] and lk["tuning_rows_equal_train_rows"]
+        assert lk["first_encounters_with_history"] == 0
+        assert {r["feature"] for r in lk["single_feature_screen"]["top"]} <= set(uci.FULL_FEATURE_COLS)
+
+    def test_paired_bootstrap(self):
+        rng = np.random.default_rng(1)
+        y = rng.integers(0, 2, 400)
+        pid = np.repeat(np.arange(200), 2)
+        p = rng.random(400)
+        same = pipeline.paired_bootstrap(pid, y, p, p, rounds=50)
+        assert same["roc_auc_diff_95"] == [0.0, 0.0] and same["pr_auc_diff_95"] == [0.0, 0.0]
+        better = pipeline.paired_bootstrap(pid, y, p, y + 0.1 * p, rounds=50)
+        assert better["roc_auc_diff_95"][0] > 0
+
+    def test_chronology_check_tells_order_from_reversed(self):
+        rows = []
+        for pid in range(300):      # three stays in time order: <30, <30, then no readmission
+            for k, (y, inpatient_before) in enumerate([(1, 0), (1, 1), (0, 1)]):
+                rows.append({"patient_id": str(pid), "encounter_id": str(3 * pid + k), uci.LABEL: y,
+                             "readmit_any": y, "n_inpatient_prior_year": inpatient_before})
+        ch = pipeline.chronology_check(pd.DataFrame(rows))
+        assert ch["non_last_with_readmission_label"] == 1 and ch["last_with_readmission_label"] == 0
+        assert ch["after_lt30_with_prior_inpatient"] == 1 and ch["after_lt30_with_prior_inpatient_reversed"] == 0
 
 
 class TestFetch:
