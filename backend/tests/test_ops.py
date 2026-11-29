@@ -279,6 +279,13 @@ class TestStorage:
         assert out["wal_mb"] is None and "pg_ls_waldir" in out["wal_reason"]
         assert out["estimated_used_mb"] == 4600.0 and out["percent"] == 92.0 and out["status"] == "alert"
 
+    def test_wal_sum_as_decimal(self):
+        # Postgres returns sum() of a bigint column as numeric, which the driver gives as Decimal
+        from decimal import Decimal
+
+        out = drift.storage_report(5000, _fake_engine(2572 * drift.MB, Decimal(1008 * drift.MB)))
+        assert (out["wal_mb"], out["estimated_used_mb"], out["status"]) == (1008.0, 3580.0, "ok")
+
     def test_empty_wal_dir_is_zero(self):
         assert drift.storage_report(5000, _fake_engine(100 * drift.MB, None))["wal_mb"] == 0.0
 

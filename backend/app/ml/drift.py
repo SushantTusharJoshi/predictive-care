@@ -158,7 +158,7 @@ def storage_report(limit_mb: int, engine=None) -> dict:
     try:
         with engine.connect() as conn:  # own connection: a refused call aborts its transaction
             wal_bytes = conn.execute(text("SELECT coalesce(sum(size), 0) FROM pg_ls_waldir()")).scalar()
-        wal_mb = round((wal_bytes or 0) / MB, 1)
+        wal_mb = round(int(wal_bytes or 0) / MB, 1)   # sum() of bigint comes back as numeric (Decimal)
     except Exception as e:
         logger.warning("WAL size unavailable: %s", e)
         wal_reason = f"pg_ls_waldir() failed ({type(e).__name__}); the estimate excludes WAL"
