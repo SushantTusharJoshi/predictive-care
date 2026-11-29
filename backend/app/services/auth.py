@@ -118,16 +118,18 @@ ROLE_PERMISSIONS = {
                   "approve_recommendations", "view_shap", "view_trust_scores", "view_longitudinal",
                   "view_adherence", "view_reminders", "view_scheduling", "view_hitl", "view_ml_metrics",
                   "override_predictions", "create_patients", "record_responses", "create_recommendations",
-                  "classify_prescriptions", "confirm_care_team"],
+                  "classify_prescriptions", "confirm_care_team", "review_patient_prescriptions"],
     "nurse": ["view_patients", "search_patients", "view_clinical", "view_alerts", "view_adherence",
               "view_reminders", "view_scheduling", "view_hitl", "approve_recommendations", "record_responses"],
     # Pharmacy is shared: every patient's medications, refills and adherence, nothing clinical.
     "pharmacist": ["view_patients", "search_patients", "view_medications", "view_adherence", "view_reminders",
-                   "view_refills", "view_inventory", "flag_refills", "classify_prescriptions"],
+                   "view_refills", "view_inventory", "flag_refills", "classify_prescriptions",
+                   "review_patient_prescriptions"],
     # Names, contact and scheduling for care-team patients; no clinical details.
     "coordinator": ["view_patients", "search_patients", "view_contact", "view_alerts", "view_scheduling",
                     "create_recommendations", "schedule_visits"],
-    "patient": ["view_own_record", "view_own_visits", "view_reminders", "view_adherence", "record_responses"],
+    "patient": ["view_own_record", "view_own_visits", "view_reminders", "view_adherence", "record_responses",
+                "submit_prescriptions"],
 }
 
 ALL_ROLES = list(ROLE_PERMISSIONS)
@@ -143,7 +145,8 @@ def roles_with(permission: str) -> list[str]:
 # Real AUTH_USERS keep their full role permissions either way.
 DEMO_DENIED = {"approve_recommendations", "override_predictions", "create_patients",
                "view_audit", "manage_users", "record_responses", "create_recommendations",
-               "flag_decisions", "flag_refills", "schedule_visits", "invite_staff", "confirm_care_team"}
+               "flag_decisions", "flag_refills", "schedule_visits", "invite_staff", "confirm_care_team",
+               "review_patient_prescriptions"}
 
 USERS = build_users()
 

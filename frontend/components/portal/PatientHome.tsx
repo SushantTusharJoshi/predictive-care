@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, isForbidden } from '../../lib/api';
 import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
+import PatientPrescriptions from './PatientPrescriptions';
 import { Alert, Badge, Button, ButtonLink, Card, EmptyState, Icon, Skeleton, Stack, type Tone } from '../ui';
 
 // A patient's own record. Reads only GET /patients/me: the server maps the login to one patient, so no other
@@ -195,6 +196,8 @@ export default function PatientHome() {
             </ul>
           )}
         </Card>
+
+        <PatientPrescriptions />
 
         <Card title="Upcoming visits">
           {visits.length === 0 ? (

@@ -946,3 +946,8 @@ app.include_router(care_team_requests_router)
 from app.routers.prescriptions import router as prescriptions_router  # noqa: E402
 
 app.include_router(prescriptions_router)
+
+# ━━━ Patient prescription uploads and the pharmacist's decision (app/routers/patient_prescriptions.py) ━━━
+from app.routers.patient_prescriptions import router as patient_prescriptions_router  # noqa: E402
+
+app.include_router(patient_prescriptions_router)

@@ -14,15 +14,29 @@ const RECORD = {
   ],
 };
 
+// Prescription photos this patient sent: one waiting, one confirmed (with its reminder times), one not accepted
+const UPLOADS = {
+  uploads: [
+    { id: 3, fields: { drug_name: 'atorvastatin', strength: '20 mg', dose: '1 tablet', frequency: 'once_daily' }, status: 'pending',
+      status_text: 'waiting for your pharmacist', reject_reason: null, reminder_times: [], created_at: '2026-11-29T09:12:00', decided_at: null },
+    { id: 2, fields: { drug_name: 'lisinopril', strength: '10 mg', dose: '1 tablet', frequency: 'twice_daily' }, status: 'confirmed',
+      status_text: 'confirmed', reject_reason: null, reminder_times: ['08:00', '20:00'], created_at: '2026-11-27T17:40:00', decided_at: '2026-11-28T10:05:00' },
+    { id: 1, fields: { drug_name: 'warfarin', strength: null, dose: null, frequency: null }, status: 'rejected', status_text: 'not accepted',
+      reject_reason: 'The photo is blurred. Please send a new photo in good light.', reminder_times: [], created_at: '2026-11-20T08:00:00', decided_at: '2026-11-20T11:30:00' },
+  ],
+};
+
 export const patient: Fixture = {
   role: 'patient',
   me: {
     username: 'patient2', role: 'patient', name: `${p.first_name} ${p.last_name}`, demo: false,
-    permissions: ['view_own_record', 'view_own_visits', 'view_reminders', 'view_adherence', 'record_responses'],
+    permissions: ['view_own_record', 'view_own_visits', 'view_reminders', 'view_adherence', 'record_responses',
+      'submit_prescriptions'],
     visibility: { scope: 'self', view: 'self', field_groups: ['adherence', 'basic', 'contact', 'identity', 'medications', 'record_id', 'visits'], deidentified: false },
   },
   routes: [
     { method: 'GET', path: '/patients/me', body: RECORD },
+    { method: 'GET', path: '/patients/me/prescriptions', body: UPLOADS },
     { method: 'GET', path: '/notifications/preferences', body: { appointment_emails: true, dose_emails: false } },
   ],
 };
