@@ -107,8 +107,9 @@ From `frontend/` (needs `npm ci` and `npx playwright install chromium` once; no 
 npm run e2e:audit
 ```
 
-When another checkout may be running the audit at the same time, set its own port (`E2E_PORT=3171 npm run e2e:audit`):
-a server already listening on the port (3100 by default) is reused, which would audit the other checkout's code.
+When another checkout may be running the audit at the same time, pick a port of your own
+(`E2E_PORT=3297 npm run e2e:audit`; the default is 3100). If the port is taken the run stops rather than audit a server
+that may be another checkout's code. To audit a server you started yourself, set `E2E_BASE_URL` instead.
 
 It builds the app, opens the 24 routes as their audit role at 375, 768 and 1280 px, then opens every route in
 `FORBIDDEN_ROUTES` (`e2e/rbac.ts`) as each role that may not use it. It prints the existing overview and a table of
