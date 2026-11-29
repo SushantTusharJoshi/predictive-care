@@ -11,15 +11,18 @@ for every run below: [runs-2026-11-28/](runs-2026-11-28/).
   worker thread. Same load afterwards: 157 requests per second, `/health` p95 25 ms. Regression test:
   [tests/test_login_event_loop.py](../../backend/tests/test_login_event_loop.py) (both tests fail on the old code).
 - Local breaking point (rate limits off, one uvicorn process as in the Procfile, 1,000-patient cohort): before the
-  fix, p95 crossed 2 s at 80 users (2.6 s at 90 requests per second; throughput flat at 75 to 90 from 5 users up).
+  fix, p95 crossed 2 s at 80 users (2.6 s at 90 requests per second; throughput flat at 69 to 90 from 5 users up).
   After the fix, the database pool is next: at 80 users all 30 connections (`DB_POOL_SIZE` 20 + `DB_MAX_OVERFLOW` 10)
   were checked out and p95 was 3.2 s. With a 60-connection pool, 80 users ran at 140 requests per second with p95
   1.05 s, and the limit moved to 160 users (p95 2.7 to 4.7 s).
-- No 5xx in any run, no connection leak: connections go back to the pool after each step, and none stays idle in
-  a transaction once the load stops.
+- No 5xx in any run, no connection leak: connections go back to the pool after each step; in the recovery step
+  "idle in transaction" fell from 52 to 5 (the state after the load stopped was checked by hand and is not in the
+  run JSON).
 - Rate limits: traffic spread over the demo accounts at a human pace got no 429 at all. Deliberate over-budget
-  traffic got 429s and no errors; the limiter keeps budgets, but every refused patient-data request still writes an
-  audit row, so it does not shed database load (see Rate limits).
+  traffic got 429s and no errors; the limiter keeps budgets, but in these runs every refused patient-data request
+  also wrote its own audit row, so it did not shed database load (see Rate limits). Since commit f0f6d29 a 429 adds
+  one to an aggregated audit row per identity, method, route template and minute instead, still one database write
+  each.
 - Production, capped at 20 requests per second for 5 minutes, read-only: 3,126 requests, 0 errors, 7 429s (all in
   the 20 per second step, on accounts past their own per-route budget), p95 0.49 to 0.79 s; the guard never tripped.
 
@@ -30,7 +33,7 @@ for every run below: [runs-2026-11-28/](runs-2026-11-28/).
 | Host | Apple silicon laptop, 14 cores, 24 GB. Shared: another workload used up to 11 cores during some runs (load average 4.7 to 15 during the steps, recorded per step as `load1`), so A/B pairs were run back to back |
 | Database | Postgres 16.14, throwaway cluster in the scratchpad on a private port, `max_connections=200`; stopped and deleted afterwards |
 | Data | `python -m app.data.ingest_synthea --fallback --max-patients 1000`, `python -m app.ml.train`, `python -m app.data.assign_care_teams`, `python -m app.data.seed_recommendations` (250 pending recommendations) |
-| API | `uvicorn app.main:app` (Procfile), one process, `RATE_LIMIT_TRUSTED_PROXIES=1` as in production; the harness plays the edge proxy and gives each virtual user its own `X-Forwarded-For` address |
+| API | `uvicorn app.main:app` (Procfile), one process, `RATE_LIMIT_TRUSTED_PROXIES=1`, the value the README recommends for Railway; the harness plays the edge proxy and gives each virtual user its own `X-Forwarded-For` address |
 | Unlimited runs | `RATELIMIT_ENABLED=false` (slowapi reads it from the environment and turns every limit off) |
 | Steps | Closed loop, no think time, 25 to 30 s per step; stop when p95 > 2 s or errors > 1% |
 
@@ -114,7 +117,7 @@ After the post-fix ramp to 160 users, 5 users again for 25 s: 153 requests per s
 (the first 5-user step after the fix: 157, 115 ms, 25 ms). Connections in "idle in transaction" fell from 52 to 5
 and the pool kept its open idle connections, as it should; memory stayed at 291 MB. The recovery step after the
 first (pre-fix) ramp read 38 requests per second, but the host's load average was 30 at that moment from the other
-workload, so that one is not a measurement of the API.
+workload (read by hand; that run's JSON has no load samples), so that one is not a measurement of the API.
 
 ## Rate limits
 
@@ -128,8 +131,11 @@ Server with the limits as shipped (PR #61), `RATE_LIMIT_TRUSTED_PROXIES=1`, the 
 
 - Legitimate spread traffic is not blocked: per-account keys work as intended (no shared budget across accounts,
   and the per-address login limit counted each user's own address).
-- The 429 path is cheap in CPU but not free in the database: the audit middleware writes one `access_rate_limited`
-  row for every refused patient-data request (12,103 rows in these two runs). At four users per account the refused
+- The 429 path is cheap in CPU but not free in the database: in these runs the audit middleware wrote one
+  `access_rate_limited` row for every refused patient-data request (12,103 rows in these two runs, counted in the
+  database, not in the run JSON). On main a 429 now adds one to `event_count` on one aggregated row per identity,
+  method, route template and minute ([audit_store.py](../../backend/app/data/audit_store.py)): bounded rows, but
+  still one database write per refused request. At four users per account the refused
   requests took the useful throughput from 145 to 77 per second. That is the HIPAA rule working as designed, not a
   defect; a flood from many accounts or addresses would need a limit at the edge (Railway or a CDN) in front of the
   API.

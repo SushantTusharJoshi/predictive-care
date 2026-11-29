@@ -29,7 +29,7 @@ flowchart LR
   PROV --> GR["guardrails.py<br/>ApplyGuardrail in and out"]
   GR --> CHK["narrative_checks.py<br/>SHAP direction and order, safety rules"]
   CHK -->|fails or outage| TPL["template narrative"]
-  CI["GitHub Actions<br/>lint, test, narrative-eval with llm-eval-kit"] -.gates.-> API
+  CI["GitHub Actions<br/>lint, tests, narrative-eval with llm-eval-kit"] -.gates.-> API
   API --> OPS["ops routes: drift, retrain<br/>machine token; PSI, verified hot-swap"]
   OPS --> TRAIN
 ```
@@ -44,9 +44,11 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
 - Versioned model files that the API refuses to load if their sha256 does not match.
 - SHAP explanations for every prediction, and LLM narratives that are shown only if they agree with that SHAP output.
 - A medication trust score and tiered reminders (15 minutes, 5 minutes, due, 10 minutes missed).
-- A clinician gate: the system recommends, a clinician approves on the Approvals page (the demo admin can approve; other demo accounts see the queue view-only).
-- Every access to patient data, allowed or refused, writes an audit_log row (patient, search, stats, prediction,
-  schedule and `/audit` routes), with an `outcome` field; enforced by tests.
+- A clinician gate: the system recommends, a physician or nurse on the patient's care team approves on the Approvals
+  page. The admin never approves or overrides; demo caregivers act with their full role unless `DEMO_READ_ONLY=true`.
+- Every access to patient data, allowed or refused, is counted in audit_log (patient, search, stats, prediction,
+  schedule, approvals, oversight, prescriptions and `/audit` routes), with an `outcome` field; refusals under a
+  flood share aggregated rows with a count. Enforced by tests.
 
 ---
 
@@ -144,11 +146,13 @@ mapping and sources: [docs/benchmark/uci-diabetes.md](docs/benchmark/uci-diabete
 
 ### Model lifecycle
 
-- Deploy: automatic after CI (lint, test, narrative-eval) passes on `main` (see [Deploy](#deploy)).
+- Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes
+  on a push to `main` (see [Deploy](#deploy)).
 - Drift: nightly check, PSI on every feature and every target's score, against a baseline built from the same
-  population the live check scores. Last run: status `ok`.
+  population the live check scores; results go to the Monitor workflow's job summary.
 - Retrain: weekly, and also when the drift check reports `drift`.
-- Clinician overrides: an evaluation feedback set only, never training labels, until there are at least 200.
+- Clinician overrides: an evaluation feedback set only, never training labels; at 200 they are only marked eligible
+  (see [Retraining](#retraining)).
 
 Details, limits and the reliability numbers: [model card](docs/model-card.md).
 
@@ -182,12 +186,19 @@ and Guardrails calls are implemented but unverified.
 
 ### Synthetic prescription images
 
-[data/prescriptions/](data/prescriptions/) holds labelled synthetic prescription images for a later Amazon Nova
-image classification eval, marked "SYNTHETIC - NOT A VALID PRESCRIPTION". The generator
+[data/prescriptions/](data/prescriptions/) holds labelled synthetic prescription images, marked "SYNTHETIC - NOT A
+VALID PRESCRIPTION". The generator
 ([backend/app/data/prescriptions/](backend/app/data/prescriptions/), Pillow) draws drugs, doses and patient pseudonyms from the
 app's synthetic catalogue and writes a ground-truth JSON per image plus `manifest.jsonl`, with four classes: `valid`,
 `needs_clarification`, `unsafe_dose`, `expired`. The full set is 60 images; 15 are committed to stay under 25 MB, and
 the fixed seed regenerates the rest.
+
+`POST /prescriptions/classify` (pharmacist and physician, permission `classify_prescriptions`, 20/minute) takes one
+PNG or JPEG of at most 5 MB, classifies it with a local trained reader plus deterministic rules
+([backend/app/ml/rx/](backend/app/ml/rx/), CPU only, no network) and never stores the image; the audit row holds
+the label, confidence, provider, byte count and format, never the image or the fields read from it. An Amazon Nova
+classifier is stubbed behind `RX_BEDROCK_MODEL_ID` but not wired yet, so the local reader always answers. Method,
+rules and held-out results: [docs/rx/](docs/rx/). The dose table is illustrative, not clinical guidance.
 
 ---
 
@@ -197,7 +208,8 @@ Design controls, not a compliance claim: a real deployment would also need a bus
 assessment and written policies.
 
 - Every access to patient data, allowed or refused, is in audit_log (user, role, patient, time, IP) on the
-  patient, search, stats, prediction, schedule and `/audit` routes, including the admin's own reads of `/audit`.
+  patient, search, stats, prediction, schedule, approvals, oversight, prescriptions and `/audit` routes, including
+  the admin's own reads of `/audit` (all paths in `PHI_PATHS`, [middleware/hipaa.py](backend/app/middleware/hipaa.py)).
   Routes log their successes, one row per request. A middleware in `main.py` records refused and failed attempts,
   with action `access_<outcome>` and `details.outcome` set to `unauthenticated` (401), `denied` (403), `not_found`
   (404), `invalid` (422), `rate_limited` (429), `rejected` (other 4xx) or `error` (5xx); successful `/audit` reads
@@ -232,12 +244,12 @@ assessment and written policies.
 
   | Role | Which patients | Sees | Can do (permissions) |
   |---|---|---|---|
-  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients` |
+  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions` |
   | nurse | care team | full clinical record (no model explanations) | `approve_recommendations`, `record_responses` |
-  | pharmacist | all (pharmacy is shared) | MRN, name, age, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact | `flag_refills` |
-  | coordinator | care team | MRN, name, contact (address, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits` |
-  | admin | all, de-identified | MRN, age, gender, insurance, archetype, risk probabilities, `/stats`, `/audit` | `flag_decisions`, `view_audit`; never approves, rejects or overrides |
-  | patient | own record only | own medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
+  | pharmacist | all (pharmacy is shared) | MRN, name, date of birth, age, gender, insurance, archetype, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact or predictions | `flag_refills`, `classify_prescriptions` |
+  | coordinator | care team | MRN, name, date of birth, age, gender, insurance, contact (address, phone, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits` |
+  | admin | all, de-identified | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities, `/stats`, `/audit` | `flag_decisions`, `view_audit`, `invite_staff`; never approves, rejects or overrides |
+  | patient | own record only | own MRN, name, contact, age, gender, insurance, medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
 
   Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
   the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
@@ -261,9 +273,11 @@ assessment and written policies.
 - Email is contact data in `patient_accounts` (unique, lowercased, `email_verified_at` empty until verified):
   visible to the care team, the coordinator and the patient, never to the admin or pharmacist. Demo patient
   emails use the reserved `example.test` domain.
-- Every write route needs an action permission as well as an allowed role; route role lists come from
-  `ROLE_PERMISSIONS` through `roles_with`. Demo accounts use synthetic data and act with their full role when listed
-  in `DEMO_FULL_ROLE` (default: every demo account); `DEMO_READ_ONLY=true` makes every demo account view-only.
+- Every staff write route needs an action permission as well as an allowed role; route role lists come from
+  `ROLE_PERMISSIONS` through `roles_with`. The exceptions act only on the caller's own account or a single-use token:
+  a patient's own notification preferences, sign-up, password reset, invite acceptance and unsubscribe. Demo accounts
+  use synthetic data and act with their full role when listed in `DEMO_FULL_ROLE` (default: every demo account);
+  `DEMO_READ_ONLY=true` makes every demo account view-only.
 - JWT on every patient endpoint; CORS with credentials only for `FRONTEND_URL`; generic error bodies. A token of an
   invited staff or sign-up account carries the account's `token_version` and is refused once a password reset
   moves it on; a demo token is refused once its name is no longer a demo login (`DEMO_LOGINS` turned off). A 422 on
@@ -327,7 +341,7 @@ the route's auth, so a bad token gets its 401 without using anyone's budget.
 | `POST /staff/invites` | 5/minute | admin | Sends an email; the service also allows 20 per admin per hour |
 | `POST /ops/notify` | 5/minute | ops token | Sends the due reminder emails; notify.yml calls it every 15 minutes |
 | `GET /auth/me`, `/models/metrics`, `/hipaa/data-flow`, `/approvals/queue`, `/oversight`, `/schedule/care-team`, `GET /notifications/preferences`, `GET /staff/invites` | 60/minute | account | Reads behind page loads and refreshes; the same as `RATE_LIMIT_PER_MINUTE` |
-| `POST /approvals/{id}/decision`, `/approvals/flags/{id}/resolve`, `/oversight/{id}/flag`, `/patients/{id}/refill-flags`, `/schedule/{id}/visit-date`, `PUT /notifications/preferences`, `POST /staff/invites/{id}/revoke` | 20/minute | account | One person working record by record stays well below; a script changing records in bulk does not |
+| `POST /approvals/{id}/decision`, `/approvals/flags/{id}/resolve`, `/oversight/{id}/flag`, `/patients/{id}/refill-flags`, `/schedule/{id}/visit-date`, `/prescriptions/classify`, `PUT /notifications/preferences`, `POST /staff/invites/{id}/revoke` | 20/minute | account | One person working record by record stays well below; a script changing records in bulk does not |
 | Patient, prediction, schedule, `/stats`, `/audit` and `/pharmacy/inventory` routes in `main.py` | 20, 30 or `RATE_LIMIT_PER_MINUTE` (60)/minute | account | Values unchanged; they used to count per address |
 | `GET /ops/drift` 10, `POST /ops/retrain` 5, `GET /ops/retrain` 30 per minute | as listed | ops token | Values unchanged |
 
@@ -353,7 +367,7 @@ uvicorn replaces the peer with the header's first entry, which the client writes
 # Postgres 16 (Docker or Homebrew), then:
 cd backend
 python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt                        # macOS: LightGBM also needs libomp (brew install libomp)
 cp .env.example .env                                   # DATABASE_URL, DATABASE_URL_SYNC, JWT_SECRET
 python -m app.data.ingest_synthea --fallback --max-patients 600
 python -m app.ml.train
@@ -428,8 +442,8 @@ time. Without `OPS_TOKEN` they return 503. Generate one with `openssl rand -hex 
 
 ## Notifications
 
-Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `console`, `brevo`, `smtp` or `ses`; on Railway,
-`smtp` with Brevo's SMTP relay: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM`).
+Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `console`, `brevo`, `smtp` or `ses`; on
+Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patient-email-sign-up)).
 
 - Password reset: `POST /auth/password-reset/request {email}` always answers 202 with the same body; a single-use
   link valid 30 minutes goes to accounts that have a password. `POST /auth/password-reset/confirm {token,
@@ -447,7 +461,7 @@ Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `con
 - Dose reminders: medication name and dose at `reminder_time_1` / `reminder_time_2`, once per dose per day, within
   45 minutes of the time. Off until the patient turns them on at `/notifications`.
 - Only verified addresses get mail; reserved and demo domains (`example.com`, `example.org`, `example.net`, `*.test`,
-  `*.invalid`, `*.example`, `*.localhost`) never do. Every reminder has a signed unsubscribe link.
+  `*.invalid`, `*.example`, `*.localhost`, `*.local`) never do. Every reminder has a signed unsubscribe link.
 - [notify.yml](.github/workflows/notify.yml) calls `POST /ops/notify` (machine token) every 15 minutes. Each send is
   recorded in `notification_log` (unique on kind, ref_id, window_key), so repeated or overlapping runs send once.
 
@@ -551,7 +565,7 @@ Email provider, on the Railway service `predictive-care-api`:
 | Setup | Variables |
 |---|---|
 | Demo, no mail (default outside production) | `EMAIL_PROVIDER=console`: the API returns the link and `/signup` shows it with a demo mode note. In production an unset `EMAIL_PROVIDER` is refused (sign-up, invites and reset are off and the log names the variable); console works there only when set on purpose |
-| Brevo API (live now) | `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY` (Brevo API key, not the SMTP key), `EMAIL_FROM` (a Brevo-verified sender), optional `EMAIL_FROM_NAME` (default PredictiveCare), `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify`. Sends over HTTPS because Railway blocks outbound SMTP ports (587, 2525 and 465 time out from the service). |
+| Brevo API (for Railway) | `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY` (Brevo API key, not the SMTP key), `EMAIL_FROM` (a Brevo-verified sender), optional `EMAIL_FROM_NAME` (default PredictiveCare), `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify`. Sends over HTTPS because Railway blocks outbound SMTP ports (587, 2525 and 465 time out from the service). |
 | SMTP (hosts that allow it) | `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` (an address the service lets you send from), `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify` |
 | Amazon SES (later) | `EMAIL_PROVIDER=ses`, `EMAIL_FROM` (a verified SES identity), `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (an IAM user allowed `ses:SendEmail`), optional `SES_CONFIGURATION_SET`, `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify`; remove the `SMTP_*` variables |
 

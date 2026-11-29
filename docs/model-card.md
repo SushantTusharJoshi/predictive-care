@@ -15,7 +15,7 @@ Intended use: a portfolio demo of a time-honest training pipeline, calibration, 
 
 ## Data
 
-- Live demo model: version `20261128T015035Z-nogit`, trained on 10,000 synthetic patients copied from a local synthetic 100K cohort, sampled only from patients that have visits. History length is blended: 5,000 patients with 2 years of events, 3,000 with 5 years, 2,000 with 1 year. Visit types were rearranged by the planted-risk rule below (`rearrange_outcomes.py`). Source Postgres, `as_of` 2026-08-21, index date 2026-05-23.
+- Live demo model: version `20261128T015035Z-nogit`, trained on 10,000 synthetic patients copied from a local synthetic 100K cohort, sampled only from patients that have visits. History length is blended: 5,000 patients with 2 years of events, 3,000 with 5 years, 2,000 with 1 year. Visit types were rearranged by the planted-risk rule below (`rearrange_outcomes.py`). Source Postgres, `as_of` 2026-08-21, index date 2026-05-23. These facts are recorded in the run's metrics file on the Railway models volume, which is not committed to the repo.
 - Source: Postgres seeded with `python -m app.data.ingest_synthea --fallback` (synthetic patients, no real person). The fallback run ends with `app.data.rearrange_outcomes`, which plants the outcome signal described below; on an existing database it can be run on its own.
 - Index date = latest encounter in the database minus 90 days (`as_of` and `index_date` are in metrics.json). Every feature uses events strictly before the index date; labels use only the window after it.
 - 17 features: age, sex, BMI, smoker, SDOH risk count, insurance type (one-hot), diagnosis and active-medication counts, adherence rate over the last 90 days and a year earlier, adherence trend, response latency, average systolic BP and heart rate. Archetype labels and prior ER counts are excluded as leaky (the script asserts this).
@@ -23,8 +23,8 @@ Intended use: a portfolio demo of a time-honest training pipeline, calibration, 
 
 ## Planted outcome signal (documented, synthetic)
 
-The generator gives every encounter a uniformly random type, independent of the patient, so on its own the labels
-carry no signal. `app.data.rearrange_outcomes` creates no data: it keeps every encounter row, its patient, date and
+The generator draws every encounter type at random from a fixed list (office visits about half the time, no inpatient
+type), independent of the patient, so on its own the labels carry no signal. `app.data.rearrange_outcomes` creates no data: it keeps every encounter row, its patient, date and
 chief complaint, and the overall count of each encounter type. It only changes which rows hold an acute type
 (inpatient, er, urgent_care), so that acute visits concentrate in patients with a higher planted risk:
 
@@ -40,11 +40,12 @@ chief complaint, and the overall count of each encounter type. It only changes w
 
 Adherence rates come from the adherence events with the same windows as training, not from the archetype label,
 which is not a model input. Each encounter row gets the key 1.5 x risk + Gumbel noise (seeded, drawn in
-encounter_id order); the rows with the highest keys take the acute types, as many as there were, and the most
-serious types go to the highest keys. This is a weighted draw without replacement with weight exp(1.5 x risk).
+encounter_id order); the rows with the highest keys take the acute types, as many as there were. A second, independent
+seeded key (1.5 x risk + fresh Gumbel noise) then gives the most serious types to the riskiest of those rows. This is a weighted draw without replacement with weight exp(1.5 x risk).
 Dates are not changed, so the index date and the time split are the same before and after. A second run changes
-nothing. On the earlier 1,000-patient run the riskiest fifth of patients have 83% of their encounters acute, the lowest
-fifth 5%.
+nothing. On the earlier 1,000-patient run (measured once; the numbers are not stored in the repo) the riskiest fifth of
+patients had 83% of their encounters acute, the lowest fifth 5%. The test checks only that the share rises by
+quintile and that the top quintile has more than 4 times the bottom one.
 
 The direction of every weight is clinically plausible; the sizes are chosen to make the signal recoverable at
 demo scale, not taken from any study. The model does not see the kind of diagnosis (only the count), so part of
@@ -54,14 +55,14 @@ signal, not that it would work on real patients.
 ## Training (one script: `python -m app.ml.train`)
 
 1. Cohort split by enrolment date (the test set is the most recently enrolled patients over the same label window): patients sorted by enrolment date (first recorded encounter), cut 70/10/20 into train, calibration and test. No patient is in two slices.
-2. Fit four candidates on train: a logistic regression baseline (standardised, class-balanced), XGBoost, LightGBM, and the ensemble that averages the two tree models' log-odds.
+2. Fit four candidates on train: a logistic regression baseline (standardised, unweighted), XGBoost and LightGBM (both class-weighted with `scale_pos_weight`), and the ensemble that averages the two tree models' log-odds.
 3. On the calibration slice only: pick the candidate with the best ROC-AUC, choose isotonic or sigmoid calibration by 5-fold CV Brier, and pick the decision threshold that maximises F1. Calibration is skipped, and says why, when the slice has fewer than 10 positives or 10 negatives.
 4. Report once on the untouched test slice: ROC-AUC, PR-AUC, Brier, precision, recall and F1 at the chosen threshold, reliability bins and ECE before and after calibration. Calibrated metrics are only claimed when test ECE did not get worse.
 5. Save `models-<version>.pkl`, its `.sha256`, `metrics.json` and a `current.json` manifest. The API refuses a file whose hash does not match.
 
 ## Results: live demo model (10,000 synthetic patients)
 
-Version `20261128T015035Z-nogit`, read from `metrics-20261128T015035Z-nogit.json` on the Railway models volume. Source Postgres, `as_of` 2026-08-21, index date 2026-05-23; every feature uses events strictly before the index date. Serving and the drift check anchor features the same way as each other. The calibration slice chose the model, the calibration and the decision threshold (max F1); the test slice was read once. F1 is at that threshold, not at 0.5.
+Version `20261128T015035Z-nogit`, read from `metrics-20261128T015035Z-nogit.json` on the Railway models volume (not committed; the table below is copied from that file and cannot be reproduced from the repo). Source Postgres, `as_of` 2026-08-21, index date 2026-05-23; every feature uses events strictly before the index date. Serving and the drift check anchor features the same way as each other. The calibration slice chose the model, the calibration and the decision threshold (max F1); the test slice was read once. F1 is at that threshold, not at 0.5.
 
 | Target | Selected | Calibrated | Test ROC-AUC | F1 | Threshold | Brier |
 |---|---|---|---|---|---|---|
@@ -69,7 +70,7 @@ Version `20261128T015035Z-nogit`, read from `metrics-20261128T015035Z-nogit.json
 | care_need_90d | logistic regression | yes | 0.659 | 0.453 | 0.178 | 0.208 |
 | care_need_30d | LightGBM | yes | 0.624 | 0.261 | 0.067 | 0.112 |
 
-How to read this: every target beats chance, so the pipeline recovers the planted signal on a larger and more mixed cohort than before. All three targets are calibrated, so the app shows a percent; an uncalibrated target would show a rank, not a percent.
+How to read this: in that run every target beats chance, so the pipeline recovers the planted signal on a larger and more mixed cohort than before. All three targets are calibrated, so the app shows a percent; an uncalibrated target would show a rank, not a percent.
 
 ### History: 1,000-patient run
 
@@ -152,10 +153,10 @@ The planted rule makes poor adherence a risk factor, so the poor-adherence group
 
 ## Lifecycle
 
-- Deploy: automatic after CI (lint, test, narrative-eval) passes on `main`.
-- Drift: nightly check, PSI on every feature and every target's score, against a baseline built from the same population the live check scores. Last run: status `ok`.
+- Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes on a push to `main`; also by hand.
+- Drift: nightly check, PSI on every feature and every target's score, against a baseline built from the same population the live check scores. Results go to the Monitor workflow's job summary.
 - Retrain: weekly, and also when the drift check reports `drift`.
-- Clinician overrides: an evaluation feedback set only, never training labels, until there are at least 200.
+- Clinician overrides: an evaluation feedback set only, never training labels. At 200 or more they are marked eligible as labels; using them would be a separate, reviewed change (`app/ml/feedback.py`).
 
 ## Explanations
 
@@ -167,7 +168,7 @@ The planted rule makes poor adherence a risk factor, so the poor-adherence group
 
 - Synthetic data only; no external or prospective validation; not clinically validated.
 - The feature-outcome link is planted by the documented rule above; recovering it checks the code, not clinical validity.
-- 10,000 synthetic patients with a planted signal; test ROC-AUC 0.62 to 0.66, and no external validation.
+- 10,000 synthetic patients with a planted signal; test ROC-AUC 0.62 to 0.66 in the live run (Railway volume file), and no external validation.
 - Fairness is reported by archetype only; race and sex are not reported.
 - Attribution is not causation: a feature with a large SHAP value is not a treatment target.
 - Scores from a target without calibration should not be read as calibrated risks; the app shows them as a rank, not a percent.

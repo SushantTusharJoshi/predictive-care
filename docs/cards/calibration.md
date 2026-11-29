@@ -36,7 +36,7 @@ flowchart TD
 
 | Question | Answer in the code |
 |---|---|
-| Does calibration change AUC? | No: both maps are monotone, so the ranking is the same. |
+| Does calibration change AUC? | Sigmoid does not: it is strictly increasing, so the ranking is the same. Isotonic can move it slightly: it is a step function, so it ties some scores. |
 | How do you know it worked? | ECE and Brier before and after on the test slice; `calibrated_metrics_valid` is false if test ECE got worse. |
 | Does SHAP still hold? | SHAP explains the uncalibrated log-odds; a monotone map never flips a direction. |
 

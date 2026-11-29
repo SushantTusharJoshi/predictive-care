@@ -25,7 +25,8 @@ flowchart TD
 
 ## Slips (what this change fixed)
 
-- Before: the generator drew every encounter type at random, so test ROC-AUC sat near 0.5 and F1 was near 0.
+- Before: the generator drew every encounter type at random, so test ROC-AUC sat at chance (0.42 / 0.55 / 0.41 on the
+  1,000-patient run, [postgres-1000-before.json](../metrics/postgres-1000-before.json)).
 - The tempting shortcut is the archetype label; it is not a model input and is in `LEAKY_FEATURES`, so the rule
   uses adherence rates computed from the adherence events instead, with the same windows as training.
 - Diagnoses count only if their onset is before the index date, as in the training query.
