@@ -2,85 +2,295 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Design tokens. Docs: docs/ui/design-system.md. Contrast of every text and UI pair, in both themes, is checked by
+   scripts/check-contrast.mjs (also run by __tests__/ui/contrast.test.ts). Colour tokens must stay #rrggbb hex
+   so the checker can read them.
+
+   Theme: light by default. app/layout.tsx sets data-theme on <html> before first paint, from the viewer's
+   stored choice (the pc-theme cookie) or else prefers-color-scheme. */
+
 :root {
-  --bg: #0a0f1a;
-  --bg2: #111827;
-  --bg3: #1f2937;
-  --border: #374151;
-  --tx1: #f9fafb;
-  --tx2: #d1d5db;
-  --tx3: #9ca3af;
-  --accent: #3b82f6;
-  --accent2: #8b5cf6;
-  --green: #22c55e;
-  --yellow: #eab308;
-  --red: #ef4444;
-  --orange: #f97316;
+  color-scheme: light;
+
+  /* neutral surfaces */
+  --color-bg: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-surface-sunken: #eef2f6;
+  --color-border: #d9e0e8;
+  --color-border-strong: #737f92;
+
+  /* text */
+  --color-text: #0f172a;
+  --color-text-secondary: #334155;
+  --color-text-muted: #4a5568;
+
+  /* accent (blue) */
+  --color-accent: #1d4ed8;
+  --color-accent-solid: #2563eb;
+  --color-accent-solid-hover: #1d4ed8;
+  --color-on-accent: #ffffff;
+  --color-accent-subtle: #e7efff;
+
+  /* status: plain colour for text and icons on neutral surfaces, a tint, and the text that sits on the tint */
+  --color-success: #166534;
+  --color-success-subtle: #e3f5e9;
+  --color-success-on-subtle: #14532d;
+  --color-warning: #92400e;
+  --color-warning-subtle: #fdf2d6;
+  --color-warning-on-subtle: #78350f;
+  --color-danger: #b91c1c;
+  --color-danger-subtle: #fde8e8;
+  --color-danger-on-subtle: #7f1d1d;
+  --color-danger-solid: #b91c1c;
+  --color-danger-solid-hover: #991b1b;
+  --color-on-danger: #ffffff;
+  --color-info: #1d4ed8;
+  --color-info-subtle: #e7efff;
+  --color-info-on-subtle: #1e3a8a;
+
+  --color-focus: #1d4ed8;
+
+  /* charts: series marks (3:1 against surfaces), grid lines are decorative */
+  --color-chart-1: #2563eb;
+  --color-chart-2: #0f766e;
+  --color-chart-3: #b45309;
+  --color-chart-4: #7c3aed;
+  --color-chart-grid: #d9e0e8;
+
+  --overlay-backdrop: rgba(15, 23, 42, 0.45);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 2px 4px rgba(15, 23, 42, 0.06), 0 6px 16px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.18);
+  --skeleton-base: #e5eaf0;
+  --skeleton-shine: #f3f6f9;
+
+  /* type scale (16 px root). Nothing under 14 px: 14 is for secondary text only, body is 16. */
+  --font-size-sm: 0.875rem;   /* 14 px secondary text, captions, table meta */
+  --font-size-base: 1rem;     /* 16 px body, inputs, buttons */
+  --font-size-md: 1.125rem;   /* 18 px card titles, lead text */
+  --font-size-lg: 1.25rem;    /* 20 px section titles */
+  --font-size-xl: 1.5rem;     /* 24 px page titles on phones */
+  --font-size-2xl: 1.875rem;  /* 30 px page titles, key figures */
+  --line-height-tight: 1.25;
+  --line-height-base: 1.5;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* spacing, 4/8 px grid */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+
+  --z-sticky: 10;
+  --z-nav: 50;
+  --z-dropdown: 100;
+  --z-overlay: 200;
+  --z-modal: 210;
+  --z-toast: 300;
+  --z-skip-link: 400;
+
+  /* motion: transitions stay between 150 and 250 ms. The two loops below are not movement: the shimmer is a
+     slow light sweep and the arrival highlight is a single colour fade, neither flashes. */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 250ms;
+  --duration-shimmer: 1600ms;
+  --duration-highlight: 2400ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  --tap-target: 44px;
+  --container-max: 1200px;
+  --container-narrow: 720px;
+  --container-gutter: var(--space-4);
+
+  /* Legacy names, kept so screens not yet moved to components/ui read correctly in both themes.
+     New code uses the --color-* roles above. */
+  --bg: var(--color-bg);
+  --bg2: var(--color-surface);
+  --bg3: var(--color-surface-sunken);
+  --border: var(--color-border);
+  --tx1: var(--color-text);
+  --tx2: var(--color-text-secondary);
+  --tx3: var(--color-text-muted);
+  --accent: var(--color-accent);
+  --accent2: var(--color-accent);
+  --green: var(--color-success);
+  --yellow: var(--color-warning);
+  --red: var(--color-danger);
+  --orange: var(--color-warning);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-bg: #0b1220;
+  --color-surface: #121b2d;
+  --color-surface-sunken: #1a2438;
+  --color-border: #2a364d;
+  --color-border-strong: #6f7f99;
+
+  --color-text: #f1f5f9;
+  --color-text-secondary: #cbd5e1;
+  --color-text-muted: #a3b1c5;
+
+  --color-accent: #7fb2fb;
+  --color-accent-solid: #2d6bee;
+  --color-accent-solid-hover: #2563eb;
+  --color-on-accent: #ffffff;
+  --color-accent-subtle: #1a2d50;
+
+  --color-success: #4ade80;
+  --color-success-subtle: #102a1c;
+  --color-success-on-subtle: #86efac;
+  --color-warning: #fbbf24;
+  --color-warning-subtle: #2f2209;
+  --color-warning-on-subtle: #fcd34d;
+  --color-danger: #f87171;
+  --color-danger-subtle: #351518;
+  --color-danger-on-subtle: #fca5a5;
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #b91c1c;
+  --color-on-danger: #ffffff;
+  --color-info: #7fb2fb;
+  --color-info-subtle: #15284a;
+  --color-info-on-subtle: #bfdbfe;
+
+  --color-focus: #7fb2fb;
+
+  --color-chart-1: #60a5fa;
+  --color-chart-2: #2dd4bf;
+  --color-chart-3: #fbbf24;
+  --color-chart-4: #c4b5fd;
+  --color-chart-grid: #2a364d;
+
+  --overlay-backdrop: rgba(2, 6, 15, 0.7);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.35), 0 6px 16px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.55);
+  --skeleton-base: #1c2740;
+  --skeleton-shine: #26334f;
+}
+
+@media (min-width: 768px) {
+  :root { --container-gutter: var(--space-6); }
+}
+@media (min-width: 1280px) {
+  :root { --container-gutter: var(--space-8); }
+}
+
+html {
+  /* keeps the layout still when a dialog locks page scroll */
+  scrollbar-gutter: stable;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  background: var(--bg);
-  color: var(--tx1);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-base);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
-
-.card {
-  background: var(--bg2);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px;
-}
-
-.btn {
-  padding: 8px 16px;
-  border-radius: 8px;
-  font-weight: 500;
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.btn-primary { background: var(--accent); color: white; }
-.btn-primary:hover { background: #2563eb; }
-.btn-secondary { background: var(--bg3); color: var(--tx2); border: 1px solid var(--border); }
-.btn-secondary:hover { background: var(--border); }
-
-.badge {
-  display: inline-block;
-  padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.badge-high { background: #991b1b; color: #fca5a5; }
-.badge-moderate { background: #92400e; color: #fcd34d; }
-.badge-low { background: #14532d; color: #86efac; }
-
-input, select {
-  background: var(--bg3);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px;
-  color: var(--tx1);
-  font-size: 14px;
-  outline: none;
-}
-input:focus, select:focus { border-color: var(--accent); }
 
 /* Visible keyboard focus. :focus-visible leaves mouse clicks on buttons and links
    unchanged; text inputs show the ring whenever they have focus. The :where() keeps
    specificity low so a component can still restyle its own ring. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
+/* Reduced motion: every transition and animation finishes at once, and loops stop. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+    --duration-shimmer: 0ms;
+    --duration-highlight: 0ms;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- Legacy classes, restated on the tokens. New screens use components/ui instead. ---- */
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-sm);
+}
+
+.btn {
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-medium);
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+.btn-primary { background: var(--color-accent-solid); color: var(--color-on-accent); }
+.btn-primary:hover { background: var(--color-accent-solid-hover); }
+.btn-secondary { background: var(--color-surface); color: var(--color-text-secondary); border: 1px solid var(--color-border-strong); }
+.btn-secondary:hover { background: var(--color-surface-sunken); }
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+}
+.badge-high { background: var(--color-danger-subtle); color: var(--color-danger-on-subtle); }
+.badge-moderate { background: var(--color-warning-subtle); color: var(--color-warning-on-subtle); }
+.badge-low { background: var(--color-success-subtle); color: var(--color-success-on-subtle); }
+
+input, select {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+  outline: none;
+}
+input:focus, select:focus { border-color: var(--color-accent); }
+
 .nav-link {
   padding: 8px 16px;
-  border-radius: 8px;
-  color: var(--tx3);
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
   font-size: 14px;
-  font-weight: 500;
-  transition: all 0.15s;
+  font-weight: var(--font-weight-medium);
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
   text-decoration: none;
 }
-.nav-link:hover { color: var(--tx1); background: var(--bg3); }
-.nav-link.active { color: var(--accent); background: rgba(59, 130, 246, 0.1); }
+.nav-link:hover { color: var(--color-text); background: var(--color-surface-sunken); }
+.nav-link.active { color: var(--color-accent); background: var(--color-accent-subtle); }
