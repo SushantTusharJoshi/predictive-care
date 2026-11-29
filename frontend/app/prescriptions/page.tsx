@@ -2,24 +2,27 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../components/Nav';
+import { DeniedPage } from '../../components/RoleDenied';
 import { PageContainer, PageHeader } from '../../components/ui';
 import { getRole } from '../../lib/api';
 import { RxClassify } from './RxClassify';
 
 // Prescription image check for pharmacists and physicians (classify_prescriptions). The server enforces the role;
-// this redirect only keeps other roles off a page they cannot use.
+// other roles get the shared denied state instead of the page.
 const RX_ROLES = ['pharmacist', 'physician'];
 
 export default function PrescriptionsPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const [denied, setDenied] = useState(false);
 
   useEffect(() => {
     if (!localStorage.getItem('token')) { router.push('/'); return; }
-    if (!RX_ROLES.includes(getRole())) { router.push('/dashboard'); return; }
+    if (!RX_ROLES.includes(getRole())) { setDenied(true); return; }
     setReady(true);
   }, [router]);
 
+  if (denied) return <DeniedPage />;
   return (
     <>
       <Nav />

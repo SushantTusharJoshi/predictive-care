@@ -9,6 +9,7 @@ import {
 import { HIDDEN } from '../../../components/clinical/IdentityStrip';
 import { num, sentence, sexLabel, targetLabel } from '../../../components/clinical/format';
 import '../../../components/clinical/clinical.css';
+import { RoleGate } from '../../../components/RoleDenied';
 import { api } from '../../../lib/api';
 import { formatPercent, isUncalibrated, levelFor, rankLabel, rankOf, topRisk } from '../../../lib/risk';
 
@@ -46,7 +47,7 @@ function writeUrl(archetype: string, sortBy: string, sortDir: string, page: numb
   if (next !== `${window.location.pathname}${window.location.search}`) window.history.replaceState(null, '', next);
 }
 
-export default function PatientsPage() {
+function PatientsPage() {
   const [mounted, setMounted] = useState(false);
   const [data, setData] = useState<any>({ patients: [], total: 0, page: 1, total_pages: 1 });
   const [query, setQuery] = useState('');
@@ -200,4 +201,9 @@ export default function PatientsPage() {
       </PageContainer>
     </div>
   );
+}
+
+// Who may open this page is set in ROUTE_ACCESS (lib/roles.ts): other roles get the shared denied state first.
+export default function GuardedPage() {
+  return <RoleGate route="/dashboard/patients"><PatientsPage /></RoleGate>;
 }

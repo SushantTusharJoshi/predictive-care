@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Nav from '../../components/Nav';
+import { DeniedPage } from '../../components/RoleDenied';
 import {
   Alert, Badge, Button, Card, Checkbox, ConfirmDialog, DataTable, Field, FilterBar, Input, PageContainer,
   PageHeader, RiskBadge, Select, Skeleton, Stack, Textarea, type Column, type Tone,
@@ -107,6 +108,7 @@ export default function ApprovalsPage() {
   const [approving, setApproving] = useState<Item | null>(null);
   const [busy, setBusy] = useState(false);
   const [dates, setDates] = useState<Record<string, string>>({});
+  const [denied, setDenied] = useState<'admin' | 'other' | null>(null);
   const router = useRouter();
 
   const load = useCallback(async (f: typeof filters) => {
@@ -128,8 +130,8 @@ export default function ApprovalsPage() {
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
     const role = getRole();
-    if (role === 'admin') { router.push('/oversight'); return; }
-    if (!QUEUE_ROLES.includes(role)) { router.push('/dashboard'); return; }
+    if (role === 'admin') { setDenied('admin'); return; }
+    if (!QUEUE_ROLES.includes(role)) { setDenied('other'); return; }
     load(filters);
   }, []);
 
@@ -181,6 +183,8 @@ export default function ApprovalsPage() {
   };
 
   if (!mounted) return null;
+  if (denied === 'admin') return <DeniedPage alternative={{ href: '/oversight', label: 'Review follow-up decisions in Oversight' }} />;
+  if (denied) return <DeniedPage />;
   const q = queue;
   const clinical = !!q?.clinical;
 

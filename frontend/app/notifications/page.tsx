@@ -1,11 +1,16 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Nav from '../../components/Nav';
 import { api, getRole } from '../../lib/api';
+import { DeniedPage } from '../../components/RoleDenied';
 
 type Prefs = { appointment_emails: boolean; dose_emails: boolean };
 
 // Email preferences for the patient role: visit reminders (on by default) and dose reminders (opt-in).
+// Other signed-in roles get the shared denied state; without a token it goes to sign-in.
 export default function NotificationsPage() {
+  const router = useRouter();
   const [role, setRole] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [error, setError] = useState('');
@@ -13,6 +18,7 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     const r = getRole();
+    if (!localStorage.getItem('token')) { router.replace('/'); return; }
     setRole(r);
     if (r !== 'patient') return;
     api('/notifications/preferences').then(setPrefs).catch(() => setError('Could not load your email settings.'));
@@ -33,12 +39,13 @@ export default function NotificationsPage() {
     }
   }
 
+  if (role && role !== 'patient') return <DeniedPage />;
+
   return (
-    <main style={{ maxWidth: 560, margin: '40px auto', padding: '0 16px' }}>
+    <>
+    <Nav />
+    <main id="main" tabIndex={-1} style={{ maxWidth: 560, margin: '40px auto', padding: '0 16px' }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 12 }}>Email notifications</h1>
-      {role !== null && role !== 'patient' && (
-        <p role="alert">Email notification settings are for patient accounts. <a href="/">Sign in</a> as a patient.</p>
-      )}
       {role === 'patient' && (
         <section className="card" aria-label="Email preferences">
           {!prefs && !error && <p>Loading...</p>}
@@ -66,5 +73,6 @@ export default function NotificationsPage() {
         </section>
       )}
     </main>
+    </>
   );
 }

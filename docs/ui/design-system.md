@@ -86,7 +86,7 @@ Line heights `--line-height-tight` (1.25, headings) and `--line-height-base` (1.
 - Layers: `--z-sticky` 10, `--z-nav` 50, `--z-dropdown` 100, `--z-overlay` 200, `--z-modal` 210,
   `--z-toast` 300, `--z-skip-link` 400.
 - Layout: `--tap-target` 44 px, `--container-max` 1200 px, `--container-narrow` 720 px, `--container-gutter`
-  16 px, 24 px from 768 px, 32 px from 1280 px. Breakpoints used: 480, 640, 768, 1280 px.
+  16 px, 24 px from 768 px, 32 px from 1280 px. Breakpoints used: 480, 640, 768, 1024 (nav), 1280 px.
 
 ### Motion
 
@@ -137,8 +137,29 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `useReducedMotion` | True for reduced-motion viewers, for any motion driven from JavaScript. |
 
 The app shell is `components/Nav.tsx` (skip link, sticky header, links from `GET /auth/me`, account, theme
-toggle, and a Menu button under 768 px) plus `PageContainer`. `components/portal/PortalPage.tsx` puts both
+toggle, and a Menu button under 1024 px) plus `PageContainer`. `components/portal/PortalPage.tsx` puts both
 around every role home.
+
+- Role indicator: the header shows who is signed in and the role (`data-testid="role-indicator"`) at every width,
+  outside the folding phone menu. Until `GET /auth/me` answers it shows the name and role sign-in stored, so the
+  header does not jump.
+- De-identified banner: for a role whose `visibility.deidentified` is true (the admin) the header carries a
+  persistent "De-identified view" note on every page (`data-testid="deidentified-banner"`).
+- Denied state: `components/RoleDenied.tsx`. `DeniedState` (inside a page) and `DeniedPage` (a whole page with
+  the nav) are what a signed-in role sees when it opens a page it cannot use: the h1 "Not available for your
+  role", the sentence "This page is not available for your role.", the role's own pages (from the nav items,
+  without the refused one), an optional `alternative` link, and "Go to your home page". Never a blank page, a 404
+  or a silent redirect. Pages keep their own role check and render `<DeniedPage />` when it fails, before
+  fetching anything; `PortalPage` does this for the role homes.
+- `RoleGate` (same file) wraps a page with no role check of its own; who may open it is `ROUTE_ACCESS` in
+  `lib/roles.ts` (`/dashboard`, `/dashboard/patients`, `/patient/[id]`; the admin may open the patient
+  list and record, which the server de-identifies). The page mounts, and so fetches, only after `GET /auth/me` shows
+  the role may use it.
+- Titles: every route has its own title, "<screen> | PredictiveCare", from the `metadata` of its own `layout.tsx`
+  (the pages are client components, which cannot export metadata). Titles name the screen, never a patient
+  (`/patient/[id]` is "Patient record" for everyone).
+- Idle timeout: the frontend has no idle timer today (a session ends when the JWT expires, after
+  `JWT_EXPIRE_HOURS`, and the next call gets 401), so there is no idle warning yet.
 
 Layout helpers in `ui.css` (the `Stack`, `Cluster` and `Grid` components use the first three): `ui-stack`
 (vertical gap), `ui-cluster` (wrapping row), `ui-grid` (equal columns), `ui-dl` (label over value grid),

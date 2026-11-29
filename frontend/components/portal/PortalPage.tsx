@@ -1,14 +1,15 @@
 'use client';
 import { useEffect, useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Nav from '../Nav';
+import { DeniedState } from '../RoleDenied';
 import { Alert, Card, PageContainer, PageHeader, Skeleton } from '../ui';
-import { homeFor, type Me } from '../../lib/roles';
+import type { Me } from '../../lib/roles';
 import { loadMe } from '../../lib/session';
 
-// A role home: the nav, then the page body for the roles listed. Any other role gets a short message and a
-// link to its own home. The server still refuses every call the role may not make (403).
+// A role home: the nav, then the page body for the roles listed. Any other role gets the shared denied state
+// (what it can use instead and a link to its own home) in place of the page. The server still refuses every call
+// the role may not make (403).
 export default function PortalPage({ roles, title, children }:
   { roles: string[]; title: string; children: (me: Me) => ReactNode }) {
   const router = useRouter();
@@ -20,24 +21,22 @@ export default function PortalPage({ roles, title, children }:
     loadMe().then(setMe).catch(() => setFailed(true));
   }, []);
 
+  const denied = !!me && !roles.includes(me.role);
   let body: ReactNode;
   if (failed) body = <Notice text="Could not load your account. Sign in again." />;
   else if (!me) body = <Skeleton label="Loading..." lines={3} height={20} />;
-  else if (!roles.includes(me.role)) {
-    body = (
-      <Alert tone="warning">
-        This page is not available for your role.{' '}
-        <Link href={homeFor(me.role)}>Go to your home page</Link>
-      </Alert>
-    );
-  } else body = children(me);
+  else if (!denied) body = children(me);
 
   return (
     <div>
       <Nav />
       <PageContainer>
-        <PageHeader title={title} />
-        {body}
+        {denied ? <DeniedState me={me} /> : (
+          <>
+            <PageHeader title={title} />
+            {body}
+          </>
+        )}
       </PageContainer>
     </div>
   );
