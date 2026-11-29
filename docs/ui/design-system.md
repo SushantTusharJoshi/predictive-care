@@ -208,7 +208,9 @@ pharmacist home (`components/portal/PharmacyHome.tsx`, route `/portal/pharmacy`)
 (`components/portal/CoordinatorHome.tsx`, route `/portal/coordinator`). The clinician pages
 are moved too: `/portal` (redirect), `/portal/care-team` (`components/portal/CareTeamHome.tsx`), `/dashboard`,
 `/dashboard/patients` and `/patient/[id]`, with their shared pieces in `components/clinical/` (`IdentityStrip`,
-the patient record sections, display helpers and `clinical.css`).
+the patient record sections, display helpers and `clinical.css`). So are the admin pages `/admin`,
+`/admin/invites`, `/oversight` and `/portal/admin` (`components/portal/AdminHome.tsx`), which share
+`components/admin/Deidentified.tsx` (the "Hidden" token for a name, date of birth or contact detail).
 The work queues `/approvals` and `/alerts` and the prescription check `/prescriptions` (`RxClassify.tsx`) are moved
 as well.
 
@@ -220,12 +222,8 @@ Still on inline styles, to be redone:
 
 | Route | File |
 | --- | --- |
-| `/admin` | `app/admin/page.tsx` |
-| `/admin/invites` | `app/admin/invites/page.tsx`, `StaffInvites.tsx` |
 | `/notifications` | `app/notifications/page.tsx` |
 | `/notifications/unsubscribe` | `app/notifications/unsubscribe/page.tsx`, `UnsubscribeForm.tsx` |
-| `/oversight` | `app/oversight/page.tsx` |
-| `/portal/admin` | body in `components/portal/AdminHome.tsx` (frame done) |
 
 Until they are redone, those screens read correctly in both themes through the legacy bridge at the end of
 `globals.css`: the old variable names (`--bg`, `--tx3`, `--red` and the rest) point at the new roles, and the
