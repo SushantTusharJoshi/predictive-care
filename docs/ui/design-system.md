@@ -118,6 +118,8 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `Textarea` | Multi-line text inside a `Field`, three lines by default, resizes vertically. |
 | `Checkbox` | A checkbox with its own `label` and optional `hint`; not inside `Field`. The input is a 44 px target and the label toggles it too. |
 | `Fieldset` | Groups related controls (several checkboxes) under a visible `legend`, optional `hint`. |
+| `DateInput` | A memorable date (date of birth) as day, month and year boxes under one legend, never a picker. `id` (the day box is `${id}-day`), `legend`, `hint`, `error`, `optional`, `value`/`onChange` as `DateParts`, `autoCompletePrefix="bday"`. `datePartsToIso` gives `YYYY-MM-DD`, `''` when empty, `null` when partly filled. |
+| `ErrorSummary` | The top of a form after a failed submit: "There is a problem" and one item per `FormError` (`field` is the control's id, linked; leave it out for a problem no field can fix). Takes focus when shown and when `focusKey` changes, and starts the page title with "Error: " while shown. Pair it with `Field` `error` (use `errorFor`), `noValidate` on the form and a submit button that is never disabled at rest. |
 | `Stack`, `Cluster`, `Grid` | Layout without inline styles. `gap` is a spacing step (1 to 12). `Stack` is a column, `Cluster` a wrapping row (`justify` start, between, end), `Grid` equal columns at `min` sm 160, md 240 or lg 320 px, one column on phones. `as` ul or ol for lists. |
 | `FilterBar` | Filters above a list: labelled `Field`s and `Checkbox`es side by side, bottom-aligned, one per row on phones. `label` names the group. |
 | `StatGroup`, `Stat` | Key figures as a definition list. `Stat`: `label`, `value` (shows "-" when null), `detail`, `status` (a `Badge` or `RiskBadge`; never colour the value). |
@@ -207,6 +209,9 @@ pharmacist home (`components/portal/PharmacyHome.tsx`, route `/portal/pharmacy`)
 are moved too: `/portal` (redirect), `/portal/care-team` (`components/portal/CareTeamHome.tsx`), `/dashboard`,
 `/dashboard/patients` and `/patient/[id]`, with their shared pieces in `components/clinical/` (`IdentityStrip`,
 the patient record sections, display helpers and `clinical.css`).
+The pages used before sign-in share `components/AuthShell.tsx` and the form error flow (`ErrorSummary`, `Field`,
+`DateInput`): `/` (sign in and demo logins), `/signup`, `/signup/verify`, `/signup/complete`, `/reset-password`,
+`/reset-password/confirm` and `/invite/accept`.
 
 Still on inline styles, to be redone:
 
@@ -216,17 +221,11 @@ Still on inline styles, to be redone:
 | `/admin/invites` | `app/admin/invites/page.tsx`, `StaffInvites.tsx` |
 | `/alerts` | `app/alerts/page.tsx` |
 | `/approvals` | `app/approvals/page.tsx` |
-| `/invite/accept` | `app/invite/accept/page.tsx`, `AcceptForm.tsx` |
 | `/notifications` | `app/notifications/page.tsx` |
 | `/notifications/unsubscribe` | `app/notifications/unsubscribe/page.tsx`, `UnsubscribeForm.tsx` |
 | `/oversight` | `app/oversight/page.tsx` |
 | `/portal/admin` | body in `components/portal/AdminHome.tsx` (frame done) |
 | `/prescriptions` | `app/prescriptions/page.tsx`, `RxClassify.tsx` |
-| `/reset-password` | `app/reset-password/page.tsx` |
-| `/reset-password/confirm` | `app/reset-password/confirm/page.tsx`, `ConfirmForm.tsx` |
-| `/signup` | `app/signup/page.tsx`, `shared.tsx` |
-| `/signup/complete` | `app/signup/complete/page.tsx` |
-| `/signup/verify` | `app/signup/verify/page.tsx` |
 
 Until they are redone, those screens read correctly in both themes through the legacy bridge at the end of
 `globals.css`: the old variable names (`--bg`, `--tx3`, `--red` and the rest) point at the new roles, and the

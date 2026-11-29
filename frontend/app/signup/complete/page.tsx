@@ -4,6 +4,10 @@ import { apiBase, login as storeLogin } from '../../../lib/api';
 import { homeFor } from '../../../lib/roles';
 import { resetMe } from '../../../lib/session';
 import {
+  Alert, Button, ButtonLink, DateInput, datePartsToIso, EMPTY_DATE, ErrorSummary, errorFor, Field, Fieldset, Input,
+  Select, Skeleton, type DateParts, type FormError,
+} from '../../../components/ui';
+import {
   clearToken, MIN_PASSWORD_LEN, onboardingCall, PATIENT_HOME_PATH, PORTAL_LOGIN_PATH, readToken, SignupShell,
 } from '../shared';
 import { EMPTY_PROFILE, type Profile, validateProfile, VISIT_TYPES } from './validation';
@@ -32,15 +36,28 @@ function filled(p: Profile): Partial<Profile> {
   return Object.fromEntries(Object.entries(p).filter(([, v]) => v.trim() !== '')) as Partial<Profile>;
 }
 
-const LABEL = { fontSize: 13, color: 'var(--tx2)' } as const;
+const PASSWORD = 'signup-password';
+const CONFIRM = 'signup-confirm';
+// The control each profile error links to; the date of birth links to its day box.
+const fieldId = (key: string) => (key === 'date_of_birth' ? 'signup-date_of_birth-day' : `signup-${key}`);
+// Form order, so the error summary lists problems top to bottom.
+const ORDER = ['first_name', 'last_name', 'date_of_birth', 'phone', 'visit_type', 'visit_date'];
+const DOB_PARTS = 'Enter a day, a month and a 4-digit year, for example 27 3 1980.';
+
+function profileErrors(errs: Record<string, string>): FormError[] {
+  return Object.entries(errs)
+    .sort(([a], [b]) => ORDER.indexOf(a) - ORDER.indexOf(b))
+    .map(([key, message]) => ({ field: fieldId(key), message }));
+}
 
 export default function CompletePage() {
   const [token, setToken] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState('');
+  const [dob, setDob] = useState<DateParts>(EMPTY_DATE);
+  const [errors, setErrors] = useState<FormError[]>([]);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
   const [mrn, setMrn] = useState('');
   const [expired, setExpired] = useState(false);
@@ -48,30 +65,32 @@ export default function CompletePage() {
 
   useEffect(() => { setToken(readToken()); }, []);
 
+  function fail(next: FormError[]) {
+    setErrors(next);
+    setAttempt(a => a + 1);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setError('');
-    const errs = validateProfile(profile);
-    setFieldErrors(errs);
-    if (Object.keys(errs).length) {
-      setError('Check the highlighted fields.');
-      return;
-    }
+    const found: FormError[] = [];
     if (password.length < MIN_PASSWORD_LEN) {
-      setError(`Use at least ${MIN_PASSWORD_LEN} characters.`);
-      return;
+      found.push({ field: PASSWORD, message: `Use at least ${MIN_PASSWORD_LEN} characters.` });
+    } else if (new TextEncoder().encode(password).length > 72) {
+      found.push({ field: PASSWORD, message: 'Use at most 72 characters.' });
+    } else if (password !== confirm) {
+      found.push({ field: CONFIRM, message: 'The passwords do not match.' });
     }
-    if (new TextEncoder().encode(password).length > 72) {
-      setError('Use at most 72 characters.');
-      return;
-    }
-    if (password !== confirm) {
-      setError('The passwords do not match.');
-      return;
-    }
+    const dobIso = datePartsToIso(dob);
+    const full: Profile = { ...profile, date_of_birth: dobIso ?? '' };
+    const errs = validateProfile(full);
+    if (dobIso === null) errs.date_of_birth = DOB_PARTS;
+    found.push(...profileErrors(errs));
+    if (found.length) { fail(found); return; }
+
     setLoading(true);
+    setErrors([]);
     const { status, body } = await onboardingCall('/complete', {
-      method: 'POST', body: JSON.stringify({ token, password, ...filled(profile) }),
+      method: 'POST', body: JSON.stringify({ token, password, ...filled(full) }),
     });
     setLoading(false);
     if (status === 200 && body.mrn) {
@@ -82,54 +101,43 @@ export default function CompletePage() {
       clearToken();
       setExpired(true);
     } else if (status === 422 && body.errors) {
-      setFieldErrors(body.errors);
-      setError('Check the highlighted fields.');
+      fail(profileErrors(body.errors));
     } else if (status === 422) {
-      setError(`Choose a password of ${MIN_PASSWORD_LEN} to 72 characters.`);
+      fail([{ field: PASSWORD, message: `Choose a password of ${MIN_PASSWORD_LEN} to 72 characters.` }]);
     } else {
-      setError('Sign-up is unavailable right now. Try again later.');
+      fail([{ message: 'Sign-up is unavailable right now. Try again later.' }]);
     }
   }
 
-  function field(key: keyof Profile, label: string, type: string, autoComplete: string) {
-    const id = `signup-${key}`;
-    const err = fieldErrors[key];
+  function text(key: 'first_name' | 'last_name' | 'phone', label: string, type: string, autoComplete: string,
+    hint?: string) {
     return (
-      <>
-        <label htmlFor={id} style={LABEL}>{label}</label>
-        <input id={id} type={type} autoComplete={autoComplete} value={profile[key]}
-               maxLength={key.endsWith('name') ? 50 : undefined}
-               aria-invalid={!!err} aria-describedby={err ? `${id}-error` : undefined}
-               onChange={e => setProfile({ ...profile, [key]: e.target.value })} />
-        {err && <div id={`${id}-error`} style={{ color: 'var(--red)', fontSize: 13 }}>{err}</div>}
-      </>
+      <Field label={label} optional hint={hint} error={errorFor(errors, fieldId(key))}>
+        <Input id={fieldId(key)} type={type} autoComplete={autoComplete} value={profile[key]}
+          maxLength={key.endsWith('name') ? 50 : undefined}
+          onChange={e => setProfile({ ...profile, [key]: e.target.value })} />
+      </Field>
     );
   }
 
-  if (token === null) return <SignupShell title="Finish sign-up"><p>Loading...</p></SignupShell>;
+  if (token === null) {
+    return <SignupShell title="Finish sign-up"><Skeleton height={44} lines={3} label="Loading" /></SignupShell>;
+  }
 
   if (mrn) {
     return (
       <SignupShell title="You are signed up">
-        <p role="status" style={{ color: 'var(--tx2)', marginBottom: 12 }}>
-          Your patient record is ready. Your medical record number:
-        </p>
-        <div style={{ fontSize: 22, fontWeight: 700, textAlign: 'center', marginBottom: 12 }} data-testid="linked-mrn">
-          MRN {mrn}
-        </div>
-        <p style={{ color: 'var(--tx3)', fontSize: 13, marginBottom: 16 }}>
+        <p role="status">Your patient record is ready. Your medical record number:</p>
+        <p className="ui-auth__value" data-testid="linked-mrn">MRN {mrn}</p>
+        <p className="ui-text-secondary">
           {home
             ? 'You are signed in. Next time, sign in with your email address and the password you just set.'
             : 'Sign in with your email address and the password you just set.'}
         </p>
         {home ? (
-          <a href={home || PATIENT_HOME_PATH} className="btn btn-primary" style={{ display: 'block', textAlign: 'center' }}>
-            Open my patient portal
-          </a>
+          <ButtonLink href={home || PATIENT_HOME_PATH} variant="primary" fullWidth>Open my patient portal</ButtonLink>
         ) : (
-          <a href={PORTAL_LOGIN_PATH} className="btn btn-primary" style={{ display: 'block', textAlign: 'center' }}>
-            Go to patient portal login
-          </a>
+          <ButtonLink href={PORTAL_LOGIN_PATH} variant="primary" fullWidth>Go to patient portal login</ButtonLink>
         )}
       </SignupShell>
     );
@@ -138,51 +146,48 @@ export default function CompletePage() {
   if (!token || expired) {
     return (
       <SignupShell title="Finish sign-up">
-        <p role="alert" style={{ color: 'var(--red)', marginBottom: 16 }}>
-          This sign-up link is invalid or has expired. Start again to get a new one.
-        </p>
-        <a href="/signup" className="btn btn-secondary" style={{ display: 'block', textAlign: 'center' }}>
-          Start again
-        </a>
+        <Alert tone="danger">This sign-up link is invalid or has expired. Start again to get a new one.</Alert>
+        <ButtonLink href="/signup" fullWidth>Start again</ButtonLink>
       </SignupShell>
     );
   }
 
   return (
-    <SignupShell title="Set your password">
-      <form onSubmit={submit} aria-label="Set password" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <label htmlFor="signup-password" style={{ fontSize: 13, color: 'var(--tx2)' }}>
-          Password (at least {MIN_PASSWORD_LEN} characters)
-        </label>
-        <input id="signup-password" type="password" autoComplete="new-password" required
-               value={password} onChange={e => setPassword(e.target.value)} />
-        <label htmlFor="signup-confirm" style={{ fontSize: 13, color: 'var(--tx2)' }}>Confirm password</label>
-        <input id="signup-confirm" type="password" autoComplete="new-password" required
-               value={confirm} onChange={e => setConfirm(e.target.value)} />
-        <fieldset style={{ border: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <legend style={{ ...LABEL, fontWeight: 600, marginBottom: 4 }}>About you (all optional)</legend>
-          {field('first_name', 'First name (optional)', 'text', 'given-name')}
-          {field('last_name', 'Last name (optional)', 'text', 'family-name')}
-          {field('date_of_birth', 'Date of birth (optional)', 'date', 'bday')}
-          {field('phone', 'Phone (optional)', 'tel', 'tel')}
-          <div style={{ ...LABEL, fontWeight: 600 }}>Upcoming visit (if any)</div>
-          <label htmlFor="signup-visit_type" style={LABEL}>Visit type (optional)</label>
-          <select id="signup-visit_type" value={profile.visit_type}
-                  aria-invalid={!!fieldErrors.visit_type}
-                  aria-describedby={fieldErrors.visit_type ? 'signup-visit_type-error' : undefined}
-                  onChange={e => setProfile({ ...profile, visit_type: e.target.value })}>
-            <option value="">None</option>
-            {VISIT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
-          </select>
-          {fieldErrors.visit_type && (
-            <div id="signup-visit_type-error" style={{ color: 'var(--red)', fontSize: 13 }}>{fieldErrors.visit_type}</div>
-          )}
-          {field('visit_date', 'Visit date (optional)', 'date', 'off')}
-        </fieldset>
-        {error && <div role="alert" style={{ color: 'var(--red)', fontSize: 13 }}>{error}</div>}
-        <button type="submit" className="btn btn-primary" disabled={loading}>
-          {loading ? 'Finishing...' : 'Finish sign-up'}
-        </button>
+    <SignupShell title="Set your password" lead="Your password is required. Everything under About you is optional.">
+      {errors.length > 0 && <ErrorSummary errors={errors} focusKey={attempt} />}
+      <form onSubmit={submit} aria-label="Set password" noValidate>
+        <Field label="Password" hint={`At least ${MIN_PASSWORD_LEN} characters.`} error={errorFor(errors, PASSWORD)}>
+          <Input id={PASSWORD} type="password" autoComplete="new-password" aria-required="true"
+            value={password} onChange={e => setPassword(e.target.value)} />
+        </Field>
+        <Field label="Confirm password" error={errorFor(errors, CONFIRM)}>
+          <Input id={CONFIRM} type="password" autoComplete="new-password" aria-required="true"
+            value={confirm} onChange={e => setConfirm(e.target.value)} />
+        </Field>
+        <Fieldset legend="About you (all optional)">
+          {text('first_name', 'First name', 'text', 'given-name')}
+          {text('last_name', 'Last name', 'text', 'family-name')}
+          <DateInput id="signup-date_of_birth" legend="Date of birth" optional autoCompletePrefix="bday"
+            hint="For example, 27 3 1980." value={dob} onChange={setDob}
+            error={errorFor(errors, fieldId('date_of_birth'))} />
+          {text('phone', 'Phone', 'tel', 'tel', 'For example, +15551234567.')}
+          <Fieldset legend="Upcoming visit (if any)">
+            <Field label="Visit type" optional error={errorFor(errors, fieldId('visit_type'))}>
+              <Select id={fieldId('visit_type')} value={profile.visit_type}
+                onChange={e => setProfile({ ...profile, visit_type: e.target.value })}>
+                <option value="">None</option>
+                {VISIT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </Select>
+            </Field>
+            <Field label="Visit date" optional error={errorFor(errors, fieldId('visit_date'))}>
+              <Input id={fieldId('visit_date')} type="date" autoComplete="off" value={profile.visit_date}
+                onChange={e => setProfile({ ...profile, visit_date: e.target.value })} />
+            </Field>
+          </Fieldset>
+        </Fieldset>
+        <Button type="submit" variant="primary" fullWidth loading={loading} loadingText="Finishing...">
+          Finish sign-up
+        </Button>
       </form>
     </SignupShell>
   );

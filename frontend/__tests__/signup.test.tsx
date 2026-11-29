@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import SignupPage from '../app/signup/page';
 import VerifyPage from '../app/signup/verify/page';
 import CompletePage from '../app/signup/complete/page';
@@ -27,6 +27,21 @@ afterEach(() => {
   sessionStorage.clear();
   window.history.replaceState(null, '', '/');
 });
+
+// A field error appears twice by design (rules 15 and 16): as a link in the error summary at the top that points
+// at the control, and inline under the control, tied to it with aria-describedby and aria-invalid.
+function expectFieldError(control: HTMLElement, message: string) {
+  const summary = screen.getByRole('alert');
+  expect(within(summary).getByRole('link', { name: message }).getAttribute('href')).toBe(`#${control.id}`);
+  expect(control.getAttribute('aria-invalid')).toBe('true');
+  const described = (control.getAttribute('aria-describedby') || '').split(' ')
+    .map(id => document.getElementById(id)?.textContent || '').join(' ');
+  expect(described).toContain(message);
+}
+
+function dobBox(part: 'Day' | 'Month' | 'Year') {
+  return within(screen.getByRole('group', { name: 'Date of birth (optional)' })).getByLabelText(part);
+}
 
 describe('/signup', () => {
   async function submit(email: string) {
@@ -59,7 +74,11 @@ describe('/signup', () => {
   it('explains an invalid email', async () => {
     mockFetch(422, { detail: [] });
     await submit('nope@x');
-    expect((await screen.findByRole('alert')).textContent).toBe('Enter a valid email address.');
+    await screen.findByRole('alert');
+    expectFieldError(screen.getByLabelText('Email address'), 'Enter a valid email address.');
+    expect(document.title).toMatch(/^Error: /);
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
+    expect((screen.getByLabelText('Email address') as HTMLInputElement).value).toBe('nope@x');
   });
 
   it('links back to sign in', () => {
@@ -82,11 +101,28 @@ describe('/signup/verify', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const { url, init } = call(fetchMock);
     expect(url.pathname).toBe('/onboarding/verify');
-    expect(url.searchParams.get('token')).toBe(TOKEN);
-    expect(init.method ?? 'GET').toBe('GET');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ token: TOKEN });
     expect(sessionStorage.getItem(TOKEN_KEY)).toBe(TOKEN);
     expect(window.location.search).toBe('');
     expect(screen.getByRole('link', { name: 'Continue' }).getAttribute('href')).toBe('/signup/complete');
+  });
+
+  // L-6 (docs/security/review-2026-11-29.md): proxy and platform logs record request URLs, so the token goes
+  // only in the POST body.
+  it('sends the token in a POST body, never in a request URL', async () => {
+    window.history.replaceState(null, '', `/signup/verify?token=${TOKEN}`);
+    const fetchMock = mockFetch(200, { status: 'verified' });
+    render(<VerifyPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Verify' }));
+    await screen.findByRole('heading', { name: 'Email verified' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    for (const [input, init] of fetchMock.mock.calls as unknown as [string, RequestInit][]) {
+      expect(String(input)).not.toContain(TOKEN);
+      expect(String(input)).not.toContain('token');
+      expect((init || {}).method).toBe('POST');
+      expect(String(init.body)).toContain(TOKEN);
+    }
   });
 
   it('shows the generic invalid answer for a used or expired link', async () => {
@@ -181,10 +217,12 @@ describe('/signup/complete', () => {
     const fetchMock = mockFetch(400, { status: 'invalid_or_expired' });
     render(<CompletePage />);
     await screen.findByRole('heading', { name: 'Set your password' });
-    for (const label of ['First name (optional)', 'Last name (optional)', 'Date of birth (optional)',
+    for (const label of ['First name (optional)', 'Last name (optional)',
       'Phone (optional)', 'Visit type (optional)', 'Visit date (optional)']) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
+    // rule 17: the date of birth is three boxes under one legend, not a date picker, and starts empty
+    for (const part of ['Day', 'Month', 'Year'] as const) expect((dobBox(part) as HTMLInputElement).value).toBe('');
     expect(screen.getByText('Upcoming visit (if any)')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('First name (optional)'), { target: { value: "Ana O'Neil" } });
     fill('a-long-demo-password');
@@ -200,14 +238,19 @@ describe('/signup/complete', () => {
     await screen.findByRole('heading', { name: 'Set your password' });
     fireEvent.change(screen.getByLabelText('First name (optional)'), { target: { value: 'J0rdan' } });
     fireEvent.change(screen.getByLabelText('Phone (optional)'), { target: { value: '12' } });
-    fireEvent.change(screen.getByLabelText('Date of birth (optional)'), { target: { value: '2999-01-01' } });
+    fireEvent.change(dobBox('Day'), { target: { value: '1' } });
+    fireEvent.change(dobBox('Month'), { target: { value: '1' } });
+    fireEvent.change(dobBox('Year'), { target: { value: '2999' } });
     fireEvent.change(screen.getByLabelText('Visit date (optional)'), { target: { value: '2000-01-01' } });
     fill('a-long-demo-password');
-    expect(await screen.findByText(/letters, spaces, hyphens and apostrophes/)).toBeTruthy();
-    expect(screen.getByText(/7 to 15 digits/)).toBeTruthy();
-    expect(screen.getByText(/cannot be in the future/)).toBeTruthy();
-    expect(screen.getByText(/cannot be in the past/)).toBeTruthy();
-    expect(screen.getByLabelText('First name (optional)').getAttribute('aria-invalid')).toBe('true');
+    await screen.findByRole('alert');
+    expectFieldError(screen.getByLabelText('First name (optional)'),
+      'First name can use letters, spaces, hyphens and apostrophes only.');
+    expectFieldError(screen.getByLabelText('Phone (optional)'), 'Use 7 to 15 digits, with an optional leading +.');
+    expectFieldError(dobBox('Day'), 'Date of birth cannot be in the future.');
+    expectFieldError(screen.getByLabelText('Visit date (optional)'), 'The visit date cannot be in the past.');
+    expect(dobBox('Year').getAttribute('aria-invalid')).toBe('true');
+    expect((dobBox('Year') as HTMLInputElement).value).toBe('2999');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -219,7 +262,8 @@ describe('/signup/complete', () => {
     const soon = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
     fireEvent.change(screen.getByLabelText('Visit date (optional)'), { target: { value: soon } });
     fill('a-long-demo-password');
-    expect(await screen.findByText('Choose a visit type for this date.')).toBeTruthy();
+    await screen.findByRole('alert');
+    expectFieldError(screen.getByLabelText('Visit type (optional)'), 'Choose a visit type for this date.');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -229,6 +273,7 @@ describe('/signup/complete', () => {
     render(<CompletePage />);
     await screen.findByRole('heading', { name: 'Set your password' });
     fill('a-long-demo-password');
-    expect(await screen.findByText('Last name must be 1 to 50 characters.')).toBeTruthy();
+    await screen.findByRole('alert');
+    expectFieldError(screen.getByLabelText('Last name (optional)'), 'Last name must be 1 to 50 characters.');
   });
 });
