@@ -28,6 +28,7 @@ EXTRA_ROWS = (Row("patient", 196, 28, 200), Row("patient_id", 241, 28, 200))
 TRAIN_ROWS = ROWS + EXTRA_ROWS
 NEG_MIN_DIST = 2.0      # strip pixels: a window this far from every centre is "none"
 EXTRA_OFFSET = 100_000  # extra training chunks are seeded from seed + EXTRA_OFFSET
+OLD_DATE_OFFSET = 600_000  # chunks for the old-date (expired) forms are seeded from seed + OLD_DATE_OFFSET
 NEG_PER_ROW = 24        # random "none" windows per row, besides the midpoints between characters
 
 
@@ -207,11 +208,16 @@ def train(x, y, hidden: tuple[int, ...] = (512,), epochs: int = 12, seed: int = 
                                                      "strip_h": STRIP_H, "win": WIN})
 
 
-def training_labels(seed: int = DEFAULT_SEED, total: int = dataset.DEFAULT_TOTAL, extra: int = 0) -> list[dict]:
-    """The train split, plus `extra` images from generator chunks seeded past the split (seed + EXTRA_OFFSET + k).
+def training_labels(seed: int = DEFAULT_SEED, total: int = dataset.DEFAULT_TOTAL, extra: int = 0,
+                    old_dates: int = 0) -> list[dict]:
+    """The train split, plus `extra` images from generator chunks seeded past the split (seed + EXTRA_OFFSET + k),
+    plus `old_dates` expired forms (dates 400 to 800 days old, so a year before the reference year) from chunks
+    seeded at seed + OLD_DATE_OFFSET + k.
 
     The split uses chunk seeds seed .. seed + total / 30 - 1, so the extra chunks never repeat a validation or test
-    image.
+    image. The old-date forms exist because nine forms in ten carry a date from the last 60 days: the network sees
+    "2026" far more often than "2025", and on validation a "5" pressed against the "2" before it reads as "6"
+    (docs/rx/reader.md, "Year misreads").
     """
     from app.data.prescriptions.spec import build_labels
 
@@ -219,7 +225,13 @@ def training_labels(seed: int = DEFAULT_SEED, total: int = dataset.DEFAULT_TOTAL
     for k in range((extra + dataset.CHUNK - 1) // dataset.CHUNK):
         for lab in build_labels(seed=seed + EXTRA_OFFSET + k, count=dataset.CHUNK):
             labels.append({**lab, "uid": f"x{k:03d}_{lab['id']}", "split": "train-extra"})
-    return labels
+    k, old = 0, []
+    while len(old) < old_dates:
+        old += [{**lab, "uid": f"o{k:03d}_{lab['id']}", "split": "train-old-dates"}
+                for lab in build_labels(seed=seed + OLD_DATE_OFFSET + k, count=dataset.CHUNK)
+                if lab["class_label"] == "expired"]
+        k += 1
+    return labels + old[:old_dates]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -227,20 +239,21 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--total", type=int, default=dataset.DEFAULT_TOTAL)
     parser.add_argument("--extra", type=int, default=2900, help="generated images beyond the train split")
+    parser.add_argument("--old-dates", type=int, default=0, help="extra expired forms (a year before the reference)")
     parser.add_argument("--images", type=int, default=None, help="use only the first N training images")
     parser.add_argument("--hidden", type=int, nargs="+", default=[512])   # the committed reader_model.npz
     parser.add_argument("--epochs", type=int, default=12)
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--out", type=Path, default=MODEL_PATH)
     args = parser.parse_args(argv)
-    labels = training_labels(args.seed, args.total, args.extra)[:args.images]
+    labels = training_labels(args.seed, args.total, args.extra, args.old_dates)[:args.images]
     t0 = time.time()
     x, y = build_samples(labels, args.workers)
     print(f"{len(labels)} training images -> {len(y)} windows, {len(set(y))} classes ({time.time() - t0:.0f}s)",
           flush=True)
     model = train(x, y, tuple(args.hidden), args.epochs)
     model.meta.update({"train_images": len(labels), "windows": len(y), "seed": args.seed, "total": args.total,
-                       "extra": args.extra})
+                       "extra": args.extra, "old_dates": args.old_dates})
     model.save(args.out)
     print(f"saved {args.out} ({args.out.stat().st_size / 1e6:.2f} MB) {model.meta} ({time.time() - t0:.0f}s)")
 
