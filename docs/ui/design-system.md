@@ -252,9 +252,9 @@ bridge once no screen uses it.
 6. Keep behaviour and tests: change no API call, route or permission. Existing tests must pass unchanged;
    when a selector truly has to change (a role or name the new markup gives differently), change only that and
    say why in the PR. Add a test for any new interaction.
-7. Check: `npx vitest run`, `node scripts/check-contrast.mjs` (when you add a colour pair), `npx next build`,
-   and a look at 375, 768 and 1280 px in both themes. Once PR #72 (the Playwright audit) is merged, also run
-   `npm run e2e:audit` once and compare the page's row with `docs/ui/baseline-2026-11-29/summary.md`.
+7. Check: `npx tsc --noEmit`, `npx vitest run`, `node scripts/check-contrast.mjs` (when you add a colour pair),
+   `npx next build`, and a look at 375, 768 and 1280 px in both themes. Then run `npm run e2e:audit` (the
+   Playwright audit from PR #72) once and compare the page's row with `docs/ui/baseline-2026-11-29/summary.md`.
 8. Move the route from "Still on inline styles" to "Moved" in the migration status below, in the same PR.
 
 ## Checks
@@ -262,7 +262,9 @@ bridge once no screen uses it.
 From `frontend/`:
 
 ```
+npx tsc --noEmit                   # type check (CI runs it)
 npx vitest run                     # all tests, including __tests__/ui
 node scripts/check-contrast.mjs    # prints every pair and ratio, exits 1 under AA
 npx next build
+npm run e2e:audit                  # Playwright audit of the 24 routes, compare with docs/ui/baseline-2026-11-29
 ```
