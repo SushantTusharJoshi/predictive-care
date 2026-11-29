@@ -89,8 +89,10 @@ export const FORBIDDEN_ROUTES: Record<string, string[]> = {
     '/dashboard/patients', '/alerts', '/notifications'],
   patient: [...ADMIN_ONLY, '/approvals', '/prescriptions', '/portal/care-team', '/portal/pharmacy',
     '/portal/coordinator', '/dashboard/patients', '/alerts', '/patient/pt-0001', '/dashboard'],
+  // The admin opens /dashboard/patients and /patient/[id] de-identified (MRN, "Hidden" names) for oversight
+  // (owner decision, 2026-11-29); the server allows both and redacts.
   admin: ['/approvals', '/prescriptions', '/portal/care-team', '/portal/pharmacy', '/portal/coordinator',
-    '/portal/patient', '/dashboard/patients', '/alerts', '/patient/pt-0001', '/notifications'],
+    '/portal/patient', '/alerts', '/notifications'],
 };
 
 // JSON keys (with a non-empty value) and seeded strings found in a response body. /auth/me is the signed-in

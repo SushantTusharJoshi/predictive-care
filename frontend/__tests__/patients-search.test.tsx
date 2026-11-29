@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PatientsPage from '../app/dashboard/patients/page';
 
@@ -6,6 +6,11 @@ import PatientsPage from '../app/dashboard/patients/page';
 // API runs an exact-ID lookup) and a name such as "Abbe" as a name search.
 
 vi.mock('../components/Nav', () => ({ default: () => null }));
+// The role gate has its own tests (clinician-pages, RoleDenied); here the page is tested as an allowed role.
+vi.mock('../components/RoleDenied', async (orig) => ({
+  ...(await orig<typeof import('../components/RoleDenied')>()),
+  RoleGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
 
 const PATIENT_ID = '3f2a9c1e-7b4d-4e8a-9f10-2c6d8e4b5a71';
 
@@ -49,6 +54,9 @@ async function searchFor(text: string) {
 }
 
 describe('patients page search (PC-F8)', () => {
+  // the page sends signed-out visitors to sign-in, so these tests run signed in
+  beforeEach(() => { localStorage.setItem('token', 'test-token'); });
+
   it('sends a full patient UUID unchanged, so the API runs an exact-ID search', async () => {
     const url = await searchFor(PATIENT_ID);
 

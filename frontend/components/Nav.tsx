@@ -1,4 +1,5 @@
 'use client';
+import IdleWarning from './IdleWarning';
 import { useState, useEffect, useLayoutEffect, type KeyboardEvent, type MouseEvent } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -67,6 +68,7 @@ export default function Nav() {
   return (
     <>
       <a href="#main" className="ui-skip-link" onClick={skipToMain}>Skip to main content</a>
+      {hint && <IdleWarning />}
       <header className="ui-shell-header">
         <nav aria-label="Main" className="ui-nav" data-open={open} onKeyDown={onKeyDown}>
           <div className="ui-nav__bar">
