@@ -124,6 +124,7 @@ export default function ApprovalsPage() {
   }, []);
 
   useEffect(() => {
+    document.title = 'Approval queue - PredictiveCare';
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
     const role = getRole();

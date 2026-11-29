@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError, isForbidden } from '../../lib/api';
 import { Alert, Badge, Button, Card, DataTable, Field, Input, Stack, type Column, type Tone } from '../../components/ui';
 
@@ -59,6 +59,11 @@ export function RxClassify() {
   const [fileError, setFileError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // the page title says when the last check failed (rule 15), so it is the first thing a screen reader hears
+  useEffect(() => {
+    document.title = `${fileError || error ? 'Error: ' : ''}Prescription check - PredictiveCare`;
+  }, [fileError, error]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

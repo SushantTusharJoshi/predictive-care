@@ -43,6 +43,7 @@ export default function AlertsPage() {
   const router = useRouter();
 
   useEffect(() => {
+    document.title = 'Risk alerts - PredictiveCare';
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
     if (!ALERT_ROLES.includes(getRole())) { router.push('/portal'); return; }
