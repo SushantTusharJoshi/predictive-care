@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # ui/** = integration branches whose UI work goes to staging and reaches main only after owner review
+    branches: [main, 'ui/**']
 
 jobs:
   lint:
