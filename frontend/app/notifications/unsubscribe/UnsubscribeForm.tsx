@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { postPublic } from '../../../lib/publicApi';
+import { Alert, Button } from '../../../components/ui';
 
 // The unsubscribe link only opens this page; the change is made when the person presses the button,
 // so a mail scanner that fetches the link changes nothing.
@@ -28,10 +29,8 @@ export function UnsubscribeForm({ token }: { token: string }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <p>Stop these reminder emails?</p>
-      {error && <div role="alert" style={{ color: 'var(--red)', fontSize: 13 }}>{error}</div>}
-      <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy}>
-        {busy ? 'Saving...' : 'Unsubscribe'}
-      </button>
+      {error && <Alert tone="danger" title={error} />}
+      <Button variant="primary" onClick={confirm} loading={busy} loadingText="Saving...">Unsubscribe</Button>
     </div>
   );
 }

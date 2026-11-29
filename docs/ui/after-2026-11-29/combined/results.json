@@ -1,0 +1,6369 @@
+[
+  {
+    "path": "/admin",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/admin",
+    "screenshot": "screenshots/admin-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 120,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 14,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Admin | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Admin | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 11,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/admin",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin",
+        "role": "coordinator",
+        "finalPath": "/admin",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin",
+        "role": "patient",
+        "finalPath": "/admin",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin",
+        "role": "pharmacist",
+        "finalPath": "/admin",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin",
+        "role": "physician",
+        "finalPath": "/admin",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/admin",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/admin",
+    "screenshot": "screenshots/admin-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 114,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 9,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Admin | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Admin | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/admin",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/admin",
+    "screenshot": "screenshots/admin-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 116,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 9,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Admin | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Admin | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/admin/invites",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/admin/invites",
+    "screenshot": "screenshots/admin-invites-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 47,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 15,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Staff invitations | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Staff invitations | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 14,
+        "missing": []
+      },
+      "c12": {
+        "failed": [],
+        "summaryLinks": 1,
+        "invalid": 1,
+        "titleError": true,
+        "focus": "div",
+        "onSubmit": false
+      },
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/admin/invites",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin/invites",
+        "role": "coordinator",
+        "finalPath": "/admin/invites",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin/invites",
+        "role": "patient",
+        "finalPath": "/admin/invites",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin/invites",
+        "role": "pharmacist",
+        "finalPath": "/admin/invites",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin/invites",
+        "role": "physician",
+        "finalPath": "/admin/invites",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": 0,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/admin/invites",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/admin/invites",
+    "screenshot": "screenshots/admin-invites-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 43,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 10,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Staff invitations | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Staff invitations | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/admin/invites",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/admin/invites",
+    "screenshot": "screenshots/admin-invites-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 43,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 10,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Staff invitations | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Staff invitations | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/alerts",
+    "role": "physician",
+    "note": "empty: the list route gives physicians no risk",
+    "width": 1280,
+    "finalPath": "/alerts",
+    "screenshot": "screenshots/alerts-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 18,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 11,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Alerts | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Alerts | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 10,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/alerts",
+        "role": "admin",
+        "finalPath": "/alerts",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/alerts",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/alerts",
+        "role": "coordinator",
+        "finalPath": "/alerts",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/alerts",
+        "role": "patient",
+        "finalPath": "/alerts",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/alerts",
+        "role": "pharmacist",
+        "finalPath": "/alerts",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/alerts",
+    "role": "physician",
+    "note": "empty: the list route gives physicians no risk",
+    "width": 375,
+    "finalPath": "/alerts",
+    "screenshot": "screenshots/alerts-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 13,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Alerts | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Alerts | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/alerts",
+    "role": "physician",
+    "note": "empty: the list route gives physicians no risk",
+    "width": 768,
+    "finalPath": "/alerts",
+    "screenshot": "screenshots/alerts-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 13,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Alerts | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Alerts | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/approvals",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/approvals",
+    "screenshot": "screenshots/approvals-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0305,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 65,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 28,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0305,
+      0.0305,
+      0.0305
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Approvals | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Approvals | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 1,
+        "samples": [
+          "div.ui-alert.ui-alert--warning \"Oversight asked you to look again1 recom\""
+        ]
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 27,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/approvals",
+        "role": "admin",
+        "finalPath": "/approvals",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/approvals",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/approvals",
+        "role": "patient",
+        "finalPath": "/approvals",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/approvals",
+        "role": "pharmacist",
+        "finalPath": "/approvals",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/approvals",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/approvals",
+    "screenshot": "screenshots/approvals-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 60,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Approvals | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Approvals | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 1,
+        "samples": [
+          "div.ui-alert.ui-alert--warning \"Oversight asked you to look again1 recom\""
+        ]
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/approvals",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/approvals",
+    "screenshot": "screenshots/approvals-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0087,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 60,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0087,
+      0.0087,
+      0.0087
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Approvals | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Approvals | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 1,
+        "samples": [
+          "div.ui-alert.ui-alert--warning \"Oversight asked you to look again1 recom\""
+        ]
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/dashboard",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/dashboard",
+    "screenshot": "screenshots/dashboard-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0083,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 49,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 11,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0083,
+      0.0083,
+      0.0083
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Dashboard | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Dashboard | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 10,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/dashboard",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/dashboard",
+        "role": "patient",
+        "finalPath": "/dashboard",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/dashboard",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/dashboard",
+    "screenshot": "screenshots/dashboard-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 44,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Dashboard | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Dashboard | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/dashboard",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/dashboard",
+    "screenshot": "screenshots/dashboard-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 44,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Dashboard | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Dashboard | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/dashboard/patients",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/dashboard/patients",
+    "screenshot": "screenshots/dashboard-patients-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0083,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 85,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0083,
+      0.0083,
+      0.0083
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Patient search | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Patient search | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 21,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/dashboard/patients",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/dashboard/patients",
+        "role": "coordinator",
+        "finalPath": "/dashboard/patients",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/dashboard/patients",
+        "role": "patient",
+        "finalPath": "/dashboard/patients",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/dashboard/patients",
+        "role": "pharmacist",
+        "finalPath": "/dashboard/patients",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/dashboard/patients",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/dashboard/patients",
+    "screenshot": "screenshots/dashboard-patients-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 80,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 16,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Patient search | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Patient search | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/dashboard/patients",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/dashboard/patients",
+    "screenshot": "screenshots/dashboard-patients-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 80,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 16,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Patient search | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Patient search | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/invite/accept?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/invite/accept",
+    "screenshot": "screenshots/invite-accept-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0026,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#invite-password-hint.ui-field__hint \"At least 12 characters.\"",
+    "textElements": 12,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 4,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0026,
+      0.0026,
+      0.0026
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Accept your invitation | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Accept your invitation | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 4,
+        "missing": []
+      },
+      "c12": {
+        "failed": [],
+        "summaryLinks": 2,
+        "invalid": 1,
+        "titleError": true,
+        "focus": "div",
+        "onSubmit": false
+      },
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": null,
+      "C6": null,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": 0,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/invite/accept?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/invite/accept",
+    "screenshot": "screenshots/invite-accept-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0137,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#invite-password-hint.ui-field__hint \"At least 12 characters.\"",
+    "textElements": 12,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 4,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0137,
+      0.0137,
+      0.0137
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Accept your invitation | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Accept your invitation | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/invite/accept?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/invite/accept",
+    "screenshot": "screenshots/invite-accept-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0042,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#invite-password-hint.ui-field__hint \"At least 12 characters.\"",
+    "textElements": 12,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 4,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0.0042,
+      0.0042
+    ],
+    "unmocked": [],
+    "pageErrors": [
+      "Minified React error #418; visit https://react.dev/errors/418?args[]=HTML&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+    ],
+    "checks": {
+      "title": "Accept your invitation | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Accept your invitation | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/notifications",
+    "role": "patient",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/notifications",
+    "screenshot": "screenshots/notifications-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.009,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Marcus Cole\"",
+    "textElements": 15,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 7,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.009,
+      0.009,
+      0.009
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Email reminders | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Email reminders | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 6,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/notifications",
+        "role": "admin",
+        "finalPath": "/notifications",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/notifications",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/notifications",
+        "role": "coordinator",
+        "finalPath": "/notifications",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/notifications",
+        "role": "pharmacist",
+        "finalPath": "/notifications",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/notifications",
+        "role": "physician",
+        "finalPath": "/notifications",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/notifications",
+    "role": "patient",
+    "note": "",
+    "width": 375,
+    "finalPath": "/notifications",
+    "screenshot": "screenshots/notifications-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0151,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Marcus Cole\"",
+    "textElements": 14,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0151,
+      0.0151,
+      0.0151
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Email reminders | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Email reminders | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/notifications",
+    "role": "patient",
+    "note": "",
+    "width": 768,
+    "finalPath": "/notifications",
+    "screenshot": "screenshots/notifications-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0029,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Marcus Cole\"",
+    "textElements": 14,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0029,
+      0.0029,
+      0.0029
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Email reminders | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Email reminders | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/notifications/unsubscribe?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/notifications/unsubscribe",
+    "screenshot": "screenshots/notifications-unsubscribe-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0012,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "button.btn.btn-primary \"Unsubscribe\"",
+    "textElements": 3,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 1,
+    "tapUnder44": 1,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "button.btn.btn-primary \"Unsubscribe\"",
+        "w": 358,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0012,
+      0.0012,
+      0.0012
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Stop email reminders | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 1,
+        "samples": [
+          "button.btn.btn-primary \"Unsubscribe\" 358x37"
+        ]
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Stop email reminders | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 1,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": null,
+      "C6": null,
+      "C7": 1,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/notifications/unsubscribe?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/notifications/unsubscribe",
+    "screenshot": "screenshots/notifications-unsubscribe-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0058,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "button.btn.btn-primary \"Unsubscribe\"",
+    "textElements": 3,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 1,
+    "tapUnder44": 1,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "button.btn.btn-primary \"Unsubscribe\"",
+        "w": 318,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0058,
+      0.0058,
+      0.0058
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Stop email reminders | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 1,
+        "samples": [
+          "button.btn.btn-primary \"Unsubscribe\" 318x37"
+        ]
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Stop email reminders | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/notifications/unsubscribe?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/notifications/unsubscribe",
+    "screenshot": "screenshots/notifications-unsubscribe-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.002,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "button.btn.btn-primary \"Unsubscribe\"",
+    "textElements": 3,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 1,
+    "tapUnder44": 1,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "button.btn.btn-primary \"Unsubscribe\"",
+        "w": 358,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.002,
+      0.002,
+      0.002
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Stop email reminders | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 1,
+        "samples": [
+          "button.btn.btn-primary \"Unsubscribe\" 358x37"
+        ]
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Stop email reminders | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/oversight",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/oversight",
+    "screenshot": "screenshots/oversight-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 77,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 13,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Oversight | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Oversight | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 12,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/oversight",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/oversight",
+        "role": "coordinator",
+        "finalPath": "/oversight",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/oversight",
+        "role": "patient",
+        "finalPath": "/oversight",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/oversight",
+        "role": "pharmacist",
+        "finalPath": "/oversight",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/oversight",
+        "role": "physician",
+        "finalPath": "/oversight",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/oversight",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/oversight",
+    "screenshot": "screenshots/oversight-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 73,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 8,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Oversight | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Oversight | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/oversight",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/oversight",
+    "screenshot": "screenshots/oversight-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 73,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 8,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Oversight | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Oversight | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/patient/pt-0001",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/patient/pt-0001",
+    "screenshot": "screenshots/patient-pt-0001-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0083,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 94,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0083,
+      0.0083,
+      0.0083
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Patient record | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Patient record | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 15,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/patient/pt-0001",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/patient/pt-0001",
+        "role": "patient",
+        "finalPath": "/patient/pt-0001",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/patient/pt-0001",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/patient/pt-0001",
+    "screenshot": "screenshots/patient-pt-0001-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0044,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 89,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 16,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0044,
+      0.0044,
+      0.0044
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Patient record | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Patient record | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/patient/pt-0001",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/patient/pt-0001",
+    "screenshot": "screenshots/patient-pt-0001-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 89,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 16,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Patient record | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Patient record | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal",
+    "role": "physician",
+    "note": "redirects to the role home",
+    "width": 1280,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 60,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 30,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "My patients | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "My patients | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 29,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": null,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal",
+    "role": "physician",
+    "note": "redirects to the role home",
+    "width": 375,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 55,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 24,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "My patients | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "My patients | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal",
+    "role": "physician",
+    "note": "redirects to the role home",
+    "width": 768,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 55,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 24,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "My patients | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "My patients | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/admin",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/admin",
+    "screenshot": "screenshots/portal-admin-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0067,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 99,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 13,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0067,
+      0.0067,
+      0.0067
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "System overview | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "System overview | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 12,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/portal/admin",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/admin",
+        "role": "coordinator",
+        "finalPath": "/portal/admin",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/admin",
+        "role": "patient",
+        "finalPath": "/portal/admin",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/admin",
+        "role": "pharmacist",
+        "finalPath": "/portal/admin",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/admin",
+        "role": "physician",
+        "finalPath": "/portal/admin",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal/admin",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/admin",
+    "screenshot": "screenshots/portal-admin-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0039,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 95,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 8,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0039,
+      0.0039,
+      0.0039
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "System overview | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "System overview | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/admin",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/admin",
+    "screenshot": "screenshots/portal-admin-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 95,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 8,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "System overview | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "System overview | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0083,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 60,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 30,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0773,
+      0.0083,
+      0.0083
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "My patients | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "My patients | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 29,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/portal/care-team",
+        "role": "admin",
+        "finalPath": "/portal/care-team",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "coordinator",
+        "finalPath": "/portal/care-team",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "patient",
+        "finalPath": "/portal/care-team",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "pharmacist",
+        "finalPath": "/portal/care-team",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 55,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 24,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0.084
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "My patients | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "My patients | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 55,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 24,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "My patients | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "My patients | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/coordinator",
+    "role": "coordinator",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/coordinator",
+    "screenshot": "screenshots/portal-coordinator-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0098,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Jordan Reyes\"",
+    "textElements": 80,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 12,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0098,
+      0.0098,
+      0.0098
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Scheduling | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Scheduling | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 17,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/portal/coordinator",
+        "role": "admin",
+        "finalPath": "/portal/coordinator",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/coordinator",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/coordinator",
+        "role": "patient",
+        "finalPath": "/portal/coordinator",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/coordinator",
+        "role": "pharmacist",
+        "finalPath": "/portal/coordinator",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/coordinator",
+        "role": "physician",
+        "finalPath": "/portal/coordinator",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal/coordinator",
+    "role": "coordinator",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/coordinator",
+    "screenshot": "screenshots/portal-coordinator-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Jordan Reyes\"",
+    "textElements": 78,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 9,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Scheduling | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Scheduling | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/coordinator",
+    "role": "coordinator",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/coordinator",
+    "screenshot": "screenshots/portal-coordinator-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Jordan Reyes\"",
+    "textElements": 78,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 9,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Scheduling | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Scheduling | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/patient",
+    "role": "patient",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/patient",
+    "screenshot": "screenshots/portal-patient-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0072,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Marcus Cole\"",
+    "textElements": 69,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 15,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0072,
+      0.0072,
+      0.0072
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "My health | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "My health | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 14,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/portal/patient",
+        "role": "admin",
+        "finalPath": "/portal/patient",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/patient",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/patient",
+        "role": "coordinator",
+        "finalPath": "/portal/patient",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/patient",
+        "role": "pharmacist",
+        "finalPath": "/portal/patient",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/patient",
+        "role": "physician",
+        "finalPath": "/portal/patient",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal/patient",
+    "role": "patient",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/patient",
+    "screenshot": "screenshots/portal-patient-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Marcus Cole\"",
+    "textElements": 68,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 13,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "My health | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "My health | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/patient",
+    "role": "patient",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/patient",
+    "screenshot": "screenshots/portal-patient-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Marcus Cole\"",
+    "textElements": 68,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 13,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "My health | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "My health | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/pharmacy",
+    "role": "pharmacist",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/pharmacy",
+    "screenshot": "screenshots/portal-pharmacy-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0075,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Wei Chen\"",
+    "textElements": 80,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 17,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0075,
+      0.0075,
+      0.0075
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Pharmacy | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Pharmacy | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 16,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/portal/pharmacy",
+        "role": "admin",
+        "finalPath": "/portal/pharmacy",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/pharmacy",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/pharmacy",
+        "role": "coordinator",
+        "finalPath": "/portal/pharmacy",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/pharmacy",
+        "role": "patient",
+        "finalPath": "/portal/pharmacy",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/pharmacy",
+        "role": "physician",
+        "finalPath": "/portal/pharmacy",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal/pharmacy",
+    "role": "pharmacist",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/pharmacy",
+    "screenshot": "screenshots/portal-pharmacy-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0234,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Wei Chen\"",
+    "textElements": 78,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 14,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0234,
+      0.0234,
+      0.0234
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Pharmacy | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Pharmacy | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/pharmacy",
+    "role": "pharmacist",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/pharmacy",
+    "screenshot": "screenshots/portal-pharmacy-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Wei Chen\"",
+    "textElements": 78,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 14,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Pharmacy | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Pharmacy | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/prescriptions",
+    "role": "pharmacist",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/prescriptions",
+    "screenshot": "screenshots/prescriptions-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0075,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Wei Chen\"",
+    "textElements": 15,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 8,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0075,
+      0.0075,
+      0.0075
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Prescription check | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Prescription check | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 7,
+        "missing": []
+      },
+      "c12": {
+        "failed": [],
+        "summaryLinks": 1,
+        "invalid": 1,
+        "titleError": true,
+        "focus": "input#rx-image",
+        "onSubmit": false
+      },
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/prescriptions",
+        "role": "admin",
+        "finalPath": "/prescriptions",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/prescriptions",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/prescriptions",
+        "role": "coordinator",
+        "finalPath": "/prescriptions",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/prescriptions",
+        "role": "patient",
+        "finalPath": "/prescriptions",
+        "outcome": "denied heading",
+        "heading": "Not available for your role",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": 0,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/prescriptions",
+    "role": "pharmacist",
+    "note": "",
+    "width": 375,
+    "finalPath": "/prescriptions",
+    "screenshot": "screenshots/prescriptions-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Wei Chen\"",
+    "textElements": 13,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Prescription check | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Prescription check | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/prescriptions",
+    "role": "pharmacist",
+    "note": "",
+    "width": 768,
+    "finalPath": "/prescriptions",
+    "screenshot": "screenshots/prescriptions-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Wei Chen\"",
+    "textElements": 13,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Prescription check | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Prescription check | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/reset-password",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/reset-password",
+    "screenshot": "screenshots/reset-password-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 16,
+    "minFontSample": "span \"Dark theme\"",
+    "textElements": 9,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 4,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Reset your password | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Reset your password | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 4,
+        "missing": []
+      },
+      "c12": {
+        "failed": [],
+        "summaryLinks": 2,
+        "invalid": 1,
+        "titleError": true,
+        "focus": "div",
+        "onSubmit": false
+      },
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": null,
+      "C6": null,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": 0,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/reset-password",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/reset-password",
+    "screenshot": "screenshots/reset-password-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 16,
+    "minFontSample": "span \"Dark theme\"",
+    "textElements": 9,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 4,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Reset your password | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Reset your password | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/reset-password",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/reset-password",
+    "screenshot": "screenshots/reset-password-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 16,
+    "minFontSample": "span \"Dark theme\"",
+    "textElements": 9,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 4,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Reset your password | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Reset your password | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/reset-password/confirm?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/reset-password/confirm",
+    "screenshot": "screenshots/reset-password-confirm-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0027,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#new-password-hint.ui-field__hint \"At least 12 characters.\"",
+    "textElements": 11,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0027,
+      0.0027,
+      0.0027
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Choose a new password | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Choose a new password | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 5,
+        "missing": []
+      },
+      "c12": {
+        "failed": [],
+        "summaryLinks": 2,
+        "invalid": 1,
+        "titleError": true,
+        "focus": "div",
+        "onSubmit": false
+      },
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": null,
+      "C6": null,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": 0,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/reset-password/confirm?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/reset-password/confirm",
+    "screenshot": "screenshots/reset-password-confirm-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0096,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#new-password-hint.ui-field__hint \"At least 12 characters.\"",
+    "textElements": 11,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0096,
+      0.0096,
+      0.0096
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Choose a new password | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Choose a new password | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/reset-password/confirm?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/reset-password/confirm",
+    "screenshot": "screenshots/reset-password-confirm-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0044,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#new-password-hint.ui-field__hint \"At least 12 characters.\"",
+    "textElements": 11,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0044,
+      0.0044,
+      0.0044
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Choose a new password | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Choose a new password | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/",
+    "screenshot": "screenshots/root-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "h2#demo-title.ui-login__demo-title \"Demo accounts: one-click sign-in\"",
+    "textElements": 31,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 17,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Sign in | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Sign in | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 17,
+        "missing": []
+      },
+      "c12": {
+        "failed": [],
+        "summaryLinks": 4,
+        "invalid": 2,
+        "titleError": true,
+        "focus": "div",
+        "onSubmit": false
+      },
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": null,
+      "C6": null,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": 0,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/",
+    "screenshot": "screenshots/root-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "h2#demo-title.ui-login__demo-title \"Demo accounts: one-click sign-in\"",
+    "textElements": 31,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 17,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Sign in | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Sign in | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/",
+    "screenshot": "screenshots/root-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "h2#demo-title.ui-login__demo-title \"Demo accounts: one-click sign-in\"",
+    "textElements": 31,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 17,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Sign in | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Sign in | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/signup",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/signup",
+    "screenshot": "screenshots/signup-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p.ui-auth__note \"Demo only: every patient record in Predi\"",
+    "textElements": 10,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 4,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Sign up | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Sign up | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 4,
+        "missing": []
+      },
+      "c12": {
+        "failed": [],
+        "summaryLinks": 2,
+        "invalid": 1,
+        "titleError": true,
+        "focus": "div",
+        "onSubmit": false
+      },
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": null,
+      "C6": null,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": 0,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/signup",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/signup",
+    "screenshot": "screenshots/signup-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p.ui-auth__note \"Demo only: every patient record in Predi\"",
+    "textElements": 10,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 4,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Sign up | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Sign up | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/signup",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/signup",
+    "screenshot": "screenshots/signup-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p.ui-auth__note \"Demo only: every patient record in Predi\"",
+    "textElements": 10,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 4,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Sign up | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Sign up | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/signup/complete",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/signup/complete",
+    "screenshot": "screenshots/signup-complete-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#signup-password-hint.ui-field__hint \"At least 12 characters.\"",
+    "textElements": 40,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 13,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Finish sign-up | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Finish sign-up | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 16,
+        "missing": []
+      },
+      "c12": {
+        "failed": [],
+        "summaryLinks": 2,
+        "invalid": 1,
+        "titleError": true,
+        "focus": "div",
+        "onSubmit": false
+      },
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": null,
+      "C6": null,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": 0,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/signup/complete",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/signup/complete",
+    "screenshot": "screenshots/signup-complete-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#signup-password-hint.ui-field__hint \"At least 12 characters.\"",
+    "textElements": 40,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 13,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Finish sign-up | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Finish sign-up | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/signup/complete",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/signup/complete",
+    "screenshot": "screenshots/signup-complete-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#signup-password-hint.ui-field__hint \"At least 12 characters.\"",
+    "textElements": 40,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 13,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Finish sign-up | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Finish sign-up | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/signup/verify?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/signup/verify",
+    "screenshot": "screenshots/signup-verify-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0004,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p.ui-auth__note \"Demo only: every patient record in Predi\"",
+    "textElements": 8,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 3,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0004,
+      0.0004,
+      0.0004
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Verify your email | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Verify your email | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 3,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": null,
+      "C6": null,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/signup/verify?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/signup/verify",
+    "screenshot": "screenshots/signup-verify-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0017,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p.ui-auth__note \"Demo only: every patient record in Predi\"",
+    "textElements": 8,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 3,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0017,
+      0.0017,
+      0.0017
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Verify your email | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Verify your email | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/signup/verify?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/signup/verify",
+    "screenshot": "screenshots/signup-verify-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0007,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p.ui-auth__note \"Demo only: every patient record in Predi\"",
+    "textElements": 8,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 3,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0007,
+      0.0007,
+      0.0007
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Verify your email | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 0,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Verify your email | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  }
+]
