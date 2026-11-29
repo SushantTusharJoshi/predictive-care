@@ -114,18 +114,33 @@ def group_lines(res: dict) -> list[str]:
 PUBLISHED_RANGE = (0.579, 0.667)   # lowest and highest test AUC in the two predictive papers above
 
 
+def _where(lo: float, hi: float) -> str:
+    if PUBLISHED_RANGE[0] <= lo and hi <= PUBLISHED_RANGE[1]:
+        return "inside"
+    if lo > PUBLISHED_RANGE[1]:
+        return "above"
+    if PUBLISHED_RANGE[0] <= lo <= PUBLISHED_RANGE[1] < hi:
+        return "reaching past the top of"
+    return "not inside"
+
+
 def comparison_paragraph(m: dict) -> str:
     main, first = m["main"]["result"], m["first_encounter"]["result"]
     lo = min(c["test"]["roc_auc"] for c in main["candidates"].values())
     hi = max(c["test"]["roc_auc"] for c in main["candidates"].values())
-    inside = PUBLISHED_RANGE[0] <= lo and hi <= PUBLISHED_RANGE[1]
-    where = ("inside" if inside else "not inside")
+    full_sentence = ""
+    if "full" in m:
+        full = m["full"]["result"]
+        flo = min(c["test"]["roc_auc"] for c in full["candidates"].values())
+        fhi = max(c["test"]["roc_auc"] for c in full["candidates"].values())
+        full_sentence = (f" The full-feature track scores {_f(flo)} to {_f(fhi)} (selected model "
+                         f"{_f(full['test']['roc_auc'])}), {_where(flo, fhi)} that range.")
     return (
-        f"Our test ROC-AUC is {_f(lo)} to {_f(hi)} across the four candidates (selected model "
+        f"Our pipeline-compatible test ROC-AUC is {_f(lo)} to {_f(hi)} across the four candidates (selected model "
         f"{_f(main['test']['roc_auc'])}; {_f(first['test']['roc_auc'])} on the first-encounter cohort). That is "
-        f"{where} the range the two predictive papers above report for 30-day readmission on this dataset "
+        f"{_where(lo, hi)} the range the two predictive papers above report for 30-day readmission on this dataset "
         f"({_f(PUBLISHED_RANGE[0])} to {_f(PUBLISHED_RANGE[1])}), with a split that keeps every patient in one "
-        "slice and no resampling. The records hold what a hospital stay records; much of what drives a "
+        f"slice and no resampling.{full_sentence} The records hold what a hospital stay records; much of what drives a "
         "readmission (support at home, follow-up care, what happens after discharge) is not in them, which is "
         "consistent with modest discrimination. We did not reproduce any of these papers, and their features "
         "and cohorts differ from ours, so this compares ranges, not a ranking. Results far above that range, "
@@ -134,9 +149,186 @@ def comparison_paragraph(m: dict) -> str:
         "checked that work and do not claim either happened there.")
 
 
+TRACKS = (("main", "pipeline-compatible"), ("full", "full-feature"))
+
+
+def _ci(v) -> str:
+    return "n/a" if not v else f"{_f(v[0])} to {_f(v[1])}"
+
+
+def _signed(v) -> str:
+    return "n/a" if v is None else f"{v:+.3f}"
+
+
+def headline_lines(m: dict) -> list[str]:
+    """Both tracks side by side on the same test encounters."""
+    rows = ["| Track | Features | Selected model | ROC-AUC (95% CI) | PR-AUC (95% CI) | F1 (threshold) | Brier "
+            "| ECE |", "|---|---|---|---|---|---|---|---|"]
+    for key, name in TRACKS:
+        r = m[key]["result"]
+        t, ci = r["test"], r.get("test_intervals") or {}
+        cal = r["calibration"].get("method") or "no"
+        rows.append(f"| {name} | {len(m[key]['feature_cols'])} | {MODEL_NAMES.get(r['selected'], r['selected'])} + "
+                    f"{cal} calibration | {_f(t['roc_auc'])} ({_ci(ci.get('roc_auc_95'))}) | {_f(t['pr_auc'])} "
+                    f"({_ci(ci.get('pr_auc_95'))}) | {_f(t['f1'])} ({_f(t['threshold'])}) | {_f(t['brier'], 4)} "
+                    f"| {_f(t['ece'], 4)} |")
+    c = m["comparison"]
+    d = c["full_minus_pipeline"]
+    a_main, a_full = m["main"]["result"]["test"]["roc_auc"], m["full"]["result"]["test"]["roc_auc"]
+    p_main, p_full = m["main"]["result"]["test"]["pr_auc"], m["full"]["result"]["test"]["pr_auc"]
+    lk = m["leakage"]
+    above = lk["full_test_roc_auc_above_alert"]
+    return [
+        *rows, "",
+        f"Both tracks score the same {c['test_encounters']:,} test encounters (sha256 of the sorted ids starts "
+        f"`{c['test_ids_sha256_16']}`). Full-feature minus pipeline-compatible, from {d['rounds']} paired bootstrap "
+        f"resamples of test patients: ROC-AUC {_signed(a_full - a_main)} (95% CI {_ci(d['roc_auc_diff_95'])}), "
+        f"PR-AUC {_signed(p_full - p_main)} (95% CI {_ci(d['pr_auc_diff_95'])}).", "",
+        f"First encounter per patient (same test patients, one row each): ROC-AUC "
+        f"{_f(m['first_encounter']['result']['test']['roc_auc'])} pipeline-compatible, "
+        f"{_f(m['full_first_encounter']['result']['test']['roc_auc'])} full-feature.", "",
+        f"Before the run, test ROC-AUC above {_f(lk['alert'], 2)} was set as the point to stop and look for a leak. "
+        + (f"The full-feature track scored {_f(a_full)}, above it; see the leakage checks before using this number."
+           if above else f"The full-feature track scored {_f(a_full)}, below it. The leakage checks below were run "
+           "anyway."),
+    ]
+
+
+def tuning_lines(tn: dict) -> list[str]:
+    rows = [f"Hyperparameters were chosen by {tn['folds']}-fold cross-validation inside the training slice only "
+            f"({tn['rows']:,} encounters of {tn['patients']:,} patients; folds grouped by `{tn['grouped_by']}`, "
+            f"so no patient is in two folds; stratified by the label; seed {tn['seed']}). Each tree model tried "
+            f"the live pipeline's own settings plus up to {tn['configs_per_tree_model'] - 1} random draws from a "
+            "fixed grid; logistic regression tried four values of C. The best mean CV ROC-AUC won. The "
+            "calibration and test slices were not used.", "",
+            "| Model | Settings tried | CV ROC-AUC, live settings | CV ROC-AUC, chosen (sd over folds) "
+            "| Chosen settings |", "|---|---|---|---|---|"]
+    for name, r in tn["models"].items():
+        chosen = ", ".join(f"{k}={v}" for k, v in r["best"].items())
+        rows.append(f"| {MODEL_NAMES.get(name, name)} | {len(r['tried'])} | {_f(r['live_settings_cv_roc_auc'])} "
+                    f"| {_f(r['cv_roc_auc'])} ({_f(r['cv_sd'])}) | {chosen} |")
+    gains = ", ".join(f"{_signed(r['cv_roc_auc'] - r['live_settings_cv_roc_auc'])} for {MODEL_NAMES.get(n, n)}"
+                      for n, r in tn["models"].items())
+    rows += ["", "The ensemble averages the tuned XGBoost and LightGBM log-odds, as in the live pipeline. On the same "
+             f"features and folds, tuning changed CV ROC-AUC over the live settings by {gains}. That split of the "
+             "gain between features and tuning comes from the training folds only; the test slice was not used "
+             "to measure it."]
+    return rows
+
+
+def calibration_effect_sentence(res: dict) -> str:
+    """Isotonic calibration is a step function: tied scores can cost a little ranking."""
+    before = res["candidates"][res["selected"]]["test"]["roc_auc"]
+    after = res["test"]["roc_auc"]
+    if res["calibration"].get("method") != "isotonic" or before is None or after is None or after >= before:
+        return ""
+    return (f"Isotonic calibration maps scores onto steps, so encounters with different raw scores can share one "
+            f"calibrated value; that is why ROC-AUC is {_f(before)} before calibration and {_f(after)} after.")
+
+
+SMALL_GROUP_POSITIVES = 50
+
+
+def group_compare_lines(m: dict) -> list[str]:
+    """Per-group ROC-AUC, recall and FPR of both tracks, each at its own threshold."""
+    out = []
+    small = sorted({f"{r['group']} ({r['positives']})" for g in m["full"]["result"].get("groups", [])
+                    for r in g["groups"] if r["positives"] < SMALL_GROUP_POSITIVES})
+    main_g = {g["by"]: g for g in m["main"]["result"].get("groups", [])}
+    for g in m["full"]["result"].get("groups", []):
+        base = {r["group"]: r for r in main_g.get(g["by"], {}).get("groups", [])}
+        out += ["", f"By {g['by'].replace('_', ' ')} (test slice; pipeline-compatible / full-feature):", "",
+                "| Group | Encounters | Positives | ROC-AUC | Recall | FPR | Mean predicted vs observed |",
+                "|---|---|---|---|---|---|---|"]
+        for r in g["groups"]:
+            b = base.get(r["group"], {})
+            out.append(f"| {r['group']} | {r['n']} | {r['positives']} | {_f(b.get('roc_auc'))} / {_f(r['roc_auc'])} "
+                       f"| {_f(b.get('recall'))} / {_f(r['recall'])} | {_f(b.get('false_positive_rate'))} / "
+                       f"{_f(r['false_positive_rate'])} | {_pct(b.get('mean_predicted'))} / "
+                       f"{_pct(r['mean_predicted'])} vs {_pct(r['observed_rate'])} |")
+    if small:
+        out += ["", f"Groups with fewer than {SMALL_GROUP_POSITIVES} positives in the test slice ({', '.join(small)}) "
+                "have no per-group interval here, and their ROC-AUC and recall can swing widely between tracks on a "
+                "handful of patients; do not read a difference there as real."]
+    return out
+
+
+def leakage_lines(m: dict) -> list[str]:
+    lk, tn = m["leakage"], m["full"]["tuning"]
+    ch, sc = lk["chronology"], lk["single_feature_screen"]
+    yes = {True: "yes", False: "no"}
+    lines = [
+        "Each check is computed by the run (numbers below come from [uci-diabetes.json](uci-diabetes.json)) or "
+        "tested on synthetic data in `backend/tests/test_benchmark_uci.py`.", "",
+        "| Check | Result |", "|---|---|",
+        f"| Patients in more than one of train, calibration, test | {lk['patients_in_two_slices']} |",
+        f"| Both tracks score the same test encounters | {yes[m['comparison']['same_test_encounters']]} |",
+        f"| First-encounter cohort has the same test patients | {yes[lk['first_encounter_test_patients_same']]} |",
+        f"| Tuning used exactly the training slice's rows | {yes[lk['tuning_rows_equal_train_rows']]} "
+        f"({tn['rows']:,}) |",
+        f"| Patients in more than one tuning fold | {lk['patients_in_two_tuning_folds']} |",
+        "| Calibration method and threshold chosen on | the calibration slice |",
+        "| Test slice reads per track | one (every candidate is scored once; nothing is chosen from those scores) |",
+        f"| First encounters with any history value above 0 | {lk['first_encounters_with_history']} |",
+        "", "What each check guards against:", "",
+        "- History features (`prior_encounters`, `prior_readmit_30d`, `prior_days_in_hospital`) are built per "
+        "patient from rows with a strictly lower `encounter_id`, compared as integers. Tests rebuild them by brute "
+        "force, change a later encounter and the row's own label and check that nothing earlier moves, and shuffle "
+        "the file's row order.",
+        "- `prior_readmit_30d` counts earlier encounters labelled `<30`. If `encounter_id` follows time, the "
+        "readmission an earlier label records happened no later than this admission, so the count is known when "
+        "this stay ends. The dataset does not say ids follow time, so the run checks it:",
+        f"  - among patients with more than one encounter ({ch['patients_with_repeat_encounters']:,}), "
+        f"{_pct(ch['non_last_with_readmission_label'])} of encounters followed by another carry a readmission "
+        f"label (`<30` or `>30`), against {_pct(ch['last_with_readmission_label'])} of last encounters;",
+        f"  - {_pct(ch['after_lt30_with_prior_inpatient'])} of encounters that follow a `<30` encounter count at "
+        "least one inpatient visit in the year before admission (`number_inpatient`), against "
+        f"{_pct(ch['after_lt30_with_prior_inpatient_reversed'])} when the order is reversed.",
+        "  Both fit ids that rise with time. They do not prove it for every patient.",
+        "- Every split, fold and bootstrap is by patient, so encounters of one patient never sit on both sides.",
+        "- Groupings (discharge, admission source, ICD-9) are fixed in code before any fit; there is no target "
+        "encoding and no statistic computed across slices. Rows discharged as expired or to hospice are dropped, "
+        "so `discharge_*` cannot encode death; disposition is recorded at discharge, the prediction point.",
+        "",
+        f"Single features on the {sc['on']} (ROC-AUC of the feature alone; a lone feature near or above the "
+        "full model would point at a leak):", "",
+        "| Feature | ROC-AUC alone |", "|---|---|",
+        *[f"| `{r['feature']}` | {_f(r['roc_auc_alone'])} |" for r in sc["top"]], "",
+        f"Any single feature above {_f(sc['alert'], 2)}: {yes[sc['any_above_alert']]}.",
+    ]
+    return lines
+
+
+def full_mapping_lines() -> list[str]:
+    return [
+        "### Full-feature track", "",
+        f"All {len(uci.FEATURE_COLS)} pipeline-compatible features plus {len(uci.FULL_EXTRA_COLS)} more "
+        f"({len(uci.FULL_FEATURE_COLS)} in all), from the predictors the dataset's introductory paper adjusts for "
+        "and the rest of the requested list:", "",
+        "| Dataset column | Feature(s) |", "|---|---|",
+        *[f"| `{c}` | {t} |" if not c.startswith("(") else f"| {c} | {t} |" for c, t in uci.FULL_MAPPING], "",
+        "Discharge disposition groups (`discharge_disposition_id`, codes from `IDS_mapping.csv`):", "",
+        "| Feature | Codes |", "|---|---|",
+        *[f"| `discharge_{g}` | {t} |" for g, t in uci.DISCHARGE_TEXT], "",
+        "Admission source groups (`admission_source_id`):", "",
+        "| Feature | Codes |", "|---|---|",
+        *[f"| `source_{g}` | {t} |" for g, t in uci.ADMISSION_SOURCE_TEXT], "",
+        "ICD-9 groups for `diag_1`, `diag_2`, `diag_3`: Table 2 of "
+        "[Strack et al., 2014](https://doi.org/10.1155/2014/781670), which folds groups under 3.5% of encounters "
+        "into other. Decimals are ignored except that every 250.xx code is diabetes.", "",
+        "| Group | ICD-9 codes |", "|---|---|",
+        *[f"| {g} | {codes} |" for g, codes in uci.ICD9_GROUPS], "",
+        "Columns the full track still leaves out:", "",
+        "| Column | Why |", "|---|---|",
+        *[f"| `{c}` | {t} |" for c, t in uci.FULL_UNUSED_COLS],
+    ]
+
+
 def build(m: dict) -> str:
     ds, main, first = m["dataset"], m["main"], m["first_encounter"]
     res, data, split = main["result"], main["data"], main["split"]
+    full, full_first = m["full"], m["full_first_encounter"]
+    fres = full["result"]
     lines = [
         "# Real-data benchmark: UCI Diabetes 130-US Hospitals (1999-2008)", "",
         f"> {STATEMENT}", "",
@@ -170,14 +362,24 @@ def build(m: dict) -> str:
         "The file has no dates, so the live pipeline's time-ordered split cannot be used. Instead, unique "
         f"`patient_nbr` values are shuffled with seed {split['seed']} and cut "
         f"{'/'.join(str(int(f * 100)) for f in split['fractions'])} into train, calibration and test; every "
-        "encounter of a patient follows the patient, so no patient is in two slices.", "",
+        "encounter of a patient follows the patient, so no patient is in two slices. Both tracks use this one "
+        "split.", "",
         "| Slice | Encounters | Patients | Positives |", "|---|---|---|---|",
     ]
     for s in ("train", "calibration", "test"):
         x = split[s]
         lines.append(f"| {s} | {x['rows']:,} | {x['patients']:,} | {x['positives']:,} |")
     lines += [
-        "", "## Results (test slice, read once)", "",
+        "", "## Both tracks side by side (test slice, read once per track)", "",
+        "- Pipeline-compatible: only dataset columns with an equivalent in the live pipeline, and the live "
+        "pipeline's fixed hyperparameters.",
+        "- Full-feature: those features plus discharge disposition, admission source, length of stay, grouped "
+        "diagnoses, the patient's earlier encounters, the number of changed medications and the glucose test; "
+        "hyperparameters tuned inside the training slice.", "",
+        "Selection, calibration and threshold follow the same rules in both (calibration slice); intervals are "
+        "95% from 200 bootstrap resamples of test patients.", "",
+        *headline_lines(m), "",
+        "## Pipeline-compatible track (test slice, read once)", "",
         "Same machinery as the live demo (`app.ml.train`): four candidates fitted on train; the model chosen by "
         "ROC-AUC on the calibration slice, calibration chosen there by 5-fold CV Brier, and the decision "
         "threshold set there to maximise F1. Each uncalibrated row uses its own threshold from the calibration "
@@ -193,15 +395,41 @@ def build(m: dict) -> str:
         *[f"| `{r['feature']}` | {_f(r['mean_abs_shap'], 4)} |" for r in res["feature_importances"]],
         "", "SHAP describes what moved the model's score, not what causes readmission.", "",
         "### Rates by group", *group_lines(res), "",
-        "### Sensitivity: first encounter per patient", "",
+        "## Full-feature track (test slice, read once)", "",
+        f"{len(full['feature_cols'])} features (mapping under [Column mapping](#full-feature-track)). Same "
+        "selection, calibration and threshold rules as above; the four candidates use the tuned settings below.", "",
+        "### Hyperparameters (training slice only)", "",
+        *tuning_lines(full["tuning"]), "",
+        "### Results", "",
+        *model_table(fres), "",
+        f"Selected by {fres['selected_by']}. {interval_sentence(fres)} {calibration_effect_sentence(fres)}".rstrip(),
+        "",
+        "### Calibration", "",
+        *calibration_lines(fres), "",
+        brier_sentence(fres), "",
+        "### What moved the score (mean absolute SHAP on the test slice, top 10)", "",
+        "| Feature | Mean abs SHAP (log-odds) |", "|---|---|",
+        *[f"| `{r['feature']}` | {_f(r['mean_abs_shap'], 4)} |" for r in fres["feature_importances"]],
+        "", "SHAP describes what moved the model's score, not what causes readmission.", "",
+        "### Rates by group, both tracks", *group_compare_lines(m), "",
+        "Full-feature track in detail:", *group_lines(fres), "",
+        "## Leakage checks", "",
+        *leakage_lines(m), "",
+        "## Sensitivity: first encounter per patient", "",
         f"The introductory paper keeps one encounter per patient. Same pipeline, first encounter (lowest "
-        f"`encounter_id`, assuming ids rise with time; the dataset does not say) of each patient: "
-        f"{first['data']['rows_in_cohort']:,} rows, positive rate {_pct(first['data']['positive_rate_in_cohort'])}.",
-        "", *model_table(first["result"]), "",
+        f"`encounter_id`, assuming ids rise with time; see the leakage checks) of each patient: "
+        f"{first['data']['rows_in_cohort']:,} rows, positive rate {_pct(first['data']['positive_rate_in_cohort'])}. "
+        "The history features are all zero here, by construction. The full-feature track reuses the settings tuned "
+        "on the all-encounters training slice, which holds the same patients.", "",
+        "Pipeline-compatible track:", "",
+        *model_table(first["result"]), "",
+        "Full-feature track:", "",
+        *model_table(full_first["result"]), "",
         "## Comparison with published work", "",
         *[f"- [{name}]({url}): {text}" for name, url, text in PUBLISHED], "",
         comparison_paragraph(m), "",
         "## Column mapping", "",
+        "### Pipeline-compatible track", "",
         "Closest equivalent of each requested column in the live pipeline (`app.ml.train.FEATURE_COLS`). "
         "`(none)` means the live pipeline has no such feature and it is added for the benchmark only.", "",
         "| Live pipeline | Dataset column | Mapping |", "|---|---|---|",
@@ -209,9 +437,10 @@ def build(m: dict) -> str:
         "", "Live pipeline features with no equivalent here (left out, not imputed):", "",
         "| Live pipeline feature | Why |", "|---|---|",
         *[f"| `{o}` | {t} |" for o, t in uci.NO_EQUIVALENT_OURS],
-        "", "Dataset columns not used:", "",
+        "", "Dataset columns the pipeline-compatible track does not use:", "",
         "| Column | Why |", "|---|---|",
         *[f"| `{c}` | {t} |" for c, t in uci.UNUSED_DATASET_COLS],
+        "", *full_mapping_lines(),
         "", "## Limits", "",
         "- " + STATEMENT,
         "- One dataset and one random patient split. The interval above covers resampling of test patients, "
@@ -221,8 +450,12 @@ def build(m: dict) -> str:
         "time-ordered split is stricter.",
         "- Race is a model input here because it was requested; using race in a clinical model is contested. "
         "Rates by group are reported above.",
-        "- Only the requested columns are used. Diagnosis codes, length of stay, admission source and the "
-        "single drug columns are left out, so these numbers may not be the best this dataset allows.",
+        "- The pipeline-compatible track uses only the requested live-equivalent columns. The full-feature track "
+        "adds the dataset's documented predictors but still leaves out medical specialty, payer, procedures and "
+        "the single drug columns, and its search covered a small fixed grid; neither track is the best this "
+        "dataset allows.",
+        "- The history features assume `encounter_id` rises with time. The checks above fit that, but the "
+        "dataset does not state it.",
         "- The live demo model is unchanged; nothing here is used to train or serve it.", "",
     ]
     return "\n".join(lines)

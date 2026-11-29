@@ -100,31 +100,49 @@ sources in [benchmark/uci-diabetes.md](benchmark/uci-diabetes.md), numbers in
   `backend/scripts/uci_diabetes.py fetch`, never committed.
 - Cohort: 99,340 of 101,766 encounters (2,423 discharged to hospice or as expired and 3 with unknown gender
   removed), 69,987 patients. Label: readmitted within 30 days of discharge (`<30`), positive rate 11.4%.
-- Features: 26 model features from 14 dataset columns, mapped to the closest live-pipeline features (age band midpoint, sex, race, admission type,
-  diagnosis and medication counts, prior-year outpatient, emergency and inpatient visits, lab procedures, A1C
-  result, insulin and diabetes-medication changes). BMI, smoking, SDOH, insurance, adherence and vitals have no
-  usable equivalent and are left out.
+- Two feature tracks, both on the same split and the same test patients:
+  - pipeline-compatible: 26 model features from 14 dataset columns, mapped to the closest live-pipeline features
+    (age band midpoint, sex, race, admission type, diagnosis and medication counts, prior-year outpatient,
+    emergency and inpatient visits, lab procedures, A1C result, insulin and diabetes-medication changes), with the
+    live pipeline's fixed hyperparameters. BMI, smoking, SDOH, insurance, adherence and vitals have no usable
+    equivalent and are left out.
+  - full-feature: those 26 plus 37 more (63 in all): discharge disposition and admission source in fixed groups,
+    length of stay, primary and secondary diagnoses in the ICD-9 groups of
+    [Strack et al., 2014](https://doi.org/10.1155/2014/781670), the patient's earlier encounters in the file
+    (count, how many were readmitted within 30 days, days in hospital), number of changed medications and the
+    max glucose result. Hyperparameters chosen by 5-fold patient-grouped cross-validation inside the training
+    slice only.
 - Split: unique patients shuffled with seed 42 and cut 70/10/20, so no patient is in two slices (the file has no
-  dates, so the live time-ordered split cannot be used).
+  dates, so the live time-ordered split cannot be used). Model choice, calibration and the max-F1 threshold come
+  from the calibration slice; the test slice is read once per track.
 
-| Model (test slice, 19,886 encounters, 2,199 positives) | ROC-AUC | PR-AUC | F1 at chosen threshold | Brier |
-|---|---|---|---|---|
-| Logistic regression, uncalibrated | 0.635 | 0.194 | 0.251 | 0.096 |
-| XGBoost, uncalibrated | 0.641 | 0.198 | 0.251 | 0.228 |
-| LightGBM, uncalibrated | 0.641 | 0.200 | 0.257 | 0.228 |
-| Selected: ensemble + sigmoid calibration | 0.641 | 0.199 | 0.256 (threshold 0.130) | 0.095 |
+| Selected model (test slice, 19,886 encounters, 2,199 positives) | ROC-AUC (95% CI) | PR-AUC (95% CI) | F1 at chosen threshold | Brier | ECE |
+|---|---|---|---|---|---|
+| Pipeline-compatible: ensemble + sigmoid calibration | 0.641 (0.626 to 0.656) | 0.199 (0.181 to 0.221) | 0.256 (threshold 0.130) | 0.095 | 0.005 |
+| Full-feature: ensemble + isotonic calibration | 0.673 (0.661 to 0.687) | 0.215 (0.197 to 0.232) | 0.276 (threshold 0.143) | 0.094 | 0.008 |
 
-Calibration: sigmoid, chosen on the calibration slice; test ECE 0.359 before and 0.005 after, Brier 0.228 to 0.095
-(always predicting the base rate scores 0.098). 95% interval for the selected model's ROC-AUC from a patient-level
-bootstrap: 0.626 to 0.656. On the first encounter per patient (69,987 rows, positive rate 9.0%) ROC-AUC is 0.604.
-Published predictive work on this dataset reports AUC of about 0.58 to 0.67 for 30-day readmission
+Intervals come from 200 bootstrap resamples of test patients. Paired on the same resampled patients, the
+full-feature track is ahead by 0.032 ROC-AUC (95% CI 0.023 to 0.040) and 0.016 PR-AUC (0.007 to 0.023). Tuning
+moved cross-validated ROC-AUC by 0.003 at most over the live settings, so the gain is mostly the added features;
+the largest by mean absolute SHAP are prior-year inpatient visits, discharge home or not, and days in hospital on
+earlier encounters. Always predicting the base rate scores Brier 0.098. On the first encounter per patient
+(69,987 rows, positive rate 9.0%) ROC-AUC is 0.604 and 0.648. Published predictive work on this dataset reports
+AUC of about 0.58 to 0.67 for 30-day readmission
 ([Shang et al., 2021](https://doi.org/10.1186/s12911-021-01423-y);
-[Emi-Johnson and Nkrumah, 2025](https://doi.org/10.7759/cureus.82437)), with splits not described as patient-level.
+[Emi-Johnson and Nkrumah, 2025](https://doi.org/10.7759/cureus.82437)), with splits not described as
+patient-level; the full-feature track's candidates (0.657 to 0.676) reach just past the top of that range.
+
+Leakage: test ROC-AUC above 0.70 was set in advance as the point to stop and investigate; neither track reached
+it. The report's leakage section lists the checks: no patient in two slices or two tuning folds, tuning on exactly
+the training rows, history features built only from encounters with a lower `encounter_id` (tested by brute-force
+rebuild and by changing later encounters), evidence in the data that `encounter_id` rises with time, and no
+single feature above 0.61 ROC-AUC alone on the training slice.
 
 Limits: this shows the pipeline on real de-identified data; it does not show clinical value. The records are from
 1999 to 2008, there is one random patient split and no external or prospective validation, discrimination is
-modest, race is a model input because it was requested (contested in clinical models; rates by race and sex are
-in the report), and only the requested columns are used.
+modest, race is a model input because it was requested (contested in clinical models; rates by race and sex for
+both tracks are in the report), the history features assume `encounter_id` follows time (supported by the data,
+not stated by it), and neither track uses every column.
 
 ## Fairness by adherence archetype (test slice)
 

@@ -4,7 +4,8 @@
     python -I backend/scripts/uci_diabetes.py run --data DATA_DIR
 
 fetch downloads the one archive, refuses it over 50 MB or when its sha256 differs from the
-recorded one, and extracts the two CSV files. run trains on them and writes
+recorded one, and extracts the two CSV files. run trains both tracks (pipeline-compatible and
+full-feature) on them and writes
 docs/benchmark/uci-diabetes.md and docs/benchmark/uci-diabetes.json. Keep DATA_DIR outside the
 repository; the data is never committed. Run with -I so neither the current directory nor
 PYTHON* variables reach the import path; this file adds only its own backend/ directory.
@@ -49,13 +50,12 @@ def cmd_run(args) -> dict:
     df, info = uci.load(data)
     info = {**info, "archive_sha256": sha, "archive_bytes": archive.stat().st_size, "url": uci.URL}
     logger.info("rows %d, patients %d, positive rate %.4f", info["rows_used"], info["patients"], info["positive_rate"])
-    main = pipeline.run(df, info, cohort="all encounters")
-    logger.info("all encounters: %s", main["result"]["test"]["roc_auc"])
-    first = pipeline.run(uci.first_encounters(df), info, cohort="first encounter per patient")
-    logger.info("first encounters: %s", first["result"]["test"]["roc_auc"])
+    tracks = pipeline.run_tracks(df, info)
+    for key in ("main", "first_encounter", "full", "full_first_encounter"):
+        logger.info("%s: test ROC-AUC %s", key, tracks[key]["result"]["test"]["roc_auc"])
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    metrics = {"dataset": report.dataset_block(), "main": main, "first_encounter": first}
+    metrics = {"dataset": report.dataset_block(), **tracks}
     (out_dir / "uci-diabetes.json").write_text(json.dumps(metrics, indent=2) + "\n")
     (out_dir / "uci-diabetes.md").write_text(report.build(metrics))
     logger.info("wrote %s", out_dir)
