@@ -3,8 +3,8 @@
 SYNTHETIC - NOT A VALID PRESCRIPTION. Every image carries that banner, a watermark and a footer. No real patients,
 prescribers, NPI or DEA numbers: patient pseudonyms, drug names, dosages, frequencies, route and supply days come
 from the app's synthetic catalogue (`backend/app/data/ingest_synthea.py`, read with `ast`), prescribers and the clinic
-are invented, and IDs use a `SYN-` prefix that matches no real format. Built for a later Amazon Nova image
-classification and extraction eval.
+are invented, and IDs use a `SYN-` prefix that matches no real format. Used by the local reader and rules
+classifier and its evals ([docs/rx/](../../docs/rx/)); an Amazon Nova classifier is planned but not wired yet.
 
 ## What is here
 

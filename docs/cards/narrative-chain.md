@@ -41,8 +41,8 @@ flowchart TD
 |---|---|
 | What is in the cache key? | Patient, prediction type, model version, primary provider. A retrain misses the cache. |
 | How do you cap spend? | `BEDROCK_DAILY_CAP` and `GUARDRAIL_DAILY_CAP`, per worker, reset at UTC midnight. |
-| Can a narrative schedule anything? | No. Narratives are text; scheduling needs a clinician through `/schedule/{id}/action`. |
-| Is it tested live? | No: stubs and botocore's Stubber only; live Groq and Bedrock are unverified. |
+| Can a narrative schedule anything? | No. Narratives are text; scheduling needs a clinician decision through `/schedule/{id}/action` or `/approvals/{id}/decision`. |
+| Is it tested live? | The app's own calls use stubs and botocore's Stubber. CI's narrative-eval job also runs the eval suite live on Groq through llm-eval-kit when the `GROQ_API_KEY` secret is set. Live Bedrock and Guardrails are unverified. |
 
 ## Twists
 

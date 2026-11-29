@@ -26,7 +26,8 @@ flowchart TD
 
 ## Slips (what this change fixed)
 
-- Before: every encounter type was drawn uniformly, independent of the patient, so the labels were noise.
+- Before: every encounter type was drawn at random from a fixed list, independent of the patient, so the labels were
+  noise.
 - Drawing new rows would change the data volume and the time split; this step changes only `encounter_type`.
 - Dates are left alone, so the index date (latest encounter minus 90 days) is the same before and after.
 - A draw that reads the current types would not be idempotent; this one reads only rows, risk, seed and counts.
@@ -38,7 +39,7 @@ flowchart TD
 | Why is K rows with the top risk plus Gumbel noise a weighted draw? | Taking the top K of log-weight plus Gumbel noise samples K rows without replacement with probability proportional to the weight, here exp(STRENGTH x risk). |
 | What if it runs twice on the live database? | The same rows are chosen, so nothing changes; the Postgres test runs it twice and checks the second run changes 0 rows. |
 | What if it fails halfway? | One transaction; it also re-counts the types before commit and raises (rolls back) if any count moved. |
-| How strong is the signal? | `STRENGTH` = 1.5; in the 1,000-patient run the riskiest fifth of patients hold about half of the acute visits (83% of their encounters are acute, against 5% for the lowest fifth). |
+| How strong is the signal? | `STRENGTH` = 1.5; in the 1,000-patient run, measured once and not stored in the repo, the riskiest fifth of patients held about half of the acute visits (83% of their encounters acute, against 5% for the lowest fifth). The test checks only that the quintile gap is monotone and more than 4x. |
 
 ## Twists
 

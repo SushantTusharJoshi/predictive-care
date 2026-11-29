@@ -59,7 +59,8 @@ filter that keeps names only), and never write to production during a drill.
      "PASSWORD_RESET_URL=$F/reset-password/confirm" "STAFF_INVITE_URL=$F/invite/accept"
    ```
 
-   Everything else (pool sizes, `DEMO_LOGINS`, `EMAIL_FROM`, `RATE_LIMIT_TRUSTED_PROXIES`) is copied from production.
+   Everything else (pool sizes, `DEMO_LOGINS`, `EMAIL_FROM`, and `RATE_LIMIT_TRUSTED_PROXIES` if production sets it) is
+   copied from production.
 
 ### Why staging keeps `ENVIRONMENT=production`
 

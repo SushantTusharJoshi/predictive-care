@@ -33,7 +33,7 @@ flowchart TD
 
 ## Slips (what this change fixed)
 
-- Before: any physician, nurse or coordinator could open any of the 10,000 patients by ID.
+- Before: any physician, nurse or coordinator could open any patient in the database by ID.
 - Before: the admin saw names on the list and could approve recommendations and override predictions.
 - Before: the coordinator saw the model risk in the approval queue.
 - Similar-patient results carried other patients' names; they now carry cohort fields only.
@@ -46,8 +46,8 @@ flowchart TD
 |---|---|
 | Where is the check? | `authorize_patient` at the top of every `/patients/{id}` route and `/predict`; `authorize_recommendation` for approvals; `scope_filter` for lists. |
 | Why 403 and not 404? | Same answer for missing and forbidden, so existence does not leak; the audit middleware logs it as `access_denied`. |
-| What does the admin see? | MRN, age, gender, insurance, archetype, risk probabilities. No UUID, name, DOB, address, email or SHAP values. |
-| Why can the pharmacist see everyone? | Pharmacy is shared in this model; the view is medications, adherence and refills only. |
+| What does the admin see? | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities. No UUID, name, DOB, address, phone, email or SHAP values (HIPAA-aligned de-identification, a design control, not a compliance claim). |
+| Why can the pharmacist see everyone? | Pharmacy is shared in this model; the view is MRN, name, date of birth, age, gender, insurance, archetype, medications, adherence and refills. Nothing clinical: no diagnoses, labs, vitals, encounters, notes, contact or predictions. |
 | A real clinician from `AUTH_USERS`? | Sees nobody until a `care_team` row names them; `POST /patients` adds the creator. |
 
 ## Twists

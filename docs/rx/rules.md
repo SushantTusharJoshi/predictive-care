@@ -32,7 +32,7 @@ job summary.
 ## Extracted fields
 
 `extract_fields(image)` returns the label format of `data/prescriptions`: `drug_name` (catalogue name, fuzzy-matched
-against `MED_NAMES` in `app/data/ingest_synthea.py` with difflib, cutoff 0.75), `strength` (`"20 mg"`), `dose`
+against `MED_NAMES` in `app/data/ingest_synthea.py` with difflib: cutoff 0.5 on the Rx line, 0.75 on any other line), `strength` (`"20 mg"`), `dose`
 (`"2 tablets"`), `route` (`"oral"`), `frequency` (`once_daily` / `twice_daily`, from "once daily", "daily",
 "once a day", "BID", "twice daily", "two times a day"), `quantity` (int, the last number on the Disp line, so a
 crossed-out first attempt is skipped), `refills` (int), `prescriber`, `date` (ISO, from `MM/DD/YYYY`, `Mon DD, YYYY`

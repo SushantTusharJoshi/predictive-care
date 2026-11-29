@@ -2,7 +2,7 @@
 
 Stage B2. A sliding-window character reader (`backend/app/ml/rx/reader.py`, trained by `train_reader.py`) reads the value rows, the B1 rules classify the fields, and a calibrated confidence decides whether to answer or abstain (`classifier.py`). Scored on the same held-out test split as the rules-only baseline (450 images, seed 20261128, 3000-image set). Synthetic data only; the dose table is illustrative, not clinical (see [rules.md](rules.md)).
 
-Model: 0.88 MB, MLP [512] on 5010 generated training images (2592077 windows). Python 3.12.14. Regenerate with `python -m app.ml.rx.evaluate_trained --use-committed --report ../docs/rx/eval-trained.md` from `backend/`.
+Model: 0.88 MB, MLP [512] on 5010 generated training images (2592077 windows). Python 3.12.14. Regenerate with `python -m app.ml.rx.evaluate_trained --use-committed --baseline <rules-only report JSON> --previous <earlier trained report JSON> --report ../docs/rx/eval-trained.md` from `backend/` (without `--baseline` and `--previous` the two comparison sections are left out).
 
 Overall: accuracy 98.7%, macro F1 0.977, all nine fields right on 92.9% of images. Abstained on 0 images (threshold 0.55); accuracy on the 100.0% answered is 98.7%.
 
