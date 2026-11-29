@@ -1,4 +1,7 @@
-"""Onboarding routes: POST /onboarding/start, GET /onboarding/verify, POST /onboarding/complete.
+"""Onboarding routes: POST /onboarding/start, POST /onboarding/verify, POST /onboarding/complete.
+
+POST /onboarding/verify takes the token in the body, so it stays out of proxy and platform request logs.
+GET /onboarding/verify?token= still answers the same until the /signup/verify page moves to the POST.
 
 main.py includes the router; app.data.patient_accounts.wire_onboarding() sets the service at startup
 (Postgres store, SqlPatientAccounts, sender from EMAIL_PROVIDER). Until then every route answers 503.
@@ -142,10 +145,28 @@ async def start(body: StartBody, request: Request, service: OnboardingService = 
     return content
 
 
+TOKEN_RULES = {"min_length": 20, "max_length": 128, "pattern": r"^[A-Za-z0-9_-]+$"}
+
+
+class VerifyBody(BaseModel):
+    token: str = Field(repr=False, **TOKEN_RULES)
+
+
+@router.post("/verify")
+@limiter.limit(SENSITIVE, key_func=ip_key)
+async def verify(body: VerifyBody, request: Request, service: OnboardingService = Depends(get_onboarding_service)):
+    return await _verify(body.token, request, service)
+
+
 @router.get("/verify")
 @limiter.limit(SENSITIVE, key_func=ip_key)
-async def verify(request: Request, token: str = Query(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
-                 service: OnboardingService = Depends(get_onboarding_service)):
+async def verify_by_query(request: Request, token: str = Query(**TOKEN_RULES),
+                          service: OnboardingService = Depends(get_onboarding_service)):
+    """The older form, token in the query string. Kept until the /signup/verify page sends the POST."""
+    return await _verify(token, request, service)
+
+
+async def _verify(token: str, request: Request, service: OnboardingService):
     result = await service.verify(token)
     await _audit("onboarding_verify", result, request)
     if not result.ok:

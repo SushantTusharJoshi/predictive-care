@@ -1,24 +1,40 @@
-"""Regression tests for the medium findings in docs/security/review-2026-11-29.md (one block per finding).
+"""Regression tests for the findings in docs/security/review-2026-11-29.md (one block per finding).
 
 SR-1  /auth/login timing told whether an account exists (no bcrypt check when no account matched)
 SR-2  the per-address limits inside onboarding, password reset and invite accept keyed on the proxy's address
 SR-3  email sign-up (start, verify, complete) wrote no audit row, though it creates a patient record
 SR-4  raw request paths (patient ids, MRNs, medication names, search text, sign-up tokens) went to the app logs
+L-1   a JWT outlived a password reset and the demo-logins switch
+L-2   the public demo admin could create real staff accounts and send invite email
+L-3   EMAIL_PROVIDER defaulted to console in production, which returns the verification link to the caller
+L-4   the production guards depended on ENVIRONMENT=production being set
+L-5   a 422 on the credential routes echoed the submitted password or token
+L-6   /onboarding/verify took the token in the query string only
+L-7   login throttling was per address only
+L-8   (frontend) CSP and frame-ancestors: frontend/__tests__/security-headers.test.ts
+L-9   the audit view hid what a staff invite granted
+L-10  one login name could become both a staff and a patient account under a race
 """
 import json
 import logging
+import threading
 import uuid
 from datetime import timedelta
 from pathlib import Path
-from unittest.mock import AsyncMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 import app.data.database_pg as _db_mod
 from app.services import auth, rate_limit
 from app.services.onboarding import SlidingWindowLimiter
 from tests.conftest import auth_header
 from tests.onboarding_fakes import Clock, make_service, token_from
+from tests.test_staff_invites import ADMIN, EMAIL, MRNS, world  # noqa: F401  (the invite fixture, by name)
 
 BACKEND = Path(__file__).resolve().parents[1]
 KNOWN = "known.patient@example.org"
@@ -187,3 +203,194 @@ def test_shipped_start_command_has_no_uvicorn_access_log(name):
     # uvicorn's access log writes the full path and query string of every request
     start = [line for line in (BACKEND / name).read_text().splitlines() if "uvicorn app.main:app" in line]
     assert start and all("--no-access-log" in line for line in start)
+
+
+# --- L-1: a password reset, or turning demo logins off, ends the tokens issued before it ---
+
+@pytest.mark.postgres
+def test_password_reset_and_demo_switch_end_older_tokens(pg_db, monkeypatch):
+    from app.data.models_staff import SqlStaffCredentials, SqlStaffDirectory
+    from app.main import app
+
+    staff, new_password = "night.nurse@clinic.example", "a-brand-new-password"
+    pg_db.run(SqlStaffDirectory().create_account(staff, "nurse", auth.pwd_ctx.hash(PASSWORD), "it.admin", []))
+    with patch("app.main.init_db"), patch("app.main.close_db"), patch("app.main.load_models"), \
+            TestClient(app) as c:
+        app.state.limiter.reset()
+
+        def login(username, password):
+            r = c.post("/auth/login", json={"username": username, "password": password})
+            assert r.status_code == 200, r.text
+            return r.json()["token"]
+
+        def me(token):
+            return c.get("/auth/me", headers=auth_header(token)).status_code
+
+        before, demo = login(staff, PASSWORD), login("physician", "physician")
+        assert me(before) == me(demo) == 200
+        assert pg_db.run(SqlStaffCredentials().update_password_hash(staff, auth.pwd_ctx.hash(new_password)))
+        assert me(before) == 401
+        assert me(login(staff, new_password)) == 200
+        monkeypatch.delitem(auth.USERS, "physician")  # what DEMO_LOGINS=false does at the next start
+        assert me(demo) == 401
+
+
+# --- L-2: only a real admin sends or revokes invites; the demo admin may look ---
+
+def test_demo_admin_may_list_invites_but_not_send_or_revoke(request):
+    w = request.getfixturevalue("world")
+    c = w["c"]
+    demo = auth_header(c.post("/auth/login", json={"username": "admin", "password": "admin"}).json()["token"])
+    sent = c.post("/staff/invites", headers=demo, json={"email": EMAIL, "role": "nurse", "same_team_as": "physician"})
+    assert sent.status_code == 403 and sent.json() == {"detail": "Your role is not authorized for this action"}
+    assert w["store"].rows == {} and w["sender"].sent == []
+
+    real = auth_header(c.post("/auth/login", json={"username": ADMIN, "password": ADMIN}).json()["token"])
+    created = c.post("/staff/invites", headers=real, json={"email": EMAIL, "role": "nurse"})
+    assert created.status_code == 202 and len(w["sender"].sent) == 1
+    assert c.get("/staff/invites", headers=demo).status_code == 200
+    revoke = f"/staff/invites/{created.json()['invite_id']}/revoke"
+    assert c.post(revoke, headers=demo).status_code == 403
+    assert c.post(revoke, headers=real).status_code == 200
+
+
+# --- L-3: production never falls back to the console sender ---
+
+def test_production_refuses_an_unset_email_provider():
+    from app.services.email_sender import ConsoleEmailSender, EmailConfigError, sender_from_env
+
+    for env in ({}, {"EMAIL_PROVIDER": " "}):
+        with pytest.raises(EmailConfigError, match="EMAIL_PROVIDER is not set in production"):
+            sender_from_env(env, environment="production")
+    assert isinstance(sender_from_env({"EMAIL_PROVIDER": "console"}, environment="production"), ConsoleEmailSender)
+    assert isinstance(sender_from_env({}, environment="development"), ConsoleEmailSender)
+
+
+# --- L-4: Railway production counts as production; an undeclared ENVIRONMENT is logged loudly ---
+
+def test_railway_production_counts_as_production_without_environment(monkeypatch, caplog):
+    from app.config import Settings
+
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "production")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u@db.internal:5432/pc")
+    cfg = Settings(_env_file=None)
+    assert cfg.environment == "production" and not cfg.environment_declared
+    assert auth.demo_logins_enabled(cfg) is False
+    with caplog.at_level(logging.ERROR, logger="app.services.auth"):
+        auth.check_default_credentials(cfg, users={})
+    assert any("ENVIRONMENT is not set" in r.getMessage() for r in caplog.records)
+
+    monkeypatch.setenv("ENVIRONMENT", "staging")  # a declared value always wins
+    assert Settings(_env_file=None).environment == "staging"
+
+
+# --- L-5: a 422 on a credential route names the field and the rule, never the value ---
+
+def test_validation_errors_on_credential_routes_do_not_echo_the_input(client, monkeypatch):
+    from app.routers import onboarding as routes
+
+    service, _ = make_service()
+    routes.set_onboarding_service(service)
+    monkeypatch.setattr(_db_mod, "log_audit", AsyncMock())
+    token, short = "t" * 43, "short-pw-9"
+    try:
+        responses = [
+            client.post("/onboarding/complete", json={"token": token, "password": short}),
+            client.get("/onboarding/verify", params={"token": "secret-tok"}),
+            client.post("/onboarding/verify", json={"token": "secret-tok"}),
+            client.post("/auth/password-reset/confirm", json={"token": token, "new_password": "p" * 300}),
+        ]
+    finally:
+        routes.set_onboarding_service(None)
+    for r in responses:
+        assert r.status_code == 422, r.text
+        assert short not in r.text and "secret-tok" not in r.text and "p" * 300 not in r.text
+        assert all("loc" in e and "input" not in e and "ctx" not in e for e in r.json()["detail"])
+
+
+# --- L-6: the sign-up token can travel in a POST body ---
+
+def test_verify_takes_the_token_in_a_post_body(client, monkeypatch):
+    from app.routers import onboarding as routes
+
+    service, parts = make_service()
+    routes.set_onboarding_service(service)
+    monkeypatch.setattr(_db_mod, "log_audit", AsyncMock())
+    try:
+        assert client.post("/onboarding/start", json={"email": "post.verify@example.org"}).status_code == 202
+        token = token_from(parts["sender"].sent[-1])
+        verified = client.post("/onboarding/verify", json={"token": token})
+        done = client.post("/onboarding/complete", json={"token": token, "password": PASSWORD})
+    finally:
+        routes.set_onboarding_service(None)
+    assert verified.status_code == 200 and verified.json()["status"] == "verified"
+    assert done.status_code == 200, done.text
+
+
+# --- L-7: failed logins are also counted per username, whatever the address ---
+
+def test_login_is_throttled_per_username_across_addresses(client, behind_one_proxy, bcrypt_calls, monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(auth.login_failures, "clock", clock)
+
+    def login(username, password, n):
+        return client.post("/auth/login", json={"username": username, "password": password},
+                           headers=_from(f"203.0.113.{n}")).status_code
+
+    assert [login(KNOWN, "wrong-password-123", n) for n in range(5)] == [401] * 5
+    assert login(KNOWN.upper(), PASSWORD, 9) == 429  # the right password too, from a new address
+    assert login("someone.else@example.org", "wrong-password-123", 10) == 401
+    assert [login("physician", "wrong", n) for n in range(20, 26)] == [401] * 6  # demo: public password, no lock
+    assert login("physician", "physician", 30) == 200
+    clock.now += auth.login_failures.window
+    assert login(KNOWN, PASSWORD, 31) == 200
+
+
+# --- L-9: the audit view shows what an invite granted ---
+
+def test_invite_audit_rows_show_what_the_invite_granted(request):
+    w = request.getfixturevalue("world")
+    c = w["c"]
+    real = auth_header(c.post("/auth/login", json={"username": ADMIN, "password": ADMIN}).json()["token"])
+    r = c.post("/staff/invites", headers=real,
+               json={"email": EMAIL, "role": "physician", "care_team_mrns": list(MRNS)[:2], "same_team_as": "nurse"})
+    assert r.status_code == 202, r.text
+    (call,) = [cl for cl in w["audit"].await_args_list if cl.args[2] == "invite_staff"]
+    row = SimpleNamespace(username=ADMIN, role="admin", action="invite_staff", resource="staff/invites",
+                          patient_id_accessed=None, timestamp="t", details=call.kwargs["details"])
+    shown = _db_mod.audit_row(row, None, None)["details"]
+    assert shown == {"status": "sent", "role": "physician", "care_team_count": 2, "same_team": True,
+                     "invite_id": r.json()["invite_id"]}
+
+
+# --- L-10: one login name is a staff account or a patient account, never both, even under a race ---
+
+@pytest.mark.postgres
+def test_staff_and_patient_insert_of_one_name_cannot_both_win(pg_db):
+    name, pid = "both.ways@example.org", uuid.uuid4()
+    with pg_db.sync.begin() as conn:
+        conn.execute(text("INSERT INTO patients (patient_id, first_name, last_name, mrn) "
+                          "VALUES (:p, 'F', 'L', 'PC-9999901')"), {"p": pid})
+    outcome = {}
+
+    def patient_insert():
+        try:
+            with pg_db.sync.begin() as conn:
+                conn.execute(text("INSERT INTO patient_accounts (username, patient_id, email) VALUES (:u, :p, :u)"),
+                             {"u": name, "p": pid})
+            outcome["patient"] = "inserted"
+        except IntegrityError:
+            outcome["patient"] = "unique_violation"
+
+    with pg_db.sync.begin() as staff:  # the invite accept, still open when the sign-up arrives
+        staff.execute(text("INSERT INTO staff_accounts (username, role, password_hash) VALUES (:u, 'nurse', 'h')"),
+                      {"u": name})
+        racer = threading.Thread(target=patient_insert)
+        racer.start()
+        racer.join(timeout=1)
+        assert racer.is_alive()  # waits on the login-name lock instead of checking before the staff row commits
+    racer.join(timeout=10)
+    assert outcome == {"patient": "unique_violation"}
+    with pg_db.sync.connect() as conn:
+        assert conn.execute(text("SELECT count(*) FROM patient_accounts WHERE username = :u"), {"u": name}).scalar() == 0

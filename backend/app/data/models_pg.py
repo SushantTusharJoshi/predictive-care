@@ -310,6 +310,8 @@ class PatientAccount(Base):
     email = Column(String(254), unique=True)
     email_verified_at = Column(DateTime)
     password_hash = Column(String(255))
+    # A password reset increments it; a token carrying an older version is refused (app.services.auth)
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, server_default=func.now())
     __table_args__ = (CheckConstraint("email = lower(email)", name="ck_patient_accounts_email_lower"),)
 

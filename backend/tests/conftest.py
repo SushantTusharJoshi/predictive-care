@@ -53,10 +53,12 @@ def _demo_accounts_act_as_their_role(monkeypatch):
 @pytest.fixture(autouse=True)
 def _fresh_rate_limits():
     """Every route shares one limiter, also when a test mounts a router on its own FastAPI app, so each test
-    starts with empty counts."""
+    starts with empty counts. The same for the per-username login failure counts."""
+    from app.services.auth import login_failures
     from app.services.rate_limit import limiter
 
     limiter.reset()
+    login_failures.reset()
 
 
 @pytest.fixture(autouse=True)

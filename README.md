@@ -264,7 +264,13 @@ assessment and written policies.
 - Every write route needs an action permission as well as an allowed role; route role lists come from
   `ROLE_PERMISSIONS` through `roles_with`. Demo accounts use synthetic data and act with their full role when listed
   in `DEMO_FULL_ROLE` (default: every demo account); `DEMO_READ_ONLY=true` makes every demo account view-only.
-- JWT on every patient endpoint; CORS with credentials only for `FRONTEND_URL`; generic error bodies.
+- JWT on every patient endpoint; CORS with credentials only for `FRONTEND_URL`; generic error bodies. A token of an
+  invited staff or sign-up account carries the account's `token_version` and is refused once a password reset
+  moves it on; a demo token is refused once its name is no longer a demo login (`DEMO_LOGINS` turned off). A 422 on
+  `/auth`, `/onboarding` and `/staff/invites` names the field and the rule, never the submitted value.
+- The frontend sends a Content-Security-Policy (`frame-ancestors 'none'`, scripts from its own origin, requests to
+  its own origin and `NEXT_PUBLIC_API_BASE` only), `X-Frame-Options: DENY`, `nosniff` and `Referrer-Policy:
+  no-referrer` on every page ([frontend/next.config.js](frontend/next.config.js)).
 
 Model card: [docs/model-card.md](docs/model-card.md). Security findings and status: [SECURITY.md](SECURITY.md).
 
@@ -272,13 +278,16 @@ Model card: [docs/model-card.md](docs/model-card.md). Security findings and stat
 
 ## Staff invitations
 
-An admin adds clinical staff from `/admin/invites`; nobody else can (permission `invite_staff`, admin only, and
-view-only for a restricted demo admin).
+An admin adds clinical staff from `/admin/invites`; nobody else can (permission `invite_staff`, admin only). Only a
+real admin sends or revokes invites: a configured `AUTH_USERS` login with the admin role, or an invited staff account
+stored with the admin role (none can exist today, admin is not invitable). The demo admin may open the page and list
+invites, but create and revoke answer the generic 403, so the public demo cannot create real logins or send mail.
 
 1. The admin enters an email, a role (`physician`, `nurse`, `pharmacist` or `coordinator`; never `admin` or
    `patient`) and, optionally, care-team patients by MRN and/or "same team as" an existing staff username.
    `POST /staff/invites` stores a single-use token (sha256 only) that expires in 48 hours, emails the link, and
-   writes an `invite_staff` audit row with an email pseudonym, the invite id and the role, never the token.
+   writes an `invite_staff` audit row with an email pseudonym, the invite id, the role, the number of MRNs and
+   whether it copies a team (`same_team`), never the token. The audit view shows all but the pseudonym.
 2. `GET /staff/invites` lists invites with the email masked (`n***@clinic.example`), role, MRNs and status
    (`pending`, `accepted`, `expired`, `revoked`); `POST /staff/invites/{id}/revoke` revokes a pending one.
 3. The invitee opens `/invite/accept?token=...`. Opening the link calls nothing (link scanners); pressing
@@ -311,9 +320,9 @@ the route's auth, so a bad token gets its 401 without using anyone's budget.
 | Routes | Limit | Counted per | Why |
 |---|---|---|---|
 | `GET /health` | none | | Platform health checks call it; it reads nothing |
-| `POST /auth/login` | 10/minute | address | Password guessing; unchanged |
+| `POST /auth/login` | 10/minute | address | Password guessing. On top, 5 failed sign-ins per username in 5 minutes, from any address, refuse that name until the oldest ages out (any name, known or not; not demo logins, whose passwords are public; in-process) |
 | `POST /onboarding/start`, `POST /auth/password-reset/request` | 5/minute | address | Each can send an email. The services also allow 3 per email per 15 minutes and 10 per address per hour. The 429 here depends only on the caller's address, so it says nothing about whether an email has an account |
-| `GET /onboarding/verify`, `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
+| `POST /onboarding/verify` (and the older `GET`), `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
 | `POST /notifications/unsubscribe` | 20/minute | address | A one-click write from a signed link; the signature is the guard, the limit only caps volume |
 | `POST /staff/invites` | 5/minute | admin | Sends an email; the service also allows 20 per admin per hour |
 | `POST /ops/notify` | 5/minute | ops token | Sends the due reminder emails; notify.yml calls it every 15 minutes |
@@ -426,7 +435,8 @@ Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `con
   link valid 30 minutes goes to accounts that have a password. `POST /auth/password-reset/confirm {token,
   new_password}` takes 12 to 72 bytes and stores a bcrypt hash. Pages: `/reset-password`, `/reset-password/confirm`.
   Invited staff (staff_accounts) and patient sign-up accounts both reset here with the same answers; a reset
-  writes only to the kind of account it was issued for. Demo logins are never resettable.
+  writes only to the kind of account it was issued for. Demo logins are never resettable. A reset increments the
+  account's `token_version`, and tokens issued before it get 401 from then on.
 - Predictions: a patient is scored when they have data in the model's feature window (at least one adherence
   event or encounter before the serving anchor, and not every measured input missing; `app/ml/sufficiency.py`).
   Only a patient who fails that gets `{"status": "insufficient_data", "reason": ...}` ("Not enough data yet").
@@ -453,7 +463,10 @@ Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `con
 
 - The backend image is `backend/Dockerfile`; it starts `uvicorn app.main:app` (`app.main_pg:app` still works as an
   alias). The Railway service `predictive-care-api` has its root directory set to `backend`.
-- Variables: `DATABASE_URL`, `DATABASE_URL_SYNC`, `JWT_SECRET`, `ENVIRONMENT=production`,
+- Variables: `DATABASE_URL`, `DATABASE_URL_SYNC`, `JWT_SECRET`, `ENVIRONMENT=production` (if it is missing,
+  the `RAILWAY_ENVIRONMENT_NAME=production` that Railway sets counts as production and startup logs an error),
+  `RATE_LIMIT_TRUSTED_PROXIES=1` (see [Rate limits](#rate-limits)), `EMAIL_PROVIDER` (required in production, see
+  [Patient email sign-up](#patient-email-sign-up)),
   `FRONTEND_URL=https://predictive-care.vercel.app`, `DEMO_LOGINS=true` for the public demo, `GROQ_API_KEY`,
   `OPS_TOKEN` for `/ops`, and the pools from [Database connections](#database-connections): `DB_POOL_SIZE=40`,
   `DB_MAX_OVERFLOW=20`, `DB_SYNC_POOL_SIZE=5`, `DB_SYNC_MAX_OVERFLOW=5`. The models volume is mounted at
@@ -537,7 +550,7 @@ Email provider, on the Railway service `predictive-care-api`:
 
 | Setup | Variables |
 |---|---|
-| Demo, no mail (default) | `EMAIL_PROVIDER=console`: the API returns the link and `/signup` shows it with a demo mode note |
+| Demo, no mail (default outside production) | `EMAIL_PROVIDER=console`: the API returns the link and `/signup` shows it with a demo mode note. In production an unset `EMAIL_PROVIDER` is refused (sign-up, invites and reset are off and the log names the variable); console works there only when set on purpose |
 | Brevo API (live now) | `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY` (Brevo API key, not the SMTP key), `EMAIL_FROM` (a Brevo-verified sender), optional `EMAIL_FROM_NAME` (default PredictiveCare), `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify`. Sends over HTTPS because Railway blocks outbound SMTP ports (587, 2525 and 465 time out from the service). |
 | SMTP (hosts that allow it) | `EMAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT` (587, STARTTLS), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` (an address the service lets you send from), `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify` |
 | Amazon SES (later) | `EMAIL_PROVIDER=ses`, `EMAIL_FROM` (a verified SES identity), `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (an IAM user allowed `ses:SendEmail`), optional `SES_CONFIGURATION_SET`, `ONBOARDING_VERIFY_URL=https://predictive-care.vercel.app/signup/verify`; remove the `SMTP_*` variables |

@@ -9,6 +9,9 @@ from typing import Literal
 
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -54,6 +57,7 @@ from app.services.auth import (
     check_default_credentials,
     create_token,
     effective_permissions,
+    login_failures,
     require_ops_token,
     require_role,
     roles_with,
@@ -61,7 +65,7 @@ from app.services.auth import (
 )
 from app.services.create_patient import create_patient
 from app.services.narratives import longitudinal_narrative_result, risk_label, shap_narrative_result
-from app.services.rate_limit import READ, client_ip, ip_key, limiter, rate_limited
+from app.services.rate_limit import RATE_LIMITED_BODY, READ, client_ip, ip_key, limiter, rate_limited
 from app.services.reminders import (
     check_missed_doses,
     get_patient_reminder_schedule,
@@ -241,6 +245,19 @@ async def audit_refused_phi_access(request: Request, call_next):
     return response
 
 
+# Paths whose bodies or queries carry passwords, tokens or email addresses. A 422 there names the field and the rule
+# only: FastAPI's default body echoes the rejected value ("input") and the rule's context ("ctx").
+CREDENTIAL_PATHS = ("/auth", "/onboarding", "/staff/invites")
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    if not request.url.path.startswith(CREDENTIAL_PATHS):
+        return await request_validation_exception_handler(request, exc)
+    errors = [{k: v for k, v in e.items() if k not in ("input", "ctx")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
+
+
 @app.exception_handler(Exception)
 async def generic_error(request: Request, exc: Exception):
     """PC-N4: log the details server-side, return a body that leaks nothing."""
@@ -261,11 +278,18 @@ async def health():  # no limit: platform health checks call it, and it reads no
 @limiter.limit("10/minute", key_func=ip_key)
 async def login(request: Request):
     body = await request.json()
+    username = body.get("username", "")
+    # Per account, on top of the per-address limit above: a guesser spread over many addresses is slowed too
+    if login_failures.blocked(username):
+        return JSONResponse(status_code=429, content=dict(RATE_LIMITED_BODY),
+                            headers={"Retry-After": str(int(login_failures.window.total_seconds()))})
     # bcrypt (about 0.2 s of CPU) and the account lookups are blocking: off the event loop, so a login does not
     # stall every other request in flight (docs/load/load-stress-2026-11-28.md)
-    user = await asyncio.to_thread(authenticate, body.get("username", ""), body.get("password", ""))
+    user = await asyncio.to_thread(authenticate, username, body.get("password", ""))
     if not user:
+        login_failures.record(username)
         raise HTTPException(401, "Invalid credentials")
+    login_failures.clear(username)
     token = create_token(user)
     await log_audit(user["username"], user["role"], "login", "auth")
     return {"token": token, "role": user["role"], "name": user["name"], "username": user["username"],

@@ -1,7 +1,10 @@
 """Authentication, RBAC, and JWT token management for PredictiveCare v3.1."""
+import asyncio
+import hashlib
 import hmac
 import json
 import logging
+from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
@@ -78,6 +81,11 @@ def check_default_credentials(cfg=settings, users=None):
         logger.warning("Demo logins active (password = username): %s", ", ".join(defaults))
     if not users:
         logger.warning("No users configured. Set AUTH_USERS or DEMO_LOGINS=true.")
+    if not getattr(cfg, "environment_declared", True):
+        inferred = " (from RAILWAY_ENVIRONMENT_NAME)" if cfg.environment == "production" else ""
+        logger.error("ENVIRONMENT is not set: running as %s%s. Set ENVIRONMENT explicitly on every deploy; "
+                     "the production guards (default JWT_SECRET, demo logins, console email) depend on it.",
+                     cfg.environment, inferred)
 
     if cfg.environment == "production" and any(
         host in getattr(cfg, "database_url", "") for host in ("@localhost", "@127.0.0.1")
@@ -131,6 +139,61 @@ DEMO_DENIED = {"approve_recommendations", "override_predictions", "create_patien
                "flag_decisions", "flag_refills", "schedule_visits", "invite_staff"}
 
 USERS = build_users()
+
+
+class LoginFailures:
+    """Failed logins per username, on top of the per-address limit on /auth/login (in-process, per worker).
+
+    A name with `limit` failures inside `window` is refused until the oldest ages out; a successful login clears
+    its count. Any name is counted, known or not, so the 429 says nothing about whether an account exists. Demo
+    logins are not counted: their passwords are public, so a limit would only let anyone lock the demo.
+    Names are kept as sha256 digests, never in the clear.
+    """
+
+    MAX_KEYS = 10_000
+
+    def __init__(self, limit: int = 5, window: timedelta = timedelta(minutes=5),
+                 clock: Callable[[], datetime] = lambda: datetime.now(UTC)):
+        self.limit, self.window, self.clock = limit, window, clock
+        self._fails: dict[str, deque[datetime]] = {}
+
+    @staticmethod
+    def _key(username) -> str | None:
+        if not isinstance(username, str) or USERS.get(username, {}).get("demo"):
+            return None
+        return hashlib.sha256(username.strip().lower().encode()).hexdigest()
+
+    def _recent(self, key: str, now: datetime) -> deque:
+        q = self._fails.get(key, deque())
+        while q and now - q[0] >= self.window:
+            q.popleft()
+        return q
+
+    def blocked(self, username) -> bool:
+        key = self._key(username)
+        return key is not None and len(self._recent(key, self.clock())) >= self.limit
+
+    def record(self, username) -> None:
+        key = self._key(username)
+        if key is None:
+            return
+        now = self.clock()
+        if len(self._fails) >= self.MAX_KEYS:
+            self._fails = {k: q for k, q in self._fails.items() if self._recent(k, now)}
+        q = self._recent(key, now)
+        q.append(now)
+        self._fails[key] = q
+
+    def clear(self, username) -> None:
+        key = self._key(username)
+        if key is not None:
+            self._fails.pop(key, None)
+
+    def reset(self) -> None:
+        self._fails.clear()
+
+
+login_failures = LoginFailures()
 
 
 def _full_role_demo_accounts() -> set[str]:
@@ -199,7 +262,7 @@ def _authenticate_staff(username: str, password: str) -> dict | None | bool:
             or not pwd_ctx.verify(password, staff["password_hash"])):
         return None
     return {"username": staff["username"], "role": staff["role"], "name": staff.get("name") or staff["role"],
-            "demo": False}
+            "demo": False, "token_version": staff.get("token_version") or 0}
 
 
 def _authenticate_account(username: str, password: str) -> dict | None:
@@ -215,7 +278,7 @@ def _authenticate_account(username: str, password: str) -> dict | None:
     if not pwd_ctx.verify(password, account["password_hash"]):
         return None
     return {"username": account["username"], "role": "patient", "name": account.get("name") or "Patient",
-            "demo": False}
+            "demo": False, "token_version": account.get("token_version") or 0}
 
 
 def authenticate(username: str, password: str) -> dict | None:
@@ -232,15 +295,22 @@ def authenticate(username: str, password: str) -> dict | None:
 
 
 def create_token(user: dict) -> str:
-    """Create a JWT token from user info dict."""
+    """Create a JWT token from user info dict.
+
+    tv: the account's token version (invited staff and sign-up accounts; a password reset increments it).
+    demo_account: issued to a demo login, so it stops working once demo logins are turned off.
+    """
     payload = {
         "sub": user["username"],
         "role": user["role"],
         "name": user["name"],
         "demo": _restricted(user.get("demo", False), user["username"]),
+        "tv": int(user.get("token_version") or 0),
         "exp": datetime.now(UTC) + timedelta(hours=JWT_EXPIRE_HOURS),
         "iat": datetime.now(UTC),
     }
+    if USERS.get(user["username"], {}).get("demo"):
+        payload["demo_account"] = True
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
@@ -257,14 +327,17 @@ def has_permission(role: str, permission: str) -> bool:
     return permission in ROLE_PERMISSIONS.get(role, [])
 
 
-def _extract_user(authorization: str | None) -> dict:
-    """Extract user from Authorization header."""
+def _payload(authorization: str | None) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(401, "Missing or invalid Authorization header")
     token = authorization.replace("Bearer ", "")
     payload = verify_token(token)
     if not payload:
         raise HTTPException(401, "Invalid or expired token")
+    return payload
+
+
+def _user_from(payload: dict) -> dict:
     username = payload.get("sub", "unknown")
     return {
         "username": username,
@@ -272,6 +345,39 @@ def _extract_user(authorization: str | None) -> dict:
         "name": payload.get("name", ""),
         "demo": is_demo_user(username, payload.get("demo")),
     }
+
+
+def _extract_user(authorization: str | None) -> dict:
+    """Extract user from Authorization header."""
+    return _user_from(_payload(authorization))
+
+
+def current_token_version(username: str) -> int | None:
+    """The token version of the invited staff or sign-up account behind a name, None when there is none.
+
+    The same lookups, in the same order, as the login, so a token is checked against the account it was issued for.
+    """
+    for lookup in (_staff_lookup, _account_lookup):
+        account = lookup(username) if lookup else None
+        if account:
+            return int(account.get("token_version") or 0)
+    return None
+
+
+async def check_token_current(payload: dict) -> None:
+    """401 for a token its account no longer honours.
+
+    A demo token once its name is no longer a demo login (DEMO_LOGINS turned off). A token of an invited staff or
+    sign-up account (a name with an @ that is not a configured login) whose version is older than the account's,
+    which a password reset increments, or whose account is gone. A token without the claim counts as version 0.
+    """
+    username = payload.get("sub", "")
+    if payload.get("demo_account") and not USERS.get(username, {}).get("demo"):
+        raise HTTPException(401, "Invalid or expired token")
+    if "@" in username and username not in USERS:
+        current = await asyncio.to_thread(current_token_version, username)
+        if current is None or current != payload.get("tv", 0):
+            raise HTTPException(401, "Invalid or expired token")
 
 
 # What it does: a FastAPI dependency that checks the token, the role, and the demo restriction.
@@ -283,8 +389,10 @@ def require_role(allowed_roles: list[str], permission: str | None = None):
     With `permission`, a demo account is refused even when its role is allowed.
     """
     async def _dependency(authorization: str = Header(None)) -> dict:
-        # STEP: verify the JWT and read role and demo flag (401 if invalid)
-        user = _extract_user(authorization)
+        # STEP: verify the JWT and read role and demo flag (401 if invalid, or if the account no longer honours it)
+        payload = _payload(authorization)
+        await check_token_current(payload)
+        user = _user_from(payload)
         # DECISION: is the role allowed on this endpoint?
         if user["role"] not in allowed_roles:
             raise HTTPException(403, "Your role is not authorized for this action")

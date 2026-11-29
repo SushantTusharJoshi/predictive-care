@@ -94,7 +94,9 @@ def _fake_services(monkeypatch):
         create_invite=AsyncMock(side_effect=staff_invites.InviteInputError("Unknown role.")),
         list_invites=AsyncMock(return_value=[]),
         accept_allowed=lambda ip: True,
-        revoke=AsyncMock(return_value=SimpleNamespace(ok=False)))
+        revoke=AsyncMock(return_value=SimpleNamespace(ok=False)),
+        # the callers here are admins in staff_accounts, so create and revoke reach the service
+        directory=SimpleNamespace(staff_role=AsyncMock(return_value="admin")))
     monkeypatch.setattr(password_reset, "current_service", lambda: None)
     return {
         notifications_ops.get_notification_service: lambda: notifications,

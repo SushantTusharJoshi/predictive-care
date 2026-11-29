@@ -751,9 +751,10 @@ def audit_row(a, mrn: str | None, actor_mrn: str | None) -> dict:
             "action": a.action, "resource": resource, "patient_mrn": mrn, "details": details}
 
 
-# Only these keys of audit_log.details reach the audit view; free text never does.
+# Only these keys of audit_log.details reach the audit view; free text never does. role, care_team_count,
+# same_team and invite_id show what a staff invite granted (no PHI: a role name, a count, a flag and a UUID).
 AUDIT_DETAIL_KEYS = {"outcome", "status", "method", "rows_returned", "model_version", "run_id", "trigger", "state",
-                     "aggregate", "window_start", "budget"}
+                     "aggregate", "window_start", "budget", "role", "care_team_count", "same_team", "invite_id"}
 
 
 async def get_dashboard_stats() -> dict:
