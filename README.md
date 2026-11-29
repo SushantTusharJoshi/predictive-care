@@ -465,17 +465,26 @@ Patient emails go through the same sender as onboarding (`EMAIL_PROVIDER` = `con
   narrative-eval) succeeds for a push to `main`, or by hand from `main`. It checks out the commit CI passed, installs
   the Railway CLI, runs `railway up --service predictive-care-api --detach` from the repo root, waits for that
   deployment to reach `SUCCESS`, then polls `/health` until it answers 200.
+- The frontend deploys the same way: [deploy-frontend.yml](.github/workflows/deploy-frontend.yml) runs when CI succeeds
+  for a push to `main`, or by hand from `main`. It checks out the commit CI passed, installs a pinned Vercel CLI and,
+  in `frontend/`, runs `vercel pull --yes --environment=production` (project settings and production environment
+  variables), `vercel build --prod` and `vercel deploy --prebuilt --prod`, then polls
+  https://predictive-care.vercel.app until it answers 200 (up to 10 minutes). The build runs on GitHub, so Vercel's
+  GitHub app does not need access to the repo. Two frontend deploys never run at the same time.
 - GitHub settings for the workflows:
 
   | Workflow | Secrets | Variables |
   |---|---|---|
   | deploy.yml | `RAILWAY_TOKEN` (a Railway project token for production) | `API_BASE` |
+  | deploy-frontend.yml | `VERCEL_TOKEN` (a Vercel access token for the team that owns the project) | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` |
   | monitor.yml | `OPS_TOKEN` (same value as on Railway) | `API_BASE` |
   | retrain.yml | `OPS_TOKEN` | `API_BASE` |
   | notify.yml | `OPS_TOKEN` | `API_BASE` |
 
-  `API_BASE` is the public API address, for example `https://<service>.up.railway.app`. Each workflow skips with a
-  notice when its secret is missing.
+  `API_BASE` is the public API address, for example `https://<service>.up.railway.app`. `VERCEL_ORG_ID` and
+  `VERCEL_PROJECT_ID` are the `orgId` and `projectId` in `frontend/.vercel/project.json` after running
+  `vercel link --project predictive-care` in `frontend/`, or the Team ID and Project ID on the Settings > General
+  pages of the Vercel dashboard. Each workflow skips with a notice when its secret is missing.
 - To plant the outcome signal in an existing database without regenerating it, run once in the backend
   service: `python -m app.data.rearrange_outcomes --dry-run` (writes nothing), then
   `python -m app.data.rearrange_outcomes`, then retrain. A second run changes 0 rows.
