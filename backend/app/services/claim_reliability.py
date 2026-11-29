@@ -1,7 +1,7 @@
 """Claim reliability: how far a patient's own "I took my dose" answers can be trusted, and the adherence number
 clinicians see once that trust is taken into account.
 
-One update rule, `apply_event`, runs over one event at a time in date order. A full replay of a patient's stored
+One update rule, `_apply_in_place`, runs over one event at a time in date order. A full replay of a patient's stored
 history (backfill, or a backdated event) and the incremental update after a new claim, refill or ER encounter
 both go through it, so they give the same state.
 
@@ -105,12 +105,16 @@ def _prune(m: dict, d: str) -> None:
     m["recent"] = [r for r in m["recent"] if r[0] >= start]
 
 
+def apply_event(state: dict, ev: dict) -> dict:
+    """The state after one event (a new dict; the input is not changed). Events must come in sort order."""
+    return _apply_in_place(copy.deepcopy(state), ev)
+
+
 # What it does: one event changes the state; replay and live updates both call only this.
 # Catch it: "Replaying 5 years must give what live updates gave. How do you guarantee it?"
 # Card: docs/cards/claim-reliability.md
-def apply_event(state: dict, ev: dict) -> dict:
-    """The state after one event (a new dict; the input is not changed). Events must come in sort order."""
-    s = copy.deepcopy(state)
+def _apply_in_place(s: dict, ev: dict) -> dict:
+    """The update rule: changes `s` for one event and returns it."""
     d = ev["date"]
     # STEP: decay what is already known to this event's date
     _advance(s, d)
@@ -173,9 +177,10 @@ def apply_event(state: dict, ev: dict) -> dict:
 
 
 def replay(events: list[dict], state: dict | None = None) -> dict:
-    s = state or new_state()
+    """apply_event over every event in order; one copy up front instead of one per event (11 M events on staging)."""
+    s = copy.deepcopy(state) if state else new_state()
     for ev in sort_events(events):
-        s = apply_event(s, ev)
+        _apply_in_place(s, ev)
     return s
 
 

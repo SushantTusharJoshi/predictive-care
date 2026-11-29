@@ -1,6 +1,6 @@
 # Card: claim reliability
 
-Code: `apply_event` and `summarize` in [backend/app/services/claim_reliability.py](../../backend/app/services/claim_reliability.py),
+Code: `_apply_in_place` (the rule; `apply_event` and `replay` call it) and `summarize` in [backend/app/services/claim_reliability.py](../../backend/app/services/claim_reliability.py),
 backfill in [backend/app/data/backfill_claim_reliability.py](../../backend/app/data/backfill_claim_reliability.py).
 Tests: [backend/tests/test_claim_reliability.py](../../backend/tests/test_claim_reliability.py).
 
@@ -35,7 +35,7 @@ the field; the patient portal shows only their own taken and not-taken counts.
    interval. Few or mixed checks keep w small, so refills decide; a long run of confirmed claims raises w, so the
    patient's own answers count more (and clinicians can trust them, making room for emergencies).
 
-One rule, `apply_event`, does all of this one event at a time. The backfill replays a patient's whole history through
+One rule, `_apply_in_place`, does all of this one event at a time. The backfill replays a patient's whole history through
 it; a new dose answer applies one more event to the saved state. A test replays random histories both ways and checks
 the states are equal. An event that sorts before the last one applied (backdated) triggers a full replay instead.
 
@@ -116,7 +116,7 @@ flowchart TD
 
 - Pinning: without decay and a prior, one early contradiction or a long early streak fixes the score for good.
   The half-life lets the recent pattern win; the prior keeps three checks from looking certain.
-- Two code paths: a backfill with its own formula drifts from live updates. Both use `apply_event`.
+- Two code paths: a backfill with its own formula drifts from live updates. Both use `_apply_in_place`.
 - Same-day order: a refill opens the period its own day belongs to, so a refill sorts before that day's answers,
   and an incremental event that sorts earlier than the last applied one forces a replay.
 
