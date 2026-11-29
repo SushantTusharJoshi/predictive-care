@@ -1,0 +1,90 @@
+"""Backfill the claim reliability state of every patient by replaying their stored history.
+
+Reads adherence_events, pharmacy_refills and encounters; writes only claim_reliability_state (created here if
+missing, and by init_db at API start).
+Source rows are never changed or deleted. Idempotent: the replay is deterministic and the write is an upsert, so a
+second run leaves the same rows. Live updates (app.services.claim_reliability.record_event) use the same
+apply_event rule, so a backfilled patient continues exactly where a live one would be.
+
+    cd backend && python -m app.data.backfill_claim_reliability            # every patient, prints the label counts
+    cd backend && python -m app.data.backfill_claim_reliability --dry-run  # counts only, nothing written
+
+Production: see docs/cards/claim-reliability.md ("Running the backfill").
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+from collections import Counter
+from datetime import date
+
+from sqlalchemy import text
+
+from app.data.database_pg import get_async_engine, get_session
+from app.data.models_pg import ClaimReliabilityState
+from app.services.claim_reliability import load_events, replay, save_state, summarize
+
+logger = logging.getLogger(__name__)
+BATCH = 200
+
+
+def history_depth(events: list[dict]) -> str:
+    """Years between a patient's first and last stored event, as the buckets the data was made with."""
+    if not events:
+        return "none"
+    days = (date.fromisoformat(max(e["date"] for e in events)) - date.fromisoformat(min(e["date"] for e in events))).days
+    years = days / 365.25
+    if years < 1.5:
+        return "1y"
+    if years < 3.5:
+        return "2y"
+    return "5y"
+
+
+async def backfill(dry_run: bool = False, batch: int = BATCH) -> Counter:
+    async with get_session() as session:
+        ids = [r[0] for r in await session.execute(text("SELECT patient_id::text FROM patients ORDER BY patient_id"))]
+    counts: Counter = Counter()
+    for i in range(0, len(ids), batch):
+        chunk = ids[i:i + batch]
+        async with get_session() as session:
+            events = await load_events(session, chunk)
+            for pid in chunk:
+                state = replay(events[pid])
+                counts[(history_depth(events[pid]), summarize(state)["label"])] += 1
+                if not dry_run:
+                    await save_state(session, pid, state)
+        logger.info("claim reliability: %s of %s patients", min(i + batch, len(ids)), len(ids))
+    return counts
+
+
+def report(counts: Counter) -> str:
+    labels = ("consistent", "mixed", "inconsistent", "not_enough_data")
+    depths = sorted({d for d, _ in counts})
+    lines = ["| history | " + " | ".join(labels) + " | total |", "|---" * (len(labels) + 2) + "|"]
+    for d in depths + ["all"]:
+        row = [sum(v for (dd, lab), v in counts.items() if lab == label and (d == "all" or dd == d)) for label in labels]
+        lines.append(f"| {d} | " + " | ".join(map(str, row)) + f" | {sum(row)} |")
+    return "\n".join(lines)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--dry-run", action="store_true", help="count labels only, write nothing")
+    parser.add_argument("--batch", type=int, default=BATCH)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO)
+
+    async def run():
+        if not args.dry_run:
+            # creates claim_reliability_state if it is not there yet; touches no other table
+            async with get_async_engine().begin() as conn:
+                await conn.run_sync(lambda c: ClaimReliabilityState.__table__.create(c, checkfirst=True))
+        return await backfill(args.dry_run, args.batch)
+
+    print(report(asyncio.run(run())))
+
+
+if __name__ == "__main__":
+    main()

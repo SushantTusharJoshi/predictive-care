@@ -154,6 +154,15 @@ class TrustScore(Base):
     __table_args__ = (Index("ix_trust_patient_med", "patient_id", "medication_name"),)
 
 
+class ClaimReliabilityState(Base):
+    """Per-patient state of the claim reliability model (app/services/claim_reliability.py). Derived only:
+    a full replay of adherence_events, pharmacy_refills and encounters rebuilds it, so it is safe to drop."""
+    __tablename__ = "claim_reliability_state"
+    patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"), primary_key=True)
+    state = Column(JSON, nullable=False)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+
 class ReminderLog(Base):
     __tablename__ = "reminder_logs"
     id = Column(Integer, primary_key=True, autoincrement=True)

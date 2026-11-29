@@ -5,6 +5,7 @@ import PatientsPage from '../app/dashboard/patients/page';
 import DashboardPage from '../app/dashboard/page';
 import PatientDetailPage from '../app/patient/[id]/page';
 import CareTeamHome from '../components/portal/CareTeamHome';
+import { ClaimCheck } from '../components/clinical/PatientSections';
 import { resetMe } from '../lib/session';
 import { expectNoAxeViolations } from './helpers/axe';
 import { calls, meFor, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
@@ -217,5 +218,42 @@ describe('patients list, signed out', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('dose answers checked against refills', () => {
+  const MIXED = {
+    label: 'mixed', reliability: 0.462, interval: [0.211, 0.727], checks: 7, checks_confirmed: 4,
+    checks_contradicted: 3, claimed_adherence_pct: 91.2, refill_adherence_pct: 74.5, effective_adherence_pct: 78,
+    missing: [], er_reason: 'ER visit on 2026-10-03 (chest pain) after lisinopril was reported taken.',
+  };
+
+  it('shows effective, reported and refill adherence, the label in words and the ER reason', async () => {
+    const { container } = render(<ClaimCheck check={MIXED} />);
+    expect(screen.getByText('78.0%')).toBeTruthy();
+    expect(screen.getByText('91.2%')).toBeTruthy();
+    expect(screen.getByText('74.5%')).toBeTruthy();
+    expect(screen.getByText('Mixed')).toBeTruthy();
+    expect(screen.getByText(/likely between 21% and 73%/)).toBeTruthy();
+    expect(screen.getByTestId('claim-er-reason').textContent).toContain('ER visit on 2026-10-03 (chest pain)');
+    await expectNoAxeViolations(container);
+  });
+
+  it('says Not enough data and what is missing for a sparse patient', () => {
+    render(<ClaimCheck check={{ ...MIXED, label: 'not_enough_data', er_reason: null, refill_adherence_pct: null,
+      effective_adherence_pct: null, checks: 0, checks_confirmed: 0, checks_contradicted: 0,
+      missing: ['No pharmacy refills on record yet, so dose answers cannot be checked against supply.'] }} />);
+    expect(screen.getByText('Not enough data')).toBeTruthy();
+    expect(screen.getByText(/No pharmacy refills on record yet/)).toBeTruthy();
+    expect(screen.getByText('No refills to check against yet')).toBeTruthy();
+    expect(screen.queryByTestId('claim-er-reason')).toBeNull();
+  });
+
+  it('shows the empty and the failed states', () => {
+    const { unmount } = render(<ClaimCheck check={null} />);
+    expect(screen.getByText('No dose answers or refills to check yet.')).toBeTruthy();
+    unmount();
+    render(<ClaimCheck check={{ error: 'Claim check unavailable' }} />);
+    expect(screen.getByText('The check of dose answers could not be loaded.')).toBeTruthy();
   });
 });
