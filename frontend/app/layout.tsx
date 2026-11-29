@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
+import '../components/ui/ui.css';
+import { ToastProvider } from '../components/ui/Toast';
+import { THEME_INIT_SCRIPT } from '../lib/theme';
 
 const inter = Inter({ subsets: ['latin'] });
 
@@ -13,10 +16,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   // suppressHydrationWarning covers only the attributes of <html> and <body> themselves
   // (it is one level deep). Browser extensions such as Grammarly, Dark Reader and
   // password managers write attributes onto these two elements before React hydrates,
-  // which React reports as a hydration mismatch. Everything inside still hydrates strictly.
+  // which React reports as a hydration mismatch. Everything inside still hydrates strictly. It also covers the
+  // data-theme attribute that the inline script below sets on <html> before first paint.
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={inter.className} suppressHydrationWarning>{children}</body>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className={inter.className} suppressHydrationWarning>
+        <ToastProvider>{children}</ToastProvider>
+      </body>
     </html>
   );
 }

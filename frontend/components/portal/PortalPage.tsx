@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Nav from '../Nav';
+import { Alert, Card, PageContainer, PageHeader, Skeleton } from '../ui';
 import { homeFor, type Me } from '../../lib/roles';
 import { loadMe } from '../../lib/session';
 
@@ -21,40 +22,35 @@ export default function PortalPage({ roles, title, children }:
 
   let body: ReactNode;
   if (failed) body = <Notice text="Could not load your account. Sign in again." />;
-  else if (!me) body = <div style={{ color: 'var(--tx3)' }}>Loading...</div>;
+  else if (!me) body = <Skeleton label="Loading..." lines={3} height={20} />;
   else if (!roles.includes(me.role)) {
     body = (
-      <div className="card" role="status">
+      <Alert tone="warning">
         This page is not available for your role.{' '}
-        <Link href={homeFor(me.role)} style={{ color: 'var(--accent)' }}>Go to your home page</Link>
-      </div>
+        <Link href={homeFor(me.role)}>Go to your home page</Link>
+      </Alert>
     );
   } else body = children(me);
 
   return (
     <div>
       <Nav />
-      <main style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
-        <h1 style={{ fontSize: 24, fontWeight: 700, marginBottom: 20 }}>{title}</h1>
+      <PageContainer>
+        <PageHeader title={title} />
         {body}
-      </main>
+      </PageContainer>
     </div>
   );
 }
 
 export function Notice({ text }: { text: string }) {
-  return <div className="card" role="status" style={{ color: 'var(--tx3)' }}>{text}</div>;
+  return <Alert tone="warning" role="status">{text}</Alert>;
 }
 
 export const FORBIDDEN_TEXT = 'This information is not available for your role.';
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="card" style={{ marginBottom: 16 }}>
-      <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 12 }}>{title}</h2>
-      {children}
-    </section>
-  );
+  return <Card title={title}>{children}</Card>;
 }
 
 export function pretty(s: string | null | undefined): string {
