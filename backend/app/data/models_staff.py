@@ -6,6 +6,8 @@
                     coordinator, CHECK constrained), bcrypt password_hash (the shared CryptContext in
                     app.services.auth), created_at, invited_by (the admin username), token_version (a
                     password reset increments it; a token with an older version is refused)
+    care_team_requests  one row per (invite, patient) of a care team copied with same_team_as: held until a
+                    physician on that patient's care team confirms (care_team row added) or declines (L-9)
 
 Defined on the shared Base, so importing this module before init_db() makes create_all create both tables
 (app.routers.staff_invites imports it, and main.py imports that router).
@@ -16,12 +18,34 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, CheckConstraint, Column, DateTime, Index, Integer, String, func, or_, select, update
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 
-from app.data.models_pg import Base, CareTeam, PatientAccount
-from app.services.staff_invites import INVITABLE_ROLES, AccountExists, InviteRecord
+from app.data.models_pg import Base, CareTeam, Patient, PatientAccount
+from app.services.staff_invites import (
+    DECISION_CONFIRMED,
+    DECISION_DECLINED,
+    INVITABLE_ROLES,
+    AccountExists,
+    HeldTeam,
+    InviteRecord,
+    TeamRequest,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +80,24 @@ class StaffAccount(Base):
     token_version = Column(Integer, nullable=False, default=0, server_default="0")
 
     __table_args__ = (CheckConstraint(_ROLE_CHECK, name="ck_staff_accounts_role"),)
+
+
+class CareTeamRequest(Base):
+    __tablename__ = "care_team_requests"
+    invite_id = Column(UUID(as_uuid=True), primary_key=True)
+    patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"), primary_key=True)
+    staff_username = Column(String(254), nullable=False)
+    staff_role = Column(String(30), nullable=False)
+    source_username = Column(String(254), nullable=False)
+    invited_by = Column(String(100), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
+    decided_at = Column(DateTime(timezone=True))
+    decided_by = Column(String(254))
+    decision = Column(String(10))
+
+    __table_args__ = (Index("ix_care_team_requests_staff", "staff_username"),
+                      CheckConstraint(f"decision IN ('{DECISION_CONFIRMED}', '{DECISION_DECLINED}')",
+                                      name="ck_care_team_requests_decision"))
 
 
 def _record(row: StaffInvite) -> InviteRecord:
@@ -168,18 +210,79 @@ class SqlStaffDirectory:
         return await db.patient_id_for_mrn(mrn)
 
     async def create_account(self, username: str, role: str, password_hash: str, invited_by: str,
-                             patient_ids: list[str]) -> None:
+                             patient_ids: list[str], held: HeldTeam | None = None) -> None:
         from app.data.database_pg import get_session
 
+        now = datetime.now(UTC)
         try:
             async with get_session() as session:
                 session.add(StaffAccount(username=username, role=role, password_hash=password_hash,
-                                         invited_by=invited_by, created_at=datetime.now(UTC)))
+                                         invited_by=invited_by, created_at=now))
                 for pid in patient_ids:
                     session.add(CareTeam(patient_id=uuid.UUID(pid), staff_username=username, role=role))
+                for pid in (held.patient_ids if held else []):
+                    session.add(CareTeamRequest(invite_id=uuid.UUID(held.invite_id), patient_id=uuid.UUID(pid),
+                                                staff_username=username, staff_role=role,
+                                                source_username=held.source, invited_by=invited_by,
+                                                created_at=now))
                 await session.flush()
         except IntegrityError:
             raise AccountExists() from None
+
+    async def requests_for_physician(self, physician: str) -> list[TeamRequest]:
+        from app.data.database_pg import get_session
+
+        on_team = select(CareTeam.patient_id).where(CareTeam.staff_username == physician)
+        async with get_session() as session:
+            rows = (await session.execute(
+                select(CareTeamRequest, Patient.mrn).join(Patient, Patient.patient_id == CareTeamRequest.patient_id)
+                .where(CareTeamRequest.decided_at.is_(None), CareTeamRequest.staff_username != physician,
+                       CareTeamRequest.patient_id.in_(on_team))
+                .order_by(CareTeamRequest.created_at))).all()
+        out: dict[str, TeamRequest] = {}
+        for req, mrn in rows:
+            key = str(req.invite_id)
+            if key not in out:
+                out[key] = TeamRequest(invite_id=key, staff_username=req.staff_username, staff_role=req.staff_role,
+                                       source_username=req.source_username, invited_by=req.invited_by,
+                                       created_at=req.created_at, mrns=[])
+            out[key].mrns.append(mrn or "")
+        return list(out.values())
+
+    async def decide_requests(self, invite_id: str, physician: str, decision: str, at: datetime) -> list[str]:
+        from app.data.database_pg import get_session
+
+        on_team = select(CareTeam.patient_id).where(CareTeam.staff_username == physician)
+        async with get_session() as session:
+            # conditional update: a row is decided once, by a physician on that patient's team, never by the
+            # account it was held for
+            decided = (await session.execute(
+                update(CareTeamRequest)
+                .where(CareTeamRequest.invite_id == uuid.UUID(invite_id), CareTeamRequest.decided_at.is_(None),
+                       CareTeamRequest.staff_username != physician, CareTeamRequest.patient_id.in_(on_team))
+                .values(decided_at=at, decided_by=physician, decision=decision)
+                .returning(CareTeamRequest.patient_id, CareTeamRequest.staff_username, CareTeamRequest.staff_role)
+            )).all()
+            if decision == DECISION_CONFIRMED and decided:
+                await session.execute(pg_insert(CareTeam).values(
+                    [{"patient_id": pid, "staff_username": user, "role": role} for pid, user, role in decided])
+                    .on_conflict_do_nothing())
+            return [str(pid) for pid, _, _ in decided]
+
+    async def request_counts(self, invite_ids: list[str]) -> dict[str, dict[str, int]]:
+        from app.data.database_pg import get_session
+
+        ids = [uuid.UUID(i) for i in invite_ids]
+        async with get_session() as session:
+            rows = (await session.execute(
+                select(CareTeamRequest.invite_id, CareTeamRequest.decision, func.count())
+                .where(CareTeamRequest.invite_id.in_(ids))
+                .group_by(CareTeamRequest.invite_id, CareTeamRequest.decision))).all()
+        out: dict[str, dict[str, int]] = {}
+        for invite_id, decision, n in rows:
+            counts = out.setdefault(str(invite_id), {"pending": 0, DECISION_CONFIRMED: 0, DECISION_DECLINED: 0})
+            counts[decision or "pending"] += n
+        return out
 
 
 class SqlStaffCredentials:

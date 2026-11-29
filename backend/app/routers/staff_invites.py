@@ -5,6 +5,15 @@
     POST /staff/invites/{id}/revoke  real admin: a pending invite only
     POST /staff/invites/accept       public: token and password; creates the staff login with the invited role
 
+    GET  /staff/care-team-requests                 physician: copied-team patients waiting for its decision
+    POST /staff/care-team-requests/{id}/confirm    real physician on that patient's care team: grant them
+    POST /staff/care-team-requests/{id}/decline    real physician on that patient's care team: refuse them
+
+An invite with same_team_as does not copy that team's patients at accept: they wait in care_team_requests until a
+physician on each patient's care team confirms or declines (security review L-9), and every decision is audited.
+A demo physician may list the requests (the new account's email masked) but not decide them: its login is
+public, so a decision from it would prove nothing. The admin has no confirm_care_team permission (403).
+
 The service is built on first use (Postgres stores, sender from EMAIL_PROVIDER, link base from
 STAFF_INVITE_URL). A bad email configuration answers 503 and logs the variable names only.
 
@@ -43,6 +52,7 @@ from app.services.staff_invites import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/staff/invites", tags=["staff-invites"])
+team_router = APIRouter(prefix="/staff/care-team-requests", tags=["staff-invites"])
 
 DEFAULT_ACCEPT_URL = "http://localhost:3000/invite/accept"
 CREATE_MESSAGE = "If this address can be invited, an invitation is on its way. It works once, for 48 hours."
@@ -90,6 +100,12 @@ async def _require_real_admin(user: dict, service: StaffInviteService) -> None:
         real = await service.directory.staff_role(name) == "admin"
     if not real:
         raise HTTPException(status_code=403, detail=FORBIDDEN)
+
+
+def _is_demo_login(user: dict) -> bool:
+    from app.services.auth import USERS
+
+    return bool(USERS.get(user["username"], {}).get("demo"))
 
 
 class InviteBody(BaseModel):
@@ -161,7 +177,14 @@ async def list_invites(request: Request, user: dict = Depends(admin_only),
     invites = await service.list_invites()
     await db.log_audit(user["username"], user["role"], "list_staff_invites", "staff/invites",
                        details={"count": len(invites)})
-    return {"invites": invites, "roles": list(INVITABLE_ROLES)}
+    # can_send: whether create and revoke would be allowed (the demo admin may only look), so the screen
+    # can leave those controls out instead of showing a 403 after a press
+    try:
+        await _require_real_admin(user, service)
+        can_send = True
+    except HTTPException:
+        can_send = False
+    return {"invites": invites, "roles": list(INVITABLE_ROLES), "can_send": can_send}
 
 
 @router.post("/accept")
@@ -200,3 +223,46 @@ async def revoke_invite(request: Request, invite_id: str, user: dict = Depends(a
     await db.log_audit(user["username"], user["role"], "revoke_staff_invite", "staff/invites",
                        details=result.audit())
     return {"status": "revoked", "invite_id": result.invite_id}
+
+
+# --- L-9: a physician on the team confirms or declines a copied care team ---
+
+team_reader = require_role(roles_with("confirm_care_team"))
+team_decider = require_role(roles_with("confirm_care_team"), permission="confirm_care_team")
+
+
+@team_router.get("")
+@limiter.limit(READ)
+async def list_team_requests(request: Request, user: dict = Depends(team_reader),
+                             service: StaffInviteService = Depends(get_staff_invite_service)):
+    can_decide = not _is_demo_login(user)
+    requests = await service.pending_requests(user["username"], full_names=can_decide)
+    await db.log_audit(user["username"], user["role"], "list_care_team_requests", "staff/care-team-requests",
+                       details={"rows_returned": len(requests)})
+    return {"requests": requests, "can_decide": can_decide}
+
+
+async def _decide(user: dict, service: StaffInviteService, invite_id: str, confirm: bool):
+    if _is_demo_login(user):
+        raise HTTPException(status_code=403, detail=FORBIDDEN)
+    result = await service.decide(user["username"], invite_id, confirm)
+    if not result.ok:
+        return JSONResponse(status_code=404, content={"status": "not_pending",
+                                                      "message": "Nothing is waiting for your decision here."})
+    action = "confirm_care_team" if confirm else "decline_care_team"
+    await db.log_audit(user["username"], user["role"], action, "staff/care-team-requests", details=result.audit())
+    return {"status": result.status, "invite_id": result.invite_id, "patient_count": result.care_team_count}
+
+
+@team_router.post("/{invite_id}/confirm")
+@limiter.limit(WRITE)
+async def confirm_team_request(request: Request, invite_id: str, user: dict = Depends(team_decider),
+                               service: StaffInviteService = Depends(get_staff_invite_service)):
+    return await _decide(user, service, invite_id, confirm=True)
+
+
+@team_router.post("/{invite_id}/decline")
+@limiter.limit(WRITE)
+async def decline_team_request(request: Request, invite_id: str, user: dict = Depends(team_decider),
+                               service: StaffInviteService = Depends(get_staff_invite_service)):
+    return await _decide(user, service, invite_id, confirm=False)

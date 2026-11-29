@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../../components/Nav';
+import { PageContainer, PageHeader } from '../../../components/ui';
 import { getRole } from '../../../lib/api';
 import { StaffInvites } from './StaffInvites';
 
@@ -19,10 +20,11 @@ export default function AdminInvitesPage() {
   return (
     <div>
       <Nav />
-      <div style={{ padding: 24, maxWidth: 1100, margin: '0 auto' }}>
-        <h1 style={{ fontSize: 24, fontWeight: 700, marginBottom: 20 }}>Staff invitations</h1>
+      <PageContainer>
+        <PageHeader title="Staff invitations"
+          description="Invite a physician, nurse, pharmacist or coordinator by email. Each invitation works once, for 48 hours." />
         <StaffInvites />
-      </div>
+      </PageContainer>
     </div>
   );
 }

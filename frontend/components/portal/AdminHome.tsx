@@ -1,10 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { api, isForbidden } from '../../lib/api';
 import { formatPercent, isUncalibrated, topRisk } from '../../lib/risk';
 import { can, type Me } from '../../lib/roles';
-import { FORBIDDEN_TEXT, Notice, Section, pretty } from './PortalPage';
+import { Hidden } from '../admin/Deidentified';
+import { ButtonLink, Card, Cluster, DataTable, Skeleton, Stack, Stat, StatGroup, type Column } from '../ui';
+import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
 
 // Admin home, de-identified: counts from GET /stats and risk by MRN from GET /patients (the server already
 // strips names and ids for the admin). As a second guard this screen copies only the MRN and the risk fields
@@ -37,6 +38,8 @@ export default function AdminHome({ me }: { me: Me }) {
       .catch(err => setError(isForbidden(err) ? FORBIDDEN_TEXT : 'Risk data is not available right now.'));
   }, []);
 
+  const count = (key: string, label?: string) =>
+    (stats ? stats[key] : error ? null : <Skeleton width="4ch" height={36} label={label} />);
   const targets = Array.from(new Set((rows || []).flatMap(r => Object.keys(r.risk_scores || {})))).sort();
   const ranked = (rows || [])
     .map(r => ({ ...r, top: topRisk(r.risk_scores) }))
@@ -44,85 +47,72 @@ export default function AdminHome({ me }: { me: Me }) {
     .sort((a, b) => b.top!.prob - a.top!.prob)
     .slice(0, 10);
 
+  type Bucketed = { target: string; uncal: boolean; counts: number[] };
+  const distribution: Bucketed[] = targets.map(t => ({
+    target: t,
+    uncal: (rows || []).some(r => isUncalibrated(r.risk_calibrated, t)),
+    counts: BUCKETS.map(b => (rows || []).filter(r => {
+      const v = r.risk_scores?.[t];
+      return v != null && v >= b.min && v < b.max;
+    }).length),
+  }));
+  const distColumns: Column<Bucketed>[] = [
+    { key: 'target', header: 'Target', minWidth: 180,
+      render: d => (<><span className="ui-capitalize">{pretty(d.target)}</span>
+        {d.uncal && <div className="ui-text-muted ui-text-sm">Uncalibrated: orders patients only</div>}</>) },
+    ...BUCKETS.map((b, i) => ({ key: b.label, header: b.label, numeric: true, render: (d: Bucketed) => d.counts[i] })),
+  ];
+  type Ranked = (typeof ranked)[number];
+  const rankColumns: Column<Ranked>[] = [
+    { key: 'mrn', header: 'MRN', minWidth: 140 },
+    { key: 'name', header: 'Name', render: () => <Hidden /> },
+    { key: 'target', header: 'Target', minWidth: 140, render: r => <span className="ui-capitalize">{pretty(r.top!.target)}</span> },
+    { key: 'score', header: 'Score', numeric: true,
+      render: r => (isUncalibrated(r.risk_calibrated, r.top!.target) ? 'Uncalibrated' : formatPercent(r.top!.prob)) },
+  ];
+
   return (
-    <div>
-      <div style={{ display: 'flex', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
-        {can(me, 'view_audit') && <Link href="/admin?tab=audit" className="btn btn-secondary" style={{ textDecoration: 'none' }}>Audit log</Link>}
-        {can(me, 'view_oversight') && <Link href="/oversight" className="btn btn-primary" style={{ textDecoration: 'none' }}>Oversight</Link>}
-      </div>
+    <Stack gap={6}>
+      <Cluster gap={3}>
+        {can(me, 'view_oversight') && <ButtonLink href="/oversight" variant="primary" icon="flag">Oversight</ButtonLink>}
+        {can(me, 'view_audit') && <ButtonLink href="/admin?tab=audit" icon="file">Audit log</ButtonLink>}
+        {can(me, 'invite_staff') && <ButtonLink href="/admin/invites" icon="mail">Staff invitations</ButtonLink>}
+      </Cluster>
       {error && <Notice text={error} />}
 
-      {stats && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginBottom: 16 }}>
-          <Stat label="Patients" value={stats.total_patients} />
-          <Stat label="Average age" value={stats.avg_age} />
-          <Stat label="ER visits (30 days)" value={stats.er_visits_30d} />
-          <Stat label="Pending approvals" value={stats.pending_recommendations} />
-        </div>
-      )}
-      {stats?.by_archetype && (
-        <Section title="Adherence groups">
-          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-            {Object.entries(stats.by_archetype).map(([k, v]: [string, any]) => (
-              <div key={k}><span style={{ color: 'var(--tx3)', textTransform: 'capitalize' }}>{k}</span> {v}</div>
-            ))}
-          </div>
-        </Section>
-      )}
+      {/* the tiles keep their size while the counts load, so nothing below them moves */}
+      <StatGroup label="System counts">
+        <Stat label="Patients" value={count('total_patients', 'Loading counts...')} detail="All records" />
+        <Stat label="Average age" value={count('avg_age')} detail="Years" />
+        <Stat label="ER visits" value={count('er_visits_30d')} detail="Last 30 days" />
+        <Stat label="Pending approvals" value={count('pending_recommendations')} detail="Waiting for a clinician" />
+      </StatGroup>
 
-      <Section title={`Risk distribution${rows ? ` (${rows.length} patients, MRN only)` : ''}`}>
-        {!rows && !error && <div style={{ color: 'var(--tx3)' }}>Loading...</div>}
-        {rows && targets.length === 0 && <div style={{ color: 'var(--tx3)' }}>No model scores (models not loaded).</div>}
+      <Card title={`Risk distribution${rows ? ` (${rows.length} patients, MRN only)` : ''}`}
+        description="Patients per model score band, for each prediction target.">
+        {!rows && !error && <Skeleton label="Loading risk..." lines={4} height={44} />}
+        {rows && targets.length === 0 && <p className="ui-text-muted">No model scores yet: the models are not loaded.</p>}
         {targets.length > 0 && (
-          <table style={{ width: '100%', fontSize: 13, marginBottom: 16 }}>
-            <thead><tr><th align="left">Target</th>{BUCKETS.map(b => <th key={b.label} align="right">{b.label}</th>)}</tr></thead>
-            <tbody>
-              {targets.map(t => {
-                const uncal = (rows || []).some(r => isUncalibrated(r.risk_calibrated, t));
-                return (
-                  <tr key={t}>
-                    <td style={{ textTransform: 'capitalize' }}>{pretty(t)}{uncal ? ' (uncalibrated: orders patients only)' : ''}</td>
-                    {BUCKETS.map(b => (
-                      <td key={b.label} align="right">
-                        {(rows || []).filter(r => {
-                          const v = r.risk_scores?.[t];
-                          return v != null && v >= b.min && v < b.max;
-                        }).length}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <Stack gap={6}>
+            <DataTable caption="Patients per score band" columns={distColumns} rows={distribution}
+              rowKey={d => d.target} maxHeight={null} emptyTitle="No model scores" />
+            {ranked.length > 0 && (
+              <DataTable caption="Highest risk" columns={rankColumns} rows={ranked} rowKey={r => r.mrn}
+                maxHeight={null} emptyTitle="No scored patients" data-testid="admin-risk-table" />
+            )}
+          </Stack>
         )}
-        {ranked.length > 0 && (
-          <>
-            <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 8 }}>Highest risk</h3>
-            <table style={{ width: '100%', fontSize: 13 }} data-testid="admin-risk-table">
-              <thead><tr><th align="left">MRN</th><th align="left">Target</th><th align="right">Score</th></tr></thead>
-              <tbody>
-                {ranked.map(r => (
-                  <tr key={r.mrn}>
-                    <td>{r.mrn}</td>
-                    <td style={{ textTransform: 'capitalize' }}>{pretty(r.top!.target)}</td>
-                    <td align="right">{isUncalibrated(r.risk_calibrated, r.top!.target) ? 'Uncalibrated' : formatPercent(r.top!.prob)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        )}
-      </Section>
-    </div>
-  );
-}
+      </Card>
 
-function Stat({ label, value }: { label: string; value: any }) {
-  return (
-    <div className="card" style={{ textAlign: 'center' }}>
-      <div style={{ fontSize: 13, color: 'var(--tx3)', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 24, fontWeight: 700 }}>{value ?? '-'}</div>
-    </div>
+      {stats?.by_archetype && (
+        <Card title="Adherence groups" description="Patients per adherence archetype.">
+          <StatGroup label="Patients per adherence group">
+            {Object.entries(stats.by_archetype).map(([k, v]: [string, any]) => (
+              <Stat key={k} label={<span className="ui-capitalize">{k}</span>} value={v} />
+            ))}
+          </StatGroup>
+        </Card>
+      )}
+    </Stack>
   );
 }

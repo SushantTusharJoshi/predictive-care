@@ -1,7 +1,12 @@
 'use client';
-import { useState, useEffect, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../components/Nav';
+import { Hidden } from '../../components/admin/Deidentified';
+import {
+  Alert, Badge, Button, Card, Cluster, DataTable, Field, PageContainer, PageHeader, Skeleton, Stack, Textarea,
+  type Column,
+} from '../../components/ui';
 import { api, getRole } from '../../lib/api';
 
 // PC-F5: admin oversight of follow-up approvals. The admin never approves or rejects. Rows are de-identified
@@ -22,66 +27,60 @@ type Oversight = { against_model: Row[]; overdue: Row[]; flags: FlagRow[]; overd
 const MIN_NOTE = 5;
 const label = (s?: string | null) => (s ? String(s).replace(/_/g, ' ') : '');
 const pct = (p?: number | null) => (p == null ? '' : `${(Number(p) * 100).toFixed(1)}%`);
-const cell = { padding: '8px 12px', verticalAlign: 'top' as const };
-const small = { fontSize: 12, padding: '4px 10px' };
+const day = (s?: string | null) => (s ? String(s).slice(0, 10) : '');
 
-function Table({ headers, children }: { headers: string[]; children: ReactNode }) {
-  return (
-    <div style={{ overflowX: 'auto' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-        <thead>
-          <tr style={{ borderBottom: '1px solid var(--border)' }}>
-            {headers.map((h, i) => (
-              <th key={h || i} scope="col" style={{ padding: '8px 12px', textAlign: 'left', color: 'var(--tx3)', fontSize: 12, fontWeight: 600 }}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
-  );
-}
-
-function FlagAction({ row, canFlag, onFlagged }: { row: Row; canFlag: boolean; onFlagged: (msg: string) => void }) {
+function FlagAction({ row, onFlagged }: { row: Row; onFlagged: (msg: string) => void }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
-  if (row.flagged_for_review) return <span style={{ fontSize: 12, color: 'var(--orange)' }}>Flagged</span>;
+  const [busy, setBusy] = useState(false);
+  const errorId = useId();
+  if (row.flagged_for_review) return <Badge tone="warning" icon="flag">Flagged</Badge>;
   if (!open) {
     return (
-      <button className="btn btn-secondary" style={{ ...small, opacity: canFlag ? 1 : 0.5 }} disabled={!canFlag}
-        onClick={() => setOpen(true)}>Flag for physician review</button>
+      <Button icon="flag" onClick={() => setOpen(true)}>Flag for physician review</Button>
     );
   }
   const send = async () => {
     if (note.trim().length < MIN_NOTE) { setError(`Write at least ${MIN_NOTE} characters for the physician.`); return; }
+    setBusy(true);
     try {
       await api(`/oversight/${row.recommendation_id}/flag`, { method: 'POST', body: JSON.stringify({ reason: note.trim() }) });
       onFlagged(`Flagged ${row.mrn} for physician review.`);
-    } catch { setError('The flag was refused.'); }
+    } catch {
+      setError('The flag was not sent. Try again.');
+    } finally {
+      setBusy(false);
+    }
   };
   return (
-    <div role="group" aria-label={`Flag ${row.mrn} for physician review`} style={{ display: 'grid', gap: 6, minWidth: 240 }}>
-      <textarea aria-label="Note for the physician" rows={2} value={note} onChange={e => setNote(e.target.value)} />
-      {error && <div role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>{error}</div>}
-      <div>
-        <button className="btn btn-primary" style={{ ...small, marginRight: 6 }} onClick={send}>Send flag</button>
-        <button className="btn btn-secondary" style={small} onClick={() => setOpen(false)}>Cancel</button>
-      </div>
+    <div role="group" aria-label={`Flag ${row.mrn} for physician review`} className="ui-stack ui-anim-enter">
+      <Field label="Note for the physician" hint={`Required, at least ${MIN_NOTE} characters. The physician sees this note.`}>
+        <Textarea rows={2} value={note} onChange={e => setNote(e.target.value)} aria-required
+          aria-invalid={error ? true : undefined} aria-describedby={error ? errorId : undefined} />
+      </Field>
+      {error && <p id={errorId} role="alert" className="ui-field__error">Error: {error}</p>}
+      <Cluster gap={2}>
+        <Button variant="primary" onClick={send} loading={busy} loadingText="Sending...">Send flag</Button>
+        <Button onClick={() => { setOpen(false); setError(''); }}>Cancel</Button>
+      </Cluster>
     </div>
   );
 }
+
+const nameColumn = <T,>(): Column<T> => ({ key: 'name', header: 'Name', render: () => <Hidden /> });
 
 export default function OversightPage() {
   const [mounted, setMounted] = useState(false);
   const [data, setData] = useState<Oversight | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState('');
   const router = useRouter();
 
   const load = async () => {
     setLoading(true);
-    try { setData(await api('/oversight')); } catch { setMessage('Could not load oversight.'); }
+    try { setData(await api('/oversight')); setFailed(false); } catch { setFailed(true); }
     setLoading(false);
   };
 
@@ -96,88 +95,102 @@ export default function OversightPage() {
 
   if (!mounted) return null;
   const d = data;
+  // a demo admin may look but not flag: the action is left out, not shown disabled
+  const canFlag = !!d?.can_flag;
+  const action = (): Column<Row>[] => (canFlag
+    ? [{ key: 'flag', header: 'Physician review', minWidth: 240, render: r => <FlagAction row={r} onFlagged={flagged} /> }]
+    : [{ key: 'flag', header: 'Physician review', render: r => (r.flagged_for_review ? <Badge tone="warning" icon="flag">Flagged</Badge> : 'Not flagged') }]);
+
+  const score = (r: Row) => `${pct(r.predicted_probability)} / ${pct(r.threshold)}`;
+  const againstColumns: Column<Row>[] = [
+    { key: 'mrn', header: 'MRN', minWidth: 140 },
+    nameColumn<Row>(),
+    { key: 'prediction', header: 'Prediction', minWidth: 140, render: r => label(r.prediction_type) },
+    { key: 'score', header: 'Score / threshold', numeric: true, minWidth: 140, render: score },
+    { key: 'visit', header: 'Visit', render: r => label(r.visit_type) },
+    { key: 'status', header: 'Decision', render: r => <span className="ui-capitalize">{r.status}</span> },
+    { key: 'reason', header: 'Reason category', minWidth: 160, render: r => label(r.reason_category) || 'Not recorded' },
+    { key: 'decided', header: 'Decided by', minWidth: 140,
+      render: r => (<>{r.decided_by}{r.decided_at && <div className="ui-text-muted ui-text-sm ui-tabular">{day(r.decided_at)}</div>}</>) },
+    ...action(),
+  ];
+  const overdueColumns: Column<Row>[] = [
+    { key: 'mrn', header: 'MRN', minWidth: 140 },
+    nameColumn<Row>(),
+    { key: 'prediction', header: 'Prediction', minWidth: 140, render: r => label(r.prediction_type) },
+    { key: 'score', header: 'Score / threshold', numeric: true, minWidth: 140, render: score },
+    { key: 'visit', header: 'Visit', render: r => label(r.visit_type) },
+    { key: 'days', header: 'Days pending', numeric: true, render: r => (r.days_pending == null ? '' : String(r.days_pending)) },
+    ...action(),
+  ];
+  const flagColumns: Column<FlagRow>[] = [
+    { key: 'mrn', header: 'MRN', minWidth: 140 },
+    nameColumn<FlagRow>(),
+    { key: 'prediction', header: 'Prediction', minWidth: 140, render: f => label(f.prediction_type) },
+    { key: 'status', header: 'Status', render: f => <span className="ui-capitalize">{f.recommendation_status}</span> },
+    { key: 'by', header: 'Flagged by' },
+    { key: 'note', header: 'Note', minWidth: 220, render: f => f.reason },
+    { key: 'created', header: 'Flagged on', numeric: true, render: f => day(f.created_at) },
+  ];
+  const flagRows = (d?.flags ?? []).map(f => ({ ...f, by: f.flagged_by }));
+
+  let body: ReactNode;
+  if (failed && !d) {
+    body = (
+      <Alert tone="danger" title="Could not load oversight"
+        action={<Button icon="refresh" onClick={load}>Try again</Button>}>
+        The oversight lists are not available right now.
+      </Alert>
+    );
+  } else if (loading && !d) {
+    body = (
+      <Stack gap={6}>
+        <Skeleton label="Loading oversight..." height={160} />
+        <Skeleton height={160} />
+      </Stack>
+    );
+  } else if (d) {
+    body = (
+      <Stack gap={6}>
+        <Card title={`Caregiver decisions against the model (${d.against_model.length})`}
+          description="Rejected or modified while the model scored the patient at or above its threshold.">
+          <DataTable caption="Rejected or modified recommendations" captionHidden columns={againstColumns}
+            rows={d.against_model} rowKey={r => r.recommendation_id} maxHeight={null}
+            emptyTitle="No decisions against the model"
+            emptyDescription="No recommendation at or above the threshold was rejected or modified." />
+        </Card>
+        <Card title={`High-risk recommendations pending more than ${d.overdue_days} days (${d.overdue.length})`}
+          description="At or above the threshold and still waiting for a care-team decision.">
+          <DataTable caption="Overdue high-risk recommendations" captionHidden columns={overdueColumns}
+            rows={d.overdue} rowKey={r => r.recommendation_id} maxHeight={null}
+            emptyTitle="Nothing overdue"
+            emptyDescription={`No high-risk recommendation has waited more than ${d.overdue_days} days.`} />
+        </Card>
+        <Card title={`Open flags (${d.flags.length})`} description="Flags waiting for the patient's physician to look again.">
+          <DataTable caption="Flags waiting for a physician" captionHidden columns={flagColumns}
+            rows={flagRows} rowKey={f => String(f.flag_id)} maxHeight={null}
+            emptyTitle="No open flags" emptyDescription="Flags you send appear here until a physician resolves them." />
+        </Card>
+      </Stack>
+    );
+  }
 
   return (
     <div>
       <Nav />
-      <main style={{ padding: 24, maxWidth: 1300, margin: '0 auto' }}>
-        <h1 style={{ fontSize: 24, fontWeight: 700, marginBottom: 8 }}>Oversight</h1>
-        <p style={{ color: 'var(--tx3)', fontSize: 14, marginBottom: 16 }}>
-          De-identified view of follow-up decisions: patients appear by MRN only and reasons by category.
-          You cannot approve or reject; a flag asks the patient&apos;s physician to look again.
-        </p>
-        {message && <div className="card" role="status" style={{ marginBottom: 16, fontSize: 14 }}>{message}</div>}
-        {loading && !d ? (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--tx3)' }}>Loading...</div>
-        ) : !d ? null : (
-          <>
-            <section aria-labelledby="against-model" className="card" style={{ marginBottom: 16 }}>
-              <h2 id="against-model" style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-                Caregiver decisions against the model ({d.against_model.length})
-              </h2>
-              <p style={{ color: 'var(--tx3)', fontSize: 13, marginBottom: 8 }}>
-                Rejected or modified while the model scored the patient at or above its threshold.
-              </p>
-              {d.against_model.length === 0 ? <div style={{ color: 'var(--tx3)' }}>None.</div> : (
-                <Table headers={['MRN', 'Prediction', 'Score / threshold', 'Visit', 'Decision', 'Reason category', 'Decided', '']}>
-                  {d.against_model.map(r => (
-                    <tr key={r.recommendation_id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={cell}>{r.mrn}</td>
-                      <td style={cell}>{label(r.prediction_type)}</td>
-                      <td style={cell}>{pct(r.predicted_probability)} / {pct(r.threshold)}</td>
-                      <td style={cell}>{label(r.visit_type)}</td>
-                      <td style={cell}>{r.status}</td>
-                      <td style={cell}>{label(r.reason_category) || 'not recorded'}</td>
-                      <td style={cell}>{r.decided_by}{r.decided_at && <div style={{ fontSize: 12, color: 'var(--tx3)' }}>{String(r.decided_at).slice(0, 10)}</div>}</td>
-                      <td style={cell}><FlagAction row={r} canFlag={d.can_flag} onFlagged={flagged} /></td>
-                    </tr>
-                  ))}
-                </Table>
-              )}
-            </section>
-
-            <section aria-labelledby="overdue" className="card" style={{ marginBottom: 16 }}>
-              <h2 id="overdue" style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-                High-risk recommendations pending more than {d.overdue_days} days ({d.overdue.length})
-              </h2>
-              {d.overdue.length === 0 ? <div style={{ color: 'var(--tx3)' }}>None.</div> : (
-                <Table headers={['MRN', 'Prediction', 'Score / threshold', 'Visit', 'Days pending', '']}>
-                  {d.overdue.map(r => (
-                    <tr key={r.recommendation_id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={cell}>{r.mrn}</td>
-                      <td style={cell}>{label(r.prediction_type)}</td>
-                      <td style={cell}>{pct(r.predicted_probability)} / {pct(r.threshold)}</td>
-                      <td style={cell}>{label(r.visit_type)}</td>
-                      <td style={cell}>{r.days_pending}</td>
-                      <td style={cell}><FlagAction row={r} canFlag={d.can_flag} onFlagged={flagged} /></td>
-                    </tr>
-                  ))}
-                </Table>
-              )}
-            </section>
-
-            <section aria-labelledby="open-flags" className="card">
-              <h2 id="open-flags" style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-                Open flags ({d.flags.length})
-              </h2>
-              {d.flags.length === 0 ? <div style={{ color: 'var(--tx3)' }}>No open flags.</div> : (
-                <Table headers={['MRN', 'Prediction', 'Status', 'Flagged by', 'Note', 'Flagged']}>
-                  {d.flags.map(f => (
-                    <tr key={f.flag_id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={cell}>{f.mrn}</td>
-                      <td style={cell}>{label(f.prediction_type)}</td>
-                      <td style={cell}>{f.recommendation_status}</td>
-                      <td style={cell}>{f.flagged_by}</td>
-                      <td style={cell}>{f.reason}</td>
-                      <td style={cell}>{String(f.created_at).slice(0, 10)}</td>
-                    </tr>
-                  ))}
-                </Table>
-              )}
-            </section>
-          </>
-        )}
-      </main>
+      <PageContainer>
+        <PageHeader title="Oversight"
+          description="Follow-up decisions by MRN and reason category. You cannot approve or reject; a flag asks the patient's physician to look again." />
+        <Stack gap={6}>
+          {message && <Alert tone="success" title={message} />}
+          {d && !canFlag && (
+            <Alert tone="info" role={null} title="Flagging is turned off for this account">
+              You can review these lists. A configured administrator account sends flags.
+            </Alert>
+          )}
+          {body}
+        </Stack>
+      </PageContainer>
     </div>
   );
 }

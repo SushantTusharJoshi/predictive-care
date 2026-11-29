@@ -208,7 +208,9 @@ pharmacist home (`components/portal/PharmacyHome.tsx`, route `/portal/pharmacy`)
 (`components/portal/CoordinatorHome.tsx`, route `/portal/coordinator`). The clinician pages
 are moved too: `/portal` (redirect), `/portal/care-team` (`components/portal/CareTeamHome.tsx`), `/dashboard`,
 `/dashboard/patients` and `/patient/[id]`, with their shared pieces in `components/clinical/` (`IdentityStrip`,
-the patient record sections, display helpers and `clinical.css`).
+the patient record sections, display helpers and `clinical.css`). So are the admin pages `/admin`,
+`/admin/invites`, `/oversight` and `/portal/admin` (`components/portal/AdminHome.tsx`), which share
+`components/admin/Deidentified.tsx` (the "Hidden" token for a name, date of birth or contact detail).
 The pages used before sign-in share `components/AuthShell.tsx` and the form error flow (`ErrorSummary`, `Field`,
 `DateInput`): `/` (sign in and demo logins), `/signup`, `/signup/verify`, `/signup/complete`, `/reset-password`,
 `/reset-password/confirm` and `/invite/accept`.
@@ -217,14 +219,10 @@ Still on inline styles, to be redone:
 
 | Route | File |
 | --- | --- |
-| `/admin` | `app/admin/page.tsx` |
-| `/admin/invites` | `app/admin/invites/page.tsx`, `StaffInvites.tsx` |
 | `/alerts` | `app/alerts/page.tsx` |
 | `/approvals` | `app/approvals/page.tsx` |
 | `/notifications` | `app/notifications/page.tsx` |
 | `/notifications/unsubscribe` | `app/notifications/unsubscribe/page.tsx`, `UnsubscribeForm.tsx` |
-| `/oversight` | `app/oversight/page.tsx` |
-| `/portal/admin` | body in `components/portal/AdminHome.tsx` (frame done) |
 | `/prescriptions` | `app/prescriptions/page.tsx`, `RxClassify.tsx` |
 
 Until they are redone, those screens read correctly in both themes through the legacy bridge at the end of

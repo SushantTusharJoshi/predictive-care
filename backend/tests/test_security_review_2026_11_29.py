@@ -12,7 +12,7 @@ L-5   a 422 on the credential routes echoed the submitted password or token
 L-6   /onboarding/verify took the token in the query string only
 L-7   login throttling was per address only
 L-8   (frontend) CSP and frame-ancestors: frontend/__tests__/security-headers.test.ts
-L-9   the audit view hid what a staff invite granted
+L-9   the audit view hid what a staff invite granted; an invite copied another staff member's care team unchecked
 L-10  one login name could become both a staff and a patient account under a race
 """
 import json
@@ -34,7 +34,18 @@ from app.services import auth, rate_limit
 from app.services.onboarding import SlidingWindowLimiter
 from tests.conftest import auth_header
 from tests.onboarding_fakes import Clock, make_service, token_from
-from tests.test_staff_invites import ADMIN, EMAIL, MRNS, world  # noqa: F401  (the invite fixture, by name)
+from tests.test_staff_invites import (  # noqa: F401  (world: the invite fixture, by name)
+    ADMIN,
+    EMAIL,
+    MRNS,
+    NORMAL,
+    P1,
+    P2,
+    REAL_PHYSICIAN,
+    real_physician,
+    world,
+)
+from tests.test_staff_invites import PASSWORD as INVITE_PASSWORD
 
 BACKEND = Path(__file__).resolve().parents[1]
 KNOWN = "known.patient@example.org"
@@ -374,6 +385,170 @@ def test_invite_audit_rows_show_what_the_invite_granted(request):
     shown = _db_mod.audit_row(row, None, None)["details"]
     assert shown == {"status": "sent", "role": "physician", "care_team_count": 2, "same_team": True,
                      "invite_id": r.json()["invite_id"]}
+
+
+def _login(c, username, password=None):
+    r = c.post("/auth/login", json={"username": username, "password": password or username})
+    assert r.status_code == 200, r.text
+    return auth_header(r.json()["token"])
+
+
+def _copied_team_invite(w, role="nurse", **extra):
+    """A real admin invites EMAIL onto the demo physician's team (P1, P2); the invitee accepts."""
+    c = w["c"]
+    r = c.post("/staff/invites", headers=_login(c, ADMIN),
+               json={"email": EMAIL, "role": role, "same_team_as": "physician", **extra})
+    assert r.status_code == 202, r.text
+    token = r.json()["invite_link"].split("token=", 1)[1]
+    accepted = c.post("/staff/invites/accept", json={"token": token, "password": INVITE_PASSWORD})
+    assert accepted.status_code == 200, accepted.text
+    return r.json()["invite_id"]
+
+
+def _audit_rows(w, action):
+    return [cl for cl in w["audit"].await_args_list if cl.args[2] == action]
+
+
+def test_copied_care_team_waits_for_a_physician_on_that_team(request):
+    w = request.getfixturevalue("world")
+    c = w["c"]
+    invite_id = _copied_team_invite(w)
+    (accept,) = _audit_rows(w, "accept_staff_invite")
+    assert accept.kwargs["details"]["care_team_count"] == 0 and accept.kwargs["details"]["pending_count"] == 2
+
+    # before any confirmation the new account sees none of the copied patients
+    nurse = _login(c, NORMAL, INVITE_PASSWORD)
+    assert w["dir"].team[NORMAL] == set()
+    assert c.get(f"/patients/{P1}", headers=nurse).status_code == 403
+    assert c.get(f"/patients/{P2}", headers=nurse).status_code == 403
+
+    # a real physician with P1 on its team sees the request for P1 only, with the new account's full email
+    w["dir"].team[REAL_PHYSICIAN] = {P1}
+    with real_physician():
+        doctor = _login(c, REAL_PHYSICIAN)
+        listed = c.get("/staff/care-team-requests", headers=doctor).json()
+        assert listed["can_decide"] is True
+        (req,) = listed["requests"]
+        assert req["invite_id"] == invite_id and req["staff"] == NORMAL and req["role"] == "nurse"
+        assert req["mrns"] == ["PC-0000101"] and req["same_team_as"] == "physician" and req["invited_by"] == ADMIN
+        confirmed = c.post(f"/staff/care-team-requests/{invite_id}/confirm", headers=doctor)
+        assert confirmed.status_code == 200 and confirmed.json()["patient_count"] == 1
+        assert c.post(f"/staff/care-team-requests/{invite_id}/confirm", headers=doctor).status_code == 404
+        assert c.get("/staff/care-team-requests", headers=doctor).json()["requests"] == []
+
+    assert c.get(f"/patients/{P1}", headers=nurse).status_code == 200
+    assert c.get(f"/patients/{P2}", headers=nurse).status_code == 403  # no decision on P2 yet
+    (row,) = _audit_rows(w, "confirm_care_team")
+    assert row.args[:2] == (REAL_PHYSICIAN, "physician")
+    shown = _db_mod.audit_row(SimpleNamespace(username=REAL_PHYSICIAN, role="physician", action="confirm_care_team",
+                                              resource="staff/care-team-requests", patient_id_accessed=None,
+                                              timestamp="t", details=row.kwargs["details"]), None, None)["details"]
+    assert shown == {"status": "confirmed", "invite_id": invite_id, "care_team_count": 1}
+    listed = c.get("/staff/invites", headers=_login(c, ADMIN)).json()["invites"]
+    assert listed[0]["team_confirmation"] == {"pending": 1, "confirmed": 1, "declined": 0}
+
+
+def test_a_declined_copied_team_is_never_granted(request):
+    w = request.getfixturevalue("world")
+    c = w["c"]
+    invite_id = _copied_team_invite(w)
+    w["dir"].team[REAL_PHYSICIAN] = {P1, P2}
+    with real_physician():
+        declined = c.post(f"/staff/care-team-requests/{invite_id}/decline", headers=_login(c, REAL_PHYSICIAN))
+        assert declined.status_code == 200 and declined.json() == {"status": "declined", "invite_id": invite_id,
+                                                                    "patient_count": 2}
+        again = c.post(f"/staff/care-team-requests/{invite_id}/confirm", headers=_login(c, REAL_PHYSICIAN))
+        assert again.status_code == 404
+    nurse = _login(c, NORMAL, INVITE_PASSWORD)
+    assert c.get(f"/patients/{P1}", headers=nurse).status_code == 403
+    assert w["dir"].team[NORMAL] == set()
+    (row,) = _audit_rows(w, "decline_care_team")
+    assert row.kwargs["details"] == {"ok": True, "status": "declined", "invite_id": invite_id, "care_team_count": 2}
+    assert not _audit_rows(w, "confirm_care_team")
+
+
+@pytest.mark.parametrize("who", [ADMIN, "admin", "nurse", "coordinator", "pharmacist", "patient1"])
+def test_only_a_physician_may_decide_a_copied_team(request, who):
+    w = request.getfixturevalue("world")
+    c = w["c"]
+    invite_id = _copied_team_invite(w)
+    w["dir"].team[who] = {P1, P2}  # even on the patients' team, these roles cannot decide
+    headers = _login(c, who)
+    for verb in ("confirm", "decline"):
+        assert c.post(f"/staff/care-team-requests/{invite_id}/{verb}", headers=headers).status_code == 403
+    assert c.get("/staff/care-team-requests", headers=headers).status_code == 403
+    assert all(r["decision"] is None for r in w["dir"].held.values())
+    assert w["dir"].team[NORMAL] == set()
+
+
+def test_a_demo_physician_may_look_but_not_decide(request):
+    w = request.getfixturevalue("world")
+    c = w["c"]
+    invite_id = _copied_team_invite(w)
+    demo = _login(c, "physician")  # the public demo physician, on P1 and P2's team
+    listed = c.get("/staff/care-team-requests", headers=demo).json()
+    assert listed["can_decide"] is False
+    (req,) = listed["requests"]
+    assert req["staff"] == "n***@clinic.example" and NORMAL not in json.dumps(listed)
+    assert c.post(f"/staff/care-team-requests/{invite_id}/confirm", headers=demo).status_code == 403
+    assert all(r["decision"] is None for r in w["dir"].held.values())
+
+
+def test_the_new_account_cannot_confirm_its_own_copied_team(request):
+    w = request.getfixturevalue("world")
+    c = w["c"]
+    # a physician invite with P1 granted by MRN and the demo physician's team copied: P2 is held for it
+    invite_id = _copied_team_invite(w, role="physician", care_team_mrns=["PC-0000101"])
+    w["dir"].team[NORMAL].add(P2)  # even if its team somehow held P2, it is never asked about itself
+    own = _login(c, NORMAL, INVITE_PASSWORD)
+    assert c.get("/staff/care-team-requests", headers=own).json()["requests"] == []
+    assert c.post(f"/staff/care-team-requests/{invite_id}/confirm", headers=own).status_code == 404
+    assert [r["decision"] for r in w["dir"].held.values()] == [None]
+
+
+def test_demo_admin_is_told_it_cannot_send_before_it_tries(request):
+    w = request.getfixturevalue("world")
+    c = w["c"]
+    assert c.get("/staff/invites", headers=_login(c, "admin")).json()["can_send"] is False
+    assert c.get("/staff/invites", headers=_login(c, ADMIN)).json()["can_send"] is True
+
+
+@pytest.mark.postgres
+def test_copied_team_rows_are_held_and_decided_once_on_postgres(pg_db):
+    from datetime import UTC, datetime
+
+    from app.data.models_staff import SqlStaffDirectory
+    from app.services.staff_invites import HeldTeam
+
+    p1, p2, invite = uuid.uuid4(), uuid.uuid4(), str(uuid.uuid4())
+    with pg_db.sync.begin() as conn:
+        for pid, mrn in ((p1, "PC-9999801"), (p2, "PC-9999802")):
+            conn.execute(text("INSERT INTO patients (patient_id, first_name, last_name, mrn) "
+                              "VALUES (:p, 'F', 'L', :m)"), {"p": pid, "m": mrn})
+        conn.execute(text("INSERT INTO care_team (patient_id, staff_username, role) VALUES "
+                          "(:a, 'dr.one', 'physician'), (:b, 'dr.one', 'physician'), (:a, 'dr.two', 'physician')"),
+                     {"a": p1, "b": p2})
+    d = SqlStaffDirectory()
+    new = "copied.nurse@clinic.example"
+    pg_db.run(d.create_account(new, "nurse", "h", "it.admin", [],
+                               held=HeldTeam(invite_id=invite, source="dr.one", patient_ids=[str(p1), str(p2)])))
+
+    def team_of_new():
+        with pg_db.sync.connect() as conn:
+            return set(conn.execute(text("SELECT patient_id FROM care_team WHERE staff_username = :u"),
+                                    {"u": new}).scalars())
+
+    assert team_of_new() == set()
+    (req,) = pg_db.run(d.requests_for_physician("dr.two"))
+    assert req.invite_id == invite and req.staff_username == new and req.mrns == ["PC-9999801"]
+    assert pg_db.run(d.requests_for_physician(new)) == []
+    now = datetime.now(UTC)
+    assert pg_db.run(d.decide_requests(invite, "dr.two", "confirmed", now)) == [str(p1)]
+    assert pg_db.run(d.decide_requests(invite, "dr.two", "confirmed", now)) == []
+    assert team_of_new() == {p1}
+    assert pg_db.run(d.decide_requests(invite, "dr.one", "declined", now)) == [str(p2)]
+    assert team_of_new() == {p1}
+    assert pg_db.run(d.request_counts([invite])) == {invite: {"pending": 0, "confirmed": 1, "declined": 1}}
 
 
 # --- L-10: one login name is a staff account or a patient account, never both, even under a race ---

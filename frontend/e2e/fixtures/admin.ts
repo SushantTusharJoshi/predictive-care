@@ -63,8 +63,10 @@ const INVITES = {
     { id: 'inv-1', email_masked: 'j***@example.test', role: 'nurse', status: 'pending', care_team_mrns: [mrn(1), mrn(2)],
       same_team_as: null, invited_by: 'admin', created_at: '2026-11-27T12:00:00Z', expires_at: '2026-12-04T12:00:00Z' },
     { id: 'inv-2', email_masked: 'm***@example.test', role: 'physician', status: 'accepted', care_team_mrns: [],
-      same_team_as: 'dr.patel', invited_by: 'admin', created_at: '2026-11-20T08:30:00Z', expires_at: '2026-11-27T08:30:00Z' },
+      same_team_as: 'dr.patel', invited_by: 'admin', created_at: '2026-11-20T08:30:00Z', expires_at: '2026-11-27T08:30:00Z',
+      team_confirmation: { pending: 3, confirmed: 2, declined: 0 } },
   ],
+  can_send: true,
 };
 
 export const admin: Fixture = {
