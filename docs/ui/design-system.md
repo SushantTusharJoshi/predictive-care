@@ -108,7 +108,7 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `PageContainer` | The page's `<main id="main">`, centred with responsive gutters. `width="narrow"` for forms. |
 | `PageHeader` | The one `h1` of a page. `title`, `description`, `actions`. |
 | `Card` | A surface. With `title` it is a `<section>` named by an `h2` (`titleAs="h3"` when nested). `description`, `actions`, `padding="lg"`. |
-| `DataTable` | Records. `caption` (required, `captionHidden` to hide it visually), `columns` (`key`, `header`, `render`, `numeric`, `rowHeader` for the cell that names the row), `rows`, `rowKey`, `emptyTitle`, `isNew` (one-time highlight). Sticky header inside a `maxHeight` box (default `min(70vh, 640px)`, `null` to let it grow), zebra rows, right-aligned tabular numbers, sideways scroll on phones. |
+| `DataTable` | Records. `caption` (required, `captionHidden` to hide it visually), `columns` (`key`, `header`, `render`, `numeric`, `rowHeader` for the cell that names the row), `rows`, `rowKey`, `emptyTitle`, `isNew` (one-time highlight), `rowData` (data attributes on a row's `tr`; `data-flagged="true"` draws a warning bar on its first cell). Sticky header inside a `maxHeight` box (default `min(70vh, 640px)`, `null` to let it grow), zebra rows, right-aligned tabular numbers, sideways scroll on phones. |
 | `Badge` | Short status or category. `tone` neutral, info, success, warning, danger; each status tone adds its own icon. |
 | `RiskBadge` | `level` low, moderate or high reads "Low risk", "Moderate risk", "High risk" with a distinct icon and colour; anything else reads "Not enough data yet". `value` adds a figure. |
 | `Button` | `variant` primary, secondary (default), danger, ghost; `icon`; `loading` with `loadingText`; `fullWidth`. Defaults to `type="button"`. |
@@ -211,6 +211,9 @@ are moved too: `/portal` (redirect), `/portal/care-team` (`components/portal/Car
 the patient record sections, display helpers and `clinical.css`). So are the admin pages `/admin`,
 `/admin/invites`, `/oversight` and `/portal/admin` (`components/portal/AdminHome.tsx`), which share
 `components/admin/Deidentified.tsx` (the "Hidden" token for a name, date of birth or contact detail).
+The work queues `/approvals` and `/alerts` and the prescription check `/prescriptions` (`RxClassify.tsx`) are moved
+as well.
+
 The pages used before sign-in share `components/AuthShell.tsx` and the form error flow (`ErrorSummary`, `Field`,
 `DateInput`): `/` (sign in and demo logins), `/signup`, `/signup/verify`, `/signup/complete`, `/reset-password`,
 `/reset-password/confirm` and `/invite/accept`.
@@ -219,11 +222,8 @@ Still on inline styles, to be redone:
 
 | Route | File |
 | --- | --- |
-| `/alerts` | `app/alerts/page.tsx` |
-| `/approvals` | `app/approvals/page.tsx` |
 | `/notifications` | `app/notifications/page.tsx` |
 | `/notifications/unsubscribe` | `app/notifications/unsubscribe/page.tsx`, `UnsubscribeForm.tsx` |
-| `/prescriptions` | `app/prescriptions/page.tsx`, `RxClassify.tsx` |
 
 Until they are redone, those screens read correctly in both themes through the legacy bridge at the end of
 `globals.css`: the old variable names (`--bg`, `--tx3`, `--red` and the rest) point at the new roles, and the

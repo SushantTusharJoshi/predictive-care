@@ -105,6 +105,15 @@ describe('DataTable', () => {
     expect(rows[1].className).toContain('ui-arrive');
   });
 
+  it('puts each row data attribute on its tr and leaves undefined ones off', () => {
+    render(<DataTable caption="Queue" columns={columns} rowKey={(r: Row) => r.id}
+      rows={[{ id: 'a', name: 'Metformin', pct: 82 }, { id: 'b', name: 'Insulin', pct: 40 }]} emptyTitle="None"
+      rowData={(r: Row) => ({ 'data-flagged': r.id === 'a' ? 'true' : undefined })} />);
+    const rows = screen.getByRole('table', { name: 'Queue' }).querySelectorAll('tbody tr');
+    expect(rows[0].getAttribute('data-flagged')).toBe('true');
+    expect(rows[1].hasAttribute('data-flagged')).toBe(false);
+  });
+
   it('shows the empty state instead of an empty table', () => {
     render(<DataTable caption="Visits" columns={columns} rows={[] as Row[]} rowKey={r => r.id}
       emptyTitle="No visits scheduled." emptyDescription="Your care team books them." />);

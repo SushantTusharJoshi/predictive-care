@@ -3,7 +3,10 @@
     RxClassifier         protocol: classify(image bytes) -> RxResult
     LocalRxClassifier    trained reader (reader.py) + deterministic rules (rules.py), with a calibrated confidence
                          and an abstain path: below the threshold the label is needs_clarification, reason
-                         "low confidence". CPU only, no network, no Tesseract.
+                         "low confidence". It also marks a result as needing a pharmacist's review (needs_review)
+                         when the confidence is under the threshold, the date's re-read disagreed with its first
+                         read, or the tablet count or strength came from a re-read (review_reasons, plain words).
+                         CPU only, no network, no Tesseract.
     NovaRxClassifier     Amazon Nova on Bedrock, not wired yet: raises NovaNotConfigured. RX_BEDROCK_MODEL_ID
                          names the model once it is.
     ChainRxClassifier    Nova when configured, the local classifier when it is not or when Nova fails.
@@ -40,6 +43,10 @@ class RxResult:
     abstained: bool = False
     rules_label: str | None = None    # what the rules said before the abstain path
     fallback_reason: str | None = None
+    # a pharmacist must confirm the result before it is used: what to check, in plain words (review_outcome)
+    needs_review: bool = False
+    review_reasons: list[str] = field(default_factory=list)
+    rereads: list[str] = field(default_factory=list)   # fields the rules use that came from a re-read
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -99,6 +106,36 @@ def decide(fields: dict, raw_confidence: float, calibration: Calibration) -> tup
     return rules_label, reasons, confidence, False, rules_label
 
 
+# What a pharmacist should check for each re-read field (reader.Reading.rereads), in plain words.
+REVIEW_TEXT = {
+    "dose": "The tablet count was read a second time because the first read did not fit the quantity dispensed. "
+            "Check the number of tablets per dose.",
+    "strength": "The strength was read a second time against the drug's usual strengths. Check the strength "
+                "written on the prescription.",
+}
+
+
+def review_outcome(confidence: float, threshold: float, rereads, first_date: str | None = None,
+                   date: str | None = None) -> list[str]:
+    """Why a pharmacist must confirm this result (empty when nothing calls for it), in plain words.
+
+    A review is needed when the calibrated confidence is under the abstain threshold, when the date row's re-read
+    disagreed with its first read ("date" in rereads), or when another field the rules depend on (the tablet count,
+    the strength) came from a re-read. On validation this sends every wrong rules label to review, at the cost of
+    some right ones (docs/rx/reader.md, "Pharmacist review").
+    """
+    reasons = []
+    if confidence < threshold:
+        reasons.append(f"The reader was not sure enough of what it read (confidence {round(confidence * 100)}%). "
+                       "Check every field against the prescription.")
+    if "date" in rereads:
+        first = f' (first read as "{first_date}")' if first_date else ""
+        reasons.append(f"The date was read two different ways{first}; the result uses {date or 'the second read'}. "
+                       "Check the date written on the prescription.")
+    reasons += [REVIEW_TEXT[f] for f in ("dose", "strength") if f in rereads]
+    return reasons
+
+
 # ---------------------------------------------------------------- providers
 
 class LocalRxClassifier:
@@ -129,9 +166,12 @@ class LocalRxClassifier:
         reading = read_image(image, self.model)
         label, reasons, confidence, abstained, rules_label = decide(reading.fields, reading.confidence,
                                                                      self.calibration)
+        review = review_outcome(confidence, self.calibration.threshold, reading.rereads, reading.first_date,
+                                reading.fields.get("date"))
         return RxResult(label=label, confidence=round(confidence, 4), reasons=reasons, fields=reading.fields,
                         provider=self.name, abstained=abstained, rules_label=rules_label,
-                        field_confidence={k: round(v, 4) for k, v in reading.field_confidence.items()})
+                        field_confidence={k: round(v, 4) for k, v in reading.field_confidence.items()},
+                        needs_review=bool(review), review_reasons=review, rereads=list(reading.rereads))
 
 
 class NovaRxClassifier:

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../components/Nav';
+import { PageContainer, PageHeader } from '../../components/ui';
 import { getRole } from '../../lib/api';
 import { RxClassify } from './RxClassify';
 
@@ -22,14 +23,11 @@ export default function PrescriptionsPage() {
   return (
     <>
       <Nav />
-      <main style={{ maxWidth: 820, margin: '0 auto', padding: 24 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 700, marginBottom: 6 }}>Prescription check</h1>
-        <p style={{ fontSize: 13, color: 'var(--tx3)', marginBottom: 16 }}>
-          Upload a synthetic prescription image to read its fields and flag it as valid, needs clarification,
-          unsafe dose or expired.
-        </p>
+      <PageContainer width="narrow">
+        <PageHeader title="Prescription check"
+          description="Upload a synthetic prescription image to read its fields and sort it as valid, needs clarification, unsafe dose or expired. When the reader is unsure or had to read a field twice, the result is marked for a pharmacist's review." />
         {ready && <RxClassify />}
-      </main>
+      </PageContainer>
     </>
   );
 }
