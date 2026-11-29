@@ -24,6 +24,7 @@ from app.ml.rx.reader import MODEL_PATH
 from app.ml.rx.rules import CLASSES, classify_rules
 
 ECE_BINS = 10
+CALIBRATION_POINTS = 400   # points the logistic calibration map is stored at (interpolated between)
 THRESHOLDS = [round(0.05 * i, 2) for i in range(0, 20)]
 
 
@@ -60,22 +61,31 @@ def read_split(labels: list[dict], root: Path, model_path: Path = MODEL_PATH, wo
 # ---------------------------------------------------------------- calibration
 
 def fit_calibration(labels: list[dict], readings: dict, threshold: float | None = None) -> Calibration:
-    """Isotonic map raw confidence -> P(rules label correct), and the abstain threshold, both from validation.
+    """Logistic (Platt) map raw confidence -> P(rules label correct), and the abstain threshold, from validation.
 
-    Below the lowest raw confidence seen on validation there is no evidence, so the map falls linearly to 0 at a
-    raw confidence of 0: a reading worse than any validation image (an unfamiliar image) abstains. The threshold
-    is the one with the best validation macro F1; among ties the highest, which abstains more at no measured cost.
-    A given `threshold` is kept instead (the sweep is still recorded), so a reader change is not credited with
-    answers an abstain threshold moved.
+    P = sigmoid(a * logit(raw) + b): a temperature (1 / a) with a bias, fitted by maximum likelihood. It is strictly
+    increasing, so it keeps the reader's ranking of right above wrong answers; an isotonic map fitted on a split
+    with two errors is flat over almost the whole range and ties them (docs/rx/reader.md, "Calibration"). It is
+    stored as CALIBRATION_POINTS points that Calibration interpolates. Below the lowest raw confidence seen on
+    validation there is no evidence, so the map falls linearly to 0 at a raw confidence of 0: a reading worse than
+    any validation image (an unfamiliar image) abstains. The threshold is the one with the best validation macro
+    F1; among ties the highest, which abstains more at no measured cost. A given `threshold` is kept instead (the
+    sweep is still recorded), so a reader change is not credited with answers an abstain threshold moved.
     """
     import numpy as np
-    from sklearn.isotonic import IsotonicRegression
+    from sklearn.linear_model import LogisticRegression
+
+    def logit(p):
+        p = np.clip(p, 1e-6, 1 - 1e-6)
+        return np.log(p / (1 - p))
 
     raw = np.array([readings[lab["uid"]]["raw_confidence"] for lab in labels])
     correct = np.array([classify_rules(readings[lab["uid"]]["fields"])[0] == lab["class_label"] for lab in labels],
                        dtype=float)
-    iso = IsotonicRegression(y_min=0.0, y_max=1.0, out_of_bounds="clip").fit(raw, correct)
-    xs, ys = [float(x) for x in iso.X_thresholds_], [float(y) for y in iso.y_thresholds_]
+    platt = LogisticRegression(C=1e6, max_iter=10000).fit(logit(raw).reshape(-1, 1), correct)
+    a, b = float(platt.coef_[0, 0]), float(platt.intercept_[0])
+    grid = np.linspace(float(raw.min()), 1.0, CALIBRATION_POINTS)
+    xs, ys = [float(x) for x in grid], [float(y) for y in 1.0 / (1.0 + np.exp(-(a * logit(grid) + b)))]
     if xs[0] > 0.0:
         xs, ys = [0.0] + xs, [0.0] + ys
     identity = Calibration(tuple(xs), tuple(ys), 0.0)
@@ -85,8 +95,8 @@ def fit_calibration(labels: list[dict], readings: dict, threshold: float | None 
     if threshold is not None:
         selected_by = f"kept at {threshold:.2f} (validation macro F1 would pick {best['threshold']:.2f})"
     return Calibration(identity.x, identity.y, best["threshold"] if threshold is None else threshold,
-                       {"fitted_on": "validation", "n": len(labels), "selected_by": selected_by,
-                        "validation_sweep": sweep})
+                       {"fitted_on": "validation", "n": len(labels), "method": "logistic on logit(raw)",
+                        "a": a, "b": b, "selected_by": selected_by, "validation_sweep": sweep})
 
 
 def threshold_sweep(labels: list[dict], readings: dict, calibration: Calibration) -> list[dict]:
@@ -272,7 +282,7 @@ def to_markdown(report: dict, baseline: dict | None = None, previous: dict | Non
     for t, row in report["confusion"].items():
         lines.append(f"| `{t}` | " + " | ".join(str(row[p]) for p in CLASSES) + " |")
     lines += ["", "## Confidence calibration", "",
-              "Confidence is the isotonic-calibrated probability that the rules' label on the read fields is right "
+              "Confidence is the calibrated probability (a logistic map of the raw confidence) that the rules' label on the read fields is right "
               f"(fitted on the {cal['fitted'].get('n', '?')} validation images, never on test). Below "
               f"{cal['threshold']:.2f} the answer is `needs_clarification` with reason \"low confidence\"; threshold "
               f"{cal['fitted'].get('selected_by', 'chosen on validation')}. Below the lowest raw confidence seen on "

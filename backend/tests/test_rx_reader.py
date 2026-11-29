@@ -313,6 +313,19 @@ def test_reread_date_keeps_a_clear_date_and_reads_every_layout():
     assert R.reread_date([], *_date_row("")[1:], date(2026, 11, 1)) == (None, None)
 
 
+def test_reread_date_keeps_a_real_peak_read_it_disagrees_with_only_weakly():
+    from datetime import date
+
+    today = date(2026, 11, 1)
+    weak = _date_row("04/22/2026", {9: {"6": 0.55, "5": 0.45}})     # log(0.55 / 0.45) = 0.2, under the margin
+    assert R.reread_date(*weak, today, read="2025-04-22") == ("2025-04-22", pytest.approx(0.45))
+    clear = _date_row("04/22/2026", {9: {"6": 0.9, "5": 0.1}})      # log 9 = 2.2, over it
+    assert R.reread_date(*clear, today, read="2025-04-22") == ("2026-04-22", pytest.approx(0.9))
+    # a read that is not a real date up to today is never kept
+    assert R.reread_date(*weak, today, read="2027-04-22")[0] == "2026-04-22"
+    assert R.reread_date(*weak, today, read="04/22/2O25")[0] == "2026-04-22"
+
+
 def test_a_year_digit_overlapping_its_neighbour_is_read_from_its_own_column(labels):
     """Validation form c070_rx_028: the 5 of 2025 overlaps the bold 2 before it; the peak picker read 2026 (valid),
     the date re-read reads 2025 (expired)."""

@@ -41,6 +41,7 @@ CLEAN_ALLERGIES = True    # snap the allergy row to the known notes and allergy 
 CLEAN_DOSE = True         # re-read a tablet count missing between "Take" and "tablets" (clean_dose)
 CLEAN_SIG = True          # snap the sig row's route and frequency to the form's wordings (clean_sig)
 REREAD_DATES = True       # re-read the date row as a real date no later than today (reread_date)
+DATE_KEEP_MARGIN = 1.0    # log-likelihood by which the re-read must beat a real date the peak picker read (None: off)
 CHECK_DOSE = True         # re-read a tablet count that disagrees with the quantity dispensed (check_dose)
 DOSE_QUANTITY_PRIOR = 5.0  # log-odds added to a tablet count that agrees with the quantity, in that re-read
 REREAD_EPS = 1e-4         # probability floor inside the constrained re-read's logs
@@ -486,7 +487,8 @@ def _date_digits(layout: str, today) -> tuple[tuple, object]:
     return pool, np.array([[int(ch) for ch in dd.strftime(fmt)] for dd in pool])
 
 
-def reread_date(peaks, probs, classes: list[str], adv, today) -> tuple[str | None, float | None]:
+def reread_date(peaks, probs, classes: list[str], adv, today,
+                read: str | None = None) -> tuple[str | None, float | None]:
     """The date row re-read as a real calendar date no later than `today`, and its weakest digit's probability.
 
     The renderer writes the date in one of three layouts (MM/DD/YYYY, "Mon DD, YYYY", YYYY-MM-DD). Each layout is
@@ -497,8 +499,10 @@ def reread_date(peaks, probs, classes: list[str], adv, today) -> tuple[str | Non
     whole date's placement gives it, not at the strongest peak (a "5" overlapping the "2" before it peaks over the
     "2" and reads as "6"), and impossible readings are out of the race (a day "39", a month "00", a year "2096":
     a prescription cannot be written after the day it is read). The pixels still decide between possible dates;
-    there is no prior on how old a date is. Returns (ISO date, weakest digit probability), or (None, None) for an
-    empty row or one too short for any layout.
+    there is no prior on how old a date is. When the peak picker's own read (`read`, ISO) is one of those dates and
+    the re-read's best beats it by less than DATE_KEEP_MARGIN in summed log probability at the same columns, the
+    read is kept: the re-read overrides a real date only when the probabilities clearly disagree with it.
+    Returns (ISO date, weakest digit probability), or (None, None) for an empty row or one too short for any layout.
     """
     import numpy as np
 
@@ -521,6 +525,10 @@ def reread_date(peaks, probs, classes: list[str], adv, today) -> tuple[str | Non
     pool, digits = _date_digits(layout, today)
     scores = logp[np.arange(len(digit_cols)), digits].sum(axis=1)
     k = int(np.argmax(scores))
+    if read is not None and DATE_KEEP_MARGIN is not None and read != pool[k].isoformat():
+        j = next((j for j, d in enumerate(pool) if d.isoformat() == read), None)
+        if j is not None and scores[k] - scores[j] < DATE_KEEP_MARGIN:
+            k = j
     weakest = float(np.exp(logp[np.arange(len(digit_cols)), digits[k]].min()))
     return pool[k].isoformat(), weakest
 
@@ -736,7 +744,7 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
         from app.ml.rx.rules import REFERENCE_DATE
 
         probs, adv, peaks = raw["date"]
-        iso, date_conf = reread_date(peaks, probs, model.classes, adv, REFERENCE_DATE)
+        iso, date_conf = reread_date(peaks, probs, model.classes, adv, REFERENCE_DATE, read=texts["date"])
         if iso is not None:
             # the re-read replaces the peak read, so its digits are what the row's confidence covers
             texts["date"] = iso
