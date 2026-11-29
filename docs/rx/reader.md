@@ -15,7 +15,8 @@ only, and the dose table is illustrative, not clinical ([rules.md](rules.md)).
    peaks suppressed by the expected glyph widths, give the row text; a space is inserted where the network gives
    a space at least `SPACE_P` between two characters.
 3. The date row is re-read as a real calendar date no later than today (`reread_date`, section "Date re-read
-   and dose check" below); when the peak read of step 2 is already a real date and the re-read beats it only
+   and dose check" below), and the year's last digit gets a second opinion from `reader_year.npz` (section
+   "Year misreads"); when the peak read of step 2 is already a real date and the re-read beats it only
    weakly (`DATE_KEEP_MARGIN`), the peak read is kept. Only when that re-read cannot place a date on the row does the older snap to the
    form's three strftime layouts (`clean_date`) stand: spaces inside the date are ignored, a letter is read as
    the digit it resembles or as a separator, a month name goes to the single closest abbreviation, and a string
@@ -317,6 +318,29 @@ the two year errors are fixed), and the second set gains a year misread (a 2026 
 `needs_clarification` form becomes `expired`) along with label churn in both directions on 16 forms. Retraining
 moves every row, not only the year, as the augmentation for PR #65 did. The committed weights stay; the test split
 was not scored with the retrained reader.
+
+Shipped: the retrained network as a second opinion on the year's last digit only (`reader_year.npz`,
+`year_second_opinion` in reader.py). The committed `reader_model.npz` still reads every row; after the date re-read
+has placed the date, the year model is run on the date row and asked only about the column of the year's last
+digit. If its probability for another digit (one that keeps a real date no later than today) leads the digit as
+read by at least 0.3 (`YEAR_MARGIN`), that digit replaces it; the date row's confidence becomes the lower of the two
+and the date counts as re-read, so the result goes to a pharmacist's review. No other digit, field or row can
+change. The margin was chosen on the validation sets (0.3, 0.5, 0.7 and 0.9 tried; looking one or two columns
+either side changed nothing):
+
+| Set | Accuracy | Flagged called `valid` | Year misreads | Overrides right / wrong | Labels changed on forms whose year was already right |
+|---|---:|---:|---:|---:|---:|
+| Validation (450) | 448 -> 448 | 1 -> 1 | 2 -> 2 | 0 / 0 | 0 |
+| Second validation set (1200) | 1191 -> 1191 | 0 -> 0 | 0 -> 0 | 0 / 0 | 0 |
+| Expired set (450) | 442 -> 444 | 8 -> 6 | 8 -> 6 | 2 / 0 | 0 |
+| Test (450, scored once at the end) | 444 -> 445 (98.9%) | 3 -> 2 | 5 -> 4 | 1 / 0 | 0 |
+
+(Rules labels, before the abstain path.) At 0.5 and above it makes one override on the expired set, also right.
+Of the three expired test forms called `valid`, `c099_rx_024` (08/29/2025) is now read right and labelled
+`expired`; `c087_rx_005` and `c088_rx_002` are still read as 2026: the year model, asked at the column the re-read
+placed the digit on, does not lead by 0.3 there. `c077_rx_028` on validation is the same case. It is a small gain
+(2 of 8 on the expired set, 1 of 3 on test) with no measured cost; the cases left need a reader that sees the 5
+where the date is placed, which the full retrain did and could not keep the other rows unchanged.
 
 ## Training (`train_reader.py`)
 

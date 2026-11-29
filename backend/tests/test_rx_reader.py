@@ -376,3 +376,26 @@ def test_a_tablet_count_read_smaller_is_corrected_by_the_quantity():
     assert lab["fields"]["dose"] == "7 tablets" and lab["class_label"] == "unsafe_dose"
     result = LocalRxClassifier().classify(render(lab))
     assert result.fields["dose"] == "7 tablets" and result.label == "unsafe_dose"
+
+
+def test_year_second_opinion_changes_only_a_clearly_contradicted_last_digit():
+    from datetime import date
+
+    classes = list(R.DIGITS) + [R.NONE]
+    cols = list(range(0, 80, 10))                      # MM DD YYYY: the year's last digit is at column 70
+
+    def probs(p5, p6):
+        p = np.zeros((90, len(classes)))
+        p[:, -1] = 1.0
+        p[70, :] = 0.0
+        p[70, 5], p[70, 6] = p5, p6
+        return p
+
+    today = date(2026, 11, 1)
+    assert R.year_second_opinion("2026-01-12", "mdy", cols, probs(0.8, 0.2), classes, today, 0.3) == ("2025-01-12", 0.8)
+    assert R.year_second_opinion("2026-01-12", "mdy", cols, probs(0.55, 0.45), classes, today, 0.3) is None
+    # a digit that would put the date after today is never taken
+    assert R.year_second_opinion("2025-12-12", "mdy", cols, probs(0.1, 0.9), classes, today, 0.3) is None
+    # YYYY-MM-DD: the year's last digit is the fourth digit
+    assert R.year_second_opinion("2026-01-12", "iso", cols[:3] + [70] + cols[4:], probs(0.8, 0.2), classes, today,
+                                 0.3) == ("2025-01-12", 0.8)
