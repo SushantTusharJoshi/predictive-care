@@ -293,9 +293,9 @@ diagnosis only; no choice was made on them.
 | test | `c099_rx_024` | 2025-08-29 | 2026-08-29 | 5 as 6 | 0.004 | 0.883 (+2) | 10 | 3.74 |
 
 Read: every expired form called `valid` is the last year digit, a 5 read as 6. At the column where the date is
-placed the network gives the 5 little probability (under 0.1 on 9 of the 11), and the misread string wins the free
-placement too (lead above 0 on 10 of 11), so this is the network, not the placement: it says 6 where a 5 is
-written. A 5 usually does show one or two columns away (best 0.4 to 0.96 on 8 of 11), the trace of a glyph whose
+placed the network gives the 5 little probability (under 0.1 on 9 of the 12), and the misread string wins the free
+placement too (lead above 0 on 11 of 12), so this is the network, not the placement: it says 6 where a 5 is
+written. A 5 usually does show one or two columns away (best 0.49 to 0.96 on 9 of 12), the trace of a glyph whose
 left part the network takes for a 6. The expired set reads 8 of 450 forms (1.8%) with a 2026 year. In training,
 nine forms in ten carry a date from the last 60 days, so "2026" is far more common than "2025"; the fix tried is
 in the training data (next section).
