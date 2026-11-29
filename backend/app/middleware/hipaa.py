@@ -1,4 +1,6 @@
-"""HIPAA compliance middleware — logs all PHI access, enforces data flow rules (NFR-4.3.1).
+"""HIPAA-aligned audit logging (a design control, not a compliance claim): logs patient-data requests by route
+template and sets security headers (NFR-4.3.1). The audit_log rows come from the routes and from
+audit_refused_phi_access in main.py; this middleware writes only the PHI_ACCESS app log line.
 Data Flow: Request → Auth → HIPAA Audit → De-identify (if LLM) → Response → Audit Close.
 """
 import logging
@@ -40,7 +42,8 @@ def audit_outcome(status: int) -> str:
 
 
 class HipaaAuditMiddleware(BaseHTTPMiddleware):
-    """Logs every request that touches patient data for HIPAA compliance."""
+    """HIPAA-aligned design control, not a compliance claim: logs each patient-data request by route template
+    and sets security headers on every response."""
 
     async def dispatch(self, request: Request, call_next):
         start = time.time()

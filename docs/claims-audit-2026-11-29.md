@@ -26,13 +26,13 @@ either attributed to their source, softened, or left where they are dated operat
 | docs/benchmark/uci-diabetes.md | 39 | 38 | 0 | 0 | 1 | none needed |
 | docs/security/review-2026-11-29.md | 53 | 46 | 3 | 0 | 4 | 3 |
 | docs/ops/staging-and-backups.md | 32 | 20 | 0 | 0 | 12 | 1 softened |
-| Code comments and strings (not edited) | 7 | 0 | 3 | 4 | 0 | listed below for a code PR |
+| Code comments and strings | 7 | 0 | 3 | 4 | 0 | all 7, in a follow-up code PR (text only) |
 | Total | 592 | 471 | 28 | 30 | 63 | all 51 false or outdated doc claims |
 
 Privacy wording: no document or code comment says "HIPAA compliant". README.md, SECURITY.md and
 `services/visibility.py` say HIPAA-aligned and "not a compliance claim". Two docstrings in
-`backend/app/middleware/hipaa.py` still say "HIPAA compliance" (C1, C2 below); they are code, so they are listed
-here rather than changed.
+`backend/app/middleware/hipaa.py` said "HIPAA compliance" (C1, C2 below); a follow-up code PR reworded them to
+HIPAA-aligned, not a compliance claim.
 
 Commands: the README's local run was executed on a throwaway Postgres 16 with Python 3.12. It failed at the first
 step on `main`, because `cp .env.example .env` put `NARRATIVE_PROVIDER` and `GROQ_MODEL` into `.env` and the
@@ -298,19 +298,20 @@ versions, production variables: operational records of manual steps). One soften
 sets `RATE_LIMIT_TRUSTED_PROXIES`, which the repo cannot show (security review L-7). True: 27 tables, variable
 names, `ENVIRONMENT` behaviour, `railway up` from the repo root, `--model-dir`, the 5,000 MB volume default.
 
-## Code comments and strings (listed, not edited)
+## Code comments and strings (fixed in a follow-up code PR)
 
-These are in code, so this docs-only PR leaves them for a code change.
+These are in code, so this docs-only PR listed them; a follow-up PR fixed each one. Comments, docstrings and
+display strings only, no logic change.
 
-| # | Where | Claim | Verdict | Suggested change |
-|---|---|---|---|---|
-| C1 | backend/app/middleware/hipaa.py:1 | "HIPAA compliance middleware ... logs all PHI access, enforces data flow rules" | false | "HIPAA-aligned audit logging (a design control, not a compliance claim): logs patient-data requests by route template and sets security headers". It enforces no data-flow rule; the audit rows come from the routes and `audit_refused_phi_access` in main.py |
-| C2 | backend/app/middleware/hipaa.py:43 | "Logs every request that touches patient data for HIPAA compliance" | false | Same wording fix |
-| C3 | backend/app/main.py:800 (`/hipaa/data-flow` step 3) | "the admin sees pseudonymous tokens, never names" | outdated | The admin sees MRNs (services/visibility.py:68, 78-79) |
-| C4 | backend/app/main.py:805 (step 8) | "All actions persisted to audit_log with patient_id_accessed" | false | Aggregated refusal rows and admin oversight flags carry no patient id (data/audit_store.py:100-112; routers/approvals.py:201) |
-| C5 | backend/app/services/auth.py:215-219 | `is_demo_user`: restricted "if read-only is on" and the name is demo | outdated | Also restricted when the account is not in `DEMO_FULL_ROLE` (`_restricted`, auth.py:140-149) |
-| C6 | backend/app/config.py:55, 59 | `hipaa_audit_enabled`, `session_timeout_minutes` settings | outdated | Not read anywhere; remove or wire up |
-| C7 | backend/app/ml/rx/evaluate_trained.py:236 | Regenerate command in the generated report | outdated | Add `--baseline` and `--previous`, as the doc now says (`ml/rx/` is out of scope here) |
+| # | Where | Claim | Verdict | Suggested change | Done |
+|---|---|---|---|---|---|
+| C1 | backend/app/middleware/hipaa.py:1 | "HIPAA compliance middleware ... logs all PHI access, enforces data flow rules" | false | "HIPAA-aligned audit logging (a design control, not a compliance claim): logs patient-data requests by route template and sets security headers". It enforces no data-flow rule; the audit rows come from the routes and `audit_refused_phi_access` in main.py | [x] reworded as suggested, plus where the audit rows come from |
+| C2 | backend/app/middleware/hipaa.py:43 | "Logs every request that touches patient data for HIPAA compliance" | false | Same wording fix | [x] HIPAA-aligned design control, not a compliance claim |
+| C3 | backend/app/main.py:800 (`/hipaa/data-flow` step 3) | "the admin sees pseudonymous tokens, never names" | outdated | The admin sees MRNs (services/visibility.py:68, 78-79) | [x] "the admin sees MRNs, never names" |
+| C4 | backend/app/main.py:805 (step 8) | "All actions persisted to audit_log with patient_id_accessed" | false | Aggregated refusal rows and admin oversight flags carry no patient id (data/audit_store.py:100-112; routers/approvals.py:201) | [x] names the aggregated refusal rows and oversight flags that carry no patient id |
+| C5 | backend/app/services/auth.py:215-219 | `is_demo_user`: restricted "if read-only is on" and the name is demo | outdated | Also restricted when the account is not in `DEMO_FULL_ROLE` (`_restricted`, auth.py:140-149) | [x] docstring names `DEMO_FULL_ROLE` and `_restricted` |
+| C6 | backend/app/config.py:55, 59 | `hipaa_audit_enabled`, `session_timeout_minutes` settings | outdated | Not read anywhere; remove or wire up | [x] kept (removing them would stop existing .env files loading); each now has a comment saying no code reads it |
+| C7 | backend/app/ml/rx/evaluate_trained.py:236 | Regenerate command in the generated report | outdated | Add `--baseline` and `--previous`, as the doc now says (`ml/rx/` is out of scope here) | [x] regenerate line now carries `--baseline` and `--previous`, as docs/rx/eval-trained.md says |
 
 ## Noticed in passing (not claim errors)
 

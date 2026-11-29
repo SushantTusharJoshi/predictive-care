@@ -234,7 +234,9 @@ def to_markdown(report: dict, baseline: dict | None = None, previous: dict | Non
         f"Model: {meta['model_bytes'] / 1e6:.2f} MB, MLP {meta['model'].get('hidden')} on "
         f"{meta['model'].get('train_images')} generated training images "
         f"({meta['model'].get('windows')} windows). Python {meta['python']}. Regenerate with "
-        "`python -m app.ml.rx.evaluate_trained --use-committed --report ../docs/rx/eval-trained.md` from `backend/`.",
+        "`python -m app.ml.rx.evaluate_trained --use-committed --baseline <rules-only report JSON> "
+        "--previous <earlier trained report JSON> --report ../docs/rx/eval-trained.md` from `backend/` "
+        "(without `--baseline` and `--previous` the two comparison sections are left out).",
         "",
         f"Overall: accuracy {_pct(report['accuracy'])}, macro F1 {report['macro_f1']:.3f}, all nine fields right on "
         f"{_pct(report['all_fields'])} of images. Abstained on {report['abstain']['n']} images "
