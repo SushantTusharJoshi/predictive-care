@@ -90,7 +90,7 @@ export function RxClassify() {
     ? FIELD_ORDER.filter(f => f in result.fields).map(f => ({ key: f, value: result.fields[f], reread: reread.has(f) }))
     : [];
   const columns: Column<FieldRow>[] = [
-    { key: 'field', header: 'Field', render: r => <span className="ui-text-secondary">{FIELD_TEXT[r.key] || r.key}</span> },
+    { key: 'field', header: 'Field', rowHeader: true, render: r => <span className="ui-text-secondary">{FIELD_TEXT[r.key] || r.key}</span> },
     { key: 'value', header: 'Value read',
       render: r => (r.value == null || r.value === '' ? <em className="ui-text-muted">not read</em>
         : <span className="ui-tabular">{String(r.value).replace(/_/g, ' ')}</span>) },

@@ -81,7 +81,7 @@ describe('prescription check page', () => {
     expect(screen.getByTestId('rx-label').textContent).toBe('Valid');
     expect(screen.getByRole('status').textContent).toContain("Needs a pharmacist's review");
     expect(screen.getByRole('status').textContent).toContain('Check the date written on the prescription');
-    const dateRow = screen.getByRole('cell', { name: 'Date written' }).closest('tr')!;
+    const dateRow = screen.getByRole('rowheader', { name: 'Date written' }).closest('tr')!;
     expect(dateRow.getAttribute('data-flagged')).toBe('true');
     expect(dateRow.textContent).toContain('Re-read: check this');
   });

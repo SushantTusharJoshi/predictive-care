@@ -7,13 +7,13 @@ import {
   Alert, Button, ButtonLink, Card, DataTable, Field, FilterBar, PageContainer, PageHeader, RiskBadge, Select,
   Skeleton, Stack, type Column,
 } from '../../components/ui';
-import { api } from '../../lib/api';
+import { api, getRole } from '../../lib/api';
 import { formatPercent, isUncalibrated, rankLabel, rankOf } from '../../lib/risk';
 
 // Risk alerts: every model score above 0.4 on the patient list, highest first, on the app's one risk scale
-// (above 0.7 high, else moderate). An uncalibrated score only orders patients, so it shows as a rank. A role whose
-// list carries no names (the admin's de-identified view) sees the MRN and "Hidden"; a role whose list carries no
-// risk scores sees the empty state.
+// (above 0.7 high, else moderate). An uncalibrated score only orders patients, so it shows as a rank. A row
+// without a name shows "Hidden" rather than a blank; a list that carries no risk scores (the physician's today)
+// shows the empty state.
 
 type AlertRow = {
   key: string; patient_id?: string; mrn?: string; target: string; uncalibrated: boolean; name: string | null;
@@ -30,6 +30,9 @@ const MODEL_TEXT: Record<string, string> = {
   er_visit_30d: 'ER visit, 30 days', care_need_30d: 'Care need, 30 days', care_need_90d: 'Care need, 90 days',
 };
 const HIDDEN = 'Hidden';
+// the roles the nav links here (lib/roles.ts: view_alerts and view_clinical, not de-identified); any other role is
+// sent to its home before the patient list is fetched, until the shared "not available for your role" state lands
+const ALERT_ROLES = ['physician', 'nurse'];
 
 export default function AlertsPage() {
   const [mounted, setMounted] = useState(false);
@@ -42,6 +45,7 @@ export default function AlertsPage() {
   useEffect(() => {
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
+    if (!ALERT_ROLES.includes(getRole())) { router.push('/portal'); return; }
     fetchAlerts();
   }, []);
 
@@ -99,7 +103,7 @@ export default function AlertsPage() {
   const high = alerts.filter(a => a.risk_level === 'high').length;
 
   const columns: Column<AlertRow>[] = [
-    { key: 'patient', header: 'Patient', minWidth: 160,
+    { key: 'patient', header: 'Patient', minWidth: 160, rowHeader: true,
       render: a => (a.name && a.patient_id
         ? <Link href={`/patient/${a.patient_id}`} className="ui-cell-link">{a.name}</Link>
         : <span>{a.name || HIDDEN}</span>) },

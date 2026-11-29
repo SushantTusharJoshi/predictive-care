@@ -184,7 +184,7 @@ export default function ApprovalsPage() {
   const clinical = !!q?.clinical;
 
   const patientCol: Column<Item> = {
-    key: 'patient', header: 'Patient', minWidth: 180,
+    key: 'patient', header: 'Patient', minWidth: 180, rowHeader: true,
     render: r => (
       <Stack gap={1}>
         {r.patient_id ? <Link href={`/patient/${r.patient_id}`} className="ui-cell-link">{r.patient_name}</Link> : <span>{r.patient_name}</span>}
