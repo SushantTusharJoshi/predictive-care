@@ -2,8 +2,9 @@ import { defineConfig } from '@playwright/test';
 
 // UI audit (not part of CI). By default it builds the app and serves the production build on port 3100;
 // set E2E_BASE_URL to audit a server you already started instead. The API is never contacted: every
-// call is answered from e2e/fixtures/ (see mockApi.ts), so no backend is needed.
-const PORT = 3100;
+// call is answered from e2e/fixtures/ (see mockApi.ts), so no backend is needed. A server already on the port
+// is reused, so when several checkouts run the audit at once give each its own E2E_PORT.
+const PORT = Number(process.env.E2E_PORT) || 3100;
 const external = process.env.E2E_BASE_URL;
 
 export default defineConfig({

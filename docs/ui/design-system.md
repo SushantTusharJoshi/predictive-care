@@ -16,6 +16,7 @@ Files:
 | Layout primitives | `frontend/components/ui/Layout.tsx` |
 | Reference page (copy its structure) | `frontend/components/ui/examples/ExamplePage.tsx` |
 | Theme cookie and the pre-paint script | `frontend/lib/theme.ts` |
+| UI rules (41) and the audit checks C1 to C18 | [`docs/ui/rules.md`](rules.md) |
 | Contrast check | `frontend/scripts/check-contrast.mjs` |
 | Tests | `frontend/__tests__/ui/` |
 
@@ -268,3 +269,6 @@ node scripts/check-contrast.mjs    # prints every pair and ratio, exits 1 under 
 npx next build
 npm run e2e:audit                  # Playwright audit of the 24 routes, compare with docs/ui/baseline-2026-11-29
 ```
+
+The same run reports the rule checks C1 to C18 from [rules.md](rules.md) per page; compare them with
+`docs/ui/before-checks-2026-11-29/summary.md`.

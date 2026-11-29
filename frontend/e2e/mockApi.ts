@@ -13,7 +13,9 @@ function matches(route: Route, method: string, path: string): boolean {
   return want.length === got.length && want.every((seg, i) => seg.startsWith(':') ? got[i] !== '' : seg === got[i]);
 }
 
-export async function mockApi(context: BrowserContext, appOrigin: string, fixture: Fixture) {
+// `served` (optional) collects every answered call and its body, for the PHI checks in rbac.ts.
+export async function mockApi(context: BrowserContext, appOrigin: string, fixture: Fixture,
+  served: { path: string; body: unknown }[] = []) {
   const unmocked: string[] = [];
   const routes: Route[] = [
     ...(fixture.me ? [{ method: 'GET', path: '/auth/me', body: fixture.me }] : []),
@@ -39,6 +41,7 @@ export async function mockApi(context: BrowserContext, appOrigin: string, fixtur
       unmocked.push(`${req.method()} ${url.pathname}`);
       return route.fulfill({ status: 404, headers: cors, contentType: 'application/json', body: '{"detail":"not mocked"}' });
     }
+    served.push({ path: url.pathname, body: hit.body });
     return route.fulfill({ status: hit.status ?? 200, headers: cors, contentType: 'application/json', body: JSON.stringify(hit.body) });
   });
 
