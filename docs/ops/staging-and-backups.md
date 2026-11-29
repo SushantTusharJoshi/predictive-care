@@ -240,9 +240,9 @@ starts with `default_transaction_read_only=on`.
 
 | | |
 |---|---|
-| Service | `backup-cron` (production only; staging has no instance), image built from [infra/railway/backup](../../infra/railway/backup/Dockerfile) (`postgres:18`, `pg_dump` 18.7) |
+| Service | `backup-cron` (production only; staging has no instance), image built from [infra/railway/backup](../../infra/railway/backup/Dockerfile) (`postgres:18`, `pg_dump` 18.7, plus `curl` and `jq` for the alert email) |
 | Schedule | `33 5 * * *` (05:33 UTC daily; Railway cron is UTC and may start a minute or so late), restart policy `NEVER` |
-| Variables | `DATABASE_URL=${{predictive-care.DATABASE_URL}}` (a reference to the private-network URL; the value is never copied), `BACKUP_DIR=/backups`, `KEEP=7` |
+| Variables | `DATABASE_URL=${{predictive-care.DATABASE_URL}}` (a reference to the private-network URL; the value is never copied), `BACKUP_DIR=/backups`, `KEEP=7`, and for [Failure alerts](#failure-alerts) `BREVO_API_KEY` and `EMAIL_FROM` |
 | Volume | `backup-cron-volume` at `/backups`, 5,000 MB |
 | Files | `predictive-care-<UTC stamp>.dump` (`pg_dump -Fc -Z 6`), `.dump.sha256` (for `sha256sum -c`), `.dump.counts` (exact row count per table, taken just before and just after the dump) |
 | Retention | the newest 7 dumps; older ones are removed only after a new dump succeeded, so a run needs room for 8 |
@@ -250,8 +250,8 @@ starts with `default_transaction_read_only=on`.
 Each run logs one line with the file, size, `pg_dump` seconds, table count and whether the row counts were the same
 before and after the dump (if not, it names the tables that changed), then the sha256, what was removed, and the
 space left. No connection string is printed. A failed run exits non-zero and leaves no file behind (tested locally
-with a failing `pg_dump`; no failed run has been seen on Railway yet). Nothing alerts on a failed run; check
-`railway cron list` and the log, or wire Railway's notifications (not checked).
+with a failing `pg_dump`; no failed run has been seen on Railway yet). A failed run, or a good run that leaves under
+15 % of the volume free, sends one email; see [Failure alerts](#failure-alerts).
 
 05:33 keeps clear of the `ops-notify` run at :37 (see [Scheduler](#scheduler)); each `/ops` call writes an
 `audit_log` row, which would show up as a count change during the dump.
@@ -374,7 +374,8 @@ The GitHub workflows stay as a backup.
 | `ops-retrain` | `retrain` | `29 7 * * 1` (Mondays) | `POST /ops/retrain?trigger=schedule`, then poll `GET /ops/retrain` up to 90 minutes | `retrain.yml`, Mondays 07:41 |
 
 All three: variables `OPS_TOKEN=${{predictive-care-api.OPS_TOKEN}}`,
-`API_BASE=https://${{predictive-care-api.RAILWAY_PUBLIC_DOMAIN}}` and `OPS_JOB`; restart policy `NEVER`; Dockerfile
+`API_BASE=https://${{predictive-care-api.RAILWAY_PUBLIC_DOMAIN}}`, `OPS_JOB`, and `BREVO_API_KEY` and `EMAIL_FROM` for
+[Failure alerts](#failure-alerts); restart policy `NEVER`; Dockerfile
 builder; no volume; production only. Created and deployed like `backup-cron` (`railway add`, the same patch with
 `cronSchedule` and `variables.OPS_JOB.value`, then `railway up ops-cron --path-as-root ... -s <service>`).
 Service IDs: `ops-notify` `42e12fa6-72cf-44f4-9273-3570ed3544b1`, `ops-monitor` `8c61ee39-c021-46a5-84ac-57fe8f6291ff`,
@@ -384,7 +385,7 @@ Running both schedulers is safe. Notify sends each reminder once (one run at a t
 across workers), and the Railway minutes sit between GitHub's. A second retrain gets 409 and follows the running one.
 The drift check only reads (plus one audit row). The Railway monitor runs before GitHub's, logs the result and starts
 the retrain on drift; opening the `drift` and `storage` issues stays with `monitor.yml`. A failed call, a failed or
-unverified retrain exits non-zero (checked against a local stub; nothing alerts on it). The token is never printed.
+unverified retrain exits non-zero (checked against a local stub) and sends one email ([Failure alerts](#failure-alerts)). The token is never printed.
 
 Checked on 2026-11-29: a manual `ops-notify` run and the first scheduled one (due 12:37, started 12:38:07 UTC) both
 ended `EXITED` and logged `notify sent=0 already_sent=0 ... failed=0 cap=250 cap_reached=False`. A manual `ops-monitor` run logged
@@ -425,6 +426,67 @@ What the owner must do first (no token has been created):
    `pbpaste | railway variable set -e production -s gh-dispatch --stdin GH_TOKEN --skip-deploys` with the token on the
    clipboard, and clear the clipboard.
 3. Say so; the script and its schedule then follow in a separate change, tested with one dispatch per repository.
+
+## Failure alerts
+
+All four cron services email the owner when a run fails, so a failure is no longer silent. The email goes straight
+to the Brevo HTTPS API (`POST https://api.brevo.com/v3/smtp/email`), not through the PredictiveCare API, because the
+API being down is one of the failures to report; Railway blocks SMTP and allows HTTPS.
+
+| | |
+|---|---|
+| When | `ops-notify`, `ops-monitor`, `ops-retrain`: any run that exits non-zero (a failed or refused call, a failed or unverified retrain, a missing `API_BASE` or `OPS_TOKEN`, an unexpected exception). `backup-cron`: any run that exits non-zero, and a run whose dump succeeded but left under 15 % of the backup volume free (`MIN_FREE_PCT`, default 15). |
+| Not | a successful run (no daily mail). One email per failed run: if the API is down for an hour, `ops-notify` sends one for each of its 4 runs in that hour. |
+| To | `ALERT_EMAIL` if set on the service, else `EMAIL_FROM` (the API's sender address). No `ALERT_EMAIL` is set today. |
+| From | `EMAIL_FROM`, shown as "PredictiveCare ops" |
+| Variables | on each of the four services, as references to the API service only, never copied values: `BREVO_API_KEY=${{predictive-care-api.BREVO_API_KEY}}`, `EMAIL_FROM=${{predictive-care-api.EMAIL_FROM}}` |
+| Says | subject `[PredictiveCare] <service> failed` (backup: `backup-cron: backup failed` or `backup-cron: backup volume low on space`); the service, project and environment, the time in UTC, the error (ops: the exit message, for example `GET /ops/drift failed: URLError`, or the exception class only; backup: the exit code and the `backup.sh` line), and the last 8 lines the script printed itself (ops: statuses and counts; backup: counts, sizes, file names). `pg_dump` and `psql` error output is not quoted; it stays in `railway logs`. |
+| Send fails | the log says `alert send failed: HTTP <code>` (or `alert not sent: BREVO_API_KEY or EMAIL_FROM is not set`) and the run still exits non-zero, so Railway shows it failed. A low-space alert that cannot be sent fails the backup run for the same reason. |
+
+Neither script prints the key, the addresses or the database URL; a sent alert logs only `alert sent status=<code>`.
+Code: `send_alert` in [ops.py](../../infra/railway/ops-cron/ops.py), `alert` in
+[backup.sh](../../infra/railway/backup/backup.sh). Unit tests (HTTP mocked):
+[test_ops_cron_alert.py](../../backend/tests/test_ops_cron_alert.py), run by the CI `test` job. `backup.sh` was
+checked with `shellcheck` (no warnings) and run locally with stub `pg_dump`, `psql` and a stub Brevo server: a
+failing dump, low space with `MIN_FREE_PCT=101`, Brevo answering 401, and no key.
+
+Set a separate recipient (a run uses the variables of its deployment, so deploy after setting):
+
+```bash
+for s in backup-cron ops-notify ops-monitor ops-retrain; do
+  railway variable set -e production -s "$s" --skip-deploys "ALERT_EMAIL=<owner address>"
+done
+cd infra/railway
+railway up backup --path-as-root -p 279aa03c-6da3-4c41-8886-a446ec5c35e9 -e production -s backup-cron --detach
+for s in ops-notify ops-monitor ops-retrain; do
+  railway up ops-cron --path-as-root -p 279aa03c-6da3-4c41-8886-a446ec5c35e9 -e production -s "$s" --detach
+done
+```
+
+With a schedule set, a deploy does not start a run. `railway redeploy` also picks up variables, but it refuses when
+the latest deployment shows `CRASHED` (a failed cron run marks it so); `railway up` always works.
+
+### How to test
+
+One deliberate `ops-monitor` failure sends one real email and touches nothing in production (the API is never
+reached). Never test with `ops-retrain` (it retrains production) or by breaking `backup-cron`.
+
+```bash
+railway variable set -e production -s ops-monitor --skip-deploys 'API_BASE=https://ops-alert-test.invalid'
+railway redeploy -e production -s ops-monitor --yes          # wait for SUCCESS in `railway deployment list`
+railway cron run -s ops-monitor -e production --yes
+railway logs -e production -s ops-monitor                    # expect `alert sent status=201`
+# restore (the reference, in single quotes) and deploy again; the crashed deployment cannot be redeployed
+railway variable set -e production -s ops-monitor --skip-deploys 'API_BASE=https://${{predictive-care-api.RAILWAY_PUBLIC_DOMAIN}}'
+(cd infra/railway && railway up ops-cron --path-as-root -p 279aa03c-6da3-4c41-8886-a446ec5c35e9 -e production -s ops-monitor --detach)
+```
+
+Run on 2026-11-29: the run at 13:12:45 UTC logged two retries, `GET /ops/drift failed: URLError` and
+`alert sent status=201` (Brevo accepted the one email; arrival in the inbox was not checked from here), and ended
+`CRASHED` after 17 s. `API_BASE` was
+restored to the reference above and `ops-monitor` deployed again; `ops-notify`, `ops-retrain` and `backup-cron` were
+deployed with the same code. A manual `backup-cron` run at 13:16:03 UTC with the new image ended `EXITED`
+(418,936,122 bytes, `pg_dump` 43 s, counts the same, 4 dumps kept, 3,000 MB free) and sent no email.
 
 ## Costs and limits to watch
 
