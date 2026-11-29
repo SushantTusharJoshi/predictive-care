@@ -54,6 +54,16 @@ const QUEUE = {
   ],
 };
 
+// L-9: an invited nurse waiting for this physician to confirm two copied care-team patients
+const TEAM_REQUESTS = {
+  can_decide: true,
+  requests: [
+    { invite_id: '0b9c1f8e-5a51-4c55-9d4e-3f6a1f0e2c11', staff: 'new.nurse@example.test', role: 'nurse',
+      same_team_as: 'rn.williams', invited_by: 'it.admin', created_at: '2026-11-28T16:00:00Z',
+      mrns: [mrn(1), mrn(4)], patient_count: 2 },
+  ],
+};
+
 export const physician: Fixture = {
   role: 'physician',
   me: {
@@ -61,7 +71,7 @@ export const physician: Fixture = {
     permissions: ['view_patients', 'search_patients', 'view_clinical', 'view_predictions', 'view_alerts',
       'approve_recommendations', 'view_shap', 'view_trust_scores', 'view_longitudinal', 'view_adherence',
       'view_reminders', 'view_scheduling', 'view_hitl', 'view_ml_metrics', 'override_predictions',
-      'create_patients', 'record_responses', 'create_recommendations', 'classify_prescriptions'],
+      'create_patients', 'record_responses', 'create_recommendations', 'classify_prescriptions', 'confirm_care_team'],
     visibility: { scope: 'care_team', view: 'clinical_full', field_groups: ['*'], deidentified: false },
   },
   routes: [
@@ -69,5 +79,6 @@ export const physician: Fixture = {
     { method: 'GET', path: '/patients', body: patientList(rows) },
     { method: 'GET', path: '/patients/:id', body: detail },
     { method: 'GET', path: '/approvals/queue', body: QUEUE },
+    { method: 'GET', path: '/staff/care-team-requests', body: TEAM_REQUESTS },
   ],
 };

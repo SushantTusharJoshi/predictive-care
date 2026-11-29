@@ -294,6 +294,8 @@ h3.ui-card__title { font-size: var(--font-size-md); }
 .ui-input::placeholder { color: var(--color-text-muted); opacity: 1; }
 .ui-input:hover, .ui-select__control:hover { border-color: var(--color-text-muted); }
 .ui-input:focus, .ui-select__control:focus { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
+/* a date input keeps the ring while focus is on its calendar button, where only :focus-within still matches */
+.ui-input[type='date']:focus-within { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .ui-input[aria-invalid='true'], .ui-select__control[aria-invalid='true'] { border-color: var(--color-danger); border-width: 2px; }
 .ui-input:disabled, .ui-select__control:disabled { opacity: 0.6; cursor: not-allowed; }
 
@@ -381,6 +383,38 @@ h3.ui-card__title { font-size: var(--font-size-md); }
 .ui-fieldset__legend + .ui-field__hint { margin-top: var(--space-1); }
 .ui-fieldset__body { display: flex; flex-direction: column; margin-top: var(--space-2); }
 .ui-field + .ui-fieldset, .ui-fieldset + .ui-field, .ui-fieldset + .ui-fieldset { margin-top: var(--space-4); }
+
+/* memorable date: day, month and year boxes in a row, labelled above each */
+.ui-date__parts { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin-top: var(--space-2); }
+.ui-date__part { display: flex; flex-direction: column; gap: var(--space-1); }
+.ui-date__part--sm { width: 4rem; }
+.ui-date__part--lg { width: 6rem; }
+.ui-date__label { color: var(--color-text-secondary); }
+.ui-date > .ui-field__error { margin-top: var(--space-1); }
+
+/* ---- error summary (top of a form after a failed submit) ---- */
+
+.ui-error-summary {
+  padding: var(--space-4);
+  border: 2px solid var(--color-danger);
+  border-left-width: 6px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.ui-error-summary:focus { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.ui-error-summary__title { font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); color: var(--color-text); }
+.ui-error-summary__list { margin: var(--space-2) 0 0; padding: 0; list-style: none; }
+.ui-error-summary__list li { color: var(--color-danger); font-weight: var(--font-weight-medium); }
+.ui-error-summary__list li + li { margin-top: var(--space-1); }
+.ui-error-summary__list a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--color-danger);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 
 /* ---- tabs ---- */
 
@@ -551,6 +585,21 @@ h3.ui-card__title { font-size: var(--font-size-md); }
 .ui-table tbody tr:nth-child(even) td { background: var(--color-surface-sunken); }
 .ui-table tbody tr.ui-arrive td { animation: ui-arrive var(--duration-highlight) var(--ease-standard) 1; }
 .ui-table .is-numeric { text-align: right; font-variant-numeric: tabular-nums; }
+/* a row header cell (Column rowHeader) reads like a body cell, not like the pinned column header */
+.ui-table tbody th {
+  position: static;
+  background: transparent;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+  white-space: normal;
+}
+.ui-table tbody tr:last-child th { border-bottom: 0; }
+.ui-table tbody tr:nth-child(even) th { background: var(--color-surface-sunken); }
+.ui-table tbody tr.ui-arrive th { animation: ui-arrive var(--duration-highlight) var(--ease-standard) 1; }
+/* a row that needs the reader's attention (an oversight flag): a bar on its first cell, the text stays neutral */
+.ui-table tbody tr[data-flagged='true'] > :first-child { box-shadow: inset 4px 0 0 var(--color-warning); }
 
 /* ---- app shell: nav ---- */
 
@@ -604,9 +653,61 @@ h3.ui-card__title { font-size: var(--font-size-md); }
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border);
 }
-.ui-nav__name { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.ui-nav__name { color: var(--color-text-secondary); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+/* the role indicator: who is signed in and in which role, visible at every width */
+.ui-nav__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  min-height: 2.125rem; /* the badge row plus its padding, kept while the role is not known yet */
+  padding-bottom: var(--space-2);
+  min-width: 0;
+}
 
-@media (min-width: 768px) {
+/* persistent note on every page of the de-identified role (admin): <html data-deidentified> shows it */
+.ui-deid-banner { display: none; }
+:root[data-deidentified] .ui-deid-banner { display: block; }
+.ui-deid-banner {
+  background: var(--color-info-subtle);
+  color: var(--color-text);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+}
+.ui-deid-banner__inner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: calc(var(--container-max) + 2 * var(--container-gutter));
+  margin: 0 auto;
+  padding: var(--space-2) var(--container-gutter);
+}
+.ui-deid-banner__inner .ui-icon { color: var(--color-info-on-subtle); margin-top: 0; }
+.ui-deid-banner__title { font-weight: var(--font-weight-semibold); color: var(--color-info-on-subtle); }
+
+/* ---- denied state (a role opens a page it cannot use) ---- */
+
+.ui-denied__links { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-border); }
+.ui-denied__links li { border-bottom: 1px solid var(--color-border); }
+.ui-denied__link,
+.ui-denied__primary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--tap-target);
+  padding: var(--space-2) 0;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ui-denied__primary { font-weight: var(--font-weight-semibold); }
+
+/* the full bar from 1024 px; below that the links fold into the menu, so the header keeps one height
+   whatever the role's links (a wrapping row of links made the header grow when GET /auth/me answered) */
+@media (min-width: 1024px) {
   .ui-nav { display: flex; align-items: center; gap: var(--space-6); min-height: 64px; }
   .ui-nav__bar { flex: 0 0 auto; }
   .ui-nav__menu-button { display: none; }
@@ -622,6 +723,8 @@ h3.ui-card__title { font-size: var(--font-size-md); }
   }
   .ui-nav__links { flex-direction: row; flex-wrap: wrap; }
   .ui-nav__user { margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
+  .ui-nav__who { flex: 0 1 auto; flex-wrap: nowrap; min-height: 0; padding: 0 var(--space-4) 0 0; border-right: 1px solid var(--color-border); }
+  .ui-nav__who:empty { display: none; }
 }
 
 /* ---- auth pages (sign in) ---- */
@@ -631,8 +734,12 @@ h3.ui-card__title { font-size: var(--font-size-md); }
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   padding: var(--space-6) var(--container-gutter);
+}
+/* top-aligned from 768 px too, so a card that grows (a form after loading, an error summary) pushes only what is
+   below it instead of moving everything */
+@media (min-width: 768px) {
+  .ui-auth { padding-top: var(--space-16); }
 }
 /* in the flow above the card on phones, so it never covers the card; in the corner from 768 px */
 .ui-auth__top { align-self: flex-end; margin-bottom: var(--space-2); }
@@ -640,6 +747,26 @@ h3.ui-card__title { font-size: var(--font-size-md); }
   .ui-auth__top { position: absolute; top: var(--space-3); right: var(--space-3); margin: 0; }
 }
 .ui-auth__card { width: 100%; max-width: 480px; }
+.ui-auth__brand { font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); line-height: var(--line-height-tight); text-align: center; }
+.ui-auth__title { margin-top: var(--space-4); font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); line-height: var(--line-height-tight); color: var(--color-text); text-align: center; }
+.ui-auth__lead { margin-top: var(--space-2); color: var(--color-text-secondary); text-align: center; }
+.ui-auth__body { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-6); }
+.ui-auth__body form { display: flex; flex-direction: column; gap: var(--space-4); }
+.ui-auth__body .ui-field + .ui-field, .ui-auth__body .ui-field + .ui-fieldset, .ui-auth__body .ui-fieldset + .ui-field,
+.ui-auth__body .ui-fieldset + .ui-fieldset { margin-top: 0; }
+.ui-auth__body .ui-fieldset__body { gap: var(--space-4); }
+.ui-auth__note { margin-top: var(--space-6); font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.ui-auth__links { margin-top: var(--space-2); display: flex; flex-direction: column; align-items: center; }
+.ui-auth__links a, .ui-auth__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ui-auth__value { font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); font-variant-numeric: tabular-nums; text-align: center; }
 
 /* ---- layout and text helpers ---- */
 
@@ -718,29 +845,68 @@ ul.ui-stack, ol.ui-stack, ul.ui-cluster, ol.ui-cluster, ul.ui-grid, ol.ui-grid {
 .ui-figures { list-style: none; margin: var(--space-3) 0 0; padding: 0; color: var(--color-text-secondary); }
 .ui-figures li + li { margin-top: var(--space-1); }
 
-/* ---- patient portal home ---- */
+/* ---- patient pages (/portal/patient, /notifications) ---- */
 
+/* older or stressed readers: 48 px targets for every control inside, 16 px and up for all reading text */
+.ui-patient { --tap-target: 3rem; }
+.ui-patient .ui-empty__description,
+.ui-patient .ui-card__description { font-size: var(--font-size-base); }
+.ui-patient .ui-dl dt { font-size: var(--font-size-base); color: var(--color-text-secondary); }
+.ui-patient .ui-check__hint { font-size: var(--font-size-base); }
+.ui-prefs__status { margin-top: var(--space-4); }
+.ui-prefs__note { margin-top: var(--space-6); color: var(--color-text-secondary); }
 .ui-welcome {
   font-size: var(--font-size-lg);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
-  margin-bottom: var(--space-4);
+  color: var(--color-text);
 }
-.ui-dose { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.ui-dose__name { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); text-transform: capitalize; }
-.ui-dose__schedule {
+.ui-patient__lead { margin-top: var(--space-1); color: var(--color-text-secondary); }
+
+.ui-dose { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.ui-dose__text { min-width: 0; }
+.ui-dose__name,
+.ui-visit__type,
+.ui-adherence__name { font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight); }
+.ui-dose__plan { margin-top: var(--space-1); }
+.ui-dose__schedule,
+.ui-visit__when {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  margin-top: 2px;
-  font-size: var(--font-size-sm);
+  gap: var(--space-2);
+  margin-top: var(--space-1);
   color: var(--color-text-secondary);
 }
 .ui-dose__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .ui-dose__status { display: flex; margin-top: var(--space-2); }
 @media (max-width: 639px) {
   .ui-dose__actions { width: 100%; }
-  .ui-dose__actions .ui-button { flex: 1 1 auto; }
+  .ui-dose__actions .ui-button { flex: 1 1 100%; justify-content: flex-start; }
+}
+
+.ui-visit .ui-badge { margin-top: var(--space-2); }
+
+.ui-adherence__figure { margin-top: var(--space-1); }
+.ui-adherence__detail { color: var(--color-text-secondary); }
+.ui-adherence__track {
+  height: var(--space-2);
+  margin-top: var(--space-2);
+  max-width: 32rem;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-border-strong);
+  overflow: hidden;
+}
+.ui-adherence__bar { height: 100%; background: var(--color-chart-1); }
+
+/* a summary list: one fact per row, label left and value right from 640 px */
+.ui-summary { margin: 0; }
+.ui-summary__row { display: grid; gap: var(--space-1); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+.ui-summary__row:first-child { padding-top: 0; }
+.ui-summary__row:last-child { border-bottom: 0; padding-bottom: 0; }
+.ui-summary__row dt { font-weight: var(--font-weight-semibold); }
+.ui-summary__row dd { margin: 0; color: var(--color-text-secondary); }
+@media (min-width: 640px) {
+  .ui-summary__row { grid-template-columns: minmax(10rem, 1fr) 2fr; gap: var(--space-4); }
 }
 
 /* ---- sign-in page ---- */
@@ -769,3 +935,43 @@ ul.ui-stack, ol.ui-stack, ul.ui-cluster, ol.ui-cluster, ul.ui-grid, ol.ui-grid {
   .ui-login__demo-group { flex-direction: row; align-items: center; gap: var(--space-3); }
   .ui-login__demo-role { flex: 0 0 120px; text-align: right; }
 }
+
+/* ---- work queues: approvals, alerts, prescription check ---- */
+
+/* a link inside a table cell: a full-height tap target, underlined so it reads as a link without colour */
+.ui-cell-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ui-nowrap { white-space: nowrap; }
+.ui-flag-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  max-width: 32ch;
+}
+.ui-row-actions { flex-wrap: nowrap; }
+/* the inline reject or modify form under a row's buttons */
+.ui-decision {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 260px;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  white-space: normal;
+}
+.ui-decision__title { margin: 0; font-weight: var(--font-weight-semibold); }
+.ui-rx-subheading { margin: 0 0 var(--space-2); font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); }
+.ui-rx-checks { margin: 0; padding-left: var(--space-6); list-style: disc; }
+.ui-rx-checks li + li { margin-top: var(--space-2); }
+.ui-alert__text .ui-rx-checks { margin-top: var(--space-2); }

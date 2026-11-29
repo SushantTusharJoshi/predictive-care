@@ -1,9 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Alert, Button, ButtonLink, Skeleton } from '../../../components/ui';
 import { clearToken, onboardingCall, saveToken, SignupShell } from '../shared';
 
 // Step 2: the link from the email lands here. Mail scanners open links on their own, so nothing is
-// sent to the API until the person presses Verify.
+// sent to the API until the person presses Verify. The token goes in the POST body, never in a request URL,
+// so proxy and platform request logs do not see it.
 export default function VerifyPage() {
   const [token, setToken] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'verified' | 'invalid' | 'error'>('idle');
@@ -15,7 +17,7 @@ export default function VerifyPage() {
   async function verify() {
     if (!token) return;
     setState('busy');
-    const { status } = await onboardingCall(`/verify?token=${encodeURIComponent(token)}`);
+    const { status } = await onboardingCall('/verify', { method: 'POST', body: JSON.stringify({ token }) });
     if (status === 200) {
       saveToken(token);
       // keep the used token out of the address bar and history
@@ -29,17 +31,15 @@ export default function VerifyPage() {
     }
   }
 
-  if (token === null) return <SignupShell title="Verify your email"><p>Loading...</p></SignupShell>;
+  if (token === null) {
+    return <SignupShell title="Verify your email"><Skeleton height={44} lines={2} label="Loading" /></SignupShell>;
+  }
 
   if (state === 'verified') {
     return (
       <SignupShell title="Email verified">
-        <p role="status" style={{ color: 'var(--tx2)', marginBottom: 16 }}>
-          Your email is verified. Set a password to finish sign-up.
-        </p>
-        <a href="/signup/complete" className="btn btn-primary" style={{ display: 'block', textAlign: 'center' }}>
-          Continue
-        </a>
+        <p role="status">Your email is verified. Set a password to finish sign-up.</p>
+        <ButtonLink href="/signup/complete" variant="primary" fullWidth>Continue</ButtonLink>
       </SignupShell>
     );
   }
@@ -47,28 +47,19 @@ export default function VerifyPage() {
   if (!token || state === 'invalid') {
     return (
       <SignupShell title="Verify your email">
-        <p role="alert" style={{ color: 'var(--red)', marginBottom: 16 }}>
-          This link is invalid or has expired. Start again to get a new one.
-        </p>
-        <a href="/signup" className="btn btn-secondary" style={{ display: 'block', textAlign: 'center' }}>
-          Start again
-        </a>
+        <Alert tone="danger">This link is invalid or has expired. Start again to get a new one.</Alert>
+        <ButtonLink href="/signup" fullWidth>Start again</ButtonLink>
       </SignupShell>
     );
   }
 
   return (
     <SignupShell title="Verify your email">
-      <p style={{ color: 'var(--tx2)', marginBottom: 16 }}>Press Verify to confirm this email address.</p>
-      {state === 'error' && (
-        <p role="alert" style={{ color: 'var(--red)', fontSize: 13, marginBottom: 12 }}>
-          Could not reach the server. Try again.
-        </p>
-      )}
-      <button type="button" className="btn btn-primary" style={{ width: '100%' }}
-              onClick={verify} disabled={state === 'busy'}>
-        {state === 'busy' ? 'Verifying...' : 'Verify'}
-      </button>
+      <p>Press Verify to confirm this email address.</p>
+      {state === 'error' && <Alert tone="danger">Could not reach the server. Try again.</Alert>}
+      <Button variant="primary" fullWidth onClick={verify} loading={state === 'busy'} loadingText="Verifying...">
+        Verify
+      </Button>
     </SignupShell>
   );
 }

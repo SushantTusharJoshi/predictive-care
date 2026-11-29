@@ -754,10 +754,15 @@ async def override_prediction(request: Request, patient_id: str, body: OverrideR
 
 
 # ━━━ Dashboard / Admin ━━━
+# Totals and model metrics: the roles that act on predictions (physician, nurse) and the admin's oversight.
+# Pharmacist and coordinator work from their own queues and do not need model numbers (owner, 2026-11-29).
+STATS_ROLES = ["physician", "nurse", "admin"]
+
+
 @app.get("/stats")
 @limiter.limit(f"{settings.rate_limit_per_minute}/minute")
 async def stats(request: Request,
-    user=Depends(require_role(roles_with("view_patients")))):
+    user=Depends(require_role(STATS_ROLES))):
     dashboard = await get_dashboard_stats()
     await log_audit(user["username"], user["role"], "view_stats", "dashboard")
     if METRICS: dashboard["model_metrics"] = METRICS
@@ -932,8 +937,10 @@ app.include_router(notifications_router)
 
 # ━━━ Staff invitations (app/routers/staff_invites.py) ━━━
 from app.routers.staff_invites import router as staff_invites_router  # noqa: E402
+from app.routers.staff_invites import team_router as care_team_requests_router  # noqa: E402
 
 app.include_router(staff_invites_router)
+app.include_router(care_team_requests_router)
 
 # ━━━ Prescription image classification (app/routers/prescriptions.py) ━━━
 from app.routers.prescriptions import router as prescriptions_router  # noqa: E402

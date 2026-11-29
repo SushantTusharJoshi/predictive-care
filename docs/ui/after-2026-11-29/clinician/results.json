@@ -1,0 +1,1381 @@
+[
+  {
+    "path": "/dashboard",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/dashboard",
+    "screenshot": "screenshots/dashboard-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0045,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 49,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 11,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0045,
+      0.0045,
+      0.0045
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 10,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/dashboard",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/dashboard",
+        "role": "patient",
+        "finalPath": "/dashboard",
+        "outcome": "no denied state",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "no denied state"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 1,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 1,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/dashboard",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/dashboard",
+    "screenshot": "screenshots/dashboard-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "dt.ui-stat__label \"Patients\"",
+    "textElements": 42,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 5,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Physician\" not in header",
+        "user \"Dr. Anika Patel\" not in header"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/dashboard",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/dashboard",
+    "screenshot": "screenshots/dashboard-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.2296,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 49,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 11,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.2296,
+      0.2296,
+      0.2296
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/dashboard/patients",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/dashboard/patients",
+    "screenshot": "screenshots/dashboard-patients-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0045,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 85,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0045,
+      0.0045,
+      0.0045
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 21,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/dashboard/patients",
+        "role": "admin",
+        "finalPath": "/dashboard/patients",
+        "outcome": "no denied state",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "no denied state"
+        ],
+        "calls": [
+          "/auth/me",
+          "/patients"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/dashboard/patients",
+        "role": "anonymous",
+        "finalPath": "/dashboard/patients",
+        "outcome": "no denied state",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "no denied state"
+        ],
+        "calls": [],
+        "unmocked": [
+          "GET /patients"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/dashboard/patients",
+        "role": "coordinator",
+        "finalPath": "/dashboard/patients",
+        "outcome": "no denied state",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "no denied state"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /patients"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/dashboard/patients",
+        "role": "patient",
+        "finalPath": "/dashboard/patients",
+        "outcome": "no denied state",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "no denied state"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /patients"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/dashboard/patients",
+        "role": "pharmacist",
+        "finalPath": "/dashboard/patients",
+        "outcome": "no denied state",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "no denied state"
+        ],
+        "calls": [
+          "/auth/me",
+          "/patients"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 5,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 1,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/dashboard/patients",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/dashboard/patients",
+    "screenshot": "screenshots/dashboard-patients-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#field-_r_1_-hint.ui-field__hint \"A name such as Abbe, or a patient ID\"",
+    "textElements": 78,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 16,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Physician\" not in header",
+        "user \"Dr. Anika Patel\" not in header"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/dashboard/patients",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/dashboard/patients",
+    "screenshot": "screenshots/dashboard-patients-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.2296,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 85,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.2296,
+      0.2296,
+      0.2296
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/patient/pt-0001",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/patient/pt-0001",
+    "screenshot": "screenshots/patient-pt-0001-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0045,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 94,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0045,
+      0.0045,
+      0.0045
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 15,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/patient/pt-0001",
+        "role": "admin",
+        "finalPath": "/patient/pt-0001",
+        "outcome": "no denied state",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "no denied state"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /patients/pt-0001"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/patient/pt-0001",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/patient/pt-0001",
+        "role": "patient",
+        "finalPath": "/patient/pt-0001",
+        "outcome": "no denied state",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "no denied state"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /patients/pt-0001"
+        ],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 2,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 1,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/patient/pt-0001",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/patient/pt-0001",
+    "screenshot": "screenshots/patient-pt-0001-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0046,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "dt \"Age\"",
+    "textElements": 87,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 16,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0046,
+      0.0046,
+      0.0046
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Physician\" not in header",
+        "user \"Dr. Anika Patel\" not in header"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/patient/pt-0001",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/patient/pt-0001",
+    "screenshot": "screenshots/patient-pt-0001-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.2296,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 94,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.2296,
+      0.2296,
+      0.2296
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal",
+    "role": "physician",
+    "note": "redirects to the role home",
+    "width": 1280,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 51,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 28,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0.0045,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 27,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": null,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 1,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal",
+    "role": "physician",
+    "note": "redirects to the role home",
+    "width": 375,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "th \"Name\"",
+    "textElements": 44,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Physician\" not in header",
+        "user \"Dr. Anika Patel\" not in header"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal",
+    "role": "physician",
+    "note": "redirects to the role home",
+    "width": 768,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 51,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 28,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.1686,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0045,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 51,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 28,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0045,
+      0.0045,
+      0.0045
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 27,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/portal/care-team",
+        "role": "admin",
+        "finalPath": "/portal/care-team",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "coordinator",
+        "finalPath": "/portal/care-team",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "patient",
+        "finalPath": "/portal/care-team",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "pharmacist",
+        "finalPath": "/portal/care-team",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 4,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 1,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "th \"Name\"",
+    "textElements": 44,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Physician\" not in header",
+        "user \"Dr. Anika Patel\" not in header"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.1686,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 51,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 28,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.1686,
+      0.1686,
+      0.1686
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  }
+]

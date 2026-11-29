@@ -16,6 +16,7 @@ Files:
 | Layout primitives | `frontend/components/ui/Layout.tsx` |
 | Reference page (copy its structure) | `frontend/components/ui/examples/ExamplePage.tsx` |
 | Theme cookie and the pre-paint script | `frontend/lib/theme.ts` |
+| UI rules (41) and the audit checks C1 to C18 | [`docs/ui/rules.md`](rules.md) |
 | Contrast check | `frontend/scripts/check-contrast.mjs` |
 | Tests | `frontend/__tests__/ui/` |
 
@@ -85,7 +86,7 @@ Line heights `--line-height-tight` (1.25, headings) and `--line-height-base` (1.
 - Layers: `--z-sticky` 10, `--z-nav` 50, `--z-dropdown` 100, `--z-overlay` 200, `--z-modal` 210,
   `--z-toast` 300, `--z-skip-link` 400.
 - Layout: `--tap-target` 44 px, `--container-max` 1200 px, `--container-narrow` 720 px, `--container-gutter`
-  16 px, 24 px from 768 px, 32 px from 1280 px. Breakpoints used: 480, 640, 768, 1280 px.
+  16 px, 24 px from 768 px, 32 px from 1280 px. Breakpoints used: 480, 640, 768, 1024 (nav), 1280 px.
 
 ### Motion
 
@@ -107,7 +108,7 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `PageContainer` | The page's `<main id="main">`, centred with responsive gutters. `width="narrow"` for forms. |
 | `PageHeader` | The one `h1` of a page. `title`, `description`, `actions`. |
 | `Card` | A surface. With `title` it is a `<section>` named by an `h2` (`titleAs="h3"` when nested). `description`, `actions`, `padding="lg"`. |
-| `DataTable` | Records. `caption` (required, `captionHidden` to hide it visually), `columns` (`key`, `header`, `render`, `numeric`), `rows`, `rowKey`, `emptyTitle`, `isNew` (one-time highlight). Sticky header inside a `maxHeight` box (default `min(70vh, 640px)`, `null` to let it grow), zebra rows, right-aligned tabular numbers, sideways scroll on phones. |
+| `DataTable` | Records. `caption` (required, `captionHidden` to hide it visually), `columns` (`key`, `header`, `render`, `numeric`, `rowHeader` for the cell that names the row), `rows`, `rowKey`, `emptyTitle`, `isNew` (one-time highlight), `rowData` (data attributes on a row's `tr`; `data-flagged="true"` draws a warning bar on its first cell). Sticky header inside a `maxHeight` box (default `min(70vh, 640px)`, `null` to let it grow), zebra rows, right-aligned tabular numbers, sideways scroll on phones. |
 | `Badge` | Short status or category. `tone` neutral, info, success, warning, danger; each status tone adds its own icon. |
 | `RiskBadge` | `level` low, moderate or high reads "Low risk", "Moderate risk", "High risk" with a distinct icon and colour; anything else reads "Not enough data yet". `value` adds a figure. |
 | `Button` | `variant` primary, secondary (default), danger, ghost; `icon`; `loading` with `loadingText`; `fullWidth`. Defaults to `type="button"`. |
@@ -117,6 +118,8 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `Textarea` | Multi-line text inside a `Field`, three lines by default, resizes vertically. |
 | `Checkbox` | A checkbox with its own `label` and optional `hint`; not inside `Field`. The input is a 44 px target and the label toggles it too. |
 | `Fieldset` | Groups related controls (several checkboxes) under a visible `legend`, optional `hint`. |
+| `DateInput` | A memorable date (date of birth) as day, month and year boxes under one legend, never a picker. `id` (the day box is `${id}-day`), `legend`, `hint`, `error`, `optional`, `value`/`onChange` as `DateParts`, `autoCompletePrefix="bday"`. `datePartsToIso` gives `YYYY-MM-DD`, `''` when empty, `null` when partly filled. |
+| `ErrorSummary` | The top of a form after a failed submit: "There is a problem" and one item per `FormError` (`field` is the control's id, linked; leave it out for a problem no field can fix). Takes focus when shown and when `focusKey` changes, and starts the page title with "Error: " while shown. Pair it with `Field` `error` (use `errorFor`), `noValidate` on the form and a submit button that is never disabled at rest. |
 | `Stack`, `Cluster`, `Grid` | Layout without inline styles. `gap` is a spacing step (1 to 12). `Stack` is a column, `Cluster` a wrapping row (`justify` start, between, end), `Grid` equal columns at `min` sm 160, md 240 or lg 320 px, one column on phones. `as` ul or ol for lists. |
 | `FilterBar` | Filters above a list: labelled `Field`s and `Checkbox`es side by side, bottom-aligned, one per row on phones. `label` names the group. |
 | `StatGroup`, `Stat` | Key figures as a definition list. `Stat`: `label`, `value` (shows "-" when null), `detail`, `status` (a `Badge` or `RiskBadge`; never colour the value). |
@@ -134,8 +137,29 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `useReducedMotion` | True for reduced-motion viewers, for any motion driven from JavaScript. |
 
 The app shell is `components/Nav.tsx` (skip link, sticky header, links from `GET /auth/me`, account, theme
-toggle, and a Menu button under 768 px) plus `PageContainer`. `components/portal/PortalPage.tsx` puts both
+toggle, and a Menu button under 1024 px) plus `PageContainer`. `components/portal/PortalPage.tsx` puts both
 around every role home.
+
+- Role indicator: the header shows who is signed in and the role (`data-testid="role-indicator"`) at every width,
+  outside the folding phone menu. Until `GET /auth/me` answers it shows the name and role sign-in stored, so the
+  header does not jump.
+- De-identified banner: for a role whose `visibility.deidentified` is true (the admin) the header carries a
+  persistent "De-identified view" note on every page (`data-testid="deidentified-banner"`).
+- Denied state: `components/RoleDenied.tsx`. `DeniedState` (inside a page) and `DeniedPage` (a whole page with
+  the nav) are what a signed-in role sees when it opens a page it cannot use: the h1 "Not available for your
+  role", the sentence "This page is not available for your role.", the role's own pages (from the nav items,
+  without the refused one), an optional `alternative` link, and "Go to your home page". Never a blank page, a 404
+  or a silent redirect. Pages keep their own role check and render `<DeniedPage />` when it fails, before
+  fetching anything; `PortalPage` does this for the role homes.
+- `RoleGate` (same file) wraps a page with no role check of its own; who may open it is `ROUTE_ACCESS` in
+  `lib/roles.ts` (`/dashboard`, `/dashboard/patients`, `/patient/[id]`; the admin may open the patient
+  list and record, which the server de-identifies). The page mounts, and so fetches, only after `GET /auth/me` shows
+  the role may use it.
+- Titles: every route has its own title, "<screen> | PredictiveCare", from the `metadata` of its own `layout.tsx`
+  (the pages are client components, which cannot export metadata). Titles name the screen, never a patient
+  (`/patient/[id]` is "Patient record" for everyone).
+- Idle timeout: the frontend has no idle timer today (a session ends when the JWT expires, after
+  `JWT_EXPIRE_HOURS`, and the next call gets 401), so there is no idle warning yet.
 
 Layout helpers in `ui.css` (the `Stack`, `Cluster` and `Grid` components use the first three): `ui-stack`
 (vertical gap), `ui-cluster` (wrapping row), `ui-grid` (equal columns), `ui-dl` (label over value grid),
@@ -200,34 +224,28 @@ is no flash of the wrong theme.
 
 Moved to the new components: the shell (`app/layout.tsx`, `components/Nav.tsx`,
 `components/portal/PortalPage.tsx` including its `Section` and `Notice` helpers), the sign-in page
-(`app/page.tsx`) and the patient portal home (`components/portal/PatientHome.tsx`, route `/portal/patient`).
+(`app/page.tsx`), the patient portal home (`components/portal/PatientHome.tsx`, route `/portal/patient`), the
+pharmacist home (`components/portal/PharmacyHome.tsx`, route `/portal/pharmacy`) and the care coordinator home
+(`components/portal/CoordinatorHome.tsx`, route `/portal/coordinator`). The clinician pages
+are moved too: `/portal` (redirect), `/portal/care-team` (`components/portal/CareTeamHome.tsx`), `/dashboard`,
+`/dashboard/patients` and `/patient/[id]`, with their shared pieces in `components/clinical/` (`IdentityStrip`,
+the patient record sections, display helpers and `clinical.css`). So are the admin pages `/admin`,
+`/admin/invites`, `/oversight` and `/portal/admin` (`components/portal/AdminHome.tsx`), which share
+`components/admin/Deidentified.tsx` (the "Hidden" token for a name, date of birth or contact detail).
+The work queues `/approvals` and `/alerts` and the prescription check `/prescriptions` (`RxClassify.tsx`) are moved
+as well. The patient's email reminders page `/notifications` is moved too; the patient pages share `.ui-patient` in `ui.css`
+(48 px targets and 16 px reading text for every control inside), and the patient home reads its doses, visits and
+adherence in plain words (for example "500 mg, twice a day", "Reminder at 8:00 AM", "Saturday, December 5, 2026").
+
+The pages used before sign-in share `components/AuthShell.tsx` and the form error flow (`ErrorSummary`, `Field`,
+`DateInput`): `/` (sign in and demo logins), `/signup`, `/signup/verify`, `/signup/complete`, `/reset-password`,
+`/reset-password/confirm` and `/invite/accept`.
 
 Still on inline styles, to be redone:
 
 | Route | File |
 | --- | --- |
-| `/admin` | `app/admin/page.tsx` |
-| `/admin/invites` | `app/admin/invites/page.tsx`, `StaffInvites.tsx` |
-| `/alerts` | `app/alerts/page.tsx` |
-| `/approvals` | `app/approvals/page.tsx` |
-| `/dashboard` | `app/dashboard/page.tsx` |
-| `/dashboard/patients` | `app/dashboard/patients/page.tsx` |
-| `/invite/accept` | `app/invite/accept/page.tsx`, `AcceptForm.tsx` |
-| `/notifications` | `app/notifications/page.tsx` |
 | `/notifications/unsubscribe` | `app/notifications/unsubscribe/page.tsx`, `UnsubscribeForm.tsx` |
-| `/oversight` | `app/oversight/page.tsx` |
-| `/patient/[id]` | `app/patient/[id]/page.tsx` |
-| `/portal` | `app/portal/page.tsx` (redirect, loading text only) |
-| `/portal/admin` | body in `components/portal/AdminHome.tsx` (frame done) |
-| `/portal/care-team` | body in `components/portal/CareTeamHome.tsx` (frame done) |
-| `/portal/coordinator` | body in `components/portal/CoordinatorHome.tsx` (frame done) |
-| `/portal/pharmacy` | body in `components/portal/PharmacyHome.tsx` (frame done) |
-| `/prescriptions` | `app/prescriptions/page.tsx`, `RxClassify.tsx` |
-| `/reset-password` | `app/reset-password/page.tsx` |
-| `/reset-password/confirm` | `app/reset-password/confirm/page.tsx`, `ConfirmForm.tsx` |
-| `/signup` | `app/signup/page.tsx`, `shared.tsx` |
-| `/signup/complete` | `app/signup/complete/page.tsx` |
-| `/signup/verify` | `app/signup/verify/page.tsx` |
 
 Until they are redone, those screens read correctly in both themes through the legacy bridge at the end of
 `globals.css`: the old variable names (`--bg`, `--tx3`, `--red` and the rest) point at the new roles, and the
@@ -268,3 +286,6 @@ node scripts/check-contrast.mjs    # prints every pair and ratio, exits 1 under 
 npx next build
 npm run e2e:audit                  # Playwright audit of the 24 routes, compare with docs/ui/baseline-2026-11-29
 ```
+
+The same run reports the rule checks C1 to C18 from [rules.md](rules.md) per page; compare them with
+`docs/ui/before-checks-2026-11-29/summary.md`.

@@ -245,11 +245,13 @@ assessment and written policies.
   | Role | Which patients | Sees | Can do (permissions) |
   |---|---|---|---|
   | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions` |
-  | nurse | care team | full clinical record (no model explanations) | `approve_recommendations`, `record_responses` |
+  | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses` |
   | pharmacist | all (pharmacy is shared) | MRN, name, date of birth, age, gender, insurance, archetype, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact or predictions | `flag_refills`, `classify_prescriptions` |
   | coordinator | care team | MRN, name, date of birth, age, gender, insurance, contact (address, phone, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits` |
-  | admin | all, de-identified | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities, `/stats`, `/audit` | `flag_decisions`, `view_audit`, `invite_staff`; never approves, rejects or overrides |
-  | patient | own record only | own MRN, name, contact, age, gender, insurance, medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
+  | admin | all, de-identified | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities; `/stats`, `/audit`, `/oversight`, `/models/metrics`, `/staff/invites`, and `GET /schedule/pending` de-identified (MRN and risk only) | `flag_decisions`, `view_audit`, `invite_staff`; never approves, rejects or overrides |
+  | patient | own record only | own MRN, name, date of birth, contact, age, gender, insurance, medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
+
+  `/stats` (totals and model metrics, no patient rows) is limited to physician, nurse and admin.
 
   Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
   the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
@@ -302,13 +304,22 @@ invites, but create and revoke answer the generic 403, so the public demo cannot
    `POST /staff/invites` stores a single-use token (sha256 only) that expires in 48 hours, emails the link, and
    writes an `invite_staff` audit row with an email pseudonym, the invite id, the role, the number of MRNs and
    whether it copies a team (`same_team`), never the token. The audit view shows all but the pseudonym.
-2. `GET /staff/invites` lists invites with the email masked (`n***@clinic.example`), role, MRNs and status
-   (`pending`, `accepted`, `expired`, `revoked`); `POST /staff/invites/{id}/revoke` revokes a pending one.
+2. `GET /staff/invites` lists invites with the email masked (`n***@clinic.example`), role, MRNs, status
+   (`pending`, `accepted`, `expired`, `revoked`), for an accepted invite that copied a team how many of those
+   patients are pending, confirmed and declined, and `can_send` (false for the demo admin, whose page then says
+   that sending is off instead of offering the form); `POST /staff/invites/{id}/revoke` revokes a pending one.
 3. The invitee opens `/invite/accept?token=...`. Opening the link calls nothing (link scanners); pressing
    Create account sends the token and a password (at least 12 characters, bcrypt with the shared
    `CryptContext`) to `POST /staff/invites/accept`. That creates a `staff_accounts` row (username = lowercased
-   email, role, password_hash, created_at, invited_by) with exactly the invited role, adds the `care_team` rows,
-   and uses the token up.
+   email, role, password_hash, created_at, invited_by) with exactly the invited role, adds the `care_team` rows
+   for the MRNs, and uses the token up. Patients of a copied team ("same team as") are not added: they wait in
+   `care_team_requests` (the accept audit row carries `pending_count`).
+   A physician on each such patient's care team sees the request in a "Care team confirmations" panel on
+   `/portal/care-team` (`GET /staff/care-team-requests`) and confirms or declines it
+   (`POST /staff/care-team-requests/{invite_id}/confirm` or `/decline`). Confirm adds the `care_team` rows for that
+   physician's patients; each decision is decided once and writes a `confirm_care_team` or `decline_care_team`
+   audit row (invite id, count). The admin cannot decide (no `confirm_care_team` permission), nor can a demo
+   physician login (its password is public; it sees the requests with the email masked) or the new account itself.
 4. The account signs in on the normal login page through `/auth/login`: the staff lookup runs before the
    patient sign-up lookup, and only the four invitable roles can log in this way. Visibility is the role's usual
    scope, so a physician, nurse or coordinator sees only its care team.
@@ -336,7 +347,7 @@ the route's auth, so a bad token gets its 401 without using anyone's budget.
 | `GET /health` | none | | Platform health checks call it; it reads nothing |
 | `POST /auth/login` | 10/minute | address | Password guessing. On top, 5 failed sign-ins per username in 5 minutes, from any address, refuse that name until the oldest ages out (any name, known or not; not demo logins, whose passwords are public; in-process) |
 | `POST /onboarding/start`, `POST /auth/password-reset/request` | 5/minute | address | Each can send an email. The services also allow 3 per email per 15 minutes and 10 per address per hour. The 429 here depends only on the caller's address, so it says nothing about whether an email has an account |
-| `POST /onboarding/verify` (and the older `GET`), `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
+| `POST /onboarding/verify`, `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
 | `POST /notifications/unsubscribe` | 20/minute | address | A one-click write from a signed link; the signature is the guard, the limit only caps volume |
 | `POST /staff/invites` | 5/minute | admin | Sends an email; the service also allows 20 per admin per hour |
 | `POST /ops/notify` | 5/minute | ops token | Sends the due reminder emails; notify.yml calls it every 15 minutes |
@@ -552,7 +563,7 @@ short time; pools open connections only when needed, so that matters only under 
 page calls the API only when the person presses Verify), and `/signup/complete` sets a password and links one
 existing, unclaimed synthetic patient (never a new patient row), shows its MRN and signs the patient in, with a
 button to the portal's patient home `/portal/patient`. The login page links new patients to `/signup`. API:
-`POST /onboarding/start`, `GET /onboarding/verify?token=`, `POST /onboarding/complete`.
+`POST /onboarding/start`, `POST /onboarding/verify` (token in the body), `POST /onboarding/complete`.
 
 Credential model: the login username is the verified email, lowercased. The password is hashed with bcrypt
 (passlib, the same `CryptContext` as `AUTH_USERS`) and stored in `patient_accounts.password_hash`; the row also

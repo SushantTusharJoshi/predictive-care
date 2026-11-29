@@ -2,78 +2,95 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../components/Nav';
-import { api, getRole } from '../../lib/api';
+import {
+  Alert, Button, ButtonLink, DataTable, EmptyState, PageContainer, PageHeader, Skeleton, Stack, Stat, StatGroup,
+} from '../../components/ui';
+import { formatTime, num, sentence, targetLabel } from '../../components/clinical/format';
+import '../../components/clinical/clinical.css';
+import { api } from '../../lib/api';
+import { RoleGate } from '../../components/RoleDenied';
 
-export default function DashboardPage() {
+function DashboardPage() {
   const [mounted, setMounted] = useState(false);
   const [stats, setStats] = useState<any>(null);
+  const [failed, setFailed] = useState(false);
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null);
   const router = useRouter();
+
+  function load() {
+    setFailed(false);
+    setStats(null);
+    api('/stats').then(s => { setStats(s); setLoadedAt(new Date()); }).catch(() => setFailed(true));
+  }
 
   useEffect(() => {
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
-    api('/stats').then(setStats).catch(() => {});
+    load();
   }, []);
 
   if (!mounted) return null;
 
+  const groups = Object.entries(stats?.by_archetype || {}) as [string, number][];
+  const grouped = groups.reduce((a, [, n]) => a + Number(n || 0), 0);
+  const metrics = Object.entries(stats?.model_metrics || {}) as [string, any][];
+
   return (
     <div>
       <Nav />
-      <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto' }}>
-        <h1 style={{ fontSize: 24, fontWeight: 700, marginBottom: 20 }}>Dashboard</h1>
+      <PageContainer>
+        <PageHeader title="Dashboard"
+          description={loadedAt ? `Counts across all patients in PredictiveCare. Loaded at ${formatTime(loadedAt)}.`
+            : 'Counts across all patients in PredictiveCare.'} />
 
-        {stats && (
-          <>
-            {/* Stat cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 24 }}>
-              <StatCard label="Total Patients" value={stats.total_patients?.toLocaleString()} color="var(--accent)" />
-              <StatCard label="Avg Age" value={stats.avg_age} color="var(--accent2)" />
-              <StatCard label="ER Visits (30d)" value={stats.er_visits_30d} color="var(--red)" />
-              <StatCard label="Adherence Groups" value={Object.keys(stats.by_archetype || {}).length} color="var(--green)" />
-            </div>
+        {failed ? (
+          <Alert tone="danger" title="The dashboard figures could not be loaded."
+            action={<Button icon="refresh" onClick={load}>Try again</Button>}>
+            Check your connection, then try again.
+          </Alert>
+        ) : !stats ? (
+          <Stack gap={6}>
+            <Skeleton label="Loading the dashboard" height={112} />
+            <Skeleton lines={6} height={24} />
+          </Stack>
+        ) : !stats.total_patients ? (
+          <EmptyState title="No patients in the system yet."
+            description="Figures appear here once patient records are loaded."
+            action={<ButtonLink href="/dashboard/patients" icon="search">Open patient search</ButtonLink>} />
+        ) : (
+          <Stack gap={8}>
+            <StatGroup label="Key figures">
+              <Stat label="Patients" value={num(stats.total_patients)} />
+              <Stat label="Average age" value={stats.avg_age != null ? `${num(stats.avg_age, 1)} years` : null} />
+              <Stat label="ER visits, last 30 days" value={num(stats.er_visits_30d)} />
+              {stats.pending_recommendations != null && (
+                <Stat label="Follow-ups waiting for approval" value={num(stats.pending_recommendations)} />
+              )}
+            </StatGroup>
 
-            {/* Archetype distribution */}
-            <div className="card" style={{ marginBottom: 24 }}>
-              <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 12 }}>Adherence Archetypes</h2>
-              <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                {Object.entries(stats.by_archetype || {}).map(([arch, count]: [string, any]) => (
-                  <div key={arch} style={{ padding: '8px 16px', background: 'var(--bg3)', borderRadius: 8 }}>
-                    <div style={{ fontSize: 13, color: 'var(--tx3)', textTransform: 'capitalize' }}>{arch}</div>
-                    <div style={{ fontSize: 20, fontWeight: 700 }}>{count.toLocaleString()}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <DataTable caption="Patients by adherence group" rows={groups} rowKey={([g]) => g} maxHeight={null}
+              emptyTitle="No adherence groups recorded yet." columns={[
+                { key: 'group', header: 'Adherence group', rowHeader: true, render: ([g]) => sentence(g) },
+                { key: 'count', header: 'Patients', numeric: true, render: ([, n]) => num(n) },
+                { key: 'share', header: 'Share', numeric: true,
+                  render: ([, n]) => (grouped ? `${num((Number(n) / grouped) * 100, 1)}%` : '-') },
+              ]} />
 
-            {/* Model metrics */}
             {stats.model_metrics && (
-              <div className="card">
-                <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 12 }}>Model Performance</h2>
-                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-                  {Object.entries(stats.model_metrics).map(([name, info]: [string, any]) => (
-                    <div key={name} style={{ padding: '8px 16px', background: 'var(--bg3)', borderRadius: 8 }}>
-                      <div style={{ fontSize: 13, color: 'var(--tx3)' }}>{name.replace(/_/g, ' ')}</div>
-                      <div style={{ fontSize: 20, fontWeight: 700, color: info.auc > 0.75 ? 'var(--green)' : 'var(--yellow)' }}>
-                        AUC {info.auc.toFixed(3)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              <DataTable caption="Model performance: area under the ROC curve (AUC, 0.5 is chance, 1.0 is perfect), from the last training run"
+                rows={metrics} rowKey={([m]) => m} maxHeight={null} emptyTitle="No model metrics yet." columns={[
+                  { key: 'model', header: 'Model', rowHeader: true, render: ([m]) => targetLabel(m) },
+                  { key: 'auc', header: 'AUC', numeric: true, render: ([, info]) => num(info?.auc, 3) },
+                ]} />
             )}
-          </>
+          </Stack>
         )}
-      </div>
+      </PageContainer>
     </div>
   );
 }
 
-function StatCard({ label, value, color }: { label: string; value: any; color: string }) {
-  return (
-    <div className="card" style={{ textAlign: 'center' }}>
-      <div style={{ fontSize: 13, color: 'var(--tx3)', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontSize: 28, fontWeight: 700, color }}>{value}</div>
-    </div>
-  );
+// Who may open this page is set in ROUTE_ACCESS (lib/roles.ts): other roles get the shared denied state first.
+export default function GuardedPage() {
+  return <RoleGate route="/dashboard"><DashboardPage /></RoleGate>;
 }

@@ -1,5 +1,6 @@
 // Shared pieces of the email sign-up pages (/signup, /signup/verify, /signup/complete).
 import { apiBase } from '../../lib/api';
+import { AuthShell } from '../../components/AuthShell';
 
 // The verified token travels from /signup/verify to /signup/complete in sessionStorage, not the URL.
 export const TOKEN_KEY = 'signup_token';
@@ -37,22 +38,13 @@ export function clearToken() {
   try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* nothing stored */ }
 }
 
-export function SignupShell({ title, children }: { title: string; children: React.ReactNode }) {
+// The frame of the three sign-up pages: the shared sign-in frame with the demo note and a way back to sign in.
+export function SignupShell({ title, lead, children }: { title: string; lead?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div className="card" style={{ width: '100%', maxWidth: 420 }}>
-        <div style={{ fontSize: 24, fontWeight: 700, marginBottom: 4, textAlign: 'center' }}>
-          <span style={{ color: 'var(--accent)' }}>Predictive</span>Care
-        </div>
-        <h1 style={{ fontSize: 18, fontWeight: 600, margin: '12px 0 16px', textAlign: 'center' }}>{title}</h1>
-        {children}
-        <p style={{ fontSize: 12, color: 'var(--tx3)', marginTop: 20, lineHeight: 1.5 }}>
-          Demo only: every patient record in PredictiveCare is synthetic, and nothing here is medical advice.
-        </p>
-        <p style={{ fontSize: 13, marginTop: 8, textAlign: 'center' }}>
-          <a href={PORTAL_LOGIN_PATH} style={{ color: 'var(--accent)' }}>Already have an account? Sign in</a>
-        </p>
-      </div>
-    </main>
+    <AuthShell title={title} lead={lead}
+      note="Demo only: every patient record in PredictiveCare is synthetic, and nothing here is medical advice."
+      links={<a href={PORTAL_LOGIN_PATH}>Already have an account? Sign in</a>}>
+      {children}
+    </AuthShell>
   );
 }

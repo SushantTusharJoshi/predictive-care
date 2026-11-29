@@ -91,12 +91,17 @@ describe('approvals page for a physician', () => {
       action: 'rejected', reason_category: 'clinical_judgement', reason: 'seen in clinic yesterday' } }]));
   });
 
-  it('approves without a reason and can mark a flag reviewed', async () => {
+  it('approves without a reason after a confirm that names the patient and visit, and can mark a flag reviewed', async () => {
     signIn('physician');
     const fetchMock = mockApi(physicianQueue);
     render(<ApprovalsPage />);
     const row = (await screen.findByText('Ben Okafor')).closest('tr')!;
     fireEvent.click(within(row).getByRole('button', { name: 'Approve' }));
+    // rule 26: an approval is irreversible, so it asks first with the patient and the visit named
+    const dialog = screen.getByRole('alertdialog', { name: 'Approve this follow-up?' });
+    expect(dialog.textContent).toContain('Urgent clinic visit for Ben Okafor (MRN PC-0000002)');
+    expect(posts(fetchMock)).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Approve visit for Ben Okafor' }));
     await waitFor(() => expect(posts(fetchMock)[0]).toEqual({ path: '/approvals/rec-2/decision', body: { action: 'approved' } }));
     const flaggedRow = screen.getByText('Ana Lopez').closest('tr')!;
     fireEvent.click(within(flaggedRow).getByRole('button', { name: 'Mark reviewed' }));

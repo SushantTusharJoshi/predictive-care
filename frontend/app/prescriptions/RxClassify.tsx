@@ -1,9 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ApiError, isForbidden } from '../../lib/api';
+import { Alert, Badge, Button, Card, DataTable, Field, Input, Stack, type Column, type Tone } from '../../components/ui';
 
 // Stage B2: upload one prescription image, see the label, the calibrated confidence, the reasons and the fields
-// read. The image goes to POST /prescriptions/classify as the request body and is not stored by the server.
+// read. When the reader was unsure or had to re-read a field the rules use, the result needs a pharmacist's
+// review, shown apart from the label with what to check. The image goes to POST /prescriptions/classify as the
+// request body and is not stored by the server.
 
 export const MAX_BYTES = 5 * 1024 * 1024;
 export const ACCEPTED = ['image/png', 'image/jpeg'];
@@ -15,6 +18,9 @@ export type RxResult = {
   fields: Record<string, string | number | null>;
   field_confidence?: Record<string, number>;
   abstained: boolean;
+  needs_review?: boolean;
+  review_reasons?: string[];
+  rereads?: string[];
   provider: string;
   disclaimer?: string;
 };
@@ -25,11 +31,18 @@ const LABEL_TEXT: Record<string, string> = {
   unsafe_dose: 'Unsafe dose',
   expired: 'Expired',
 };
-const LABEL_BADGE: Record<string, string> = {
-  valid: 'badge-low', needs_clarification: 'badge-moderate', unsafe_dose: 'badge-high', expired: 'badge-high',
+const LABEL_TONE: Record<string, Tone> = {
+  valid: 'success', needs_clarification: 'warning', unsafe_dose: 'danger', expired: 'danger',
 };
 const FIELD_ORDER = ['drug_name', 'strength', 'dose', 'route', 'frequency', 'quantity', 'refills', 'date',
   'allergies', 'prescriber'];
+const FIELD_TEXT: Record<string, string> = {
+  drug_name: 'Drug', strength: 'Strength', dose: 'Dose', route: 'Route', frequency: 'How often',
+  quantity: 'Quantity', refills: 'Refills', date: 'Date written', allergies: 'Allergies', prescriber: 'Prescriber',
+};
+// which field a re-read stands behind (the rows the reader re-reads)
+const REREAD_FIELD: Record<string, string> = { date: 'date', dose: 'dose', strength: 'strength' };
+const INPUT_ID = 'rx-image';
 
 export function checkFile(file: File | null): string {
   if (!file) return 'Choose a PNG or JPEG image first.';
@@ -38,17 +51,25 @@ export function checkFile(file: File | null): string {
   return '';
 }
 
+type FieldRow = { key: string; value: string | number | null; reread: boolean };
+
 export function RxClassify() {
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<RxResult | null>(null);
+  const [fileError, setFileError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // the page title says when the last check failed (rule 15), so it is the first thing a screen reader hears
+  useEffect(() => {
+    document.title = `${fileError || error ? 'Error: ' : ''}Prescription check - PredictiveCare`;
+  }, [fileError, error]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const problem = checkFile(file);
-    if (problem) { setError(problem); return; }
-    setError(''); setResult(null); setBusy(true);
+    if (problem) { setFileError(problem); setError(''); document.getElementById(INPUT_ID)?.focus(); return; }
+    setFileError(''); setError(''); setResult(null); setBusy(true);
     try {
       const body = await api('/prescriptions/classify', {
         method: 'POST', body: file as File, headers: { 'Content-Type': (file as File).type },
@@ -59,71 +80,98 @@ export function RxClassify() {
       else if (err instanceof ApiError && err.status === 413) setError('The image is too large.');
       else if (err instanceof ApiError && err.status === 415) setError('Only PNG and JPEG images can be classified.');
       else if (err instanceof ApiError && err.status === 429) setError('Too many requests. Try again in a minute.');
-      else setError('The image could not be classified.');
+      else setError('The image could not be classified. Try again, or check the prescription by hand.');
     } finally {
       setBusy(false);
     }
   };
 
+  // older answers carry no review flag: an abstained answer always needs one
+  const review = result ? (result.needs_review ?? result.abstained) : false;
+  const reviewReasons = result?.review_reasons?.length ? result.review_reasons
+    : ['The reader was not confident enough to decide, so this prescription needs a manual check of every field.'];
+  const reread = new Set((result?.rereads || []).map(r => REREAD_FIELD[r]).filter(Boolean));
+  const fieldRows: FieldRow[] = result
+    ? FIELD_ORDER.filter(f => f in result.fields).map(f => ({ key: f, value: result.fields[f], reread: reread.has(f) }))
+    : [];
+  const columns: Column<FieldRow>[] = [
+    { key: 'field', header: 'Field', rowHeader: true, render: r => <span className="ui-text-secondary">{FIELD_TEXT[r.key] || r.key}</span> },
+    { key: 'value', header: 'Value read',
+      render: r => (r.value == null || r.value === '' ? <em className="ui-text-muted">not read</em>
+        : <span className="ui-tabular">{String(r.value).replace(/_/g, ' ')}</span>) },
+    { key: 'check', header: 'Check',
+      render: r => (r.reread ? <Badge tone="warning" icon="eye">Re-read: check this</Badge> : <span className="ui-text-muted">As read</span>) },
+  ];
+
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <form aria-label="Classify a prescription" onSubmit={submit} className="card" style={{ display: 'grid', gap: 10 }}>
-        <label style={{ fontSize: 13 }}>
-          Prescription image (PNG or JPEG, up to 5 MB)
-          <input aria-label="Prescription image" type="file" accept="image/png,image/jpeg"
-            onChange={e => { setFile(e.target.files?.[0] || null); setResult(null); setError(''); }}
-            style={{ display: 'block', marginTop: 6 }} />
-        </label>
-        <div>
-          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Classifying...' : 'Classify'}</button>
-        </div>
-        {error && <div role="alert" style={{ color: 'var(--red)', fontSize: 13 }}>{error}</div>}
-      </form>
+    <Stack gap={6}>
+      <Card title="Check a prescription image" titleAs="h2">
+        <form aria-label="Classify a prescription" onSubmit={submit} noValidate>
+          <Stack gap={4}>
+            {(fileError || error) && (
+              <Alert tone="danger" title={fileError ? 'Error: choose another image' : 'Error: the image was not checked'}>
+                {fileError ? <a href={`#${INPUT_ID}`}>{fileError}</a> : error}
+              </Alert>
+            )}
+            <Field label="Prescription image" hint="PNG or JPEG, up to 5 MB. The image is checked and then dropped, never stored."
+              error={fileError || undefined}>
+              <Input id={INPUT_ID} type="file" accept="image/png,image/jpeg"
+                onChange={e => { setFile(e.target.files?.[0] || null); setResult(null); setError(''); setFileError(''); }} />
+            </Field>
+            <div>
+              <Button type="submit" variant="primary" loading={busy} loadingText="Classifying...">Classify</Button>
+            </div>
+          </Stack>
+        </form>
+      </Card>
 
       {result && (
-        <section aria-label="Classification result" className="card" style={{ display: 'grid', gap: 12 }}>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span data-testid="rx-label" className={`badge ${LABEL_BADGE[result.label] || 'badge-moderate'}`}
-              style={{ fontSize: 14 }}>
-              {LABEL_TEXT[result.label] || result.label}
-            </span>
-            <span data-testid="rx-confidence" style={{ fontSize: 13, color: 'var(--tx2)' }}>
-              Confidence {Math.round(result.confidence * 100)}%
-            </span>
-            <span style={{ fontSize: 12, color: 'var(--tx3)' }}>model: {result.provider}</span>
-          </div>
-          {result.abstained && (
-            <p role="status" style={{ fontSize: 13, color: 'var(--yellow)' }}>
-              The reader was not confident enough to decide, so this prescription needs a manual check.
-            </p>
-          )}
-          <div>
-            <h2 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Reasons</h2>
-            <ul data-testid="rx-reasons" style={{ fontSize: 13, paddingLeft: 18 }}>
-              {result.reasons.map(r => <li key={r}>{r}</li>)}
-            </ul>
-          </div>
-          <table aria-label="Fields read" style={{ fontSize: 13, borderCollapse: 'collapse' }}>
-            <thead>
-              <tr><th style={{ textAlign: 'left', padding: '4px 8px' }}>Field</th>
-                <th style={{ textAlign: 'left', padding: '4px 8px' }}>Value</th></tr>
-            </thead>
-            <tbody>
-              {FIELD_ORDER.filter(f => f in result.fields).map(f => (
-                <tr key={f}>
-                  <td style={{ padding: '4px 8px', color: 'var(--tx3)' }}>{f.replace(/_/g, ' ')}</td>
-                  <td style={{ padding: '4px 8px' }}>{result.fields[f] ?? <em>not read</em>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        <Card title={review ? 'Suggested result, not yet confirmed' : 'Result'} className="ui-anim-enter">
+          <Stack gap={5}>
+            <Stack gap={2}>
+              <div className="ui-cluster">
+                <Badge tone={LABEL_TONE[result.label] || 'warning'} data-testid="rx-label">
+                  {LABEL_TEXT[result.label] || result.label}
+                </Badge>
+                <span data-testid="rx-confidence" className="ui-text-secondary ui-tabular">
+                  Confidence {Math.round(result.confidence * 100)}%
+                </span>
+                <span className="ui-text-muted ui-text-sm">Read by: {result.provider === 'local' ? 'the local reader' : result.provider}</span>
+              </div>
+            </Stack>
+
+            {review ? (
+              <Alert tone="warning" title="Needs a pharmacist's review">
+                <p>A pharmacist must confirm this result against the prescription before it is used. What to check:</p>
+                <ul className="ui-rx-checks">
+                  {reviewReasons.map(r => <li key={r}>{r}</li>)}
+                </ul>
+              </Alert>
+            ) : (
+              <p className="ui-text-secondary">
+                Every field was read on the first pass with enough confidence. As with every prescription, a pharmacist
+                or physician still checks it.
+              </p>
+            )}
+
+            <div>
+              <h3 className="ui-rx-subheading">Why this result</h3>
+              <ul data-testid="rx-reasons" className="ui-rx-checks">
+                {result.reasons.map(r => <li key={r}>{r}</li>)}
+              </ul>
+            </div>
+
+            <DataTable caption="Fields read" columns={columns} rows={fieldRows} rowKey={r => r.key} maxHeight={null}
+              rowData={r => ({ 'data-flagged': r.reread ? 'true' : undefined })}
+              emptyTitle="No fields could be read from this image" />
+          </Stack>
+        </Card>
       )}
 
-      <p data-testid="rx-disclaimer" style={{ fontSize: 12, color: 'var(--tx3)', lineHeight: 1.5 }}>
+      <p data-testid="rx-disclaimer" className="ui-text-muted ui-text-sm">
         Synthetic prescriptions only. The dose limits are illustrative, not clinical guidance, and the result is a
         decision aid: a pharmacist or physician checks every prescription. Images are not stored.
       </p>
-    </div>
+    </Stack>
   );
 }

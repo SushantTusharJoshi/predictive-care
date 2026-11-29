@@ -11,6 +11,8 @@ export type Column<T> = {
   numeric?: boolean;
   // a phone-friendly minimum width for the column
   minWidth?: number;
+  // the cell that names the row (usually the first): a <th scope="row"> so screen readers announce it per cell
+  rowHeader?: boolean;
 };
 
 type DataTableProps<T> = {
@@ -25,6 +27,8 @@ type DataTableProps<T> = {
   emptyDescription?: ReactNode;
   // rows that just arrived get a one-time highlight that fades out
   isNew?: (row: T) => boolean;
+  // data attributes for a row's <tr> (a state the row is in, such as data-flagged="true"); undefined values are left off
+  rowData?: (row: T) => Record<`data-${string}`, string | undefined>;
   // the table scrolls inside this height with its header row pinned; null lets it grow with the page
   maxHeight?: CSSProperties['maxHeight'] | null;
 } & Record<`data-${string}`, string>;
@@ -32,7 +36,7 @@ type DataTableProps<T> = {
 // Rows of records with a sticky header, zebra rows and right-aligned numbers. On a narrow screen the table
 // scrolls sideways inside its own box (keyboard-scrollable: the box takes focus) instead of the whole page.
 export function DataTable<T>({ caption, captionHidden, columns, rows, rowKey, emptyTitle, emptyDescription, isNew,
-  maxHeight = 'min(70vh, 640px)', ...data }: DataTableProps<T>) {
+  rowData, maxHeight = 'min(70vh, 640px)', ...data }: DataTableProps<T>) {
   const captionId = useId();
   if (rows.length === 0) {
     return (
@@ -57,12 +61,15 @@ export function DataTable<T>({ caption, captionHidden, columns, rows, rowKey, em
         </thead>
         <tbody>
           {rows.map(row => (
-            <tr key={rowKey(row)} className={cx(isNew?.(row) && 'ui-arrive')}>
-              {columns.map(c => (
-                <td key={c.key} className={cx(c.numeric && 'is-numeric')}>
-                  {c.render ? c.render(row) : String((row as Record<string, unknown>)[c.key] ?? '')}
-                </td>
-              ))}
+            <tr key={rowKey(row)} className={cx(isNew?.(row) && 'ui-arrive')} {...rowData?.(row)}>
+              {columns.map(c => {
+                const Cell = c.rowHeader ? 'th' : 'td';
+                return (
+                  <Cell key={c.key} scope={c.rowHeader ? 'row' : undefined} className={cx(c.numeric && 'is-numeric')}>
+                    {c.render ? c.render(row) : String((row as Record<string, unknown>)[c.key] ?? '')}
+                  </Cell>
+                );
+              })}
             </tr>
           ))}
         </tbody>

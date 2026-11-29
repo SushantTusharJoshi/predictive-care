@@ -51,7 +51,7 @@ GET /schedule/pending                                     403     200   200     
 GET /schedule/care-team                                   403     403   403       403        200         403
 GET /approvals/queue?status=all                           403     200   200       403        200         403
 GET /oversight                                            403     403   403       403        403         200
-GET /stats                                                403     200   200       200        200         200
+GET /stats                                                403     200   200       403        403         200
 GET /audit                                                403     403   403       403        403         200
 GET /models/metrics                                       403     403   200       403        403         200
 GET /pharmacy/inventory                                   403     403   403       200        403         403

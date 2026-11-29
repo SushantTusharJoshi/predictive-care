@@ -48,11 +48,31 @@ export function roleLabel(role: string): string {
   return ROLE_LABEL[role] || role || 'Unknown role';
 }
 
+type Rule = (p: Set<string>, me: Me) => boolean;
+
+// Who may open the staff pages that have no role check of their own: the page shows the shared denied state
+// (components/RoleDenied.tsx, RoleGate) to anyone else, before it fetches anything.
+export const ROUTE_ACCESS: Record<string, Rule> = {
+  // totals and model metrics: GET /stats answers physician, nurse and admin only (STATS_ROLES in backend/app/main.py)
+  '/dashboard': p => p.has('view_clinical') || p.has('view_deidentified'),
+  // clinical roles, and the admin's de-identified list (MRN and "Hidden"; the server shapes the rows)
+  '/dashboard/patients': p => p.has('view_clinical') || p.has('view_deidentified'),
+  '/alerts': (p, me) => p.has('view_alerts') && p.has('view_clinical') && !me.visibility?.deidentified,
+  // one patient's record, shaped by the role's view on the server (de-identified for the admin); never a patient
+  '/patient/[id]': p => p.has('view_patients'),
+};
+
+export function canOpen(me: Me, route: string): boolean {
+  const rule = ROUTE_ACCESS[route];
+  return !rule || rule(new Set(me.permissions || []), me);
+}
+
 // Each extra item and the permission (from ROLE_PERMISSIONS in backend/app/services/auth.py) it needs.
-const EXTRA_ITEMS: { href: string; label: string; needs: (p: Set<string>, me: Me) => boolean }[] = [
+const EXTRA_ITEMS: { href: string; label: string; needs: Rule }[] = [
   { href: '/dashboard/patients', label: 'Patient search', needs: p => p.has('view_clinical') },
-  { href: '/alerts', label: 'Alerts', needs: (p, me) => p.has('view_alerts') && p.has('view_clinical') && !me.visibility?.deidentified },
-  { href: '/approvals', label: 'Approvals', needs: p => p.has('view_scheduling') },
+  { href: '/alerts', label: 'Alerts', needs: ROUTE_ACCESS['/alerts'] },
+  // the de-identified role reviews decisions in Oversight and never approves, so /approvals is not its page
+  { href: '/approvals', label: 'Approvals', needs: (p, me) => p.has('view_scheduling') && !me.visibility?.deidentified },
   { href: '/prescriptions', label: 'Prescriptions', needs: p => p.has('classify_prescriptions') },
   { href: '/oversight', label: 'Oversight', needs: p => p.has('view_oversight') },
   { href: '/admin?tab=audit', label: 'Audit log', needs: p => p.has('view_audit') },

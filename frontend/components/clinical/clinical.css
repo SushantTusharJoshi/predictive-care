@@ -1,0 +1,61 @@
+/* Styles for the clinician pages (components/clinical, app/dashboard, app/patient). Tokens only, as in ui.css. */
+
+/* patient identity strip: stays under the sticky app header while the record scrolls */
+.cl-identity {
+  position: sticky;
+  top: var(--shell-header-height, 65px);
+  z-index: var(--z-sticky);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-6);
+  margin: 0 calc(-1 * var(--container-gutter)) var(--space-6);
+  padding: var(--space-3) var(--container-gutter);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border-strong);
+}
+.cl-identity__name {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  color: var(--color-text);
+}
+.cl-identity__facts { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-6); margin: 0; }
+.cl-identity__facts > div { display: flex; gap: var(--space-2); align-items: baseline; }
+.cl-identity__facts dt { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.cl-identity__facts dd { margin: 0; font-weight: var(--font-weight-semibold); color: var(--color-text); }
+/* while loading: the name line, then the facts line (they wrap under the name on phones, as the real strip does) */
+.cl-identity--loading { position: static; flex-direction: column; align-items: flex-start; }
+@media (max-width: 767px) {
+  .cl-identity--loading > .ui-skeleton { height: 52px !important; }
+}
+@media (min-width: 768px) {
+  .cl-identity__name { font-size: var(--font-size-2xl); }
+  .cl-identity--loading { flex-direction: row; align-items: center; }
+}
+
+/* a link that opens a record from a table row: a full 44 px target */
+.cl-row-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* SHAP contribution bar: one track, zero in the middle, the bar grows left (lowers risk) or right (raises risk) */
+.cl-effect { position: relative; width: 100%; min-width: 96px; height: 12px; background: var(--color-border); border-radius: var(--radius-sm); }
+.cl-effect::before { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: var(--color-border-strong); }
+.cl-effect__bar { position: absolute; top: 0; bottom: 0; background: var(--color-chart-1); }
+.cl-effect__bar--up { left: 50%; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.cl-effect__bar--down { right: 50%; border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+
+/* pagination under a table */
+.cl-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-3); }
+
+/* model-written text: readable line length */
+.cl-prose { max-width: 70ch; color: var(--color-text-secondary); }
+.cl-source { margin-top: var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-muted); }

@@ -2,11 +2,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AxeViolation, DomMetrics } from './metrics';
 import { PAGES, VIEWPORTS } from './pages';
-import { FRONTEND_DIR, OUT_DIR, RAW_DIR } from './paths';
+import { DENIED_DIR, FRONTEND_DIR, OUT_DIR, RAW_DIR } from './paths';
 
+type Denied = {
+  route: string; role: string; finalPath: string; outcome: string; heading: string; wayBack: boolean; phi: string[];
+  problems: string[]; calls: string[]; unmocked: string[]; c17: string[];
+};
 type Result = DomMetrics & {
   clsLoads: number[]; path: string; role: string; note: string; width: number; finalPath: string; screenshot: string;
   axe: AxeViolation[]; unmocked: string[]; pageErrors: string[]; browserVersion: string;
+  checks?: any; denied?: Denied[]; ruleCounts?: Record<string, number | null>;
 };
 
 const IMPACTS = ['critical', 'serious', 'moderate', 'minor'] as const;
@@ -51,6 +56,102 @@ export function overviewTable(results: Result[]): string {
   return [head, ...lines, total].join('\n');
 }
 
+// ---- Rule checks C1 to C18 (docs/ui/rules.md): counts per page. They report; they do not fail the run yet. ----
+
+export const CHECKS: { id: string; what: string; how: string }[] = [
+  { id: 'C1', what: 'axe WCAG A and AA', how: `axe-core run with only the WCAG 2.0, 2.1 and 2.2 A and AA tags at ${DESKTOP} px; elements with a violation, all impacts.` },
+  { id: 'C2', what: 'PHI leak', how: 'Every mocked response the page got (except /auth/me) and the whole DOM (hidden text and attribute values included) at '
+    + `${DESKTOP} px, against the role's forbidden fields (FIELD_GROUPS from backend/app/services/visibility.py minus the role's field groups; `
+    + 'a key with a null or empty value is not a leak) and seeded patient last names and emails the role may not see. Count of findings.' },
+  { id: 'C3', what: 'Forbidden actions present', how: 'Buttons and links whose name starts with an action the role lacks the permission for (approve, reject, modify, '
+    + 'flag for review, invite staff, add patient, schedule, prescribe, sign or discontinue; see e2e/rbac.ts). Disabled ones count.' },
+  { id: 'C4', what: 'Disabled without reason', how: 'Visible disabled controls with no aria-describedby text and no text right after them.' },
+  { id: 'C5', what: 'Role indicator', how: 'Missing items: role label or user name not in the header; on admin pages, no "De-identified view" text. Not run signed out.' },
+  { id: 'C6', what: 'Denied routes', how: 'Each route in FORBIDDEN_ROUTES (e2e/rbac.ts) opened directly by each role that may not use it. Passes on a redirect away '
+    + 'or a heading containing "not available" with a link to the role home, and no forbidden data served or shown. Count of failing role visits.' },
+  { id: 'C7', what: 'Targets under 44 px', how: `Like "Tap < 44 px" at ${MOBILE} px, but links inside running text are left out.` },
+  { id: 'C8', what: 'Focus indicator', how: `Tab through up to 40 stops at ${DESKTOP} px; stops with no outline of 2 px or more and no box-shadow ring with a spread of 2 px or more (checked at once, then again after 250 ms).` },
+  { id: 'C9', what: 'Motion under reduced motion', how: 'Page loaded with prefers-reduced-motion: reduce; elements with an animation or transition longer than 0.01 s, loaders (role=progressbar, spin or loader classes) excepted.' },
+  { id: 'C10', what: 'Style tells', how: 'Elements with transition: all (non-zero duration), background-clip: text, backdrop-filter, or an infinite animation that is not a loader.' },
+  { id: 'C11', what: 'Token drift', how: 'Distinct computed colors (text, background, visible borders, SVG fill and stroke) that match no --color-* token of the current theme.' },
+  { id: 'C12', what: 'Form error flow', how: 'First form with a text field, submitted as loaded: failed items among submit enabled at rest, error summary with links to fields, '
+    + 'aria-invalid on a field, title starting with "Error:", focus moved off the submit button. Blank when the page has no such form.' },
+  { id: 'C13', what: 'Tables', how: 'Per table: missing caption, th without scope, body rows whose first cell is not a th, numeric cells not right-aligned (one issue per kind per table).' },
+  { id: 'C14', what: 'Headings, lang, title', how: 'One each for: not exactly one h1, every skipped heading level, no lang on html, a title shared with another route.' },
+  { id: 'C15', what: 'Reflow', how: 'Horizontal scroll at 320 x 640 and at 1280 x 800 with 200% zoom (a 640 x 400 CSS viewport): 0, 1 or 2.' },
+  { id: 'C16', what: 'Alerts', how: `Visible alert banners (role=alert or the Alert component) above 2, at ${DESKTOP} px.` },
+  { id: 'C17', what: 'PHI in URLs or title', how: 'Seeded patient names and emails in any page or request URL of the visit, or in the title.' },
+  { id: 'C18', what: 'Emoji and placeholder labels', how: 'Emoji in nav and buttons, and fields with a placeholder but no label element or aria-labelledby.' },
+];
+
+function ruleCounts(at: (w: number) => Result | undefined, denied: Denied[], dupTitles: Set<string>): Record<string, number | null> {
+  const d = at(DESKTOP)?.checks;
+  const m = at(MOBILE)?.checks;
+  if (!d) return {};
+  return {
+    C1: (d.c1 || []).reduce((n: number, v: AxeViolation) => n + v.nodes, 0),
+    C2: d.c2.length,
+    C3: d.c3.length,
+    C4: d.c4.length,
+    C5: at(DESKTOP)!.role === 'anonymous' ? null : d.c5.length,
+    C6: denied.length ? denied.filter(x => x.problems.length).length : null,
+    C7: m ? m.c7.count : null,
+    C8: d.c8 ? d.c8.missing.length : null,
+    C9: d.c9 ? d.c9.length : null,
+    C10: d.c10.length,
+    C11: d.c11.colors.length,
+    C12: d.c12 ? d.c12.failed.length : null,
+    C13: d.c13.issues.length,
+    C14: (d.c14.h1 === 1 ? 0 : 1) + d.c14.skipped.length + (d.c14.lang ? 0 : 1) + (dupTitles.has(d.c14.title) ? 1 : 0),
+    C15: d.c15 ? (d.c15.at320 > 0 ? 1 : 0) + (d.c15.zoom200 > 0 ? 1 : 0) : null,
+    C16: Math.max(0, d.c16.alerts - 2),
+    C17: d.c17.length,
+    C18: d.c18.length,
+  };
+}
+
+export function checksTable(results: Result[]): string {
+  const ids = CHECKS.map(c => c.id);
+  const head = `| Page | Role | ${ids.join(' | ')} |\n| --- | --- | ${ids.map(() => '---:').join(' | ')} |`;
+  const sum: Record<string, number> = {};
+  const failing: Record<string, number> = {};
+  const lines = rowsByPage(results).map(({ pg, at }) => {
+    const c = at(DESKTOP)?.ruleCounts || {};
+    for (const id of ids) {
+      const v = c[id];
+      if (typeof v === 'number') { sum[id] = (sum[id] || 0) + v; if (v > 0) failing[id] = (failing[id] || 0) + 1; }
+    }
+    return `| \`${route(pg.path)}\` | ${pg.role} | ${ids.map(id => num(c[id])).join(' | ')} |`;
+  });
+  return [head, ...lines,
+    `| Total | | ${ids.map(id => String(sum[id] || 0)).join(' | ')} |`,
+    `| Pages failing | | ${ids.map(id => String(failing[id] || 0)).join(' | ')} |`].join('\n');
+}
+
+function deniedTable(denied: Denied[]): string {
+  const rows = [...denied].sort((a, b) => a.role.localeCompare(b.role) || a.route.localeCompare(b.route));
+  return ['| Role | Route | Outcome | Lands on | Problems |', '| --- | --- | --- | --- | --- |',
+    ...rows.map(d => `| ${d.role} | \`${d.route}\` | ${d.outcome} | \`${d.finalPath}\` | ${d.problems.length ? d.problems.join('; ') : 'none'} |`)].join('\n');
+}
+
+function checkDetail(r: Result | undefined, m: Result | undefined): string[] {
+  const c = r?.checks;
+  if (!c || !r!.ruleCounts) return [];
+  const show = (items: string[]) => items.slice(0, 3).map(s => `\`${s.replace(/`/g, "'")}\``).join(', ') + (items.length > 3 ? `, and ${items.length - 3} more` : '');
+  const detail: Record<string, string[]> = {
+    C1: (c.c1 || []).map((v: AxeViolation) => `${v.id} (${v.impact}, ${v.nodes})`),
+    C2: c.c2, C3: c.c3, C4: c.c4, C5: c.c5 || [],
+    C6: (r!.denied || []).filter(d => d.problems.length).map(d => `${d.role}: ${d.problems.join('; ')}`),
+    C7: m?.checks?.c7.samples || [], C8: c.c8?.missing || [], C9: c.c9 || [], C10: c.c10, C11: c.c11.colors,
+    C12: c.c12?.failed || [], C13: c.c13.issues,
+    C14: [...(c.c14.h1 === 1 ? [] : [`${c.c14.h1} h1`]), ...c.c14.skipped, ...(c.c14.lang ? [] : ['no lang']), `title "${c.c14.title}"`],
+    C15: c.c15 ? [`${c.c15.at320} px at 320`, `${c.c15.zoom200} px at 200% zoom`] : [],
+    C16: c.c16.samples, C17: c.c17, C18: c.c18,
+  };
+  const out = CHECKS.filter(k => (r!.ruleCounts![k.id] ?? 0) > 0).map(k => `- ${k.id} ${k.what} (${r!.ruleCounts![k.id]}): ${show(detail[k.id])}`);
+  return out.length ? ['Rule checks with findings:', '', ...out, ''] : ['Rule checks: no findings.', ''];
+}
+
 function pageSection(pg: (typeof PAGES)[number], at: (w: number) => Result | undefined, all: Result[]): string {
   const out = [`### \`${route(pg.path)}\` as ${pg.role}`, ''];
   if (pg.path.includes('?') || pg.note || pg.session) {
@@ -71,10 +172,11 @@ function pageSection(pg: (typeof PAGES)[number], at: (w: number) => Result | und
   const m = at(MOBILE);
   if (m && m.overflowing.length) out.push('', `Wider than ${MOBILE} px: ${m.overflowing.slice(0, 3).map(s => `\`${s}\``).join(', ')}.`);
   out.push('', `Screenshots: ${all.map(r => `[${r.width}](${r.screenshot})`).join(', ')}.`, '');
+  out.push(...checkDetail(d, m));
   return out.join('\n');
 }
 
-export function summary(results: Result[]): string {
+export function summary(results: Result[], denied: Denied[] = []): string {
   const browser = results[0]?.browserVersion || 'unknown';
   const pkg = (name: string) => {
     try { return JSON.parse(fs.readFileSync(path.join(FRONTEND_DIR, 'node_modules', name, 'package.json'), 'utf8')).version; } catch { return 'unknown'; }
@@ -118,6 +220,19 @@ export function summary(results: Result[]): string {
     '',
     overviewTable(results),
     '',
+    '## Rule checks C1 to C18',
+    '',
+    'Our own checks from `docs/ui/rules.md`, counted per page (the number of findings; `-` means not applicable). '
+      + 'They report only and do not fail the run yet. Details per page are below and in `results.json` (`checks`, `ruleCounts`, `denied`).',
+    '',
+    ...CHECKS.map(c => `- ${c.id} ${c.what}: ${c.how}`),
+    '',
+    checksTable(results),
+    '',
+    '### Denied routes (C6)',
+    '',
+    deniedTable(denied),
+    '',
     '## Per page',
     '',
     ...rowsByPage(results).map(({ pg, at, all }) => pageSection(pg, at, all)),
@@ -130,8 +245,23 @@ export default function report() {
   const results: Result[] = fs.readdirSync(RAW_DIR).filter(f => f.endsWith('.json')).sort()
     .map(f => JSON.parse(fs.readFileSync(path.join(RAW_DIR, f), 'utf8')));
   if (!results.length) return;
+  const denied: Denied[] = fs.existsSync(DENIED_DIR) ? fs.readdirSync(DENIED_DIR).filter(f => f.endsWith('.json')).sort()
+    .map(f => JSON.parse(fs.readFileSync(path.join(DENIED_DIR, f), 'utf8'))) : [];
+  // C6 belongs to the route; C14 needs every title to find the shared ones
+  const titles = new Map<string, Set<string>>();
+  for (const r of results) {
+    if (r.width !== DESKTOP || !r.checks) continue;
+    titles.set(r.checks.c14.title, (titles.get(r.checks.c14.title) || new Set()).add(r.finalPath));
+  }
+  const dupTitles = new Set([...titles].filter(([, routes]) => routes.size > 1).map(([t]) => t));
+  for (const { pg, at } of rowsByPage(results)) {
+    const d = at(DESKTOP);
+    if (!d) continue;
+    d.denied = denied.filter(x => x.route === route(pg.path));
+    d.ruleCounts = ruleCounts(at, d.denied, dupTitles);
+  }
   fs.writeFileSync(path.join(OUT_DIR, 'results.json'), JSON.stringify(results, null, 2) + '\n');
-  fs.writeFileSync(path.join(OUT_DIR, 'summary.md'), summary(results) + '\n');
+  fs.writeFileSync(path.join(OUT_DIR, 'summary.md'), summary(results, denied) + '\n');
   fs.rmSync(RAW_DIR, { recursive: true, force: true });
-  console.log(`\n${overviewTable(results)}\n\nWritten to ${path.relative(process.cwd(), OUT_DIR) || '.'}/summary.md\n`);
+  console.log(`\n${overviewTable(results)}\n\n${checksTable(results)}\n\nWritten to ${path.relative(process.cwd(), OUT_DIR) || '.'}/summary.md\n`);
 }

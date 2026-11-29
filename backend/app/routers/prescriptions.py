@@ -8,9 +8,9 @@ bytes are dropped when the response is sent. The file signature must match the d
 open it as a PNG or JPEG of at most MAX_PIXELS.
 
 The answer comes from app.ml.rx.classifier.default_chain(): Amazon Nova once configured, the local trained
-reader plus rules otherwise. Each success writes one audit row with the label, confidence, provider, byte count
-and format, never the image or the fields read from it. The path is in PHI_PATHS, so refused and failed calls are
-audited by the middleware in main.py.
+reader plus rules otherwise. Each success writes one audit row with the label, confidence, whether a pharmacist
+must review it, provider, byte count and format, never the image or the fields read from it. The path is in
+PHI_PATHS, so refused and failed calls are audited by the middleware in main.py.
 
 Synthetic data only: the rules' dose table is illustrative, not clinical guidance.
 """
@@ -93,7 +93,8 @@ async def classify_prescription(
     result = await run_in_threadpool(classifier.classify, data)
     await db.log_audit(user["username"], user["role"], "classify_prescription", "prescriptions/classify",
                        details={"outcome": "allowed", "label": result.label, "confidence": result.confidence,
-                                "abstained": result.abstained, "provider": result.provider,
+                                "abstained": result.abstained, "needs_review": result.needs_review,
+                                "provider": result.provider,
                                 "fallback": result.fallback_reason, "bytes": len(data), "format": fmt})
     return {
         "label": result.label,
@@ -102,6 +103,9 @@ async def classify_prescription(
         "fields": result.fields,
         "field_confidence": result.field_confidence,
         "abstained": result.abstained,
+        "needs_review": result.needs_review,
+        "review_reasons": result.review_reasons,
+        "rereads": result.rereads,
         "provider": result.provider,
         "synthetic": True,
         "disclaimer": DISCLAIMER,

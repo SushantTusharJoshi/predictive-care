@@ -215,6 +215,55 @@ wrong rules label on the held-out sets is calibrated at 0.99 or more and the 0.5
 stricter threshold would need errors that the raw confidence sees; these are misreads the network makes with
 confidence.
 
+## Pharmacist review (what changed after PR #73, and why)
+
+PR #73 left two open items: three expired test forms read with a 2026 year and called `valid`, and an abstain
+path that does not separate right from wrong (every wrong rules label on the held-out sets is calibrated at 0.96
+or more). This version adds a review outcome next to the label and keeps every label as it was.
+
+- `needs_review` (`classifier.review_outcome`): a pharmacist must confirm the result when any of these hold: the
+  calibrated confidence is under the abstain threshold (0.55); the date row's re-read disagreed with its first
+  read (`Reading.rereads` holds "date", and `Reading.first_date` the first read); or the tablet count or the
+  strength came from a re-read (`clean_dose`, `check_dose`, or `clean_strength` off the catalogue). Snapping the
+  sig wording and the allergy note to the form's vocabulary does not count. Each cause comes with a plain sentence
+  saying what to check (`review_reasons`), and the API returns `needs_review`, `review_reasons` and `rereads`; the
+  audit row records `needs_review` only.
+- Measured on validation first (rules labels, same reader and calibration; a wrong label is one the rules get
+  wrong before the abstain path):
+
+| Set | Wrong labels | Wrong sent to review | Right sent to review | By cause (right sent): low / date / dose / strength |
+|---|---:|---:|---:|---:|
+| Validation (450) | 2 | 2 | 35 of 448 (7.8%) | 1 / 18 / 11 / 7 |
+| Second validation set (1200) | 9 | 1 | 105 of 1191 (8.8%) | 1 / 66 / 23 / 19 |
+| Test (450, scored once at the end) | 6 | 3 | 41 of 444 (9.2%) | 0 / 21 / 17 / 4 |
+
+  (Causes overlap, so the by-cause counts add up to more than the total.) Every right answer sent to review is a
+  handwriting-style form; no printed form is. On validation both wrong labels are caught: `c077_rx_028` (expired
+  01/12/2025 read as 2026) by the date disagreement, and a valid form whose year 2026 was read as 2006 by the
+  date disagreement and the low confidence. The 9 wrong labels on the second set are not date errors: 8 are
+  valid or unsafe-dose forms called `needs_clarification` (a field the rules could not read cleanly, read on the
+  first pass with high confidence) and one valid form called `unsafe_dose`; the review catches one of them (a
+  re-read tablet count). None of the 9 is a flagged form called `valid`. On test the review catches 3 of 6: one of
+  the three expired forms called `valid` (`05/15/2025` whose first read was right and whose re-read moved it to
+  2026) and the two forms whose year the re-read made older (2020, 2006). The other two expired forms called
+  `valid` were read as 2026 on the first pass and by the re-read alike, so nothing disagrees and the review cannot
+  see them.
+- The root fix for the expired misreads was tried and not shipped. On the overlapping "5" (the peak column sees
+  the "2" before it), the date re-read was scored with each digit's best probability over its column and the
+  columns beside it (a local maximum instead of the placed column; the mean was tried for PR #73), for every
+  digit and for the year's last two digits only. Neither holds on validation:
+
+| Date re-read scoring | Validation: date exact / rules wrong / flagged called `valid` | Second set: same |
+|---|---:|---:|
+| Placed column (shipped) | 443 / 2 / 1 | 1181 / 9 / 0 |
+| Best of column and neighbours, every digit | 443 / 2 / 2 | 1175 / 11 / 1 |
+| Best of column and neighbours, year's last two digits | 443 / 1 / 1 | 1180 / 10 / 1 |
+
+  The year-only variant fixes the 2056-to-2006 form on validation but not `c077_rx_028`, and adds a flagged form
+  called `valid` on the second set (a neighbouring 6 bleeds into a 5, as with the mean). The test split was not
+  scored with either variant. The weights, the keep margin and the threshold are unchanged, so test accuracy
+  (98.7%) and the CI floors are unchanged.
+
 ## Training (`train_reader.py`)
 
 - Images: the 2100-image train split of B1's 3000-image set plus 2910 more from generator chunks seeded past the

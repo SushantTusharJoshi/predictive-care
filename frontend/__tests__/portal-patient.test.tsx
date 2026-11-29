@@ -4,6 +4,7 @@ import PatientHome from '../components/portal/PatientHome';
 import PatientPortalPage from '../app/portal/patient/page';
 import { resetMe } from '../lib/session';
 import { calls, meFor, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
+import { expectNoAxeViolations } from './helpers/axe';
 
 // PC-R1 patient portal: the home reads only GET /patients/me, so no other patient is reachable from it.
 
@@ -30,7 +31,7 @@ describe('patient home', () => {
     expect((await screen.findByTestId('own-mrn')).textContent).toBe('PC-0000001');
     expect(calls(fetchMock)).toEqual([{ path: '/patients/me', method: 'GET', body: undefined }]);
     expect(screen.getByText('82% of doses taken', { exact: false })).toBeTruthy();
-    expect(screen.getByText('2026-12-04')).toBeTruthy();
+    expect(screen.getByText('Friday, December 4, 2026')).toBeTruthy();
   });
 
   it('answers a dose reminder on the own record only', async () => {
@@ -125,5 +126,40 @@ describe('patient home welcome and empty states', () => {
     expect(screen.queryByText('No medications on file yet.')).toBeNull();
     expect(screen.queryByText('No adherence data yet.')).toBeNull();
     expect(screen.queryByText('No visits scheduled.')).toBeNull();
+  });
+});
+
+describe('patient home in plain language', () => {
+  it('reads each dose, reminder time, visit and adherence figure in plain words, with no axe violations', async () => {
+    signIn('patient');
+    stubFetch({ '/patients/me': {
+      ...RECORD,
+      adherence_summary: [{ medication_name: 'metformin', adherence_pct: 82, taken_count: 41, total_events: 50,
+        first_event: '2026-10-01' }],
+    } });
+    const { container } = render(<PatientHome />);
+
+    expect((await screen.findAllByText('500 mg, twice a day')).length).toBe(2); // today's doses and all medicines
+    expect(screen.getByText('Reminder at 8:00 AM and 8:00 PM')).toBeTruthy();
+    expect(screen.getByText('Follow-up visit')).toBeTruthy();
+    expect(screen.getByText('41 of 50 doses since October 1, 2026', { exact: false })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 3, name: 'Metformin' }).length).toBe(2);
+    await expectNoAxeViolations(container);
+  });
+
+  it('shows a loading state, then on a failure says what broke and retries', async () => {
+    signIn('patient');
+    let fail = true;
+    const fetchMock = stubFetch({});
+    fetchMock.mockImplementation(async () => fail
+      ? new Response('boom', { status: 500 })
+      : new Response(JSON.stringify(RECORD), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    render(<PatientHome />);
+    expect(screen.getByText('Loading your record...')).toBeTruthy();
+
+    expect(await screen.findByText('Your record is not available right now.')).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect((await screen.findByTestId('own-mrn')).textContent).toBe('PC-0000001');
   });
 });
