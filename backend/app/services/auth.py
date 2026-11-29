@@ -21,6 +21,8 @@ settings = get_settings()
 JWT_SECRET = settings.jwt_secret
 JWT_ALGORITHM = settings.jwt_algorithm
 JWT_EXPIRE_HOURS = settings.jwt_expire_hours
+# Production refuses to start with a shorter JWT_SECRET (security review L-4)
+MIN_JWT_SECRET_LENGTH = 32
 
 pwd_ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 # Checked against when no account matches a login, so an unknown name costs the same bcrypt time as a known one
@@ -98,6 +100,11 @@ def check_default_credentials(cfg=settings, users=None):
         logger.warning(
             "JWT_SECRET is set to the default value. "
             "Set a strong secret via the JWT_SECRET environment variable.",
+        )
+    if cfg.environment == "production" and len(JWT_SECRET) < MIN_JWT_SECRET_LENGTH:
+        raise RuntimeError(
+            f"JWT_SECRET is shorter than {MIN_JWT_SECRET_LENGTH} characters. "
+            "Set a longer secret before running in production."
         )
 
 # PC-R1: what each role may do. Which patients and which fields it may see is in app/services/visibility.py.
@@ -213,7 +220,8 @@ def _restricted(flag, username: str | None = None) -> bool:
 
 
 def is_demo_user(username: str, claim: bool | None = None) -> bool:
-    """Restricted demo if read-only is on and the token or the live user table marks the name as demo.
+    """Restricted demo if the token or the live user table marks the name as demo, and either read-only is on or
+    the name is not in DEMO_FULL_ROLE (see _restricted).
 
     Checking the table too covers tokens issued before the claim existed.
     """

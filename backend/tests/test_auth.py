@@ -134,7 +134,7 @@ class TestProductionCredentials:
 
     def test_allows_explicit_demo_opt_in_in_production(self):
         cfg = _cfg(environment="production", demo_logins=True)
-        with patch("app.services.auth.JWT_SECRET", "a-real-secret"):
+        with patch("app.services.auth.JWT_SECRET", "a-real-secret-of-32-characters-or-more"):
             check_default_credentials(cfg, build_users(cfg))
 
     def test_refuses_default_jwt_secret_in_production(self):
@@ -146,7 +146,7 @@ class TestProductionCredentials:
     def test_refuses_localhost_database_in_production(self):
         cfg = _cfg(environment="production", demo_logins=True,
                    database_url="postgresql+asyncpg://pc_user@localhost:5432/predictive_care")
-        with patch("app.services.auth.JWT_SECRET", "a-real-secret"), \
+        with patch("app.services.auth.JWT_SECRET", "a-real-secret-of-32-characters-or-more"), \
                 pytest.raises(RuntimeError, match="localhost"):
             check_default_credentials(cfg, build_users(cfg))
 

@@ -477,8 +477,9 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
 
 - The backend image is `backend/Dockerfile`; it starts `uvicorn app.main:app` (`app.main_pg:app` still works as an
   alias). The Railway service `predictive-care-api` has its root directory set to `backend`.
-- Variables: `DATABASE_URL`, `DATABASE_URL_SYNC`, `JWT_SECRET`, `ENVIRONMENT=production` (if it is missing,
-  the `RAILWAY_ENVIRONMENT_NAME=production` that Railway sets counts as production and startup logs an error),
+- Variables: `DATABASE_URL`, `DATABASE_URL_SYNC`, `JWT_SECRET` (32 characters or more in production),
+  `ENVIRONMENT=production` (if it is missing, the `RAILWAY_ENVIRONMENT_NAME=production` that Railway sets counts as
+  production and startup logs an error),
   `RATE_LIMIT_TRUSTED_PROXIES=1` (see [Rate limits](#rate-limits)), `EMAIL_PROVIDER` (required in production, see
   [Patient email sign-up](#patient-email-sign-up)),
   `FRONTEND_URL=https://predictive-care.vercel.app`, `DEMO_LOGINS=true` for the public demo, `GROQ_API_KEY`,

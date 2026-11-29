@@ -55,10 +55,12 @@ class Settings(BaseSettings):
     drift_max_patients: int = 20000
     # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it
     db_volume_limit_mb: int = 5000
+    # Accepted but not read by any code: auditing cannot be turned off. Kept so existing .env files still load.
     hipaa_audit_enabled: bool = True
     # Refused patient-data requests (401, 403, 404, 422 and other 4xx) written one row each per identity per
     # minute; past it they are counted in one aggregated row. See app/data/audit_store.py.
     audit_refusal_budget_per_minute: int = Field(30, ge=1)
+    # Accepted but not read by any code: a session lasts as long as its JWT (jwt_expire_hours).
     session_timeout_minutes: int = 30
 
     _environment_declared: bool = PrivateAttr(default=False)

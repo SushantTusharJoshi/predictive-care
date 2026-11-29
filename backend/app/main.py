@@ -797,12 +797,12 @@ async def hipaa_data_flow(request: Request, user=Depends(require_role(roles_with
         "data_flow": [
             {"step": 1, "name": "Authentication", "description": "JWT + RBAC. No MFA yet."},
             {"step": 2, "name": "HIPAA Audit Middleware", "description": "Every PHI access logged with IP, user, timestamp, patient_id and outcome, including refused and failed attempts and reads of the audit log."},
-            {"step": 3, "name": "Minimum Necessary Access", "description": "RBAC restricts endpoints by role; care teams limit which patients each caregiver sees; fields are redacted per role, and the admin sees pseudonymous tokens, never names."},
+            {"step": 3, "name": "Minimum Necessary Access", "description": "RBAC restricts endpoints by role; care teams limit which patients each caregiver sees; fields are redacted per role, and the admin sees MRNs, never names."},
             {"step": 4, "name": "De-identification for LLM", "description": "Names, dates of birth, address, ZIP and identifiers stripped before any LLM call (Groq or Bedrock)."},
             {"step": 5, "name": "Narrative checks", "description": "Every LLM narrative must match the patient's SHAP output and pass local rules (no dosing, diagnosis or causal wording); Bedrock Guardrails when configured. Otherwise the template is shown."},
             {"step": 6, "name": "Trust Score Gate", "description": "Low-trust self-reports flagged as Unverified (FR-3.2.4)."},
             {"step": 7, "name": "HITL Gate", "description": "No autonomous scheduling. Clinician approval required."},
-            {"step": 8, "name": "Audit Trail", "description": "All actions persisted to audit_log with patient_id_accessed."},
+            {"step": 8, "name": "Audit Trail", "description": "Patient-data requests and actions persisted to audit_log; aggregated refusal rows and admin oversight flags carry no patient_id_accessed."},
         ],
     }
 

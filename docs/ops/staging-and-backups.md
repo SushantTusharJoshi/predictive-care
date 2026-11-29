@@ -66,7 +66,7 @@ filter that keeps names only), and never write to production during a drill.
 
 `ENVIRONMENT` is read in two places only, and both are security checks
 (`app/services/auth.py`, `cors_origins()` in `app/main.py`). With `production` the API refuses to start with the
-default `JWT_SECRET`, with a localhost `DATABASE_URL`, or with password-equals-username accounts unless
+default `JWT_SECRET` or one shorter than 32 characters, with a localhost `DATABASE_URL`, or with password-equals-username accounts unless
 `DEMO_LOGINS=true`; and CORS allows only `FRONTEND_URL`. Any other value lets all three start (the secret and the
 demo accounts with a warning, the localhost database without one), turns demo logins on when `DEMO_LOGINS` is unset,
 and adds `http://localhost:3000` and `http://127.0.0.1:3000` to the allowed origins. Staging is there to catch what would

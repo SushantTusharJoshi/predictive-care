@@ -7,7 +7,7 @@ SR-4  raw request paths (patient ids, MRNs, medication names, search text, sign-
 L-1   a JWT outlived a password reset and the demo-logins switch
 L-2   the public demo admin could create real staff accounts and send invite email
 L-3   EMAIL_PROVIDER defaulted to console in production, which returns the verification link to the caller
-L-4   the production guards depended on ENVIRONMENT=production being set
+L-4   the production guards depended on ENVIRONMENT=production being set; production took a short JWT_SECRET
 L-5   a 422 on the credential routes echoed the submitted password or token
 L-6   /onboarding/verify took the token in the query string only
 L-7   login throttling was per address only
@@ -266,7 +266,8 @@ def test_production_refuses_an_unset_email_provider():
     assert isinstance(sender_from_env({}, environment="development"), ConsoleEmailSender)
 
 
-# --- L-4: Railway production counts as production; an undeclared ENVIRONMENT is logged loudly ---
+# --- L-4: Railway production counts as production; an undeclared ENVIRONMENT is logged loudly; production
+# refuses a JWT_SECRET under 32 characters ---
 
 def test_railway_production_counts_as_production_without_environment(monkeypatch, caplog):
     from app.config import Settings
@@ -277,12 +278,22 @@ def test_railway_production_counts_as_production_without_environment(monkeypatch
     cfg = Settings(_env_file=None)
     assert cfg.environment == "production" and not cfg.environment_declared
     assert auth.demo_logins_enabled(cfg) is False
-    with caplog.at_level(logging.ERROR, logger="app.services.auth"):
+    with patch("app.services.auth.JWT_SECRET", "s" * 64), caplog.at_level(logging.ERROR, logger="app.services.auth"):
         auth.check_default_credentials(cfg, users={})
     assert any("ENVIRONMENT is not set" in r.getMessage() for r in caplog.records)
 
     monkeypatch.setenv("ENVIRONMENT", "staging")  # a declared value always wins
     assert Settings(_env_file=None).environment == "staging"
+
+
+def test_production_refuses_a_jwt_secret_shorter_than_32_characters():
+    prod, dev = SimpleNamespace(environment="production"), SimpleNamespace(environment="development")
+    with patch("app.services.auth.JWT_SECRET", "s" * 31), pytest.raises(RuntimeError, match="shorter than 32"):
+        auth.check_default_credentials(prod, users={})
+    with patch("app.services.auth.JWT_SECRET", "s" * 31):
+        auth.check_default_credentials(dev, users={})  # development and tests keep short secrets
+    with patch("app.services.auth.JWT_SECRET", "s" * 32):
+        auth.check_default_credentials(prod, users={})
 
 
 # --- L-5: a 422 on a credential route names the field and the rule, never the value ---
