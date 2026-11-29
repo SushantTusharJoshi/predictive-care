@@ -6,7 +6,8 @@ import { resetMe } from '../lib/session';
 import { calls, meFor, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
 import { expectNoAxeViolations } from './helpers/axe';
 
-// PC-R1 patient portal: the home reads only GET /patients/me, so no other patient is reachable from it.
+// PC-R1 patient portal: the home reads only GET /patients/me and the patient's own prescription uploads
+// (GET /patients/me/prescriptions), so no other patient is reachable from it.
 
 const OWN_ID = '00000000-0000-0000-0000-0000000000a1';
 const RECORD = {
@@ -23,13 +24,17 @@ const RECORD = {
 beforeEach(() => { resetMe(); stubResizeObserver(); });
 
 describe('patient home', () => {
-  it('calls GET /patients/me and nothing else', async () => {
+  it('calls GET /patients/me and its own prescription uploads, nothing else', async () => {
     signIn('patient');
-    const fetchMock = stubFetch({ '/patients/me': RECORD });
+    const fetchMock = stubFetch({ '/patients/me': RECORD, '/patients/me/prescriptions': { uploads: [] } });
     render(<PatientHome />);
 
     expect((await screen.findByTestId('own-mrn')).textContent).toBe('PC-0000001');
-    expect(calls(fetchMock)).toEqual([{ path: '/patients/me', method: 'GET', body: undefined }]);
+    await screen.findByText('No prescriptions sent yet.');
+    expect(calls(fetchMock)).toEqual([
+      { path: '/patients/me', method: 'GET', body: undefined },
+      { path: '/patients/me/prescriptions', method: 'GET', body: undefined },
+    ]);
     expect(screen.getByText('82% of doses taken', { exact: false })).toBeTruthy();
     expect(screen.getByText('Friday, December 4, 2026')).toBeTruthy();
   });
@@ -41,16 +46,19 @@ describe('patient home', () => {
     const fetchMock = stubFetch({
       '/patients/me': () => ({ ...RECORD, adherence_summary: [{ medication_name: 'metformin', adherence_pct: 82,
         taken_count: taken, total_events: taken + 9 }] }),
+      '/patients/me/prescriptions': { uploads: [] },
       [`/patients/${OWN_ID}/respond`]: () => { taken += 1; return { status: 'recorded', taken: true }; },
     });
     render(<PatientHome />);
     expect(await screen.findByText('41 taken, 9 not taken', { exact: false })).toBeTruthy();
+    await screen.findByText('No prescriptions sent yet.');
     fireEvent.click(await screen.findByRole('button', { name: 'Taken: metformin' }));
 
     expect(await screen.findByText('Recorded: Taken')).toBeTruthy();
     expect(await screen.findByText('42 taken, 9 not taken', { exact: false })).toBeTruthy();
     expect(calls(fetchMock)).toEqual([
       { path: '/patients/me', method: 'GET', body: undefined },
+      { path: '/patients/me/prescriptions', method: 'GET', body: undefined },
       { path: `/patients/${OWN_ID}/respond`, method: 'POST', body: { medication_name: 'metformin', response: 'YES' } },
       { path: '/patients/me', method: 'GET', body: undefined },
     ]);
@@ -69,12 +77,14 @@ describe('patient home', () => {
 
   it('the whole page reads only the account and the own record', async () => {
     signIn('patient');
-    const fetchMock = stubFetch({ '/auth/me': meFor('patient', 'patient1'), '/patients/me': RECORD });
+    const fetchMock = stubFetch({ '/auth/me': meFor('patient', 'patient1'), '/patients/me': RECORD,
+      '/patients/me/prescriptions': { uploads: [] } });
     render(<PatientPortalPage />);
 
     await screen.findByTestId('own-mrn');
+    await screen.findByText('No prescriptions sent yet.');
     const paths = new Set(calls(fetchMock).map(c => c.path));
-    expect(paths).toEqual(new Set(['/auth/me', '/patients/me']));
+    expect(paths).toEqual(new Set(['/auth/me', '/patients/me', '/patients/me/prescriptions']));
   });
 
   it('shows a message, not an error, when the server refuses', async () => {
