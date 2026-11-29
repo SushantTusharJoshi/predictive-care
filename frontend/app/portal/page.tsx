@@ -1,6 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { PageContainer, PageHeader, Skeleton } from '../../components/ui';
 import { homeFor } from '../../lib/roles';
 import { loadMe } from '../../lib/session';
 
@@ -11,5 +12,10 @@ export default function PortalIndex() {
     if (!localStorage.getItem('token')) { router.replace('/'); return; }
     loadMe().then(me => router.replace(homeFor(me.role))).catch(() => router.replace('/'));
   }, []);
-  return <div style={{ padding: 40, textAlign: 'center', color: 'var(--tx3)' }}>Loading...</div>;
+  return (
+    <PageContainer>
+      <PageHeader title="Opening your home page" />
+      <Skeleton label="Loading your home page" lines={3} height={20} />
+    </PageContainer>
+  );
 }

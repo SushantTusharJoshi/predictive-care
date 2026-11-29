@@ -203,7 +203,10 @@ Moved to the new components: the shell (`app/layout.tsx`, `components/Nav.tsx`,
 `components/portal/PortalPage.tsx` including its `Section` and `Notice` helpers), the sign-in page
 (`app/page.tsx`), the patient portal home (`components/portal/PatientHome.tsx`, route `/portal/patient`), the
 pharmacist home (`components/portal/PharmacyHome.tsx`, route `/portal/pharmacy`) and the care coordinator home
-(`components/portal/CoordinatorHome.tsx`, route `/portal/coordinator`).
+(`components/portal/CoordinatorHome.tsx`, route `/portal/coordinator`). The clinician pages
+are moved too: `/portal` (redirect), `/portal/care-team` (`components/portal/CareTeamHome.tsx`), `/dashboard`,
+`/dashboard/patients` and `/patient/[id]`, with their shared pieces in `components/clinical/` (`IdentityStrip`,
+the patient record sections, display helpers and `clinical.css`).
 
 Still on inline styles, to be redone:
 
@@ -213,16 +216,11 @@ Still on inline styles, to be redone:
 | `/admin/invites` | `app/admin/invites/page.tsx`, `StaffInvites.tsx` |
 | `/alerts` | `app/alerts/page.tsx` |
 | `/approvals` | `app/approvals/page.tsx` |
-| `/dashboard` | `app/dashboard/page.tsx` |
-| `/dashboard/patients` | `app/dashboard/patients/page.tsx` |
 | `/invite/accept` | `app/invite/accept/page.tsx`, `AcceptForm.tsx` |
 | `/notifications` | `app/notifications/page.tsx` |
 | `/notifications/unsubscribe` | `app/notifications/unsubscribe/page.tsx`, `UnsubscribeForm.tsx` |
 | `/oversight` | `app/oversight/page.tsx` |
-| `/patient/[id]` | `app/patient/[id]/page.tsx` |
-| `/portal` | `app/portal/page.tsx` (redirect, loading text only) |
 | `/portal/admin` | body in `components/portal/AdminHome.tsx` (frame done) |
-| `/portal/care-team` | body in `components/portal/CareTeamHome.tsx` (frame done) |
 | `/prescriptions` | `app/prescriptions/page.tsx`, `RxClassify.tsx` |
 | `/reset-password` | `app/reset-password/page.tsx` |
 | `/reset-password/confirm` | `app/reset-password/confirm/page.tsx`, `ConfirmForm.tsx` |
