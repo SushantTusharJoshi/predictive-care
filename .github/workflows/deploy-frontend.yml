@@ -1,0 +1,108 @@
+# Deploy the frontend to Vercel production after CI passes on main (or by hand from main).
+#
+#   needs: secrets.VERCEL_TOKEN (a Vercel access token with access to the team that owns the project),
+#          vars.VERCEL_ORG_ID and vars.VERCEL_PROJECT_ID (the "orgId" and "projectId" in
+#          frontend/.vercel/project.json after `vercel link`, or the Team ID and Project ID on the
+#          Settings > General pages of the Vercel dashboard)
+#   The runner builds frontend/ (vercel build) and uploads the output (vercel deploy --prebuilt), so
+#   Vercel's GitHub app never needs to read the repo. Production environment variables come from the
+#   Vercel project (vercel pull). Skips with a notice when VERCEL_TOKEN is missing.
+name: Deploy frontend
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One frontend deploy at a time. A newer one waits for the running one instead of cancelling it.
+concurrency:
+  group: deploy-frontend-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-frontend:
+    # only a CI run for a push to main in this repo that ended in success, or a manual run from main
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_CLI_VERSION: 66.6.0
+      VERCEL_TELEMETRY_DISABLED: "1"
+      SITE_URL: https://predictive-care.vercel.app
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Skip without the Vercel token
+        if: env.VERCEL_TOKEN == ''
+        run: echo "::notice::VERCEL_TOKEN secret is not set; skipping the frontend deploy."
+
+      - name: Check the Vercel project variables
+        if: env.VERCEL_TOKEN != ''
+        run: |
+          # without them `vercel pull --yes` would link frontend/ to a new project instead
+          if [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::set the VERCEL_ORG_ID and VERCEL_PROJECT_ID repository variables"; exit 1
+          fi
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.VERCEL_TOKEN != ''
+        with:
+          # the exact commit CI passed, not whatever main is now
+          ref: ${{ env.DEPLOY_SHA }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: env.VERCEL_TOKEN != ''
+        with:
+          # the Node.js version set on the Vercel project
+          node-version: "24"
+
+      - name: Install the Vercel CLI
+        if: env.VERCEL_TOKEN != ''
+        run: npm install --global "vercel@${VERCEL_CLI_VERSION}" && vercel --version
+
+      - name: Pull the production settings and environment variables
+        if: env.VERCEL_TOKEN != ''
+        working-directory: frontend
+        run: vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
+
+      - name: Build
+        if: env.VERCEL_TOKEN != ''
+        working-directory: frontend
+        run: vercel build --prod --token "$VERCEL_TOKEN"
+
+      - name: Deploy the prebuilt output
+        if: env.VERCEL_TOKEN != ''
+        working-directory: frontend
+        run: |
+          echo "Deploying ${DEPLOY_SHA} to Vercel production"
+          vercel deploy --prebuilt --prod --token "$VERCEL_TOKEN"
+
+      - name: Wait for the site
+        if: env.VERCEL_TOKEN != ''
+        run: |
+          deadline=$(( $(date +%s) + 600 ))
+          while :; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$SITE_URL" || true)
+            if [ "$code" = "200" ]; then
+              echo "$SITE_URL returned 200"
+              echo "## Frontend deployed \`${DEPLOY_SHA::7}\` to $SITE_URL" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::$SITE_URL did not return 200 within 10 minutes (last status: ${code:-none})"; exit 1
+            fi
+            echo "$SITE_URL returned ${code:-none}; retrying in 15s"
+            sleep 15
+          done

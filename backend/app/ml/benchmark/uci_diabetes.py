@@ -15,6 +15,7 @@ the dataset's own `readmitted` field (an inpatient readmission after discharge).
 from __future__ import annotations
 
 import hashlib
+import re
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -183,19 +184,206 @@ NO_EQUIVALENT_OURS = [
     ("avg_sbp, avg_hr", "No vital signs in the data."),
 ]
 
-# Dataset columns left out, and why.
+# Dataset columns the pipeline-compatible track leaves out, and why (the full track uses some of them).
 UNUSED_DATASET_COLS = [
-    ("encounter_id", "Row key only."),
+    ("encounter_id", "Row key only (the full track orders a patient's encounters by it)."),
     ("weight", "About 97% missing."),
     ("payer_code", "About 40% missing; not requested."),
     ("medical_specialty", "About half missing; not requested."),
-    ("admission_source_id", "Not requested; kept the feature set to the listed columns."),
-    ("time_in_hospital, num_procedures", "Not requested; no equivalent in the live pipeline."),
-    ("diag_1, diag_2, diag_3", "ICD-9 codes; the live pipeline uses a diagnosis count only."),
-    ("max_glu_serum", "Not requested; about 95% not measured."),
+    ("admission_source_id", "Not requested; kept the feature set to the listed columns. Used by the full track."),
+    ("time_in_hospital, num_procedures", "Not requested; no equivalent in the live pipeline. The full track uses "
+     "time_in_hospital."),
+    ("diag_1, diag_2, diag_3", "ICD-9 codes; the live pipeline uses a diagnosis count only. Grouped in the full "
+     "track."),
+    ("max_glu_serum", "Not requested; about 95% not measured. Used by the full track."),
     ("22 other drug columns (metformin ... metformin-pioglitazone)", "Covered in summary by "
      "`diabetes_med` and `diabetes_med_change`; not requested one by one."),
 ]
+
+
+# ━━━ Full-feature track ━━━
+# The pipeline-compatible track above keeps to columns with a live-pipeline equivalent. The full track keeps
+# all of those and adds the dataset's documented strong predictors. Every grouping is fixed here, in code,
+# not learned from the data, so no slice (and never the test slice) shapes it.
+
+# discharge_disposition_id (IDS_mapping.csv); 11, 13, 14, 19, 20, 21 never reach the mapping (rows dropped).
+DISCHARGE = {"1": "home",
+             "6": "home_health", "8": "home_health",
+             "3": "snf_or_icf", "4": "snf_or_icf", "15": "snf_or_icf", "24": "snf_or_icf",
+             "22": "rehab",
+             "2": "other_inpatient_care", "5": "other_inpatient_care", "9": "other_inpatient_care",
+             "10": "other_inpatient_care", "23": "other_inpatient_care", "27": "other_inpatient_care",
+             "28": "other_inpatient_care", "29": "other_inpatient_care", "30": "other_inpatient_care",
+             "7": "left_ama",
+             "12": "other_or_unknown", "16": "other_or_unknown", "17": "other_or_unknown",
+             "18": "other_or_unknown", "25": "other_or_unknown", "26": "other_or_unknown"}
+DISCHARGE_GROUPS = ("home", "home_health", "snf_or_icf", "rehab", "other_inpatient_care", "left_ama",
+                    "other_or_unknown")
+DISCHARGE_TEXT = [
+    ("home", "1 Discharged to home"),
+    ("home_health", "6 Home with home health service, 8 Home under care of a home IV provider"),
+    ("snf_or_icf", "3 SNF, 4 ICF, 15 Medicare-approved swing bed, 24 Nursing facility certified under Medicaid only"),
+    ("rehab", "22 Rehab facility or rehab unit of a hospital"),
+    ("other_inpatient_care", "2 Another short-term hospital, 5 Another type of inpatient care institution, 9 Admitted "
+     "as an inpatient to this hospital, 10 Neonate to another hospital, 23 Long-term care hospital, 27 Federal "
+     "health care facility, 28 Psychiatric hospital or unit, 29 Critical access hospital, 30 Another type of health "
+     "care institution"),
+    ("left_ama", "7 Left against medical advice"),
+    ("other_or_unknown", "12 Still patient or expected back for outpatient services, 16 and 17 Referred for "
+     "outpatient services, 18 NULL, 25 Not mapped, 26 Unknown/Invalid"),
+]
+
+# admission_source_id (IDS_mapping.csv)
+ADMISSION_SOURCE = {"7": "emergency_room",
+                    "1": "referral", "2": "referral", "3": "referral",
+                    "4": "transfer", "5": "transfer", "6": "transfer", "10": "transfer", "18": "transfer",
+                    "22": "transfer", "25": "transfer", "26": "transfer",
+                    **{k: "other_or_unknown" for k in ("8", "9", "11", "12", "13", "14", "15", "17", "19", "20",
+                                                       "21", "23", "24")}}
+ADMISSION_SOURCE_GROUPS = ("emergency_room", "referral", "transfer", "other_or_unknown")
+ADMISSION_SOURCE_TEXT = [
+    ("emergency_room", "7 Emergency room"),
+    ("referral", "1 Physician, 2 Clinic, 3 HMO referral"),
+    ("transfer", "4 From a hospital, 5 From a SNF, 6 From another health care facility, 10 From a critical access "
+     "hospital, 18 From another home health agency, 22 From hospital inpatient (same facility, separate claim), "
+     "25 From an ambulatory surgery center, 26 From hospice"),
+    ("other_or_unknown", "8 Court or law enforcement, 11 to 14 and 23, 24 birth codes, 9 and 15 Not available, "
+     "17 NULL, 19 Readmission to same home health agency, 20 Not mapped, 21 Unknown/Invalid"),
+]
+
+GLU = {"None": None, "Norm": "norm", ">200": "gt200", ">300": "gt300"}
+DRUG_VALUES = {"No", "Steady", "Up", "Down"}
+DRUG_COLS = ["metformin", "repaglinide", "nateglinide", "chlorpropamide", "glimepiride", "acetohexamide",
+             "glipizide", "glyburide", "tolbutamide", "pioglitazone", "rosiglitazone", "acarbose", "miglitol",
+             "troglitazone", "tolazamide", "examide", "citoglipton", "insulin", "glyburide-metformin",
+             "glipizide-metformin", "glimepiride-pioglitazone", "metformin-rosiglitazone", "metformin-pioglitazone"]
+
+# ICD-9 groups of Table 2 in Strack et al., 2014 (https://doi.org/10.1155/2014/781670), checked against the paper
+# on 2026-11-28. The paper folds groups under 3.5% of encounters into "other"; so do we. Applied to diag_1, diag_2
+# and diag_3 alike. `?` (not recorded) is its own value, not a group.
+ICD9_GROUPS = [
+    ("circulatory", "390-459, 785"),
+    ("respiratory", "460-519, 786"),
+    ("digestive", "520-579, 787"),
+    ("diabetes", "250.xx"),
+    ("injury", "800-999"),
+    ("musculoskeletal", "710-739"),
+    ("genitourinary", "580-629, 788"),
+    ("neoplasms", "140-239"),
+    ("other", "every other code, including all V (supplementary) and E (external cause) codes"),
+]
+DX_GROUPS = tuple(g for g, _ in ICD9_GROUPS)
+_ICD9 = re.compile(r"\?|V\d{2}(?:\.\d+)?|E\d{3}(?:\.\d+)?|\d{1,3}(?:\.\d+)?")
+
+
+def icd9_group(code: str) -> str | None:
+    """Group one diag_* value as in Strack et al. 2014, Table 2. `?` returns None. Raises on an unknown format."""
+    if not _ICD9.fullmatch(code):
+        raise ValueError(f"unexpected ICD-9 code: {code!r}")
+    if code == "?":
+        return None
+    if code[0] in "VE":
+        return "other"
+    n = int(code.split(".")[0])
+    if 390 <= n <= 459 or n == 785:
+        return "circulatory"
+    if 460 <= n <= 519 or n == 786:
+        return "respiratory"
+    if 520 <= n <= 579 or n == 787:
+        return "digestive"
+    if n == 250:
+        return "diabetes"
+    if 800 <= n <= 999:
+        return "injury"
+    if 710 <= n <= 739:
+        return "musculoskeletal"
+    if 580 <= n <= 629 or n == 788:
+        return "genitourinary"
+    if 140 <= n <= 239:
+        return "neoplasms"
+    return "other"
+
+
+HISTORY_COLS = ["prior_encounters", "prior_readmit_30d", "prior_days_in_hospital"]
+
+FULL_EXTRA_COLS = [
+    *(f"discharge_{g}" for g in DISCHARGE_GROUPS),
+    *(f"source_{g}" for g in ADMISSION_SOURCE_GROUPS),
+    "time_in_hospital",
+    *(f"dx1_{g}" for g in DX_GROUPS),
+    *(f"dx_secondary_{g}" for g in DX_GROUPS),
+    *HISTORY_COLS,
+    "n_meds_changed",
+    "glu_norm", "glu_gt200", "glu_gt300",
+]
+FULL_FEATURE_COLS = FEATURE_COLS + FULL_EXTRA_COLS
+
+FULL_MAPPING = [
+    ("discharge_disposition_id", "One-hot `discharge_*`, seven groups (table below). Recorded at discharge, the "
+     "prediction point."),
+    ("admission_source_id", "One-hot `source_*`, four groups (table below)."),
+    ("admission_type_id", "Same `admission_*` one-hot as the pipeline-compatible track."),
+    ("time_in_hospital", "`time_in_hospital`: days from admission to discharge (1 to 14)."),
+    ("diag_1", "One-hot `dx1_*`: the primary diagnosis in one of the nine ICD-9 groups below; `?` is all zeros."),
+    ("diag_2, diag_3", "`dx_secondary_*`: how many of the two secondary diagnoses (0 to 2) fall in each group."),
+    ("(earlier encounters)", "`prior_encounters`, `prior_readmit_30d`, `prior_days_in_hospital`: the patient's "
+     "encounters in this cohort with a lower `encounter_id`, their number, how many were labelled `<30`, and their "
+     "summed `time_in_hospital`. See the leakage checks."),
+    ("(23 drug columns)", "`n_meds_changed`: how many of the 23 drug columns are `Up` or `Down`."),
+    ("A1Cresult", "Same `a1c_*` one-hot as the pipeline-compatible track."),
+    ("max_glu_serum", "One-hot `glu_norm`, `glu_gt200`, `glu_gt300`; `None` (not measured) is all zeros."),
+    ("insulin", "Same `insulin_prescribed`, `insulin_up`, `insulin_down` as the pipeline-compatible track."),
+    ("num_medications", "Same `n_active_meds` as the pipeline-compatible track."),
+    ("num_lab_procedures", "Same `n_lab_procedures` as the pipeline-compatible track."),
+]
+
+# Columns the full track still leaves out.
+FULL_UNUSED_COLS = [
+    ("weight", "About 97% missing."),
+    ("payer_code", "About 40% missing; not in the requested list."),
+    ("medical_specialty", "About half missing; not in the requested list."),
+    ("num_procedures", "Not in the requested list."),
+    ("the 23 drug columns one by one", "Summarised by `n_meds_changed`, `diabetes_med`, `diabetes_med_change` and "
+     "the insulin features."),
+]
+
+
+def prior_history(df: pd.DataFrame, label: str = LABEL) -> pd.DataFrame:
+    """Per encounter: what the same patient's earlier encounters (lower encounter_id) show.
+
+    Uses only rows of the same patient whose encounter_id is strictly lower, compared as integers; the row's
+    own label and anything recorded later never enter. Returns HISTORY_COLS aligned to df.index.
+    """
+    enc = pd.to_numeric(df["encounter_id"], errors="raise")
+    if enc.duplicated().any():
+        raise ValueError("encounter_id is not unique")
+    s = pd.DataFrame({"p": df["patient_id"].astype(str), "e": enc, "y": df[label].astype(int),
+                      "days": df["time_in_hospital"].astype(int)}, index=df.index).sort_values(["p", "e"])
+    g = s.groupby("p", sort=False)
+    out = pd.DataFrame({"prior_encounters": g.cumcount(),
+                        "prior_readmit_30d": g["y"].cumsum() - s["y"],
+                        "prior_days_in_hospital": g["days"].cumsum() - s["days"]}, index=s.index)
+    return out.loc[df.index, HISTORY_COLS].astype(int)
+
+
+def _full_features(d: pd.DataFrame, out: pd.DataFrame) -> None:
+    """Add FULL_EXTRA_COLS to out (same index as d, the kept rows)."""
+    dis = d["discharge_disposition_id"].map(DISCHARGE)
+    for g in DISCHARGE_GROUPS:
+        out[f"discharge_{g}"] = (dis == g).astype(int)
+    src = d["admission_source_id"].map(ADMISSION_SOURCE)
+    for g in ADMISSION_SOURCE_GROUPS:
+        out[f"source_{g}"] = (src == g).astype(int)
+    out["time_in_hospital"] = pd.to_numeric(d["time_in_hospital"], errors="raise").astype(int)
+    groups = {c: d[c].map({v: icd9_group(v) for v in d[c].unique()}) for c in ("diag_1", "diag_2", "diag_3")}
+    for g in DX_GROUPS:
+        out[f"dx1_{g}"] = (groups["diag_1"] == g).astype(int)
+        out[f"dx_secondary_{g}"] = (groups["diag_2"] == g).astype(int) + (groups["diag_3"] == g).astype(int)
+    out[HISTORY_COLS] = prior_history(out)
+    out["n_meds_changed"] = d[DRUG_COLS].isin(["Up", "Down"]).sum(axis=1).astype(int)
+    glu = d["max_glu_serum"].map(GLU)
+    for v in ("norm", "gt200", "gt300"):
+        out[f"glu_{v}"] = (glu == v).astype(int)
 
 
 def read_raw(path: Path) -> pd.DataFrame:
@@ -220,8 +408,9 @@ def _check_values(raw: pd.DataFrame, col: str, allowed) -> None:
 def map_frame(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """Map the raw dataset to model features, the label and the split/report keys.
 
-    Returns one row per kept encounter: patient_id, encounter_id, FEATURE_COLS, LABEL, and the
-    group columns race_group and sex (report only). Raises on any value the mapping does not know.
+    Returns one row per kept encounter: patient_id, encounter_id, FEATURE_COLS, FULL_EXTRA_COLS, LABEL,
+    readmit_any (any readmission, for the chronology check) and the group columns race_group and sex
+    (report only). Raises on any value the mapping does not know.
     """
     n_raw = len(raw)
     _check_values(raw, "readmitted", LABEL_VALUES)
@@ -232,6 +421,11 @@ def map_frame(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     _check_values(raw, "insulin", INSULIN)
     _check_values(raw, "change", {"Ch", "No"})
     _check_values(raw, "diabetesMed", {"Yes", "No"})
+    _check_values(raw, "discharge_disposition_id", set(DISCHARGE) | EXCLUDED_DISCHARGE_IDS)
+    _check_values(raw, "admission_source_id", ADMISSION_SOURCE)
+    _check_values(raw, "max_glu_serum", GLU)
+    for c in DRUG_COLS:
+        _check_values(raw, c, DRUG_VALUES)
 
     expired_or_hospice = raw["discharge_disposition_id"].isin(EXCLUDED_DISCHARGE_IDS)
     unknown_gender = raw["gender"] == "Unknown/Invalid"
@@ -261,6 +455,8 @@ def map_frame(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     out["diabetes_med_change"] = (d["change"] == "Ch").astype(int)
     out["diabetes_med"] = (d["diabetesMed"] == "Yes").astype(int)
     out[LABEL] = d["readmitted"].map(LABEL_VALUES).astype(int)
+    out["readmit_any"] = (d["readmitted"] != "NO").astype(int)   # leakage check only; never a feature
+    _full_features(d, out)
     out["race_group"] = race
     out["sex"] = d["gender"].str.lower()
     out = out.reset_index(drop=True)
