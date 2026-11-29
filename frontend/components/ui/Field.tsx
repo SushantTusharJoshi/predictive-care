@@ -38,6 +38,11 @@ export function Input({ className, ...rest }: ComponentPropsWithRef<'input'>) {
   return <input className={cx('ui-input', className)} {...rest} />;
 }
 
+// A multi-line text box, at least three lines tall; it grows only when the viewer drags its corner.
+export function Textarea({ className, rows = 3, ...rest }: ComponentPropsWithRef<'textarea'>) {
+  return <textarea className={cx('ui-input', 'ui-textarea', className)} rows={rows} {...rest} />;
+}
+
 // A native select (keyboard, screen reader and mobile pickers come for free) with the app's styling.
 export function Select({ className, children, ...rest }: ComponentPropsWithRef<'select'>) {
   return (
@@ -45,5 +50,36 @@ export function Select({ className, children, ...rest }: ComponentPropsWithRef<'
       <select className="ui-select__control" {...rest}>{children}</select>
       <Icon name="chevron-down" size={18} className="ui-select__chevron" />
     </span>
+  );
+}
+
+// A checkbox with its label beside it. The label is part of the 44 px tap target, so the whole row toggles.
+// Use on its own (not inside Field); group several under a Fieldset.
+export function Checkbox({ label, hint, id, className, ...rest }:
+  Omit<ComponentPropsWithRef<'input'>, 'type'> & { label: ReactNode; hint?: ReactNode }) {
+  const auto = useId();
+  const inputId = id || `check-${auto}`;
+  const hintId = hint ? `${inputId}-hint` : undefined;
+  return (
+    <div className={cx('ui-check', className)}>
+      <input type="checkbox" id={inputId} className="ui-check__input" aria-describedby={hintId} {...rest} />
+      <label htmlFor={inputId} className="ui-check__label">
+        {label}
+        {hint && <span id={hintId} className="ui-check__hint">{hint}</span>}
+      </label>
+    </div>
+  );
+}
+
+// A group of related controls (several checkboxes, a set of radio buttons) named by a visible legend.
+export function Fieldset({ legend, hint, children, className }:
+  { legend: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
+  const hintId = useId();
+  return (
+    <fieldset className={cx('ui-fieldset', className)} aria-describedby={hint ? hintId : undefined}>
+      <legend className="ui-fieldset__legend">{legend}</legend>
+      {hint && <p id={hintId} className="ui-field__hint">{hint}</p>}
+      <div className="ui-fieldset__body">{children}</div>
+    </fieldset>
   );
 }

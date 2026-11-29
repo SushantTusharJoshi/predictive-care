@@ -13,6 +13,8 @@ Files:
 | Components (import from `components/ui`) | `frontend/components/ui/*.tsx`, barrel `index.ts` |
 | Icons (inline SVG set) | `frontend/components/ui/icons.tsx` |
 | Motion hooks and chart colours | `frontend/components/ui/motion.ts` |
+| Layout primitives | `frontend/components/ui/Layout.tsx` |
+| Reference page (copy its structure) | `frontend/components/ui/examples/ExamplePage.tsx` |
 | Theme cookie and the pre-paint script | `frontend/lib/theme.ts` |
 | Contrast check | `frontend/scripts/check-contrast.mjs` |
 | Tests | `frontend/__tests__/ui/` |
@@ -109,8 +111,15 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `Badge` | Short status or category. `tone` neutral, info, success, warning, danger; each status tone adds its own icon. |
 | `RiskBadge` | `level` low, moderate or high reads "Low risk", "Moderate risk", "High risk" with a distinct icon and colour; anything else reads "Not enough data yet". `value` adds a figure. |
 | `Button` | `variant` primary, secondary (default), danger, ghost; `icon`; `loading` with `loadingText`; `fullWidth`. Defaults to `type="button"`. |
+| `ButtonLink` | A `next/link` drawn as a button, for actions that go to another page. `href`, `variant` (not danger), `icon`, `fullWidth`. Replaces `<a className="btn ...">`. |
 | `Field` | Wraps one control with a visible label, `hint`, `error` and `optional` marker, and wires `id`, `aria-describedby` and `aria-invalid`. |
-| `Input`, `Select` | Styled native input and select, 44 px tall, 16 px text. |
+| `Input`, `Select` | Styled native input and select, 44 px tall, 16 px text. `Input type="file"` styles the picker button too. |
+| `Textarea` | Multi-line text inside a `Field`, three lines by default, resizes vertically. |
+| `Checkbox` | A checkbox with its own `label` and optional `hint`; not inside `Field`. The input is a 44 px target and the label toggles it too. |
+| `Fieldset` | Groups related controls (several checkboxes) under a visible `legend`, optional `hint`. |
+| `Stack`, `Cluster`, `Grid` | Layout without inline styles. `gap` is a spacing step (1 to 12). `Stack` is a column, `Cluster` a wrapping row (`justify` start, between, end), `Grid` equal columns at `min` sm 160, md 240 or lg 320 px, one column on phones. `as` ul or ol for lists. |
+| `FilterBar` | Filters above a list: labelled `Field`s and `Checkbox`es side by side, bottom-aligned, one per row on phones. `label` names the group. |
+| `StatGroup`, `Stat` | Key figures as a definition list. `Stat`: `label`, `value` (shows "-" when null), `detail`, `status` (a `Badge` or `RiskBadge`; never colour the value). |
 | `Tabs` | `label`, `items` (`id`, `label`, `content`), controlled (`value`, `onChange`) or not (`defaultValue`). Arrow keys, Home, End. |
 | `Dialog` | Modal with `title`, `description`, `footer`, `initialFocus`. Traps focus, Escape closes, returns focus, locks page scroll. |
 | `ConfirmDialog` | For destructive actions: `title`, `message`, `confirmLabel` (name the action), `onConfirm`, `onCancel`, `loading`. Opens on Cancel; the backdrop does not close it. |
@@ -121,14 +130,32 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `ThemeToggle` | Light or dark switch (`aria-pressed`). In the nav and on the sign-in page. |
 | `Icon` | `name` from the set in `icons.tsx`, `size`, `label` only when the icon stands alone. |
 | `useChartDrawIn`, `CHART` | Spread `useChartDrawIn()` on a recharts series for a one-time draw-in; `CHART` gives theme-aware colours, ticks and tooltip styles. |
+| `useNewKeys` | `useNewKeys(keys or null while loading, reset)` returns the keys that arrived since the last list, for `DataTable` `isNew` or the `ui-arrive` class. Nothing is new on the first load or right after `reset` (for example the filters as a string) changes. |
+| `useReducedMotion` | True for reduced-motion viewers, for any motion driven from JavaScript. |
 
 The app shell is `components/Nav.tsx` (skip link, sticky header, links from `GET /auth/me`, account, theme
 toggle, and a Menu button under 768 px) plus `PageContainer`. `components/portal/PortalPage.tsx` puts both
 around every role home.
 
-Layout helpers in `ui.css`: `ui-stack` (vertical gap), `ui-cluster` (wrapping row), `ui-dl` (label over value
-grid), `ui-list` (rows with dividers), `ui-text-secondary`, `ui-text-muted`, `ui-text-sm`, `ui-tabular`,
-`ui-capitalize`.
+Layout helpers in `ui.css` (the `Stack`, `Cluster` and `Grid` components use the first three): `ui-stack`
+(vertical gap), `ui-cluster` (wrapping row), `ui-grid` (equal columns), `ui-dl` (label over value grid),
+`ui-list` (rows with dividers), `ui-text-secondary`, `ui-text-muted`, `ui-text-sm`, `ui-tabular`,
+`ui-capitalize`. Motion classes: `ui-anim-enter` (a short fade and rise for content that appears after an action,
+such as an inline form), `ui-arrive` (the one-time highlight of a new item). Both stop for reduced motion.
+
+Icons in the set: check-circle, alert-triangle, alert-octagon, info, help-circle, x, menu, sun, moon,
+chevron-down, spinner, inbox, log-out, search, calendar, clock, plus, check, arrow-left, chevron-right,
+external-link, download, upload, trash, edit, filter, refresh, user, users, mail, bell, flag, file, pill, shield,
+activity, eye.
+
+### Reference page
+
+`components/ui/examples/ExamplePage.tsx` is a complete page built only from these components: `Nav`, then
+`PageContainer` with one `PageHeader` (with a `ButtonLink` action), a `StatGroup`, and a `Card` holding a
+`FilterBar` and a `DataTable` with `RiskBadge` and `Badge` cells. It shows every state: loading (`Skeleton`
+shaped like the content), failed (`Alert`), no matches (the table's empty state), and a destructive action behind
+`ConfirmDialog` with a toast when done. It is not a route. `__tests__/ui/foundation.test.tsx` renders it with
+axe and walks each state. Copy its structure, not its data.
 
 ## Usage rules
 
@@ -207,6 +234,28 @@ Until they are redone, those screens read correctly in both themes through the l
 old classes (`card`, `btn`, `badge-*`, `nav-link`, bare `input` and `select`) are restated on the tokens. Their
 inline font sizes of 11 to 14 px and small buttons remain until each page moves to `components/ui`. Delete the
 bridge once no screen uses it.
+
+## How to convert a page
+
+1. Read the page and its test in `frontend/__tests__/` first. Note every API call, state, role check and
+   redirect; these stay exactly as they are.
+2. Frame: keep `<Nav />` (or `PortalPage`) and put the body in `PageContainer` (`width="narrow"` for forms),
+   with one `PageHeader` holding the page's `h1`, description and actions.
+3. Replace inline `style={{...}}` and the old classes (`card`, `btn`, `badge-*`, `nav-link`, bare `input` and
+   `select`) with components: `Card`, `Button` or `ButtonLink`, `Badge` or `RiskBadge`, `Tabs`, `Field` with
+   `Input`, `Select` or `Textarea`, `Checkbox`, `DataTable`, `Alert`, `Stat`. Use `Stack`, `Cluster`, `Grid` and
+   `FilterBar` for layout. Anything left over goes in a `ui-` class in `ui.css` that uses tokens only: no hex
+   values, pixel font sizes or millisecond durations in the page.
+4. States: `Skeleton` while loading, `Alert` for failures, an `EmptyState` (or the table's) for no data,
+   `ConfirmDialog` before anything destructive, a toast after a successful action.
+5. Status and risk always show words and an icon; text no smaller than 14 px; every target at least 44 px.
+6. Keep behaviour and tests: change no API call, route or permission. Existing tests must pass unchanged;
+   when a selector truly has to change (a role or name the new markup gives differently), change only that and
+   say why in the PR. Add a test for any new interaction.
+7. Check: `npx vitest run`, `node scripts/check-contrast.mjs` (when you add a colour pair), `npx next build`,
+   and a look at 375, 768 and 1280 px in both themes. Once PR #72 (the Playwright audit) is merged, also run
+   `npm run e2e:audit` once and compare the page's row with `docs/ui/baseline-2026-11-29/summary.md`.
+8. Move the route from "Still on inline styles" to "Moved" in the migration status below, in the same PR.
 
 ## Checks
 

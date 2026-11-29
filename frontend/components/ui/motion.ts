@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 // CSS motion is switched off for reduced-motion viewers in app/globals.css. These hooks cover the motion that
 // JavaScript drives (recharts' draw-in), which CSS cannot reach.
@@ -21,6 +21,41 @@ export function useReducedMotion(): boolean {
     return () => mq.removeEventListener?.('change', update);
   }, []);
   return reduced;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+// The keys that were not in the list the last time it changed, for the one-time highlight of rows that just
+// arrived (DataTable `isNew`, or the ui-arrive class on any item). Pass null while the list is still loading:
+// nothing counts as new on the first load. Pass `reset` (a string or number, for example the current filters):
+// when it changes, the next list counts as a first load again, so a new query never lights up every row.
+export function useNewKeys(keys: readonly string[] | null, reset?: unknown): ReadonlySet<string> {
+  const seen = useRef<Set<string> | null>(null);
+  const last = useRef<{ signature: string | null; reset: unknown }>({ signature: null, reset });
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(NONE);
+  const signature = keys ? keys.join('\u0000') : null;
+  useEffect(() => {
+    if (!keys) {
+      seen.current = null;
+      last.current = { signature: null, reset };
+      setFresh(NONE);
+      return;
+    }
+    const resetChanged = last.current.reset !== reset;
+    const listChanged = last.current.signature !== signature;
+    last.current = { signature, reset };
+    if (resetChanged && !listChanged) {
+      // the query changed but its rows have not loaded yet: wait for them
+      seen.current = null;
+      setFresh(NONE);
+      return;
+    }
+    const prev = resetChanged ? null : seen.current;
+    seen.current = new Set(keys);
+    const added = prev ? keys.filter(k => !prev.has(k)) : [];
+    setFresh(added.length ? new Set(added) : NONE);
+  }, [signature, reset]);
+  return fresh;
 }
 
 // The chart length matches --duration-slow (250 ms).

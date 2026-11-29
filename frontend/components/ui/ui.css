@@ -308,6 +308,80 @@ h3.ui-card__title { font-size: var(--font-size-md); }
   color: var(--color-text-secondary);
 }
 
+.ui-textarea { resize: vertical; min-height: calc(3 * var(--line-height-base) * 1em + 2 * var(--space-2)); }
+
+/* a file picker: the browser's own button, restyled to match a secondary button */
+.ui-input[type='file'] { padding: var(--space-1); cursor: pointer; }
+.ui-input[type='file']::file-selector-button {
+  min-height: 34px;
+  margin-right: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font: inherit;
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+/* checkbox: the input itself is the 44 px tap target, with a 24 px box drawn inside it, and the label row beside
+   it toggles too. Colours are the checked pairs: border-strong and accent-solid on surface, on-accent on
+   accent-solid. Forced-colours mode gets the native checkbox back. */
+.ui-check { display: flex; align-items: flex-start; gap: var(--space-1); min-height: var(--tap-target); }
+.ui-check__input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  margin: 0 0 0 -10px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+}
+.ui-check__input::before,
+.ui-check__input::after { content: ''; grid-area: 1 / 1; }
+.ui-check__input::before {
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  transition: background-color var(--duration-fast) var(--ease-standard), border-color var(--duration-fast) var(--ease-standard);
+}
+.ui-check__input::after {
+  width: 18px;
+  height: 18px;
+  background: var(--color-on-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform: scale(0);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.ui-check__input:hover::before { border-color: var(--color-text-muted); }
+.ui-check__input:checked::before { background: var(--color-accent-solid); border-color: var(--color-accent-solid); }
+.ui-check__input:checked::after { transform: none; }
+@media (forced-colors: active) {
+  .ui-check__input { appearance: auto; -webkit-appearance: auto; width: 22px; height: 22px; margin: 11px 0 0; }
+  .ui-check__input::before, .ui-check__input::after { display: none; }
+}
+.ui-check__label { display: flex; flex-direction: column; justify-content: center; min-height: var(--tap-target); padding: var(--space-2) 0; cursor: pointer; }
+.ui-check__hint { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.ui-check__input:disabled, .ui-check__input:disabled + .ui-check__label { cursor: not-allowed; opacity: 0.6; }
+
+.ui-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ui-fieldset__legend { padding: 0; font-weight: var(--font-weight-semibold); color: var(--color-text); }
+.ui-fieldset__legend + .ui-field__hint { margin-top: var(--space-1); }
+.ui-fieldset__body { display: flex; flex-direction: column; margin-top: var(--space-2); }
+.ui-field + .ui-fieldset, .ui-fieldset + .ui-field, .ui-fieldset + .ui-fieldset { margin-top: var(--space-4); }
+
 /* ---- tabs ---- */
 
 .ui-tabs__list {
@@ -570,8 +644,58 @@ h3.ui-card__title { font-size: var(--font-size-md); }
 /* ---- layout and text helpers ---- */
 
 .ui-stack { display: flex; flex-direction: column; gap: var(--space-4); }
-.ui-stack > .ui-card + .ui-card { margin-top: 0; }
+.ui-stack > .ui-card + .ui-card,
+.ui-stack > .ui-field + .ui-field { margin-top: 0; }
 .ui-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ui-cluster--between { justify-content: space-between; }
+.ui-cluster--end { justify-content: flex-end; }
+ul.ui-stack, ol.ui-stack, ul.ui-cluster, ol.ui-cluster, ul.ui-grid, ol.ui-grid { list-style: none; margin: 0; padding: 0; }
+
+/* equal columns, as many as fit; min() keeps one column from overflowing a 375 px phone */
+.ui-grid { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(var(--grid-min), 100%), 1fr)); }
+.ui-grid--sm { --grid-min: 160px; }
+.ui-grid--md { --grid-min: 240px; }
+.ui-grid--lg { --grid-min: 320px; }
+.ui-grid > .ui-card + .ui-card { margin-top: 0; }
+
+/* filters above a list: fields side by side, bottom-aligned so checkboxes line up with selects */
+.ui-filter-bar {
+  display: grid;
+  gap: var(--space-3) var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  align-items: end;
+  margin-bottom: var(--space-4);
+}
+.ui-filter-bar > .ui-field + .ui-field,
+.ui-filter-bar > .ui-field + .ui-check { margin-top: 0; }
+
+/* key figures */
+.ui-stats { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); margin: 0; }
+.ui-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+.ui-stat__label { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-text-secondary); }
+.ui-stat__value {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-bold);
+  line-height: var(--line-height-tight);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+.ui-stat__status { margin: var(--space-1) 0 0; }
+.ui-stat__detail { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.ui-card .ui-stat { box-shadow: none; background: var(--color-surface-sunken); }
+
+/* a link drawn as a button */
+.ui-button-link { text-decoration: none; }
 .ui-text-secondary { color: var(--color-text-secondary); }
 .ui-text-muted { color: var(--color-text-muted); }
 .ui-text-sm { font-size: var(--font-size-sm); }
