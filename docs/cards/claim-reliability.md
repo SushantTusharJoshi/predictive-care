@@ -74,7 +74,18 @@ then without `--dry-run`). Compare the printed table with the staging one below.
 claim_reliability_state`: nothing else depends on it, and the API replays a patient in memory when no saved state
 exists.
 
-Staging run (2026-11-29): see the PR for the table of labels by history depth.
+### Staging run, 2026-11-29
+
+Ran on staging 2026-11-29 inside the staging API service (the branch's two modules sent over `railway ssh`, nothing deployed): 10,000 patients, 11,225,023 dose answers, 315,749 refills, 12,014 ER encounters read; only `claim_reliability_state` written (10,000 rows); no source row changed. History depth = years between a patient's first and last stored event.
+
+| history | Consistent | Mixed | Not consistent | Not enough data | total |
+|---|---:|---:|---:|---:|---:|
+| 1y | 258 | 56 | 0 | 1686 | 2000 |
+| 2y | 869 | 127 | 0 | 4004 | 5000 |
+| 5y | 657 | 75 | 0 | 2268 | 3000 |
+| all | 1784 | 258 | 0 | 7958 | 10000 |
+
+Why most are Not enough data (reasons the API returns, counted on staging): for 6,369 patients the refills on record are for different medicines than the ones they answer about (the synthetic generator draws the two medicine lists independently), so no claim can be checked against supply; 6,031 have 0 checks, 375 have 1 or 2, and 1,513 have enough checks that all point one way but too few recent ones to clear the interval. This is the data, not a cut-off: a patient whose refills match their medicines gets labelled.
 
 ## Limits
 
