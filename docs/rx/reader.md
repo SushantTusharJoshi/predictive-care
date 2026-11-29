@@ -264,6 +264,42 @@ or more). This version adds a review outcome next to the label and keeps every l
   scored with either variant. The weights, the keep margin and the threshold are unchanged, so test accuracy
   (98.7%) and the CI floors are unchanged.
 
+## Year misreads (diagnosis after PR #91)
+
+Every year misread on the validation sets, plus a third validation set made for this: 450 expired forms from chunk
+seeds + 400000 (never used for training or test; the second set has no year misreads, so it cannot show the
+problem). Columns: the wrong digit, the network's probability of the true digit at the column the date re-read
+placed it on, its best probability within 3 columns, the gap to the previous digit's column against the mean
+digit advance (9.7 strip pixels), and how much better the misread string scores than the true string when each
+is placed freely on the row (positive: the decoding prefers the misread). The test rows are listed for the
+diagnosis only; no choice was made on them.
+
+| Set | Form | True date | Read | Digit | P(true) at column | Best P(true) within 3 (offset) | Gap to previous digit | Lead of misread |
+|---|---|---|---|---|---:|---:|---:|---:|
+| validation | `c077_rx_028` | 2025-01-12 | 2026-01-12 | 5 as 6 | 0.056 | 0.056 (0) | 10 | 2.79 |
+| validation | `c081_rx_022` | 2026-09-30 | 2006-09-30 | 2 as 0 | 0.000 | 0.164 (+1) | 7 | -2.87 |
+| expired set | `estress017_rx_016` | 2025-08-31 | 2026-08-31 | 5 as 6 | 0.001 | 0.763 (+1) | 10 | 0.27 |
+| expired set | `estress019_rx_020` | 2025-09-06 | 2026-09-06 | 5 as 6 | 0.212 | 0.763 (+1) | 9 | 1.31 |
+| expired set | `estress023_rx_022` | 2025-07-15 | 2026-07-15 | 5 as 6 | 0.009 | 0.202 (+2) | 8 | 1.75 |
+| expired set | `estress036_rx_025` | 2025-07-31 | 2026-07-31 | 5 as 6 | 0.020 | 0.719 (+1) | 10 | 2.94 |
+| expired set | `estress050_rx_015` | 2025-04-13 | 2026-04-13 | 5 as 6 | 0.068 | 0.394 (+2) | 9 | 1.93 |
+| expired set | `estress088_rx_002` | 2025-04-04 | 2026-04-04 | 5 as 6 | 0.614 | 0.692 (+1) | 9 | -0.27 |
+| expired set | `estress096_rx_029` | 2025-03-11 | 2026-03-11 | 5 as 6 | 0.082 | 0.960 (+1) | 8 | 2.42 |
+| expired set | `estress131_rx_028` | 2025-05-06 | 2026-05-06 | 5 as 6 | 0.286 | 0.597 (-1) | 7 | 0.61 |
+| test | `c087_rx_005` | 2025-05-15 | 2026-05-15 | 5 as 6 | 0.012 | 0.487 (-1) | 10 | 0.56 |
+| test | `c088_rx_002` | 2025-02-20 | 2026-02-20 | 5 as 6 | 0.060 | 0.825 (-1) | 7 | 2.06 |
+| test | `c088_rx_006` | 2026-10-04 | 2020-10-04 | 6 as 0 | 0.003 | 0.008 (+1) | 10 | 4.23 |
+| test | `c099_rx_005` | 2026-10-31 | 2006-10-31 | 2 as 0 | 0.000 | 0.005 (-1) | 8 | 1.81 |
+| test | `c099_rx_024` | 2025-08-29 | 2026-08-29 | 5 as 6 | 0.004 | 0.883 (+2) | 10 | 3.74 |
+
+Read: every expired form called `valid` is the last year digit, a 5 read as 6. At the column where the date is
+placed the network gives the 5 little probability (under 0.1 on 9 of the 11), and the misread string wins the free
+placement too (lead above 0 on 10 of 11), so this is the network, not the placement: it says 6 where a 5 is
+written. A 5 usually does show one or two columns away (best 0.4 to 0.96 on 8 of 11), the trace of a glyph whose
+left part the network takes for a 6. The expired set reads 8 of 450 forms (1.8%) with a 2026 year. In training,
+nine forms in ten carry a date from the last 60 days, so "2026" is far more common than "2025"; the fix tried is
+in the training data (next section).
+
 ## Training (`train_reader.py`)
 
 - Images: the 2100-image train split of B1's 3000-image set plus 2910 more from generator chunks seeded past the
