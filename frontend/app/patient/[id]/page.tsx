@@ -10,6 +10,7 @@ import {
 } from '../../../components/clinical/PatientSections';
 import { formatTime } from '../../../components/clinical/format';
 import '../../../components/clinical/clinical.css';
+import { RoleGate } from '../../../components/RoleDenied';
 import { api, isForbidden } from '../../../lib/api';
 import { can, homeFor, type Me } from '../../../lib/roles';
 import { loadMe } from '../../../lib/session';
@@ -27,7 +28,7 @@ function useLazy(path: string) {
   return { state, load, retry: () => load(true) };
 }
 
-export default function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
+function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [mounted, setMounted] = useState(false);
   const [patient, setPatient] = useState<any>(null);
@@ -156,4 +157,9 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
       </PageContainer>
     </div>
   );
+}
+
+// Staff only, by ROUTE_ACCESS in lib/roles.ts: other roles get the shared denied state before anything loads.
+export default function GuardedPage(props: { params: Promise<{ id: string }> }) {
+  return <RoleGate route="/patient/[id]"><PatientDetailPage {...props} /></RoleGate>;
 }

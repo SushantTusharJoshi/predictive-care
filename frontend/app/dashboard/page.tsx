@@ -8,8 +8,9 @@ import {
 import { formatTime, num, sentence, targetLabel } from '../../components/clinical/format';
 import '../../components/clinical/clinical.css';
 import { api } from '../../lib/api';
+import { RoleGate } from '../../components/RoleDenied';
 
-export default function DashboardPage() {
+function DashboardPage() {
   const [mounted, setMounted] = useState(false);
   const [stats, setStats] = useState<any>(null);
   const [failed, setFailed] = useState(false);
@@ -87,4 +88,9 @@ export default function DashboardPage() {
       </PageContainer>
     </div>
   );
+}
+
+// Who may open this page is set in ROUTE_ACCESS (lib/roles.ts): other roles get the shared denied state first.
+export default function GuardedPage() {
+  return <RoleGate route="/dashboard"><DashboardPage /></RoleGate>;
 }

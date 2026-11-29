@@ -2,6 +2,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../components/Nav';
+import { DeniedPage } from '../../components/RoleDenied';
 import { Hidden } from '../../components/admin/Deidentified';
 import {
   Alert, Badge, Button, Card, Cluster, DataTable, Field, PageContainer, PageHeader, Skeleton, Stack, Textarea,
@@ -76,6 +77,7 @@ export default function OversightPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [message, setMessage] = useState('');
+  const [denied, setDenied] = useState(false);
   const router = useRouter();
 
   const load = async () => {
@@ -87,13 +89,14 @@ export default function OversightPage() {
   useEffect(() => {
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
-    if (getRole() !== 'admin') { router.push('/dashboard'); return; }
+    if (getRole() !== 'admin') { setDenied(true); return; }
     load();
   }, []);
 
   const flagged = (msg: string) => { setMessage(msg); load(); };
 
   if (!mounted) return null;
+  if (denied) return <DeniedPage />;
   const d = data;
   // a demo admin may look but not flag: the action is left out, not shown disabled
   const canFlag = !!d?.can_flag;

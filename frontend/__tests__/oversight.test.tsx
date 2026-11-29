@@ -77,11 +77,14 @@ describe('oversight page', () => {
     });
   });
 
-  it('does not load oversight for other roles', async () => {
+  it('does not load oversight for other roles, and shows the denied state instead', async () => {
     signIn('physician');
     const fetchMock = mockApi();
     render(<OversightPage />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Not available for your role' })).toBeTruthy();
     await new Promise(r => setTimeout(r, 20));
-    expect(fetchMock).not.toHaveBeenCalled();
+    // only the account (GET /auth/me, shared with the nav) is read, to list the pages the role can use
+    const paths = fetchMock.mock.calls.map(([input]) => new URL(String(input)).pathname);
+    expect(paths.filter(p => p !== '/auth/me')).toEqual([]);
   });
 });

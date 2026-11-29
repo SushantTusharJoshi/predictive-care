@@ -2,6 +2,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../components/Nav';
+import { DeniedPage } from '../../components/RoleDenied';
 import {
   Alert, Badge, Button, CHART, Card, Cluster, DataTable, EmptyState, Field, FilterBar, PageContainer, PageHeader, Select,
   Skeleton, Stack, Stat, StatGroup, Tabs, useChartDrawIn, type Column,
@@ -49,12 +50,13 @@ export default function AdminPage() {
   const [metrics, setMetrics] = useState<any>(null);
   const [biasData, setBiasData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [denied, setDenied] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
-    if (getRole() !== 'admin') { router.push('/dashboard'); return; }
+    if (getRole() !== 'admin') { setDenied(true); return; }
     // /admin?tab=audit opens the audit log directly (linked from the admin home and the nav)
     setView(readView(window.location.search));
     const onPop = () => setView(readView(window.location.search));
@@ -100,6 +102,7 @@ export default function AdminPage() {
   };
 
   if (!mounted) return null;
+  if (denied) return <DeniedPage />;
 
   const panel = (content: ReactNode) => (loading
     ? <Stack gap={6}><Skeleton label="Loading..." height={120} /><Skeleton lines={4} height={44} /></Stack>

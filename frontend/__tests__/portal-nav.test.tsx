@@ -14,7 +14,7 @@ const EXPECTED: Record<string, string[]> = {
   physician: ['My patients', 'Patient search', 'Alerts', 'Approvals', 'Prescriptions'],
   pharmacist: ['Pharmacy', 'Prescriptions'],
   coordinator: ['Scheduling', 'Approvals'],
-  admin: ['Overview', 'Approvals', 'Oversight', 'Audit log', 'Models'],
+  admin: ['Overview', 'Oversight', 'Audit log', 'Models'],
 };
 
 const HOMES: Record<string, string> = {

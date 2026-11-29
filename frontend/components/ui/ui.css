@@ -653,9 +653,61 @@ h3.ui-card__title { font-size: var(--font-size-md); }
   padding-top: var(--space-3);
   border-top: 1px solid var(--color-border);
 }
-.ui-nav__name { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.ui-nav__name { color: var(--color-text-secondary); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+/* the role indicator: who is signed in and in which role, visible at every width */
+.ui-nav__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  min-height: 2.125rem; /* the badge row plus its padding, kept while the role is not known yet */
+  padding-bottom: var(--space-2);
+  min-width: 0;
+}
 
-@media (min-width: 768px) {
+/* persistent note on every page of the de-identified role (admin): <html data-deidentified> shows it */
+.ui-deid-banner { display: none; }
+:root[data-deidentified] .ui-deid-banner { display: block; }
+.ui-deid-banner {
+  background: var(--color-info-subtle);
+  color: var(--color-text);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+}
+.ui-deid-banner__inner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  max-width: calc(var(--container-max) + 2 * var(--container-gutter));
+  margin: 0 auto;
+  padding: var(--space-2) var(--container-gutter);
+}
+.ui-deid-banner__inner .ui-icon { color: var(--color-info-on-subtle); margin-top: 0; }
+.ui-deid-banner__title { font-weight: var(--font-weight-semibold); color: var(--color-info-on-subtle); }
+
+/* ---- denied state (a role opens a page it cannot use) ---- */
+
+.ui-denied__links { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-border); }
+.ui-denied__links li { border-bottom: 1px solid var(--color-border); }
+.ui-denied__link,
+.ui-denied__primary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--tap-target);
+  padding: var(--space-2) 0;
+  color: var(--color-accent);
+  font-weight: var(--font-weight-medium);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ui-denied__primary { font-weight: var(--font-weight-semibold); }
+
+/* the full bar from 1024 px; below that the links fold into the menu, so the header keeps one height
+   whatever the role's links (a wrapping row of links made the header grow when GET /auth/me answered) */
+@media (min-width: 1024px) {
   .ui-nav { display: flex; align-items: center; gap: var(--space-6); min-height: 64px; }
   .ui-nav__bar { flex: 0 0 auto; }
   .ui-nav__menu-button { display: none; }
@@ -671,6 +723,8 @@ h3.ui-card__title { font-size: var(--font-size-md); }
   }
   .ui-nav__links { flex-direction: row; flex-wrap: wrap; }
   .ui-nav__user { margin: 0; padding: 0; border: 0; flex-wrap: nowrap; }
+  .ui-nav__who { flex: 0 1 auto; flex-wrap: nowrap; min-height: 0; padding: 0 var(--space-4) 0 0; border-right: 1px solid var(--color-border); }
+  .ui-nav__who:empty { display: none; }
 }
 
 /* ---- auth pages (sign in) ---- */

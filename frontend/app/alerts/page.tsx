@@ -3,6 +3,7 @@ import { useState, useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Nav from '../../components/Nav';
+import { DeniedPage } from '../../components/RoleDenied';
 import {
   Alert, Button, ButtonLink, Card, DataTable, Field, FilterBar, PageContainer, PageHeader, RiskBadge, Select,
   Skeleton, Stack, type Column,
@@ -31,7 +32,7 @@ const MODEL_TEXT: Record<string, string> = {
 };
 const HIDDEN = 'Hidden';
 // the roles the nav links here (lib/roles.ts: view_alerts and view_clinical, not de-identified); any other role is
-// sent to its home before the patient list is fetched, until the shared "not available for your role" state lands
+// shown the shared "not available for your role" state before the patient list is fetched
 const ALERT_ROLES = ['physician', 'nurse'];
 
 export default function AlertsPage() {
@@ -40,13 +41,14 @@ export default function AlertsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'high' | 'moderate'>('all');
+  const [denied, setDenied] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     document.title = 'Risk alerts - PredictiveCare';
     setMounted(true);
     if (!localStorage.getItem('token')) { router.push('/'); return; }
-    if (!ALERT_ROLES.includes(getRole())) { router.push('/portal'); return; }
+    if (!ALERT_ROLES.includes(getRole())) { setDenied(true); return; }
     fetchAlerts();
   }, []);
 
@@ -99,6 +101,7 @@ export default function AlertsPage() {
   };
 
   if (!mounted) return null;
+  if (denied) return <DeniedPage />;
 
   const filtered = filter === 'all' ? alerts : alerts.filter(a => a.risk_level === filter);
   const high = alerts.filter(a => a.risk_level === 'high').length;
