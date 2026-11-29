@@ -66,6 +66,26 @@ describe('prescription check page', () => {
     expect(screen.getByTestId('rx-reasons').textContent).toContain('low confidence');
   });
 
+  it('shows a confident answer as the result, and a re-read one as needing a pharmacist with what to check', async () => {
+    mockFetch(200, { ...RESULT, needs_review: false, review_reasons: [], rereads: [] });
+    render(<RxClassify />);
+    choose(png());
+    fireEvent.click(screen.getByRole('button', { name: 'Classify' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Result' })).toBeTruthy());
+    expect(screen.queryByText("Needs a pharmacist's review")).toBeNull();
+
+    mockFetch(200, { ...RESULT, label: 'valid', reasons: ['all checks passed'], needs_review: true, rereads: ['date'],
+      review_reasons: ['The date was read two different ways (first read as "01/1-/2026"). Check the date written on the prescription.'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Classify' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Suggested result, not yet confirmed' })).toBeTruthy());
+    expect(screen.getByTestId('rx-label').textContent).toBe('Valid');
+    expect(screen.getByRole('status').textContent).toContain("Needs a pharmacist's review");
+    expect(screen.getByRole('status').textContent).toContain('Check the date written on the prescription');
+    const dateRow = screen.getByRole('cell', { name: 'Date written' }).closest('tr')!;
+    expect(dateRow.getAttribute('data-flagged')).toBe('true');
+    expect(dateRow.textContent).toContain('Re-read: check this');
+  });
+
   it('refuses other file types and files over 5 MB without calling the API', () => {
     const fetchMock = mockFetch(200, RESULT);
     render(<RxClassify />);

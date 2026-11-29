@@ -564,6 +564,8 @@ h3.ui-card__title { font-size: var(--font-size-md); }
 .ui-table tbody tr:last-child th { border-bottom: 0; }
 .ui-table tbody tr:nth-child(even) th { background: var(--color-surface-sunken); }
 .ui-table tbody tr.ui-arrive th { animation: ui-arrive var(--duration-highlight) var(--ease-standard) 1; }
+/* a row that needs the reader's attention (an oversight flag): a bar on its first cell, the text stays neutral */
+.ui-table tbody tr[data-flagged='true'] > :first-child { box-shadow: inset 4px 0 0 var(--color-warning); }
 
 /* ---- app shell: nav ---- */
 
@@ -782,3 +784,43 @@ ul.ui-stack, ol.ui-stack, ul.ui-cluster, ol.ui-cluster, ul.ui-grid, ol.ui-grid {
   .ui-login__demo-group { flex-direction: row; align-items: center; gap: var(--space-3); }
   .ui-login__demo-role { flex: 0 0 120px; text-align: right; }
 }
+
+/* ---- work queues: approvals, alerts, prescription check ---- */
+
+/* a link inside a table cell: a full-height tap target, underlined so it reads as a link without colour */
+.ui-cell-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ui-nowrap { white-space: nowrap; }
+.ui-flag-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  max-width: 32ch;
+}
+.ui-row-actions { flex-wrap: nowrap; }
+/* the inline reject or modify form under a row's buttons */
+.ui-decision {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 260px;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  white-space: normal;
+}
+.ui-decision__title { margin: 0; font-weight: var(--font-weight-semibold); }
+.ui-rx-subheading { margin: 0 0 var(--space-2); font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); }
+.ui-rx-checks { margin: 0; padding-left: var(--space-6); list-style: disc; }
+.ui-rx-checks li + li { margin-top: var(--space-2); }
+.ui-alert__text .ui-rx-checks { margin-top: var(--space-2); }

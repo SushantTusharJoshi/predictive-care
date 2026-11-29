@@ -69,8 +69,9 @@ def test_pharmacist_and_physician_classify_and_the_audit_has_no_image(client, fa
     assert audit.await_count == 1
     args, kwargs = audit.await_args.args, audit.await_args.kwargs
     assert args[2:4] == ("classify_prescription", "prescriptions/classify")
+    assert body["needs_review"] is False and body["review_reasons"] == [] and body["rereads"] == []
     assert kwargs["details"] == {"outcome": "allowed", "label": "valid", "confidence": 0.93, "abstained": False,
-                                 "provider": "local", "fallback": None, "bytes": len(data), "format": "png"}
+                                 "needs_review": False, "provider": "local", "fallback": None, "bytes": len(data), "format": "png"}
     # neither the image nor the fields read from it reach the audit row
     assert "metformin" not in repr(audit.await_args) and "\\x89PNG" not in repr(audit.await_args)
 

@@ -108,7 +108,7 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `PageContainer` | The page's `<main id="main">`, centred with responsive gutters. `width="narrow"` for forms. |
 | `PageHeader` | The one `h1` of a page. `title`, `description`, `actions`. |
 | `Card` | A surface. With `title` it is a `<section>` named by an `h2` (`titleAs="h3"` when nested). `description`, `actions`, `padding="lg"`. |
-| `DataTable` | Records. `caption` (required, `captionHidden` to hide it visually), `columns` (`key`, `header`, `render`, `numeric`, `rowHeader` for the cell that names the row), `rows`, `rowKey`, `emptyTitle`, `isNew` (one-time highlight). Sticky header inside a `maxHeight` box (default `min(70vh, 640px)`, `null` to let it grow), zebra rows, right-aligned tabular numbers, sideways scroll on phones. |
+| `DataTable` | Records. `caption` (required, `captionHidden` to hide it visually), `columns` (`key`, `header`, `render`, `numeric`, `rowHeader` for the cell that names the row), `rows`, `rowKey`, `emptyTitle`, `isNew` (one-time highlight), `rowData` (data attributes on a row's `tr`; `data-flagged="true"` draws a warning bar on its first cell). Sticky header inside a `maxHeight` box (default `min(70vh, 640px)`, `null` to let it grow), zebra rows, right-aligned tabular numbers, sideways scroll on phones. |
 | `Badge` | Short status or category. `tone` neutral, info, success, warning, danger; each status tone adds its own icon. |
 | `RiskBadge` | `level` low, moderate or high reads "Low risk", "Moderate risk", "High risk" with a distinct icon and colour; anything else reads "Not enough data yet". `value` adds a figure. |
 | `Button` | `variant` primary, secondary (default), danger, ghost; `icon`; `loading` with `loadingText`; `fullWidth`. Defaults to `type="button"`. |
@@ -207,6 +207,8 @@ pharmacist home (`components/portal/PharmacyHome.tsx`, route `/portal/pharmacy`)
 are moved too: `/portal` (redirect), `/portal/care-team` (`components/portal/CareTeamHome.tsx`), `/dashboard`,
 `/dashboard/patients` and `/patient/[id]`, with their shared pieces in `components/clinical/` (`IdentityStrip`,
 the patient record sections, display helpers and `clinical.css`).
+The work queues `/approvals` and `/alerts` and the prescription check `/prescriptions` (`RxClassify.tsx`) are moved
+as well.
 
 Still on inline styles, to be redone:
 
@@ -214,14 +216,11 @@ Still on inline styles, to be redone:
 | --- | --- |
 | `/admin` | `app/admin/page.tsx` |
 | `/admin/invites` | `app/admin/invites/page.tsx`, `StaffInvites.tsx` |
-| `/alerts` | `app/alerts/page.tsx` |
-| `/approvals` | `app/approvals/page.tsx` |
 | `/invite/accept` | `app/invite/accept/page.tsx`, `AcceptForm.tsx` |
 | `/notifications` | `app/notifications/page.tsx` |
 | `/notifications/unsubscribe` | `app/notifications/unsubscribe/page.tsx`, `UnsubscribeForm.tsx` |
 | `/oversight` | `app/oversight/page.tsx` |
 | `/portal/admin` | body in `components/portal/AdminHome.tsx` (frame done) |
-| `/prescriptions` | `app/prescriptions/page.tsx`, `RxClassify.tsx` |
 | `/reset-password` | `app/reset-password/page.tsx` |
 | `/reset-password/confirm` | `app/reset-password/confirm/page.tsx`, `ConfirmForm.tsx` |
 | `/signup` | `app/signup/page.tsx`, `shared.tsx` |

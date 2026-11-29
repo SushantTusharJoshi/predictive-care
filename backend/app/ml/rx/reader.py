@@ -264,6 +264,10 @@ class Reading:
     fields: dict
     field_confidence: dict
     angle: float
+    # fields the rules use whose value came from a constrained re-read rather than the first (peak) read:
+    # "date" when the date re-read disagreed with the first read, "dose" and "strength" when a re-read replaced them
+    rereads: tuple[str, ...] = ()
+    first_date: str | None = None   # the date row's first read (after clean_date), kept when the re-read differs
 
     @property
     def form_found(self) -> bool:
@@ -413,6 +417,14 @@ def place(probs, classes: list[str], adv, lo: int, hi: int, slots: list[tuple[st
             [classes[int(choice[i][q])] for i, q in enumerate(pos)])
 
 
+def _strength_digits(peaks) -> str | None:
+    """The digits the peak picker read between the drug name and "mg", or None when there is no such span."""
+    span = _strength_span(peaks)
+    if span is None:
+        return None
+    return "".join(ch for _, ch, _ in peaks[span[0] + 1:span[1]] if ch.isdigit())
+
+
 def clean_strength(peaks, probs, classes: list[str], adv, drug: str | None) -> tuple[str | None, float | None]:
     """The drug row with its strength checked against the drug's tablet strengths, and the strength's confidence.
 
@@ -436,7 +448,7 @@ def clean_strength(peaks, probs, classes: list[str], adv, drug: str | None) -> t
     i, j = span
     chars = [ch for _, ch, _ in peaks]
     inside = peaks[i + 1:j]
-    digits = "".join(ch for _, ch, _ in inside if ch.isdigit())
+    digits = _strength_digits(peaks)
     valid = [str(s) for s in TABLET_STRENGTHS_MG[drug]]
     if digits in valid:
         conf = min((p for _, ch, p in inside if ch.isdigit()), default=None)
@@ -729,7 +741,7 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
     """Read every value row of a form image (PIL image, path or bytes) and parse the fields."""
     model = model or default_model()
     ink, angle = normalized_ink(image)
-    rows, raw = {}, {}
+    rows, raw, rereads, first_date = {}, {}, [], None
     for row in ROWS:
         strip, scale = row_strip(ink, row)
         probs = model.predict_proba(windows(strip))
@@ -746,6 +758,9 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
         probs, adv, peaks = raw["date"]
         iso, date_conf = reread_date(peaks, probs, model.classes, adv, REFERENCE_DATE, read=texts["date"])
         if iso is not None:
+            if iso != texts["date"]:
+                rereads.append("date")
+                first_date = texts["date"]
             # the re-read replaces the peak read, so its digits are what the row's confidence covers
             texts["date"] = iso
             rows["date"]["confidence"] = date_conf
@@ -755,6 +770,7 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
         if sig_text is not None:
             texts["sig"] = sig_text
             rows["sig"]["confidence"] = min(rows["sig"]["confidence"], dose_conf)
+            rereads.append("dose")
     if CLEAN_SIG:
         texts["sig"] = clean_sig(texts["sig"])
     if CLEAN_ALLERGIES:
@@ -770,14 +786,21 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
             texts["sig"] = clean_sig(sig_text) if CLEAN_SIG else sig_text
             rows["sig"]["confidence"] = min(rows["sig"]["confidence"], dose_conf)
             fields = parse_fields(compose(texts))
+            if "dose" not in rereads:
+                rereads.append("dose")
     if CLEAN_STRENGTH:
+        from app.ml.rx.rules import TABLET_STRENGTHS_MG
+
         probs, adv, peaks = raw["drug"]
         drug_text, strength_conf = clean_strength(peaks, probs, model.classes, adv, fields.get("drug_name"))
         if drug_text is not None:
+            if _strength_digits(peaks) not in [str(v) for v in TABLET_STRENGTHS_MG.get(fields.get("drug_name"), ())]:
+                rereads.append("strength")   # off the catalogue as read, so the strength came from the re-read
             texts["drug"] = drug_text
             # the row's confidence covers the digits the strength was finally read from
             rows["drug"]["confidence"] = min(rows["drug"]["confidence"], strength_conf)
             fields = parse_fields(compose(texts))
     composed = compose(texts)
     field_conf = {f: rows[r]["confidence"] for f, r in FIELD_ROWS.items()}
-    return Reading(rows=rows, text=composed, fields=fields, field_confidence=field_conf, angle=angle)
+    return Reading(rows=rows, text=composed, fields=fields, field_confidence=field_conf, angle=angle,
+                   rereads=tuple(rereads), first_date=first_date)

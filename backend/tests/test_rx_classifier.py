@@ -67,6 +67,33 @@ def test_low_confidence_abstains_to_needs_clarification_with_the_reason():
     assert conf == pytest.approx(0.2)
 
 
+def test_a_confident_first_read_needs_no_review():
+    assert C.review_outcome(0.99, 0.55, ()) == []
+
+
+def test_review_names_what_to_check_for_each_cause():
+    low = C.review_outcome(0.3, 0.55, ())
+    assert len(low) == 1 and "not sure enough" in low[0] and "30%" in low[0]
+    date = C.review_outcome(0.99, 0.55, ("date",), first_date="01/1-/2026", date="2026-01-12")
+    assert len(date) == 1 and '"01/1-/2026"' in date[0] and "2026-01-12" in date[0] and "Check the date" in date[0]
+    both = C.review_outcome(0.99, 0.55, ("dose", "strength"))
+    assert [r.split(".")[0] for r in both] == ["The tablet count was read a second time because the first read did "
+                                               "not fit the quantity dispensed", "The strength was read a second "
+                                               "time against the drug's usual strengths"]
+
+
+def test_local_classifier_marks_a_reread_result_for_review(monkeypatch):
+    from app.ml.rx import reader as R
+
+    reading = R.Reading(rows={}, text="", fields=dict(VALID_FIELDS), field_confidence={}, angle=0.0,
+                        rereads=("date",), first_date="2056-10-20")
+    monkeypatch.setattr(R, "read_image", lambda image, model=None: reading)
+    monkeypatch.setattr(R.Reading, "confidence", property(lambda self: 0.9))
+    result = LocalRxClassifier(model=object(), calibration=IDENTITY).classify(b"png")
+    assert result.label == "valid" and not result.abstained
+    assert result.needs_review and result.rereads == ["date"] and "2056-10-20" in result.review_reasons[0]
+
+
 def test_calibration_maps_raw_confidence_and_round_trips(tmp_path):
     cal = Calibration((0.2, 0.6, 0.9), (0.1, 0.5, 0.95), 0.4, {"fitted_on": "validation"})
     assert cal(0.0) == pytest.approx(0.1) and cal(1.0) == pytest.approx(0.95)
