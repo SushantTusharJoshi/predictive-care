@@ -75,12 +75,23 @@ jobs:
       - name: Pull the production settings and environment variables
         if: env.VERCEL_TOKEN != ''
         working-directory: frontend
-        run: vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
+        run: |
+          vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
+          # NEXT_PUBLIC_API_BASE is a sensitive variable on Vercel, so the pull writes a placeholder instead of its
+          # value, and .env.production.local outranks the committed frontend/.env.production. Drop the pulled line
+          # so the build uses the committed public API address.
+          sed -i '/^NEXT_PUBLIC_API_BASE=/d' .vercel/.env.production.local
 
       - name: Build
         if: env.VERCEL_TOKEN != ''
         working-directory: frontend
-        run: vercel build --prod --token "$VERCEL_TOKEN"
+        run: |
+          vercel build --prod --token "$VERCEL_TOKEN"
+          # the build must call the API named in .env.production, or the site cannot reach it
+          api_host=$(sed -n 's#^NEXT_PUBLIC_API_BASE=https://\([^/]*\).*#\1#p' .env.production)
+          if [ -z "$api_host" ] || ! grep -rqF "$api_host" .vercel/output/static/_next; then
+            echo "::error::the build does not contain the API address from frontend/.env.production"; exit 1
+          fi
 
       - name: Deploy the prebuilt output
         if: env.VERCEL_TOKEN != ''
