@@ -57,9 +57,11 @@ class HipaaAuditMiddleware(BaseHTTPMiddleware):
         duration_ms = round((time.time() - start) * 1000, 1)
 
         if is_phi:
+            # The route template, never the raw path: that holds patient ids, MRNs and medication names
+            route = getattr(request.scope.get("route"), "path", None) or unmatched_resource(path)
             logger.info(
                 "PHI_ACCESS path=%s method=%s status=%d ip=%s ua=%s duration_ms=%s",
-                path, request.method, response.status_code, client_ip, user_agent, duration_ms,
+                route, request.method, response.status_code, client_ip, user_agent, duration_ms,
             )
 
         # Add security headers

@@ -9,4 +9,6 @@ COPY app/ml/rx/requirements.txt requirements-rx.txt
 RUN pip install --no-cache-dir -r requirements-rx.txt
 COPY . .
 EXPOSE 8000
-CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
+# --no-access-log: uvicorn's access line holds the raw path and query (patient ids, search text, tokens);
+# app/middleware/hipaa.py logs patient-data requests by route template instead
+CMD uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-access-log

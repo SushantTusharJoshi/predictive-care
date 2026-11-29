@@ -28,7 +28,7 @@ from app.services.notifications import (
     notify_timezone,
     signer_from_env,
 )
-from app.services.rate_limit import READ, SENSITIVE, WRITE, ip_key, limiter
+from app.services.rate_limit import READ, SENSITIVE, WRITE, client_ip, ip_key, limiter
 
 logger = logging.getLogger(__name__)
 
@@ -132,6 +132,6 @@ async def unsubscribe(body: UnsubscribeBody, request: Request,
     await service.preferences.update(patient_id, **changes)
     await _audit({"username": "unsubscribe-link", "role": ""}, "unsubscribe_notifications",
                  "notifications/unsubscribe", patient_id=patient_id, details={"kind": kind},
-                 ip=request.client.host if request.client else "")
+                 ip=client_ip(request))
     label = {"appointment": "visit reminder", "dose": "dose reminder"}.get(kind, "reminder")
     return {"status": "unsubscribed", "kind": kind, "message": f"You will not get {label} emails any more."}

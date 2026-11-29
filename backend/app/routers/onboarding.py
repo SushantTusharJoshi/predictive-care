@@ -14,6 +14,7 @@ an account, and /verify and /complete answer the same for an unknown, used or ex
 Each body carries a request_id (the verification id) so it can be matched to the audit row.
 """
 import asyncio
+import logging
 import os
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -30,8 +31,10 @@ from app.services.onboarding import (
     SignupProfile,
     normalize_email,
 )
-from app.services.rate_limit import SENSITIVE, ip_key, limiter
+from app.services.rate_limit import SENSITIVE, client_ip, ip_key, limiter
 from app.services.signup_profile import validate_profile
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 
@@ -100,6 +103,20 @@ class CompleteBody(BaseModel):
         return v
 
 
+async def _audit(action: str, result: OnboardingResult, request: Request) -> None:
+    """One audit row per step. result.audit() holds the email_ref pseudonym, never the address or the token.
+    The created account is the actor of its own complete row (shown as "patient <MRN>" in the audit view)."""
+    from app.data.database_pg import log_audit
+
+    try:
+        created = result.ok and result.username and result.patient_id
+        await log_audit(result.username if created else "anonymous", "patient" if created else "", action,
+                        "onboarding", patient_id=result.patient_id if created else None,
+                        details=result.audit(), ip=client_ip(request))
+    except Exception as exc:
+        logger.warning("onboarding audit write failed error=%s", type(exc).__name__)
+
+
 def _invalid(result: OnboardingResult) -> JSONResponse:
     return JSONResponse(status_code=400, content={"status": "invalid_or_expired", "message": INVALID_MESSAGE,
                                                   "request_id": result.verification_id})
@@ -108,12 +125,13 @@ def _invalid(result: OnboardingResult) -> JSONResponse:
 @router.post("/start", status_code=202)
 @limiter.limit(SENSITIVE, key_func=ip_key)
 async def start(body: StartBody, request: Request, service: OnboardingService = Depends(get_onboarding_service)):
-    ip = request.client.host if request.client else ""
+    ip = client_ip(request)
     try:
         result = await service.start_signup(body.email, ip=ip)
     except RateLimited:
         return JSONResponse(status_code=429, content={"status": "rate_limited",
                                                       "message": "Too many requests. Try again later."})
+    await _audit("onboarding_start", result, request)
     if result.status == "send_failed":
         return JSONResponse(status_code=503, content={"status": "unavailable",
                                                       "message": "Email could not be sent right now. Try again later.",
@@ -129,6 +147,7 @@ async def start(body: StartBody, request: Request, service: OnboardingService = 
 async def verify(request: Request, token: str = Query(min_length=20, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
                  service: OnboardingService = Depends(get_onboarding_service)):
     result = await service.verify(token)
+    await _audit("onboarding_verify", result, request)
     if not result.ok:
         return _invalid(result)
     return {"status": "verified", "message": "Email verified. Finish sign-up to open your portal.",
@@ -148,6 +167,7 @@ async def complete(request: Request, body: CompleteBody, service: OnboardingServ
     result = await service.complete_signup(body.token, SignupProfile(
         first_name=clean.first_name, last_name=clean.last_name, date_of_birth=clean.date_of_birth,
         phone=clean.phone, visit_type=clean.visit_type, visit_date=clean.visit_date, password_hash=password_hash))
+    await _audit("onboarding_complete", result, request)
     if not result.ok:
         return _invalid(result)
     # username: what to sign in with (the verified email), so the page can sign the patient straight in.
