@@ -86,9 +86,6 @@ export default function CareTeamHome({ me }: { me: Me }) {
 
   return (
     <Stack gap={6}>
-      {/* Slot for agent 6: the "Care team confirmations" panel (a physician confirms or declines a care team
-          copied onto a new staff member) goes here, above the patient list. */}
-      <CareTeamConfirmations me={me} />
       <Cluster>
         <ButtonLink href="/approvals" variant="primary">Open the Approvals queue</ButtonLink>
         {can(me, 'view_clinical') && <ButtonLink href="/dashboard/patients" icon="search">Search my patients</ButtonLink>}
@@ -110,6 +107,9 @@ export default function CareTeamHome({ me }: { me: Me }) {
             rowKey={p => p.patient_id || p.mrn} columns={columns} emptyTitle="" maxHeight={null} />
         )}
       </Section>
+      {/* "Care team confirmations" (security L-9). Below the list on purpose: it appears only after its request
+          answers and is usually empty, so above the list it pushed the page down on load (layout shift 0.28). */}
+      <CareTeamConfirmations me={me} />
     </Stack>
   );
 }

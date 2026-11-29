@@ -83,7 +83,8 @@ export function RoleGate({ route, children }: { route: string; children: ReactNo
   const [state, setState] = useState<'loading' | 'allowed' | 'denied'>('loading');
 
   useEffect(() => {
-    if (!localStorage.getItem('token')) { setState('allowed'); return; }
+    // Signed out: straight to sign-in, before the page asks the API for anything (owner decision, 2026-11-29)
+    if (!localStorage.getItem('token')) { window.location.replace('/'); return; }
     loadMe()
       .then(me => setState(canOpen(me, route) ? 'allowed' : 'denied'))
       .catch(() => setState('allowed'));

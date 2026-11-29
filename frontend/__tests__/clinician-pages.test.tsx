@@ -24,6 +24,8 @@ const list = (rows: unknown[]) => ({ patients: rows, total: rows.length, page: 1
 
 beforeEach(() => {
   resetMe();
+  // the list page sends signed-out visitors to sign-in, so these tests run signed in
+  localStorage.setItem('token', 'test-token');
   window.history.replaceState(null, '', '/');
 });
 afterEach(() => resetMe());
@@ -31,10 +33,11 @@ afterEach(() => resetMe());
 describe('patients list', () => {
   it('reads filters, sort and page from the URL and writes them back, but never the search text', async () => {
     window.history.replaceState(null, '', '/dashboard/patients?group=poor&sort=age&dir=desc&page=2');
-    const fetchMock = stubFetch({ '/patients': { ...list([ROW]), page: 2, total_pages: 3 } });
+    const fetchMock = stubFetch({ '/auth/me': meFor('physician'), '/patients': { ...list([ROW]), page: 2, total_pages: 3 } });
     render(<PatientsPage />);
     await screen.findByRole('rowheader', { name: 'Ava Bennett' });
-    const first = new URL(String(fetchMock.mock.calls[0][0]));
+    // the first /patients request (the role gate asks /auth/me before it)
+    const first = new URL(String(fetchMock.mock.calls.find(c => String(c[0]).includes('/patients'))![0]));
     expect(first.searchParams.get('archetype')).toBe('poor');
     expect(first.searchParams.get('sort_by')).toBe('age');
     expect(first.searchParams.get('sort_dir')).toBe('desc');
@@ -47,10 +50,11 @@ describe('patients list', () => {
 
   it('ignores values in the URL that the API does not accept', async () => {
     window.history.replaceState(null, '', '/dashboard/patients?sort=ssn&dir=sideways&page=-4&group=x');
-    const fetchMock = stubFetch({ '/patients': list([ROW]) });
+    const fetchMock = stubFetch({ '/auth/me': meFor('physician'), '/patients': list([ROW]) });
     render(<PatientsPage />);
     await screen.findByRole('rowheader', { name: 'Ava Bennett' });
-    const first = new URL(String(fetchMock.mock.calls[0][0]));
+    // the first /patients request (the role gate asks /auth/me before it)
+    const first = new URL(String(fetchMock.mock.calls.find(c => String(c[0]).includes('/patients'))![0]));
     expect(first.searchParams.get('sort_by')).toBe('last_name');
     expect(first.searchParams.get('sort_dir')).toBe('asc');
     expect(first.searchParams.get('page')).toBe('1');
@@ -198,5 +202,20 @@ describe('dashboard', () => {
     expect(await screen.findByText('61.4 years')).toBeTruthy();
     expect(screen.getByRole('cell', { name: '75.0%' })).toBeTruthy();
     expect(calls(fetchMock as any).filter(c => c.path === '/stats')).toHaveLength(2);
+  });
+});
+
+describe('patients list, signed out', () => {
+  it('sends a signed-out visitor to sign-in before asking the API for anything', async () => {
+    localStorage.clear();
+    const replace = vi.fn();
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    Object.defineProperty(window, 'location', { value: { ...window.location, replace }, writable: true });
+    const { default: PatientsPage } = await import('../app/dashboard/patients/page');
+    render(<PatientsPage />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
