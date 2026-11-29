@@ -137,7 +137,7 @@ ROUTES = [
     ("GET", "/schedule/pending", None, {"admin", "physician", "nurse", "coordinator"}),
     ("POST", "/schedule/00000000-0000-0000-0000-000000000009/action", {"action": "approved"},
      {"physician", "nurse"}),
-    ("GET", "/stats", None, STAFF),
+    ("GET", "/stats", None, {"physician", "nurse", "admin"}),
     ("GET", "/audit", None, {"admin"}),
     ("GET", "/pharmacy/inventory", None, {"pharmacist"}),
 ]

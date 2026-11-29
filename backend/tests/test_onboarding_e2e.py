@@ -56,7 +56,7 @@ def _sign_up(c, email=EMAIL, password=PASSWORD):
     link = r.json()["verification_link"]
     assert link.startswith("https://predictive-care.vercel.app/signup/verify?token=")
     token = link.split("token=", 1)[1]
-    assert c.get("/onboarding/verify", params={"token": token}).json()["status"] == "verified"
+    assert c.post("/onboarding/verify", json={"token": token}).json()["status"] == "verified"
     return c.post("/onboarding/complete", json={"token": token, "password": password})
 
 
@@ -105,7 +105,7 @@ def test_duplicate_email_gets_the_generic_response(flow):
     assert set(first.json()) == set(again.json()) and first.json()["message"] == again.json()["message"]
     # the decoy link carries a token that was never stored
     decoy = again.json()["verification_link"].split("token=", 1)[1]
-    assert c.get("/onboarding/verify", params={"token": decoy}).status_code == 400
+    assert c.post("/onboarding/verify", json={"token": decoy}).status_code == 400
     assert list(accounts.by_email) == [NORMAL]
 
 

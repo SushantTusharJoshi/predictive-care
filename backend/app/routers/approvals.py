@@ -12,8 +12,9 @@ Who sees what:
 - coordinator: name, MRN, visit and window, status, reason category and booking. No prediction type, risk
   score, band or reason text. Cannot decide; books approved or modified visits through
   POST /schedule/{rec_id}/visit-date (app/routers/portal.py), which the queue shows.
-- admin: never decides and never reads the queue. Oversight rows carry the MRN only and the reason
-  category, never the clinician's text (app.services.oversight.admin_row).
+- admin: never decides. May read GET /schedule/pending de-identified (MRN and risk only, for oversight),
+  never the approvals queue. Oversight rows carry the MRN only and the reason category, never the
+  clinician's text (app.services.oversight.admin_row).
 
 Every action writes one audit row (_audit); refused calls are written by the audit middleware in main.py.
 Audit details hold the verb and category only, never the reason text.

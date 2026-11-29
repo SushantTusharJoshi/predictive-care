@@ -162,7 +162,7 @@ def test_sign_up_steps_are_audited(client, monkeypatch):
     try:
         assert client.post("/onboarding/start", json={"email": email}).status_code == 202
         token = token_from(parts["sender"].sent[-1])
-        assert client.get("/onboarding/verify", params={"token": token}).status_code == 200
+        assert client.post("/onboarding/verify", json={"token": token}).status_code == 200
         done = client.post("/onboarding/complete", json={"token": token, "password": PASSWORD})
     finally:
         routes.set_onboarding_service(None)
@@ -308,7 +308,6 @@ def test_validation_errors_on_credential_routes_do_not_echo_the_input(client, mo
     try:
         responses = [
             client.post("/onboarding/complete", json={"token": token, "password": short}),
-            client.get("/onboarding/verify", params={"token": "secret-tok"}),
             client.post("/onboarding/verify", json={"token": "secret-tok"}),
             client.post("/auth/password-reset/confirm", json={"token": token, "new_password": "p" * 300}),
         ]
@@ -320,7 +319,7 @@ def test_validation_errors_on_credential_routes_do_not_echo_the_input(client, mo
         assert all("loc" in e and "input" not in e and "ctx" not in e for e in r.json()["detail"])
 
 
-# --- L-6: the sign-up token can travel in a POST body ---
+# --- L-6: the sign-up token travels only in a POST body ---
 
 def test_verify_takes_the_token_in_a_post_body(client, monkeypatch):
     from app.routers import onboarding as routes
@@ -337,6 +336,8 @@ def test_verify_takes_the_token_in_a_post_body(client, monkeypatch):
         routes.set_onboarding_service(None)
     assert verified.status_code == 200 and verified.json()["status"] == "verified"
     assert done.status_code == 200, done.text
+    # the older GET form is gone, so the token never has to travel in a request URL
+    assert client.get("/onboarding/verify", params={"token": token}).status_code == 405
 
 
 # --- L-7: failed logins are also counted per username, whatever the address ---
