@@ -145,6 +145,8 @@ class InviteResult:
     email_ref: str | None = None
     role: str | None = None
     care_team_count: int | None = None
+    # create only: the invite copies another staff member's care team (same_team_as) on top of its MRNs
+    same_team: bool | None = None
     provider: str | None = None
     # Console provider only, so the demo admin can copy the link. Kept out of repr and audit().
     invite_link: str | None = field(default=None, repr=False)
@@ -235,7 +237,7 @@ class StaffInviteService:
         token = secrets.token_urlsafe(32)
         invite_id = str(uuid.uuid4())
         common = {"invite_id": invite_id, "email_ref": ref, "role": role, "care_team_count": len(mrns),
-                  "provider": self.sender.name}
+                  "same_team": peer is not None, "provider": self.sender.name}
         if await self.directory.account_exists(address) or await self.store.has_pending(address, now):
             # Same public shape as a real send: nothing stored, nothing mailed. The console demo
             # gets a link whose token was never stored, so it fails at accept.

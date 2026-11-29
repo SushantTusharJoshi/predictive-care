@@ -37,6 +37,8 @@ EMAIL = "New.Nurse@Clinic.example"
 NORMAL = EMAIL.lower()
 PASSWORD = "a-long-staff-password"
 ACCEPT_URL = "https://predictive-care.vercel.app/invite/accept"
+# A configured (AUTH_USERS) admin: only a real admin sends invites; the demo admin may only list them
+ADMIN = "it.admin"
 
 
 class Clock:
@@ -145,6 +147,8 @@ def world(client, monkeypatch):
     service = StaffInviteService(store=store, directory=directory, sender=sender, accept_url=ACCEPT_URL, clock=clock)
     routes.set_staff_invite_service(service)
     auth.set_staff_lookup(directory.lookup_login)
+    monkeypatch.setitem(auth.USERS, ADMIN, {"password": auth.pwd_ctx.hash(ADMIN), "role": "admin",
+                                            "name": "IT Admin", "demo": False})
     audit = AsyncMock()
     monkeypatch.setattr(_db_mod, "log_audit", audit)
     monkeypatch.setattr("app.main.log_audit", audit)
@@ -165,7 +169,7 @@ def _token(client, username):
 
 
 def _invite(w, email=EMAIL, role="nurse", **extra):
-    r = w["c"].post("/staff/invites", headers=auth_header(_token(w["c"], "admin")),
+    r = w["c"].post("/staff/invites", headers=auth_header(_token(w["c"], ADMIN)),
                     json={"email": email, "role": role, **extra})
     return r
 
@@ -198,7 +202,8 @@ def test_invite_staff_is_admin_only_and_view_only_for_restricted_demo(world, mon
     assert auth.roles_with("invite_staff") == ["admin"]
     assert "invite_staff" in auth.DEMO_DENIED
     monkeypatch.setattr(auth.settings, "demo_full_role", "physician")
-    assert _invite(world).status_code == 403
+    demo_admin = auth_header(_token(world["c"], "admin"))
+    assert world["c"].post("/staff/invites", headers=demo_admin, json={"email": EMAIL, "role": "nurse"}).status_code == 403
 
 
 @pytest.mark.parametrize("role", ["admin", "patient", "machine", ""])
@@ -267,7 +272,7 @@ def test_list_masks_the_email_and_shows_status_and_mrns_only(world):
 def test_revoke_then_accept_fails(world):
     r = _invite(world)
     token, invite_id = _link_token(r), r.json()["invite_id"]
-    admin = auth_header(_token(world["c"], "admin"))
+    admin = auth_header(_token(world["c"], ADMIN))
     assert world["c"].post(f"/staff/invites/{invite_id}/revoke", headers=admin).json()["status"] == "revoked"
     assert world["c"].post(f"/staff/invites/{invite_id}/revoke", headers=admin).status_code == 404
     assert world["c"].post("/staff/invites/not-a-uuid/revoke", headers=admin).status_code == 404
@@ -316,7 +321,7 @@ def test_accepted_account_logs_in_with_exactly_the_invited_role_and_its_care_tea
     token = _link_token(_invite(world, role="coordinator", care_team_mrns=["PC-0000103"], same_team_as="nurse"))
     assert _accept(c, token).status_code == 200
     stored = world["dir"].accounts[NORMAL]
-    assert stored["password_hash"].startswith("$2") and stored["invited_by"] == "admin"
+    assert stored["password_hash"].startswith("$2") and stored["invited_by"] == ADMIN
     assert world["dir"].team[NORMAL] == {P1, P3}
 
     login = c.post("/auth/login", json={"username": EMAIL, "password": PASSWORD})
@@ -399,7 +404,7 @@ def test_no_token_or_password_in_logs_audit_or_responses(world, caplog):
         assert token not in blob and PASSWORD not in blob
     assert NORMAL not in logs
     # The admin's rows carry an email_ref, never the invitee address (the new login's own rows use its username).
-    admin_rows = json.dumps([c.kwargs for c in world["audit"].await_args_list if c.args[0] == "admin"], default=str)
+    admin_rows = json.dumps([c.kwargs for c in world["audit"].await_args_list if c.args[0] == ADMIN], default=str)
     assert NORMAL not in admin_rows
     actions = [c.args[2] for c in world["audit"].await_args_list]
     assert "invite_staff" in actions and "accept_staff_invite" in actions and "list_staff_invites" in actions

@@ -276,9 +276,19 @@ class BrevoApiEmailSender:
         raise EmailSendError(f"brevo send failed: {last}") from None
 
 
-def sender_from_env(env: Mapping[str, str] | None = None) -> EmailSender:
-    """Build the sender EMAIL_PROVIDER names. Missing settings are reported by name only."""
+def sender_from_env(env: Mapping[str, str] | None = None, environment: str | None = None) -> EmailSender:
+    """Build the sender EMAIL_PROVIDER names. Missing settings are reported by name only.
+
+    Unset means console, except in production: the console sender hands the verification link to whoever asked,
+    so production needs EMAIL_PROVIDER set, and console only when named on purpose.
+    """
     env = os.environ if env is None else env
+    if environment is None:
+        from app.config import get_settings
+        environment = get_settings().environment
+    if not (env.get("EMAIL_PROVIDER") or "").strip() and environment == "production":
+        raise EmailConfigError("EMAIL_PROVIDER is not set in production; set it to brevo, smtp or ses "
+                               "(console only on purpose: it returns the link to the caller)")
     provider = (env.get("EMAIL_PROVIDER") or "console").strip().lower()
     if provider == "console":
         return ConsoleEmailSender()

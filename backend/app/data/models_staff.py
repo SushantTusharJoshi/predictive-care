@@ -4,7 +4,8 @@
                     revoked_at are set by conditional updates, so an invite is used or revoked once.
     staff_accounts  username (the invited email, lowercased), role (physician, nurse, pharmacist or
                     coordinator, CHECK constrained), bcrypt password_hash (the shared CryptContext in
-                    app.services.auth), created_at, invited_by (the admin username)
+                    app.services.auth), created_at, invited_by (the admin username), token_version (a
+                    password reset increments it; a token with an older version is refused)
 
 Defined on the shared Base, so importing this module before init_db() makes create_all create both tables
 (app.routers.staff_invites imports it, and main.py imports that router).
@@ -15,7 +16,7 @@ import logging
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, CheckConstraint, Column, DateTime, Index, String, func, or_, select, update
+from sqlalchemy import JSON, CheckConstraint, Column, DateTime, Index, Integer, String, func, or_, select, update
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.exc import IntegrityError
 
@@ -52,6 +53,7 @@ class StaffAccount(Base):
     password_hash = Column(String(255), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     invited_by = Column(String(100))
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
 
     __table_args__ = (CheckConstraint(_ROLE_CHECK, name="ck_staff_accounts_role"),)
 
@@ -204,8 +206,10 @@ class SqlStaffCredentials:
         if (username or "").lower() in {u.lower() for u in USERS}:
             return False
         async with get_session() as session:
+            # a new token version: every token issued before the reset is refused from now on
             res = await session.execute(update(StaffAccount).where(StaffAccount.username == username)
-                                        .values(password_hash=password_hash))
+                                        .values(password_hash=password_hash,
+                                                token_version=StaffAccount.token_version + 1))
             return (res.rowcount or 0) > 0
 
 
@@ -221,11 +225,12 @@ def lookup_staff_login(username: str) -> dict | None:
         from app.data.database_pg import get_sync_session_factory
 
         with get_sync_session_factory()() as session:
-            row = session.execute(select(StaffAccount.role, StaffAccount.password_hash)
+            row = session.execute(select(StaffAccount.role, StaffAccount.password_hash, StaffAccount.token_version)
                                   .where(StaffAccount.username == address)).first()
     except Exception as exc:  # a login must fail closed, never 500
         logger.warning("staff login lookup failed error=%s", type(exc).__name__)
         return None
     if row is None:
         return None
-    return {"username": address, "role": row[0], "password_hash": row[1], "name": str(row[0]).capitalize()}
+    return {"username": address, "role": row[0], "password_hash": row[1], "name": str(row[0]).capitalize(),
+            "token_version": row[2] or 0}

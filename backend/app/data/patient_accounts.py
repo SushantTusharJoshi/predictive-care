@@ -7,9 +7,10 @@ Credential model (sign-up accounts):
 Demo patient logins (patient1..3) stay in the in-memory user table with password = username; their
 patient_accounts rows have no password_hash, so this lookup never authenticates them.
 
-ensure_schema() runs at startup and is idempotent: it adds password_hash and a unique index on
-patient_id to a patient_accounts table that was created before either existed, and patients.source
-(default 'synthetic') and patients.phone to an older patients table.
+ensure_schema() runs at startup and is idempotent: it adds password_hash, token_version and a unique index on
+patient_id to a patient_accounts table that was created before them (and token_version to staff_accounts),
+patients.source (default 'synthetic') and patients.phone to an older patients table, and the trigger that keeps
+one login name from being both a staff and a patient account (ensure_login_name_guard).
 
 create_signup_patient() is the only writer of sign-up patients: one new patients row with source 'signup'
 and only the entered fields, the next MRN, the seeded care team (assign_care_teams.team_for), the optional
@@ -34,6 +35,9 @@ SCHEMA_SQL = (
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS source VARCHAR(20) NOT NULL DEFAULT 'synthetic'",
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS phone VARCHAR(20)",
     "ALTER TABLE patient_accounts ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255)",
+    # a password reset increments it; tokens with an older version are refused (app.services.auth)
+    "ALTER TABLE patient_accounts ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE IF EXISTS staff_accounts ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0",
     "CREATE UNIQUE INDEX IF NOT EXISTS uq_patient_accounts_patient_id ON patient_accounts (patient_id)",
     # reset rows hold a qualified account id ("staff:" or "patient:" plus a username of up to 254)
     "ALTER TABLE IF EXISTS password_resets ALTER COLUMN username TYPE VARCHAR(300)",
@@ -44,6 +48,63 @@ def ensure_schema(conn) -> None:
     """Sync connection (run_sync). Safe to run on every start."""
     for statement in SCHEMA_SQL:
         conn.execute(text(statement))
+    ensure_login_name_guard(conn)
+
+
+# One login name is a staff account or a patient account, never both. Each table is unique on its own; this trigger
+# covers the pair. It takes a transaction-scoped advisory lock on the lowercased name, so a second insert of the same
+# name into either table waits for the first to commit or roll back, then sees its row and fails with a unique
+# violation, which the stores already map to AccountExists and EmailAlreadyLinked. The two-key lock form is a key
+# space of its own, apart from the one-key lock in app.data.assign_mrn.
+LOGIN_NAME_LOCK_CLASS = 2026112901
+LOGIN_NAME_FUNCTION = f"""
+CREATE OR REPLACE FUNCTION pc_one_login_name() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    names text[] := ARRAY[lower(NEW.username)];
+    n text;
+BEGIN
+    IF TG_TABLE_NAME = 'patient_accounts' THEN
+        IF NEW.email IS NOT NULL THEN
+            names := names || lower(NEW.email);
+        END IF;
+    END IF;
+    names := ARRAY(SELECT DISTINCT x FROM unnest(names) AS x ORDER BY x);
+    FOREACH n IN ARRAY names LOOP
+        PERFORM pg_advisory_xact_lock({LOGIN_NAME_LOCK_CLASS}, hashtext(n));
+    END LOOP;
+    IF TG_TABLE_NAME = 'staff_accounts' THEN
+        IF EXISTS (SELECT 1 FROM patient_accounts WHERE username = ANY(names) OR email = ANY(names)) THEN
+            RAISE EXCEPTION 'login name is already a patient account' USING ERRCODE = 'unique_violation';
+        END IF;
+    ELSIF EXISTS (SELECT 1 FROM staff_accounts WHERE username = ANY(names)) THEN
+        RAISE EXCEPTION 'login name is already a staff account' USING ERRCODE = 'unique_violation';
+    END IF;
+    RETURN NEW;
+END
+$$
+"""
+LOGIN_NAME_TABLES = ("staff_accounts", "patient_accounts")
+
+
+def ensure_login_name_guard(conn) -> list[str]:
+    """Sync connection (run_sync). The trigger on both tables, created only when both exist and only where it is
+    missing. Returns the tables it added the trigger to."""
+    present = [t for t in LOGIN_NAME_TABLES if conn.execute(text("SELECT to_regclass(:t)"), {"t": t}).scalar()]
+    if len(present) != len(LOGIN_NAME_TABLES):
+        return []
+    # two API workers starting at once must not replace the function at the same moment
+    conn.execute(text("SELECT pg_advisory_xact_lock(:c, 0)"), {"c": LOGIN_NAME_LOCK_CLASS})
+    conn.execute(text(LOGIN_NAME_FUNCTION))
+    added = []
+    for table in LOGIN_NAME_TABLES:
+        exists = conn.execute(text(
+            "SELECT 1 FROM pg_trigger WHERE tgname = 'pc_one_login_name' AND tgrelid = to_regclass(:t)"),
+            {"t": table}).first()
+        if not exists:
+            conn.execute(text(f"CREATE TRIGGER pc_one_login_name BEFORE INSERT ON {table} "
+                              "FOR EACH ROW EXECUTE FUNCTION pc_one_login_name()"))
+            added.append(table)
+    return added
 
 
 def _static_usernames() -> set[str]:
@@ -161,9 +222,10 @@ class SqlPatientAccounts:
         from app.data.database_pg import get_session
 
         async with get_session() as session:
+            # a new token version: every token issued before the reset is refused from now on
             res = await session.execute(update(PatientAccount).where(
                 PatientAccount.username == username, PatientAccount.password_hash.is_not(None)
-            ).values(password_hash=password_hash))
+            ).values(password_hash=password_hash, token_version=PatientAccount.token_version + 1))
             return (res.rowcount or 0) > 0
 
 
@@ -179,14 +241,14 @@ def lookup_login(username: str) -> dict | None:
         from app.data.database_pg import get_sync_session_factory
 
         with get_sync_session_factory()() as session:
-            row = session.execute(select(PatientAccount.password_hash).where(
+            row = session.execute(select(PatientAccount.password_hash, PatientAccount.token_version).where(
                 PatientAccount.username == address, PatientAccount.password_hash.is_not(None))).first()
     except Exception as exc:  # a login must fail closed, never 500
         logger.warning("patient login lookup failed error=%s", type(exc).__name__)
         return None
     if row is None:
         return None
-    return {"username": address, "password_hash": row[0], "name": "Patient"}
+    return {"username": address, "password_hash": row[0], "name": "Patient", "token_version": row[1] or 0}
 
 
 def wire_onboarding() -> bool:

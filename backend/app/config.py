@@ -1,7 +1,7 @@
 """Centralized configuration via environment variables."""
 from functools import lru_cache
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, PrivateAttr, model_validator
 from pydantic_settings import BaseSettings
 
 
@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     frontend_url: str = "http://localhost:3000"
     environment: str = "development"
+    # Railway sets RAILWAY_ENVIRONMENT_NAME on every deploy. When ENVIRONMENT is not declared, a Railway "production"
+    # environment counts as production, so the production guards hold even if ENVIRONMENT was forgotten.
+    railway_environment_name: str = ""
     # Demo accounts (password = username). Unset means on everywhere except production.
     demo_logins: bool | None = None
     # Demo accounts act with their full role on the synthetic demo; true makes them view-only for actions.
@@ -57,6 +60,20 @@ class Settings(BaseSettings):
     # minute; past it they are counted in one aggregated row. See app/data/audit_store.py.
     audit_refusal_budget_per_minute: int = Field(30, ge=1)
     session_timeout_minutes: int = 30
+
+    _environment_declared: bool = PrivateAttr(default=False)
+
+    @model_validator(mode="after")
+    def _production_on_railway(self):
+        self._environment_declared = "environment" in self.model_fields_set
+        if not self._environment_declared and self.railway_environment_name.strip().lower() == "production":
+            self.environment = "production"
+        return self
+
+    @property
+    def environment_declared(self) -> bool:
+        """ENVIRONMENT was set (variable or .env); otherwise environment is a default or inferred from Railway."""
+        return self._environment_declared
 
 
 @lru_cache

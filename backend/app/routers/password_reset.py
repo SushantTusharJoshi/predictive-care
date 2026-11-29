@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import app.data.models_notifications  # noqa: F401  (creates password_resets at init_db)
-from app.services.email_sender import sender_from_env
+from app.services.email_sender import EmailConfigError, sender_from_env
 from app.services.password_reset import CredentialStore, PasswordResetService, ResetResult
 from app.services.rate_limit import SENSITIVE, client_ip, ip_key, limiter
 
@@ -65,7 +65,11 @@ def build_default_service(credentials: CredentialStore) -> PasswordResetService:
 def current_service() -> PasswordResetService | None:
     global _service
     if _service is None and _credentials is not None:
-        _service = build_default_service(_credentials)
+        try:
+            _service = build_default_service(_credentials)
+        except EmailConfigError as exc:
+            # a bad or missing EMAIL_PROVIDER: reset is off (request still answers 202, confirm 503)
+            logger.error("Password reset disabled: %s", exc)
     return _service
 
 

@@ -1,8 +1,8 @@
 """Staff invitation routes.
 
-    POST /staff/invites              admin (invite_staff): email, role, optional care-team MRNs / same_team_as
-    GET  /staff/invites              admin: masked email, role, status, MRNs
-    POST /staff/invites/{id}/revoke  admin: a pending invite only
+    POST /staff/invites              real admin (invite_staff): email, role, optional care-team MRNs / same_team_as
+    GET  /staff/invites              admin, the demo admin included: masked email, role, status, MRNs
+    POST /staff/invites/{id}/revoke  real admin: a pending invite only
     POST /staff/invites/accept       public: token and password; creates the staff login with the invited role
 
 The service is built on first use (Postgres stores, sender from EMAIL_PROVIDER, link base from
@@ -12,6 +12,10 @@ Responses and audit rows never carry the token, the password or the full invitee
 response is the same for a new address and one that already has an account or a pending invite, and
 /accept answers one generic 400 for an unknown, used, revoked or expired token. With EMAIL_PROVIDER=console
 (the demo) the create response carries invite_link so the admin can copy it from the screen.
+
+A real admin is a configured login from AUTH_USERS with the admin role, or an invited staff account whose stored
+role is admin (none today: admin is not invitable). A demo session may open the invite screen but gets the same
+403 as any other refused role on create and revoke, so the public demo cannot create real logins or send mail.
 """
 import asyncio
 import logging
@@ -72,6 +76,20 @@ def get_staff_invite_service() -> StaffInviteService:
 
 
 admin_only = require_role(roles_with("invite_staff"), permission="invite_staff")
+FORBIDDEN = "Your role is not authorized for this action"
+
+
+async def _require_real_admin(user: dict, service: StaffInviteService) -> None:
+    """403 unless the caller is a real admin: not a demo login, and admin in AUTH_USERS or in staff_accounts."""
+    from app.services.auth import USERS
+
+    name = user["username"]
+    if name in USERS:
+        real = not USERS[name].get("demo") and USERS[name]["role"] == "admin"
+    else:
+        real = await service.directory.staff_role(name) == "admin"
+    if not real:
+        raise HTTPException(status_code=403, detail=FORBIDDEN)
 
 
 class InviteBody(BaseModel):
@@ -116,6 +134,7 @@ def password_problem(password: str) -> str | None:
 @limiter.limit(SENSITIVE)
 async def create_invite(request: Request, body: InviteBody, user: dict = Depends(admin_only),
                         service: StaffInviteService = Depends(get_staff_invite_service)):
+    await _require_real_admin(user, service)
     try:
         result = await service.create_invite(user["username"], body.email, body.role, body.care_team_mrns,
                                              body.same_team_as)
@@ -173,6 +192,7 @@ async def accept_invite(body: AcceptBody, request: Request,
 @limiter.limit(WRITE)
 async def revoke_invite(request: Request, invite_id: str, user: dict = Depends(admin_only),
                         service: StaffInviteService = Depends(get_staff_invite_service)):
+    await _require_real_admin(user, service)
     result = await service.revoke(invite_id)
     if not result.ok:
         return JSONResponse(status_code=404, content={"status": "not_pending",
