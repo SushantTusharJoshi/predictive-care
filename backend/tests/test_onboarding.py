@@ -258,7 +258,7 @@ def test_routes_full_flow(api):
     r = c.post("/onboarding/start", json={"email": EMAIL})
     assert r.status_code == 202 and r.json()["status"] == "accepted"
     token = r.json()["verification_link"].split("token=", 1)[1]
-    r = c.get("/onboarding/verify", params={"token": token})
+    r = c.post("/onboarding/verify", json={"token": token})
     assert r.status_code == 200 and r.json()["status"] == "verified"
     r = c.post("/onboarding/complete", json={"token": token, "password": PASSWORD, "first_name": "  Jordan  ",
                                              "last_name": "O'Neil-Smith"})
@@ -288,14 +288,14 @@ def test_start_answer_is_the_same_for_linked_and_new_emails(api):
     assert set(taken.json()) == set(new.json())
     assert taken.json()["message"] == new.json()["message"]
     decoy = taken.json()["verification_link"].split("token=", 1)[1]
-    assert c.get("/onboarding/verify", params={"token": decoy}).status_code == 400
+    assert c.post("/onboarding/verify", json={"token": decoy}).status_code == 400
 
 
 def test_bad_tokens_get_one_generic_answer(api):
     c, _ = api
-    unknown = c.get("/onboarding/verify", params={"token": "A" * 43})
+    unknown = c.post("/onboarding/verify", json={"token": "A" * 43})
     assert unknown.status_code == 400 and unknown.json()["status"] == "invalid_or_expired"
-    assert c.get("/onboarding/verify", params={"token": "bad token!"}).status_code == 422
+    assert c.post("/onboarding/verify", json={"token": "bad token!"}).status_code == 422
     r = c.post("/onboarding/complete", json={"token": "A" * 43, "password": PASSWORD})
     assert r.status_code == 400 and r.json()["status"] == "invalid_or_expired"
 

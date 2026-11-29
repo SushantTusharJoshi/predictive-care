@@ -42,7 +42,7 @@ ROUTES = [
     (400, "POST", "/notifications/unsubscribe", 20, None, {"token": "not-a-real-token"}),
     # onboarding.py
     (202, "POST", "/onboarding/start", 5, None, {"email": "new.patient@example.com"}),
-    (400, "GET", "/onboarding/verify?token=" + "a" * 32, 5, None, None),
+    (400, "POST", "/onboarding/verify", 5, None, {"token": "a" * 32}),
     (400, "POST", "/onboarding/complete", 5, None, {"token": "a" * 32, "password": "long enough password"}),
     # password_reset.py
     (202, "POST", "/auth/password-reset/request", 5, None, {"email": "someone@example.com"}),

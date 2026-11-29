@@ -115,7 +115,7 @@ def api():
 def _verified_token(c):
     r = c.post("/onboarding/start", json={"email": "new.person@example.org"})
     token = r.json()["verification_link"].split("token=", 1)[1]
-    assert c.get("/onboarding/verify", params={"token": token}).status_code == 200
+    assert c.post("/onboarding/verify", json={"token": token}).status_code == 200
     return token
 
 

@@ -1,7 +1,7 @@
 """Onboarding routes: POST /onboarding/start, POST /onboarding/verify, POST /onboarding/complete.
 
 POST /onboarding/verify takes the token in the body, so it stays out of proxy and platform request logs.
-GET /onboarding/verify?token= still answers the same until the /signup/verify page moves to the POST.
+There is no GET form: the token never travels in a request URL.
 
 main.py includes the router; app.data.patient_accounts.wire_onboarding() sets the service at startup
 (Postgres store, SqlPatientAccounts, sender from EMAIL_PROVIDER). Until then every route answers 503.
@@ -20,7 +20,7 @@ import asyncio
 import logging
 import os
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -156,14 +156,6 @@ class VerifyBody(BaseModel):
 @limiter.limit(SENSITIVE, key_func=ip_key)
 async def verify(body: VerifyBody, request: Request, service: OnboardingService = Depends(get_onboarding_service)):
     return await _verify(body.token, request, service)
-
-
-@router.get("/verify")
-@limiter.limit(SENSITIVE, key_func=ip_key)
-async def verify_by_query(request: Request, token: str = Query(**TOKEN_RULES),
-                          service: OnboardingService = Depends(get_onboarding_service)):
-    """The older form, token in the query string. Kept until the /signup/verify page sends the POST."""
-    return await _verify(token, request, service)
 
 
 async def _verify(token: str, request: Request, service: OnboardingService):
