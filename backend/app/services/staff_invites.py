@@ -9,7 +9,12 @@
 
 Roles: physician, nurse, pharmacist, coordinator. Admin and patient accounts can never be invited.
 Care team: patient MRNs (the admin is de-identified, so MRNs are the only patient reference it uses) and/or
-"same team as" an existing staff username, whose care_team rows are copied on accept.
+"same team as" an existing staff username. The MRNs become care_team rows on accept. The copied team does not:
+its patients are held in care_team_requests until a physician on that patient's care team confirms (then the
+care_team row is added) or declines (security review L-9). The new account sees none of them before that.
+
+    pending_requests(physician)          held patients on this physician's care team, grouped by invite
+    decide(physician, invite_id, ok)     confirm or decline those rows, once; never rows for the caller itself
 
 An address that already has an account (staff, patient or a configured login), or a pending invite, gets the
 same response as a new one: nothing is stored and nothing is mailed. Unknown, used, revoked and expired
@@ -118,9 +123,44 @@ class StaffDirectory(Protocol):
         ...
     async def patient_id_for_mrn(self, mrn: str) -> str | None: ...
     async def create_account(self, username: str, role: str, password_hash: str, invited_by: str,
-                             patient_ids: list[str]) -> None:
-        """Insert staff_accounts and the care_team rows in one transaction. Raise AccountExists on a duplicate."""
+                             patient_ids: list[str], held: HeldTeam | None = None) -> None:
+        """Insert staff_accounts, the care_team rows and the held (copied-team) rows in one transaction.
+
+        Raise AccountExists on a duplicate."""
         ...
+    async def requests_for_physician(self, physician: str) -> list[TeamRequest]:
+        """Undecided held rows whose patient is on this physician's care team, one TeamRequest per invite."""
+        ...
+    async def decide_requests(self, invite_id: str, physician: str, decision: str, at: datetime) -> list[str]:
+        """Mark the undecided rows of this invite whose patient is on the physician's care team (never rows held
+        for the physician itself) as decided, and for "confirmed" add the care_team rows, in one transaction.
+        Returns the patient_ids decided by this call (empty when there were none)."""
+        ...
+    async def request_counts(self, invite_ids: list[str]) -> dict[str, dict[str, int]]:
+        """Per invite: how many held rows are pending, confirmed and declined. Counts only, no patient."""
+        ...
+
+
+@dataclass
+class HeldTeam:
+    """Patients copied from another staff member's team, held until a physician on their team confirms."""
+    invite_id: str
+    source: str
+    patient_ids: list[str]
+
+
+@dataclass
+class TeamRequest:
+    invite_id: str
+    staff_username: str
+    staff_role: str
+    source_username: str
+    invited_by: str
+    created_at: datetime
+    mrns: list[str]
+
+
+DECISION_CONFIRMED, DECISION_DECLINED = "confirmed", "declined"
 
 
 class AccountExists(Exception):
@@ -145,6 +185,8 @@ class InviteResult:
     email_ref: str | None = None
     role: str | None = None
     care_team_count: int | None = None
+    # accept only: patients of the copied team held until a physician on their team confirms (L-9)
+    pending_count: int | None = None
     # create only: the invite copies another staff member's care team (same_team_as) on top of its MRNs
     same_team: bool | None = None
     provider: str | None = None
@@ -263,11 +305,16 @@ class StaffInviteService:
 
     async def list_invites(self, limit: int = 100) -> list[dict]:
         now = self.clock()
+        records = await self.store.list_recent(limit)
+        copied = [r.id for r in records if r.same_team_as and r.accepted_at is not None]
+        counts = await self.directory.request_counts(copied) if copied else {}
         return [{"id": r.id, "email_masked": mask_email(r.email), "role": r.role, "status": r.status(now),
                  "care_team_mrns": list(r.care_team_mrns), "same_team_as": r.same_team_as,
                  "invited_by": r.invited_by, "created_at": r.created_at.isoformat(),
-                 "expires_at": r.expires_at.isoformat()}
-                for r in await self.store.list_recent(limit)]
+                 "expires_at": r.expires_at.isoformat(),
+                 # L-9: how many copied-team patients wait for, or got, a physician's decision
+                 "team_confirmation": counts.get(r.id)}
+                for r in records]
 
     async def revoke(self, invite_id: str) -> InviteResult:
         try:
@@ -303,12 +350,40 @@ class StaffInviteService:
             if not await self.store.mark_accepted(record.id, now):
                 return InviteResult(False, "invalid_or_expired", **common)
             patient_ids = {pid for m in record.care_team_mrns if (pid := await self.directory.patient_id_for_mrn(m))}
+            # L-9: the copied team is held, not granted; a physician on each patient's team confirms it
+            held = None
             if record.same_team_as:
-                patient_ids.update(await self.directory.team_of(record.same_team_as))
+                copied = sorted(set(await self.directory.team_of(record.same_team_as)) - patient_ids)
+                held = HeldTeam(invite_id=record.id, source=record.same_team_as, patient_ids=copied)
             try:
                 await self.directory.create_account(record.email, record.role, password_hash, record.invited_by,
-                                                    sorted(patient_ids))
+                                                    sorted(patient_ids), held=held)
             except AccountExists:
                 return InviteResult(False, "invalid_or_expired", **common)
-        logger.info("staff_invite.accept created email_ref=%s invite_id=%s role=%s", ref, record.id, record.role)
-        return InviteResult(True, "created", care_team_count=len(patient_ids), username=record.email, **common)
+        pending = len(held.patient_ids) if held else None
+        logger.info("staff_invite.accept created email_ref=%s invite_id=%s role=%s held=%s",
+                    ref, record.id, record.role, pending or 0)
+        return InviteResult(True, "created", care_team_count=len(patient_ids), pending_count=pending,
+                            username=record.email, **common)
+
+    # --- L-9: physician confirmation of a copied care team ---
+
+    async def pending_requests(self, physician: str, full_names: bool) -> list[dict]:
+        """The requests a physician may decide. The new account's email is masked unless full_names."""
+        return [{"invite_id": r.invite_id,
+                 "staff": r.staff_username if full_names else mask_email(r.staff_username),
+                 "role": r.staff_role, "same_team_as": r.source_username, "invited_by": r.invited_by,
+                 "created_at": r.created_at.isoformat(), "mrns": sorted(r.mrns), "patient_count": len(r.mrns)}
+                for r in await self.directory.requests_for_physician(physician)]
+
+    async def decide(self, physician: str, invite_id: str, confirm: bool) -> InviteResult:
+        try:
+            invite_id = str(uuid.UUID(str(invite_id)))
+        except ValueError:
+            return InviteResult(False, "not_pending")
+        decision = DECISION_CONFIRMED if confirm else DECISION_DECLINED
+        decided = await self.directory.decide_requests(invite_id, physician, decision, self.clock())
+        if not decided:
+            return InviteResult(False, "not_pending", invite_id=invite_id)
+        logger.info("staff_invite.team_request %s invite_id=%s count=%s", decision, invite_id, len(decided))
+        return InviteResult(True, decision, invite_id=invite_id, care_team_count=len(decided))

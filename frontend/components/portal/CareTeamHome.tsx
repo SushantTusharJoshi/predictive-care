@@ -8,6 +8,7 @@ import { Alert, Badge, Button, ButtonLink, Cluster, DataTable, EmptyState, RiskB
 import { sentence, targetLabel } from '../clinical/format';
 import '../clinical/clinical.css';
 import { FORBIDDEN_TEXT, Notice, Section } from './PortalPage';
+import CareTeamConfirmations from './CareTeamConfirmations';
 
 type RiskCell = { state: 'loading' } | { state: 'failed'; forbidden: boolean } | { state: 'ok'; info: any; target: string | null };
 
@@ -86,7 +87,8 @@ export default function CareTeamHome({ me }: { me: Me }) {
   return (
     <Stack gap={6}>
       {/* Slot for agent 6: the "Care team confirmations" panel (a physician confirms or declines a care team
-          copied onto a new staff member) goes here, above the patient list. Not built in this change. */}
+          copied onto a new staff member) goes here, above the patient list. */}
+      <CareTeamConfirmations me={me} />
       <Cluster>
         <ButtonLink href="/approvals" variant="primary">Open the Approvals queue</ButtonLink>
         {can(me, 'view_clinical') && <ButtonLink href="/dashboard/patients" icon="search">Search my patients</ButtonLink>}

@@ -7,6 +7,7 @@ and the visibility checks on /patients/{id}.
 """
 import json
 import logging
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
@@ -23,6 +24,7 @@ from app.services.staff_invites import (
     InviteInputError,
     InviteRecord,
     StaffInviteService,
+    TeamRequest,
     build_invite_email,
     mask_email,
 )
@@ -39,6 +41,19 @@ PASSWORD = "a-long-staff-password"
 ACCEPT_URL = "https://predictive-care.vercel.app/invite/accept"
 # A configured (AUTH_USERS) admin: only a real admin sends invites; the demo admin may only list them
 ADMIN = "it.admin"
+
+
+# A configured physician who is not a demo login: only a real physician decides a copied care team (L-9)
+REAL_PHYSICIAN = "dr.real"
+
+
+@contextmanager
+def real_physician(name=REAL_PHYSICIAN):
+    auth.USERS[name] = {"password": auth.pwd_ctx.hash(name), "role": "physician", "name": "Dr Real", "demo": False}
+    try:
+        yield name
+    finally:
+        auth.USERS.pop(name, None)
 
 
 class Clock:
@@ -84,12 +99,15 @@ class InMemoryInviteStore:
 
 
 class InMemoryStaffDirectory:
-    """staff_accounts + care_team + patients.mrn. The seeded demo physician has P1 and P2 on its team."""
+    """staff_accounts + care_team + care_team_requests + patients.mrn. The seeded demo physician has P1 and P2 on
+    its team."""
 
     def __init__(self, patient_accounts=None):
         self.accounts: dict[str, dict] = {}
         self.team: dict[str, set[str]] = {"physician": {P1, P2}, "nurse": {P1}}
         self.patients = patient_accounts or InMemoryPatientAccounts()
+        # (invite_id, patient_id) -> the held row of a copied care team (L-9)
+        self.held: dict[tuple[str, str], dict] = {}
 
     async def account_exists(self, email):
         address = email.lower()
@@ -106,11 +124,46 @@ class InMemoryStaffDirectory:
     async def patient_id_for_mrn(self, mrn):
         return MRNS.get(mrn.upper())
 
-    async def create_account(self, username, role, password_hash, invited_by, patient_ids):
+    async def create_account(self, username, role, password_hash, invited_by, patient_ids, held=None):
         if username in self.accounts:
             raise AccountExists()
         self.accounts[username] = {"role": role, "password_hash": password_hash, "invited_by": invited_by}
         self.team.setdefault(username, set()).update(patient_ids)
+        for pid in (held.patient_ids if held else []):
+            self.held[(held.invite_id, pid)] = {"staff": username, "role": role, "source": held.source,
+                                                "invited_by": invited_by, "created_at": datetime.now(UTC),
+                                                "decision": None, "decided_by": None}
+
+    def _open_for(self, physician, invite_id=None):
+        mine = self.team.get(physician, set())
+        return [(key, row) for key, row in self.held.items()
+                if row["decision"] is None and row["staff"] != physician and key[1] in mine
+                and (invite_id is None or key[0] == invite_id)]
+
+    async def requests_for_physician(self, physician):
+        out = {}
+        for (invite_id, pid), row in self._open_for(physician):
+            req = out.setdefault(invite_id, TeamRequest(invite_id, row["staff"], row["role"], row["source"],
+                                                        row["invited_by"], row["created_at"], []))
+            req.mrns.append({v: k for k, v in MRNS.items()}[pid])
+        return list(out.values())
+
+    async def decide_requests(self, invite_id, physician, decision, at):
+        decided = []
+        for (_, pid), row in self._open_for(physician, invite_id):
+            row.update(decision=decision, decided_by=physician)
+            if decision == "confirmed":
+                self.team.setdefault(row["staff"], set()).add(pid)
+            decided.append(pid)
+        return decided
+
+    async def request_counts(self, invite_ids):
+        out = {}
+        for (invite_id, _), row in self.held.items():
+            if invite_id in invite_ids:
+                counts = out.setdefault(invite_id, {"pending": 0, "confirmed": 0, "declined": 0})
+                counts[row["decision"] or "pending"] += 1
+        return out
 
     def lookup_login(self, username):
         address = (username or "").strip().lower()
@@ -322,6 +375,15 @@ def test_accepted_account_logs_in_with_exactly_the_invited_role_and_its_care_tea
     assert _accept(c, token).status_code == 200
     stored = world["dir"].accounts[NORMAL]
     assert stored["password_hash"].startswith("$2") and stored["invited_by"] == ADMIN
+    # the MRN is granted at once; the nurse's copied patient P1 waits for a physician on its team (L-9)
+    assert world["dir"].team[NORMAL] == {P3}
+    ((invite_id, held),) = world["dir"].held
+    assert held == P1
+    world["dir"].team[REAL_PHYSICIAN] = {P1}
+    with real_physician():
+        confirm = c.post(f"/staff/care-team-requests/{invite_id}/confirm",
+                         headers=auth_header(_token(c, REAL_PHYSICIAN)))
+    assert confirm.status_code == 200, confirm.text
     assert world["dir"].team[NORMAL] == {P1, P3}
 
     login = c.post("/auth/login", json={"username": EMAIL, "password": PASSWORD})

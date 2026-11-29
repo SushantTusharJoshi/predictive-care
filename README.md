@@ -304,13 +304,22 @@ invites, but create and revoke answer the generic 403, so the public demo cannot
    `POST /staff/invites` stores a single-use token (sha256 only) that expires in 48 hours, emails the link, and
    writes an `invite_staff` audit row with an email pseudonym, the invite id, the role, the number of MRNs and
    whether it copies a team (`same_team`), never the token. The audit view shows all but the pseudonym.
-2. `GET /staff/invites` lists invites with the email masked (`n***@clinic.example`), role, MRNs and status
-   (`pending`, `accepted`, `expired`, `revoked`); `POST /staff/invites/{id}/revoke` revokes a pending one.
+2. `GET /staff/invites` lists invites with the email masked (`n***@clinic.example`), role, MRNs, status
+   (`pending`, `accepted`, `expired`, `revoked`), for an accepted invite that copied a team how many of those
+   patients are pending, confirmed and declined, and `can_send` (false for the demo admin, whose page then says
+   that sending is off instead of offering the form); `POST /staff/invites/{id}/revoke` revokes a pending one.
 3. The invitee opens `/invite/accept?token=...`. Opening the link calls nothing (link scanners); pressing
    Create account sends the token and a password (at least 12 characters, bcrypt with the shared
    `CryptContext`) to `POST /staff/invites/accept`. That creates a `staff_accounts` row (username = lowercased
-   email, role, password_hash, created_at, invited_by) with exactly the invited role, adds the `care_team` rows,
-   and uses the token up.
+   email, role, password_hash, created_at, invited_by) with exactly the invited role, adds the `care_team` rows
+   for the MRNs, and uses the token up. Patients of a copied team ("same team as") are not added: they wait in
+   `care_team_requests` (the accept audit row carries `pending_count`).
+   A physician on each such patient's care team sees the request in a "Care team confirmations" panel on
+   `/portal/care-team` (`GET /staff/care-team-requests`) and confirms or declines it
+   (`POST /staff/care-team-requests/{invite_id}/confirm` or `/decline`). Confirm adds the `care_team` rows for that
+   physician's patients; each decision is decided once and writes a `confirm_care_team` or `decline_care_team`
+   audit row (invite id, count). The admin cannot decide (no `confirm_care_team` permission), nor can a demo
+   physician login (its password is public; it sees the requests with the email masked) or the new account itself.
 4. The account signs in on the normal login page through `/auth/login`: the staff lookup runs before the
    patient sign-up lookup, and only the four invitable roles can log in this way. Visibility is the role's usual
    scope, so a physician, nurse or coordinator sees only its care team.
