@@ -39,23 +39,40 @@ describe('patient home', () => {
     expect(screen.getByText('Friday, December 4, 2026')).toBeTruthy();
   });
 
-  it('answers a dose reminder on the own record only', async () => {
+  it('answers a dose reminder on the own record only, then shows the updated taken and not-taken counts', async () => {
     signIn('patient');
+    // the record before and after the answer: one more dose taken
+    let taken = 41;
     const fetchMock = stubFetch({
-      '/patients/me': RECORD,
+      '/patients/me': () => ({ ...RECORD, adherence_summary: [{ medication_name: 'metformin', adherence_pct: 82,
+        taken_count: taken, total_events: taken + 9 }] }),
       '/patients/me/prescriptions': { uploads: [] },
-      [`/patients/${OWN_ID}/respond`]: { status: 'recorded', taken: true },
+      [`/patients/${OWN_ID}/respond`]: () => { taken += 1; return { status: 'recorded', taken: true }; },
     });
     render(<PatientHome />);
+    expect(await screen.findByText('41 taken, 9 not taken', { exact: false })).toBeTruthy();
     await screen.findByText('No prescriptions sent yet.');
     fireEvent.click(await screen.findByRole('button', { name: 'Taken: metformin' }));
 
     expect(await screen.findByText('Recorded: Taken')).toBeTruthy();
+    expect(await screen.findByText('42 taken, 9 not taken', { exact: false })).toBeTruthy();
     expect(calls(fetchMock)).toEqual([
       { path: '/patients/me', method: 'GET', body: undefined },
       { path: '/patients/me/prescriptions', method: 'GET', body: undefined },
       { path: `/patients/${OWN_ID}/respond`, method: 'POST', body: { medication_name: 'metformin', response: 'YES' } },
+      { path: '/patients/me', method: 'GET', body: undefined },
     ]);
+    // the patient never sees a reliability score
+    expect(screen.queryByText(/reliab|consistent/i)).toBeNull();
+  });
+
+  it('shows a reminder line for every active medicine, also one with no time set', async () => {
+    signIn('patient');
+    stubFetch({ '/patients/me': { ...RECORD, medications: [...RECORD.medications,
+      { medication_id: 'm2', medication_name: 'lisinopril', dosage: '10mg', frequency: 'once_daily', active: true }] } });
+    render(<PatientHome />);
+    expect(await screen.findByText('Reminder at 8:00 AM and 8:00 PM')).toBeTruthy();
+    expect(screen.getByText('No reminder time set yet. Your care team can add one.')).toBeTruthy();
   });
 
   it('the whole page reads only the account and the own record', async () => {
@@ -152,7 +169,7 @@ describe('patient home in plain language', () => {
     expect((await screen.findAllByText('500 mg, twice a day')).length).toBe(2); // today's doses and all medicines
     expect(screen.getByText('Reminder at 8:00 AM and 8:00 PM')).toBeTruthy();
     expect(screen.getByText('Follow-up visit')).toBeTruthy();
-    expect(screen.getByText('41 of 50 doses since October 1, 2026', { exact: false })).toBeTruthy();
+    expect(screen.getByText('41 taken, 9 not taken since October 1, 2026', { exact: false })).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 3, name: 'Metformin' }).length).toBe(2);
     await expectNoAxeViolations(container);
   });

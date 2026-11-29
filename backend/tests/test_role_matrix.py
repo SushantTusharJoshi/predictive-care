@@ -86,7 +86,7 @@ KEYS = {
     "dob": {"date_of_birth"},
     "contact": {"address_city", "address_state", "address_zip", "phone", "email"},
     "medications": {"medications", "adherence_summary", "recent_adherence", "refills"},
-    "clinical": {"diagnoses", "labs", "vitals", "encounters"},
+    "clinical": {"diagnoses", "labs", "vitals", "encounters", "claim_reliability"},
     "notes": {"notes", "chief_complaint"},
     "risk": {"predictions", "risk_scores", "predicted_probability", "risk_band"},
     "shap": {"top_features"},
@@ -95,8 +95,8 @@ KEYS = {
 # Keys the detail route must return, so the checks above are never vacuous
 DETAIL_HAS = {
     "patient": {"mrn", "first_name", "email", "medications", "upcoming_visits"},
-    "nurse": {"first_name", "email", "diagnoses", "labs", "vitals", "encounters", "medications"},
-    "physician": {"first_name", "diagnoses", "labs", "predictions"},
+    "nurse": {"first_name", "email", "diagnoses", "labs", "vitals", "encounters", "medications", "claim_reliability"},
+    "physician": {"first_name", "diagnoses", "labs", "predictions", "claim_reliability"},
     "pharmacist": {"mrn", "first_name", "medications", "refills"},
     "coordinator": {"mrn", "first_name", "email", "upcoming_visits"},
     "admin": {"mrn", "age", "predictions"},
@@ -400,6 +400,10 @@ def fake_db(monkeypatch, models, services):
     monkeypatch.setattr(m, "compute_all_trust_scores", AsyncMock(side_effect=meds))
     monkeypatch.setattr(m, "get_longitudinal_analysis", AsyncMock(return_value={"months": []}))
     monkeypatch.setattr(m, "_fill_similar_adherence", AsyncMock())
+    # the clinician-only claim reliability (physician and nurse), with an ER reason that names a complaint
+    monkeypatch.setattr(m, "get_claim_reliability", AsyncMock(side_effect=lambda pid: {
+        "label": "mixed", "reliability": 0.4, "effective_adherence_pct": 61.0,
+        "er_reason": f"ER visit on 2026-11-01 ({PATIENT[pid]['complaint']}) after {PATIENT[pid]['med']} was reported taken."}))
     monkeypatch.setattr(patient_rx_store, "list_for_patient", AsyncMock(side_effect=lambda pid: [upload_row(pid)]))
     monkeypatch.setattr(patient_rx_store, "list_pending", AsyncMock(
         side_effect=lambda care_team_of=None: [{**upload_row(p), "mrn": PATIENT[p]["mrn"],

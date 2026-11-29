@@ -63,6 +63,8 @@ from app.services.auth import (
     roles_with,
     verify_token,
 )
+from app.services.claim_reliability import get_claim_reliability
+from app.services.claim_reliability import record_event as record_claim_event
 from app.services.create_patient import create_patient
 from app.services.narratives import longitudinal_narrative_result, risk_label, shap_narrative_result
 from app.services.rate_limit import RATE_LIMITED_BODY, READ, client_ip, ip_key, limiter, rate_limited
@@ -464,6 +466,12 @@ async def _patient_record(user: dict, patient_id: str) -> dict:
         detail["upcoming_visits"] = await get_upcoming_visits(patient_id)
     if vis.sees(role, "refills"):
         detail["refills"] = await get_patient_refills(patient_id)
+    if vis.sees(role, "model"):
+        try:
+            detail["claim_reliability"] = await get_claim_reliability(patient_id)
+        except Exception:
+            logger.exception("Claim reliability failed for a patient detail request")
+            detail["claim_reliability"] = {"error": "Claim check unavailable"}
     if role in roles_with("view_predictions"):
         if MODELS and FEATURE_COLS:
             try:
@@ -528,6 +536,14 @@ async def patient_respond(request: Request, patient_id: str, body: PatientRespon
     patient_id = await vis.authorize_patient(user, patient_id)
     result = await record_patient_response(
         patient_id, body.medication_name, body.response, body.taken_time or None)
+    if body.response in ("YES", "NO"):
+        # goal 4 and 5: the claim updates the clinician-facing reliability in this same request
+        try:
+            await record_claim_event(patient_id, {"kind": "claim", "date": date.today().isoformat(),
+                                                  "med": body.medication_name, "taken": body.response == "YES"})
+        except Exception:
+            # the answer itself is saved; the next claim, or the backfill, replays the history
+            logger.exception("Claim reliability update failed after a dose answer")
     await log_audit(user["username"], user["role"], "patient_response", patient_id, patient_id=patient_id)
     return result
 
