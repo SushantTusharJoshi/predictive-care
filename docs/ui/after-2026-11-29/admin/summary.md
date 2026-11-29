@@ -25,8 +25,8 @@ Full per-page detail (failing contrast samples with colors, small tap targets, o
 | `/admin/invites` | admin | 0 | 0 | 0 | 0 | 0 | 14 | 0 | 0 | 0.2162 |
 | `/oversight` | admin | 0 | 0 | 0 | 0 | 0 | 14 | 0 | 0 | 0.2162 |
 | `/portal/admin` | admin | 0 | 0 | 0 | 0 | 0 | 14 | 0 | 0 | 0.1791 |
-| `/portal/care-team` | physician | 0 | 0 | 0 | 1 | 0 | 12 | 17 | 0 | 0.2333 |
-| Totals (5 pages) | | 0 | 0 | 0 | 1 | 0 | 12 | 17 | 0 pages, max 0 | 0.2333 |
+| `/portal/care-team` | physician | 0 | 0 | 0 | 0 | 0 | 14 | 0 | 0 | 0.3496 |
+| Totals (5 pages) | | 0 | 0 | 0 | 0 | 0 | 14 | 0 | 0 pages, max 0 | 0.3496 |
 
 ## Rule checks C1 to C18
 
@@ -57,9 +57,9 @@ Our own checks from `docs/ui/rules.md`, counted per page (the number of findings
 | `/admin/invites` | admin | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `/oversight` | admin | 0 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
 | `/portal/admin` | admin | 0 | 0 | 0 | 0 | 1 | 4 | 0 | 0 | 0 | 0 | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
-| `/portal/care-team` | physician | 0 | 0 | 0 | 0 | 0 | 4 | 17 | 0 | 0 | 0 | 0 | - | 4 | 0 | 1 | 0 | 0 | 0 |
-| Total | | 0 | 0 | 0 | 0 | 4 | 8 | 17 | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 1 | 0 | 0 | 0 |
-| Pages failing | | 0 | 0 | 0 | 0 | 4 | 2 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 1 | 0 | 0 | 0 |
+| `/portal/care-team` | physician | 0 | 0 | 0 | 0 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | - | 0 | 0 | 0 | 0 | 0 | 0 |
+| Total | | 0 | 0 | 0 | 0 | 4 | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Pages failing | | 0 | 0 | 0 | 0 | 4 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### Denied routes (C6)
 
@@ -154,18 +154,13 @@ Rule checks with findings:
 
 | Width | axe critical / serious / moderate / minor | Contrast fails | Min font px | Tap < 44 px | Tap < 24 px | Overflow px | CLS median (range) |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 375 | 0 / 0 / 0 / 1 | 0 | 12 | 17 of 22 | 8 | 0 | 0.2081 (0.2081 to 0.2081) |
-| 768 | 0 / 0 / 0 / 1 | 0 | 12 | 17 of 28 | 8 | 0 | 0.2333 (0.2333 to 0.2333) |
-| 1280 | 0 / 0 / 0 / 1 | 0 | 12 | 17 of 28 | 8 | 0 | 0.1101 (0.1101 to 0.1101) |
-
-axe rules failed at 1280 px: `empty-table-header` (minor, 1 element).
+| 375 | 0 / 0 / 0 / 0 | 0 | 14 | 0 of 24 | 0 | 0 | 0.3019 (0.3019 to 0.3019) |
+| 768 | 0 / 0 / 0 / 0 | 0 | 14 | 0 of 30 | 0 | 0 | 0.3496 (0.3496 to 0.3496) |
+| 1280 | 0 / 0 / 0 / 0 | 0 | 14 | 0 of 30 | 0 | 0 | 0.1449 (0.1449 to 0.1449) |
 
 Screenshots: [375](screenshots/portal-care-team-375.png), [768](screenshots/portal-care-team-768.png), [1280](screenshots/portal-care-team-1280.png).
 
 Rule checks with findings:
 
 - C6 Denied routes (4): `admin: message without heading`, `coordinator: message without heading`, `patient: message without heading`, and 1 more
-- C7 Targets under 44 px (17): `a.btn.btn-primary "Open the Approvals queue" 210x37`, `button.btn.btn-secondary "Show" 50x24`, `a "Open" 33x16`, and 7 more
-- C13 Tables (4): `table 1: no caption`, `table 1: 6 th without scope`, `table 1: 8 rows whose first cell is not a th`, and 1 more
-- C15 Reflow (1): `21 px at 320`, `0 px at 200% zoom`
 

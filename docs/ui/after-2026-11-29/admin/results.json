@@ -1255,107 +1255,24 @@
     "finalPath": "/portal/care-team",
     "screenshot": "screenshots/portal-care-team-1280.png",
     "browserVersion": "159.0.8154.6",
-    "axe": [
-      {
-        "id": "empty-table-header",
-        "impact": "minor",
-        "nodes": 1,
-        "help": "Table header text should not be empty"
-      }
-    ],
-    "cls": 0.1101,
+    "axe": [],
+    "cls": 0.1449,
     "overflowPx": 0,
     "overflowing": [],
-    "minFontPx": 12,
-    "minFontSample": "button.btn.btn-secondary \"Show\"",
-    "textElements": 76,
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 60,
     "contrastFailures": 0,
     "contrastUnknown": 0,
     "contrastSamples": [],
-    "tapTargets": 28,
-    "tapUnder44": 17,
-    "tapUnder24": 8,
-    "tapSamples": [
-      {
-        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
-        "w": 210,
-        "h": 37
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      }
-    ],
+    "tapTargets": 30,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
     "clsLoads": [
-      0.1101,
-      0.1101,
-      0.1101
+      0.1449,
+      0.1449,
+      0.1449
     ],
     "unmocked": [],
     "pageErrors": [],
@@ -1365,19 +1282,8 @@
       "c4": [],
       "c5": [],
       "c7": {
-        "count": 17,
-        "samples": [
-          "a.btn.btn-primary \"Open the Approvals queue\" 210x37",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24"
-        ]
+        "count": 0,
+        "samples": []
       },
       "c10": [],
       "c11": {
@@ -1387,12 +1293,7 @@
       },
       "c13": {
         "tables": 1,
-        "issues": [
-          "table 1: no caption",
-          "table 1: 6 th without scope",
-          "table 1: 8 rows whose first cell is not a th",
-          "table 1: 8 numeric cells not right-aligned"
-        ]
+        "issues": []
       },
       "c14": {
         "h1": 1,
@@ -1409,13 +1310,13 @@
       "c17": [],
       "c1": [],
       "c8": {
-        "stops": 27,
+        "stops": 29,
         "missing": []
       },
       "c12": null,
       "c9": [],
       "c15": {
-        "at320": 21,
+        "at320": 0,
         "zoom200": 0
       }
     },
@@ -1509,15 +1410,15 @@
       "C4": 0,
       "C5": 0,
       "C6": 4,
-      "C7": 17,
+      "C7": 0,
       "C8": 0,
       "C9": 0,
       "C10": 0,
       "C11": 0,
       "C12": null,
-      "C13": 4,
+      "C13": 0,
       "C14": 0,
-      "C15": 1,
+      "C15": 0,
       "C16": 0,
       "C17": 0,
       "C18": 0
@@ -1531,107 +1432,24 @@
     "finalPath": "/portal/care-team",
     "screenshot": "screenshots/portal-care-team-375.png",
     "browserVersion": "159.0.8154.6",
-    "axe": [
-      {
-        "id": "empty-table-header",
-        "impact": "minor",
-        "nodes": 1,
-        "help": "Table header text should not be empty"
-      }
-    ],
-    "cls": 0.2081,
+    "axe": [],
+    "cls": 0.3019,
     "overflowPx": 0,
     "overflowing": [],
-    "minFontPx": 12,
-    "minFontSample": "button.btn.btn-secondary \"Show\"",
-    "textElements": 69,
+    "minFontPx": 14,
+    "minFontSample": "p.ui-card__description \"An administrator invited these staff ont\"",
+    "textElements": 53,
     "contrastFailures": 0,
     "contrastUnknown": 0,
     "contrastSamples": [],
-    "tapTargets": 22,
-    "tapUnder44": 17,
-    "tapUnder24": 8,
-    "tapSamples": [
-      {
-        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
-        "w": 210,
-        "h": 37
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      }
-    ],
+    "tapTargets": 24,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
     "clsLoads": [
-      0.2081,
-      0.2081,
-      0.2081
+      0.3019,
+      0.3019,
+      0.3019
     ],
     "unmocked": [],
     "pageErrors": [],
@@ -1644,19 +1462,8 @@
         "user \"Dr. Anika Patel\" not in header"
       ],
       "c7": {
-        "count": 17,
-        "samples": [
-          "a.btn.btn-primary \"Open the Approvals queue\" 210x37",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24"
-        ]
+        "count": 0,
+        "samples": []
       },
       "c10": [],
       "c11": {
@@ -1666,12 +1473,7 @@
       },
       "c13": {
         "tables": 1,
-        "issues": [
-          "table 1: no caption",
-          "table 1: 6 th without scope",
-          "table 1: 8 rows whose first cell is not a th",
-          "table 1: 8 numeric cells not right-aligned"
-        ]
+        "issues": []
       },
       "c14": {
         "h1": 1,
@@ -1696,107 +1498,24 @@
     "finalPath": "/portal/care-team",
     "screenshot": "screenshots/portal-care-team-768.png",
     "browserVersion": "159.0.8154.6",
-    "axe": [
-      {
-        "id": "empty-table-header",
-        "impact": "minor",
-        "nodes": 1,
-        "help": "Table header text should not be empty"
-      }
-    ],
-    "cls": 0.2333,
+    "axe": [],
+    "cls": 0.3496,
     "overflowPx": 0,
     "overflowing": [],
-    "minFontPx": 12,
-    "minFontSample": "button.btn.btn-secondary \"Show\"",
-    "textElements": 76,
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Dr. Anika Patel\"",
+    "textElements": 60,
     "contrastFailures": 0,
     "contrastUnknown": 0,
     "contrastSamples": [],
-    "tapTargets": 28,
-    "tapUnder44": 17,
-    "tapUnder24": 8,
-    "tapSamples": [
-      {
-        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
-        "w": 210,
-        "h": 37
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      },
-      {
-        "el": "button.btn.btn-secondary \"Show\"",
-        "w": 50,
-        "h": 24
-      },
-      {
-        "el": "a \"Open\"",
-        "w": 33,
-        "h": 16
-      }
-    ],
+    "tapTargets": 30,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
     "clsLoads": [
-      0.2333,
-      0.2333,
-      0.2333
+      0.3496,
+      0.3496,
+      0.3496
     ],
     "unmocked": [],
     "pageErrors": [],
@@ -1806,19 +1525,8 @@
       "c4": [],
       "c5": [],
       "c7": {
-        "count": 17,
-        "samples": [
-          "a.btn.btn-primary \"Open the Approvals queue\" 210x37",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24",
-          "a \"Open\" 33x16",
-          "button.btn.btn-secondary \"Show\" 50x24"
-        ]
+        "count": 0,
+        "samples": []
       },
       "c10": [],
       "c11": {
@@ -1828,12 +1536,7 @@
       },
       "c13": {
         "tables": 1,
-        "issues": [
-          "table 1: no caption",
-          "table 1: 6 th without scope",
-          "table 1: 8 rows whose first cell is not a th",
-          "table 1: 8 numeric cells not right-aligned"
-        ]
+        "issues": []
       },
       "c14": {
         "h1": 1,
