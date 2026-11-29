@@ -1,0 +1,51 @@
+// The 24 app routes, each opened as the role that sees it. `expect` is where the page must end up
+// (a redirect elsewhere means the auth state or a fixture is wrong, and the check fails).
+// `session` seeds sessionStorage before load (sign-up step 3 needs the verified token from step 2).
+export type AuditPage = {
+  path: string;
+  role: string;
+  expect?: string;
+  session?: Record<string, string>;
+  note?: string;
+};
+
+const TOKEN = 'e2e-synthetic-token';
+
+export const PAGES: AuditPage[] = [
+  { path: '/', role: 'anonymous' },
+  { path: '/admin', role: 'admin' },
+  { path: '/admin/invites', role: 'admin' },
+  { path: '/alerts', role: 'physician', note: 'empty: the list route gives physicians no risk' },
+  { path: '/approvals', role: 'physician' },
+  { path: '/dashboard', role: 'physician' },
+  { path: '/dashboard/patients', role: 'physician' },
+  { path: `/invite/accept?token=${TOKEN}`, role: 'anonymous' },
+  { path: '/notifications', role: 'patient' },
+  { path: `/notifications/unsubscribe?token=${TOKEN}`, role: 'anonymous' },
+  { path: '/oversight', role: 'admin' },
+  { path: '/patient/pt-0001', role: 'physician' },
+  { path: '/portal', role: 'physician', expect: '/portal/care-team', note: 'redirects to the role home' },
+  { path: '/portal/admin', role: 'admin' },
+  { path: '/portal/care-team', role: 'physician' },
+  { path: '/portal/coordinator', role: 'coordinator' },
+  { path: '/portal/patient', role: 'patient' },
+  { path: '/portal/pharmacy', role: 'pharmacist' },
+  { path: '/prescriptions', role: 'pharmacist' },
+  { path: '/reset-password', role: 'anonymous' },
+  { path: `/reset-password/confirm?token=${TOKEN}`, role: 'anonymous' },
+  { path: '/signup', role: 'anonymous' },
+  { path: '/signup/complete', role: 'anonymous', session: { signup_token: TOKEN } },
+  { path: `/signup/verify?token=${TOKEN}`, role: 'anonymous' },
+];
+
+export const VIEWPORTS = [
+  { width: 375, height: 812 },
+  { width: 768, height: 1024 },
+  { width: 1280, height: 800 },
+];
+
+// file-name slug for a route: "/" -> "root", "/patient/pt-0001" -> "patient-pt-0001"; the query is dropped
+export function slug(path: string): string {
+  const p = path.split('?')[0].replace(/^\/|\/$/g, '');
+  return p ? p.replace(/[^a-zA-Z0-9]+/g, '-') : 'root';
+}

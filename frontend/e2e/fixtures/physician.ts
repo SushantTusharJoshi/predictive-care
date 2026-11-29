@@ -1,0 +1,73 @@
+import type { Fixture } from './types';
+import { ADHERENCE_SUMMARY, MEDICATIONS, PATIENTS, STATS, mrn, patientList, pid } from './shared';
+
+// Physician (clinical_full view, care-team scope). The list route carries no risk for this role
+// (risk_scores is null), as in backend/app/main.py list_patients; risk comes from the detail route.
+const rows = PATIENTS.map(p => ({
+  patient_id: pid(p.n), mrn: mrn(p.n), first_name: p.first_name, last_name: p.last_name, age: p.age,
+  gender: p.gender, race: p.race, bmi: p.bmi, insurance_type: p.insurance_type,
+  adherence_archetype: p.adherence_archetype, email: `patient${p.n}@example.test`,
+  address_city: p.city, address_state: p.state, address_zip: p.zip, risk_scores: null, risk_calibrated: null,
+}));
+
+const feature = (feature: string, shap_value: number) => ({ feature, shap_value });
+
+const detail = {
+  ...rows[0],
+  sdoh_risk_factors: ['food_insecurity', 'transportation_barrier'],
+  diagnoses: [
+    { diagnosis_id: 'd-1', condition: 'type_2_diabetes', severity: 'moderate', status: 'active' },
+    { diagnosis_id: 'd-2', condition: 'hypertension', severity: 'severe', status: 'active' },
+    { diagnosis_id: 'd-3', condition: 'hyperlipidemia', severity: 'mild', status: 'managed' },
+  ],
+  medications: MEDICATIONS,
+  adherence_summary: ADHERENCE_SUMMARY,
+  encounters: [
+    { encounter_id: 'e-1', encounter_date: '2026-11-12', encounter_type: 'outpatient', chief_complaint: 'follow_up' },
+    { encounter_id: 'e-2', encounter_date: '2026-10-03', encounter_type: 'emergency', chief_complaint: 'chest_pain' },
+    { encounter_id: 'e-3', encounter_date: '2026-08-21', encounter_type: 'outpatient', chief_complaint: 'medication_review' },
+  ],
+  predictions: {
+    er_visit_30d: { probability: 0.82, risk_level: 'high', calibrated: true, top_features: [feature('missed_doses_30d', 0.21), feature('age', 0.09), feature('er_visits_365d', 0.07)] },
+    care_need_30d: { probability: 0.46, risk_level: 'moderate', calibrated: true, top_features: [feature('bmi', 0.05), feature('adherence_rate', -0.04)] },
+  },
+  recent_adherence: [],
+  labs: [],
+  vitals: [],
+};
+
+const QUEUE = {
+  clinical: true, can_decide: true, can_schedule: false, flags_visible: true, flagged_count: 1,
+  reason_categories: ['clinical_judgment', 'patient_preference', 'already_scheduled', 'data_error'],
+  visit_types: ['follow_up', 'telehealth', 'medication_review'],
+  items: [
+    { recommendation_id: 'r-1', patient_id: pid(1), mrn: mrn(1), patient_name: 'Ava Bennett', prediction_type: 'er_visit_30d',
+      predicted_probability: 0.82, risk_band: 'high', threshold: 0.5, visit_type: 'follow_up', window_start: '2026-12-01',
+      window_end: '2026-12-08', status: 'pending', created_at: '2026-11-26T14:02:00Z',
+      flag: { flag_id: 7, reason: 'Score well above threshold, please review again.', flagged_at: '2026-11-27T09:15:00Z' } },
+    { recommendation_id: 'r-2', patient_id: pid(4), mrn: mrn(4), patient_name: 'Samuel Ekwueme', prediction_type: 'care_need_30d',
+      predicted_probability: 0.74, risk_band: 'high', threshold: 0.5, visit_type: 'telehealth', window_start: '2026-12-02',
+      window_end: '2026-12-09', status: 'pending', created_at: '2026-11-26T15:40:00Z', flag: null },
+    { recommendation_id: 'r-3', patient_id: pid(7), mrn: mrn(7), patient_name: 'Priya Hale', prediction_type: 'care_need_90d',
+      predicted_probability: 0.58, risk_band: 'medium', threshold: 0.5, visit_type: 'medication_review', window_start: '2026-12-10',
+      window_end: '2026-12-24', status: 'pending', created_at: '2026-11-27T11:05:00Z', flag: null },
+  ],
+};
+
+export const physician: Fixture = {
+  role: 'physician',
+  me: {
+    username: 'dr.patel', role: 'physician', name: 'Dr. Anika Patel', demo: false,
+    permissions: ['view_patients', 'search_patients', 'view_clinical', 'view_predictions', 'view_alerts',
+      'approve_recommendations', 'view_shap', 'view_trust_scores', 'view_longitudinal', 'view_adherence',
+      'view_reminders', 'view_scheduling', 'view_hitl', 'view_ml_metrics', 'override_predictions',
+      'create_patients', 'record_responses', 'create_recommendations', 'classify_prescriptions'],
+    visibility: { scope: 'care_team', view: 'clinical_full', field_groups: ['*'], deidentified: false },
+  },
+  routes: [
+    { method: 'GET', path: '/stats', body: STATS },
+    { method: 'GET', path: '/patients', body: patientList(rows) },
+    { method: 'GET', path: '/patients/:id', body: detail },
+    { method: 'GET', path: '/approvals/queue', body: QUEUE },
+  ],
+};

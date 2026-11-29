@@ -41,7 +41,7 @@ export default function AdminPage() {
       } else if (statsRes?.by_archetype) {
         // Simulate bias audit from available data
         const archetypes = statsRes.by_archetype || {};
-        const total = Object.values(archetypes).reduce((s: number, v: any) => s + Number(v), 0);
+        const total = Object.values(archetypes).reduce<number>((s: number, v: any) => s + Number(v), 0);
         const biasRows = Object.entries(archetypes).map(([arch, count]: [string, any]) => ({
           group: arch,
           count: Number(count),

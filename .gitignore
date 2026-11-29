@@ -26,3 +26,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Playwright UI audit output (the committed baseline lives in docs/ui/)
+frontend/e2e/.output/

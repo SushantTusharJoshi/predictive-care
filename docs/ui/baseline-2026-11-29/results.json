@@ -1,0 +1,7010 @@
+[
+  {
+    "path": "/admin",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/admin",
+    "screenshot": "screenshots/admin-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 3,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      },
+      {
+        "id": "heading-order",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Heading levels should only increase by one"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 6,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.0073,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 11,
+    "minFontSample": "th \"Archetype\"",
+    "textElements": 113,
+    "contrastFailures": 3,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Models\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "h3 \"Fairness Overview\"",
+        "ratio": 4.19,
+        "fg": "rgb(139,92,246)",
+        "bg": "rgb(17,24,39)",
+        "px": 14
+      },
+      {
+        "text": "td \"too few cases\"",
+        "ratio": 3.33,
+        "fg": "rgb(100,107,121)",
+        "bg": "rgb(17,24,39)",
+        "px": 11
+      }
+    ],
+    "tapTargets": 10,
+    "tapUnder44": 10,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.nav-link.active \"Bias Audit\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"Model Performance\"",
+        "w": 164,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"Audit Log\"",
+        "w": 96,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0073,
+      0.0073,
+      0.0073
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/admin",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/admin",
+    "screenshot": "screenshots/admin-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      },
+      {
+        "id": "heading-order",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Heading levels should only increase by one"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 6,
+        "help": "All page content should be contained by landmarks"
+      },
+      {
+        "id": "scrollable-region-focusable",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Scrollable region must have keyboard access"
+      }
+    ],
+    "cls": 0.2012,
+    "overflowPx": 94,
+    "overflowing": [
+      "table \"ArchetypePatientsPositivesObservedMean p\" (right edge 682px)",
+      "table \"ArchetypeCountPercentageRepresentationex\" (right edge 469px)"
+    ],
+    "minFontPx": 11,
+    "minFontSample": "th \"Archetype\"",
+    "textElements": 111,
+    "contrastFailures": 3,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Models\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "h3 \"Fairness Overview\"",
+        "ratio": 4.19,
+        "fg": "rgb(139,92,246)",
+        "bg": "rgb(17,24,39)",
+        "px": 14
+      },
+      {
+        "text": "td \"too few cases\"",
+        "ratio": 3.33,
+        "fg": "rgb(100,107,121)",
+        "bg": "rgb(17,24,39)",
+        "px": 11
+      }
+    ],
+    "tapTargets": 10,
+    "tapUnder44": 7,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.2012,
+      0.2012,
+      0.2012
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/admin",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/admin",
+    "screenshot": "screenshots/admin-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 3,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      },
+      {
+        "id": "heading-order",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Heading levels should only increase by one"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 6,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.0466,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 11,
+    "minFontSample": "th \"Archetype\"",
+    "textElements": 113,
+    "contrastFailures": 3,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Models\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "h3 \"Fairness Overview\"",
+        "ratio": 4.19,
+        "fg": "rgb(139,92,246)",
+        "bg": "rgb(17,24,39)",
+        "px": 14
+      },
+      {
+        "text": "td \"too few cases\"",
+        "ratio": 3.33,
+        "fg": "rgb(100,107,121)",
+        "bg": "rgb(17,24,39)",
+        "px": 11
+      }
+    ],
+    "tapTargets": 10,
+    "tapUnder44": 10,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.nav-link.active \"Bias Audit\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"Model Performance\"",
+        "w": 164,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"Audit Log\"",
+        "w": 96,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0466,
+      0.0466,
+      0.0466
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/admin/invites",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/admin/invites",
+    "screenshot": "screenshots/admin-invites-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 2,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.0057,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Admin\"",
+    "textElements": 37,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Send invitation\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 13,
+    "tapUnder44": 13,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input#invite-email",
+        "w": 518,
+        "h": 39
+      },
+      {
+        "el": "select#invite-role \"physiciannursepharmacistcoordinator\"",
+        "w": 518,
+        "h": 37
+      },
+      {
+        "el": "input#invite-mrns \"PC-0000001, PC-0000002\"",
+        "w": 518,
+        "h": 39
+      },
+      {
+        "el": "input#invite-same-team \"dr.patel\"",
+        "w": 518,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Send invitation\"",
+        "w": 518,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Revoke\"",
+        "w": 83,
+        "h": 39
+      }
+    ],
+    "clsLoads": [
+      0.0057,
+      0.0057,
+      0.0057
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/admin/invites",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/admin/invites",
+    "screenshot": "screenshots/admin-invites-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 2,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.2012,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Admin\"",
+    "textElements": 37,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Send invitation\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 13,
+    "tapUnder44": 13,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input#invite-email",
+        "w": 285,
+        "h": 39
+      },
+      {
+        "el": "select#invite-role \"physiciannursepharmacistcoordinator\"",
+        "w": 285,
+        "h": 37
+      },
+      {
+        "el": "input#invite-mrns \"PC-0000001, PC-0000002\"",
+        "w": 285,
+        "h": 39
+      },
+      {
+        "el": "input#invite-same-team \"dr.patel\"",
+        "w": 285,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Send invitation\"",
+        "w": 285,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Revoke\"",
+        "w": 83,
+        "h": 39
+      }
+    ],
+    "clsLoads": [
+      0.2012,
+      0.2012,
+      0.2012
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/admin/invites",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/admin/invites",
+    "screenshot": "screenshots/admin-invites-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 2,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.0345,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Admin\"",
+    "textElements": 37,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Send invitation\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 13,
+    "tapUnder44": 13,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input#invite-email",
+        "w": 518,
+        "h": 39
+      },
+      {
+        "el": "select#invite-role \"physiciannursepharmacistcoordinator\"",
+        "w": 518,
+        "h": 37
+      },
+      {
+        "el": "input#invite-mrns \"PC-0000001, PC-0000002\"",
+        "w": 518,
+        "h": 39
+      },
+      {
+        "el": "input#invite-same-team \"dr.patel\"",
+        "w": 518,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Send invitation\"",
+        "w": 518,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Revoke\"",
+        "w": 83,
+        "h": 39
+      }
+    ],
+    "clsLoads": [
+      0.0345,
+      0.0345,
+      0.0315
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/alerts",
+    "role": "physician",
+    "note": "empty: the list route gives physicians no risk",
+    "width": 1280,
+    "finalPath": "/alerts",
+    "screenshot": "screenshots/alerts-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 2,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.0131,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 16,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Alerts\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "button.btn.btn-primary \"All\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 13
+      }
+    ],
+    "tapTargets": 10,
+    "tapUnder44": 10,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-primary \"All\"",
+        "w": 44,
+        "h": 34
+      },
+      {
+        "el": "button.btn.btn-secondary \"🔴 High\"",
+        "w": 78,
+        "h": 34
+      },
+      {
+        "el": "button.btn.btn-secondary \"🟡 Moderate\"",
+        "w": 109,
+        "h": 34
+      }
+    ],
+    "clsLoads": [
+      0.0032,
+      0.0131,
+      0.0131
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/alerts",
+    "role": "physician",
+    "note": "empty: the list route gives physicians no risk",
+    "width": 375,
+    "finalPath": "/alerts",
+    "screenshot": "screenshots/alerts-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 2,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.1283,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 16,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Alerts\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "button.btn.btn-primary \"All\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 13
+      }
+    ],
+    "tapTargets": 10,
+    "tapUnder44": 8,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-primary \"All\"",
+        "w": 44,
+        "h": 53
+      }
+    ],
+    "clsLoads": [
+      0.1283,
+      0.1283,
+      0.1301
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/alerts",
+    "role": "physician",
+    "note": "empty: the list route gives physicians no risk",
+    "width": 768,
+    "finalPath": "/alerts",
+    "screenshot": "screenshots/alerts-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 2,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.0349,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 16,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Alerts\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "button.btn.btn-primary \"All\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 13
+      }
+    ],
+    "tapTargets": 10,
+    "tapUnder44": 10,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-primary \"All\"",
+        "w": 44,
+        "h": 34
+      },
+      {
+        "el": "button.btn.btn-secondary \"🔴 High\"",
+        "w": 78,
+        "h": 34
+      },
+      {
+        "el": "button.btn.btn-secondary \"🟡 Moderate\"",
+        "w": 109,
+        "h": 34
+      }
+    ],
+    "clsLoads": [
+      0.0349,
+      0.0358,
+      0.0349
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/approvals",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/approvals",
+    "screenshot": "screenshots/approvals-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 6,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.058,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 65,
+    "contrastFailures": 6,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Approvals\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a \"Ava Bennett\"",
+        "ratio": 4.39,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(36,31,38)",
+        "px": 14
+      },
+      {
+        "text": "span \"high\"",
+        "ratio": 4.29,
+        "fg": "rgb(239,68,68)",
+        "bg": "rgb(36,31,38)",
+        "px": 12
+      },
+      {
+        "text": "button.btn.btn-primary \"Approve\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 12
+      },
+      {
+        "text": "button.btn.btn-primary \"Approve\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 12
+      },
+      {
+        "text": "button.btn.btn-primary \"Approve\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 12
+      }
+    ],
+    "tapTargets": 25,
+    "tapUnder44": 25,
+    "tapUnder24": 4,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "select \"pendingapprovedmodifiedrejecteddecidedal\"",
+        "w": 109,
+        "h": 37
+      },
+      {
+        "el": "select \"Allfollow uptelehealthmedication review\"",
+        "w": 167,
+        "h": 37
+      },
+      {
+        "el": "select \"Aller visit 30dcare need 30dcare need 90\"",
+        "w": 143,
+        "h": 37
+      },
+      {
+        "el": "select \"Allhighmediumlow\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "input",
+        "w": 13,
+        "h": 13
+      },
+      {
+        "el": "a \"Ava Bennett\"",
+        "w": 80,
+        "h": 17
+      },
+      {
+        "el": "button.btn.btn-primary \"Approve\"",
+        "w": 69,
+        "h": 26
+      },
+      {
+        "el": "button.btn.btn-secondary \"Modify\"",
+        "w": 62,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.058,
+      0.058,
+      0.0371
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/approvals",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/approvals",
+    "screenshot": "screenshots/approvals-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 6,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.5116,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 65,
+    "contrastFailures": 6,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Approvals\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a \"Ava Bennett\"",
+        "ratio": 4.39,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(36,31,38)",
+        "px": 14
+      },
+      {
+        "text": "span \"high\"",
+        "ratio": 4.29,
+        "fg": "rgb(239,68,68)",
+        "bg": "rgb(36,31,38)",
+        "px": 12
+      },
+      {
+        "text": "button.btn.btn-primary \"Approve\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 12
+      },
+      {
+        "text": "button.btn.btn-primary \"Approve\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 12
+      },
+      {
+        "text": "button.btn.btn-primary \"Approve\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 12
+      }
+    ],
+    "tapTargets": 25,
+    "tapUnder44": 25,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "select \"pendingapprovedmodifiedrejecteddecidedal\"",
+        "w": 109,
+        "h": 37
+      },
+      {
+        "el": "select \"Allfollow uptelehealthmedication review\"",
+        "w": 167,
+        "h": 37
+      },
+      {
+        "el": "select \"Aller visit 30dcare need 30dcare need 90\"",
+        "w": 143,
+        "h": 37
+      },
+      {
+        "el": "select \"Allhighmediumlow\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "input",
+        "w": 13,
+        "h": 13
+      },
+      {
+        "el": "a \"Ava Bennett\"",
+        "w": 51,
+        "h": 38
+      },
+      {
+        "el": "button.btn.btn-primary \"Approve\"",
+        "w": 69,
+        "h": 26
+      },
+      {
+        "el": "button.btn.btn-secondary \"Modify\"",
+        "w": 62,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.5116,
+      0.5116,
+      0.5116
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/approvals",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/approvals",
+    "screenshot": "screenshots/approvals-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 6,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.2065,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 65,
+    "contrastFailures": 6,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Approvals\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a \"Ava Bennett\"",
+        "ratio": 4.39,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(36,31,38)",
+        "px": 14
+      },
+      {
+        "text": "span \"high\"",
+        "ratio": 4.29,
+        "fg": "rgb(239,68,68)",
+        "bg": "rgb(36,31,38)",
+        "px": 12
+      },
+      {
+        "text": "button.btn.btn-primary \"Approve\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 12
+      },
+      {
+        "text": "button.btn.btn-primary \"Approve\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 12
+      },
+      {
+        "text": "button.btn.btn-primary \"Approve\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 12
+      }
+    ],
+    "tapTargets": 25,
+    "tapUnder44": 25,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "select \"pendingapprovedmodifiedrejecteddecidedal\"",
+        "w": 109,
+        "h": 37
+      },
+      {
+        "el": "select \"Allfollow uptelehealthmedication review\"",
+        "w": 167,
+        "h": 37
+      },
+      {
+        "el": "select \"Aller visit 30dcare need 30dcare need 90\"",
+        "w": 143,
+        "h": 37
+      },
+      {
+        "el": "select \"Allhighmediumlow\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "input",
+        "w": 13,
+        "h": 13
+      },
+      {
+        "el": "a \"Ava Bennett\"",
+        "w": 51,
+        "h": 38
+      },
+      {
+        "el": "button.btn.btn-primary \"Approve\"",
+        "w": 69,
+        "h": 26
+      },
+      {
+        "el": "button.btn.btn-secondary \"Modify\"",
+        "w": 62,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.2065,
+      0.1659,
+      0.2065
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/dashboard",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/dashboard",
+    "screenshot": "screenshots/dashboard-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.0051,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 37,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 7,
+    "tapUnder44": 7,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.0051,
+      0.0051,
+      0.0051
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/dashboard",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/dashboard",
+    "screenshot": "screenshots/dashboard-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.1834,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 37,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 7,
+    "tapUnder44": 7,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.2012,
+      0.1834,
+      0.1834
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/dashboard",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/dashboard",
+    "screenshot": "screenshots/dashboard-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.0825,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 37,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 7,
+    "tapUnder44": 7,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.0825,
+      0.0825,
+      0.0825
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/dashboard/patients",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/dashboard/patients",
+    "screenshot": "screenshots/dashboard-patients-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 4,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 70,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.1941,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 100,
+    "contrastFailures": 4,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Patient search\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "span.badge.badge-high \"poor\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      },
+      {
+        "text": "span.badge.badge-high \"erratic\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      },
+      {
+        "text": "span.badge.badge-high \"poor\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      }
+    ],
+    "tapTargets": 21,
+    "tapUnder44": 21,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input \"Search by name or patient ID...\"",
+        "w": 882,
+        "h": 39
+      },
+      {
+        "el": "select \"All Archetypesexcellentgoodmoderatepoore\"",
+        "w": 143,
+        "h": 39
+      },
+      {
+        "el": "select \"NameAgeBMISDOH Risks\"",
+        "w": 125,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-secondary \"↑\"",
+        "w": 46,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.1941,
+      0.1941,
+      0.1941
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/dashboard/patients",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/dashboard/patients",
+    "screenshot": "screenshots/dashboard-patients-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 70,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.2055,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 100,
+    "contrastFailures": 4,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Patient search\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "span.badge.badge-high \"poor\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      },
+      {
+        "text": "span.badge.badge-high \"erratic\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      },
+      {
+        "text": "span.badge.badge-high \"poor\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      }
+    ],
+    "tapTargets": 21,
+    "tapUnder44": 21,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input \"Search by name or patient ID...\"",
+        "w": 327,
+        "h": 39
+      },
+      {
+        "el": "select \"All Archetypesexcellentgoodmoderatepoore\"",
+        "w": 143,
+        "h": 37
+      },
+      {
+        "el": "select \"NameAgeBMISDOH Risks\"",
+        "w": 125,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"↑\"",
+        "w": 46,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.2055,
+      0.6725,
+      0.2055
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/dashboard/patients",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/dashboard/patients",
+    "screenshot": "screenshots/dashboard-patients-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 4,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 70,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.4291,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 100,
+    "contrastFailures": 4,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Patient search\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "span.badge.badge-high \"poor\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      },
+      {
+        "text": "span.badge.badge-high \"erratic\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      },
+      {
+        "text": "span.badge.badge-high \"poor\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      }
+    ],
+    "tapTargets": 21,
+    "tapUnder44": 21,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input \"Search by name or patient ID...\"",
+        "w": 370,
+        "h": 39
+      },
+      {
+        "el": "select \"All Archetypesexcellentgoodmoderatepoore\"",
+        "w": 143,
+        "h": 39
+      },
+      {
+        "el": "select \"NameAgeBMISDOH Risks\"",
+        "w": 125,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-secondary \"↑\"",
+        "w": 46,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"View\"",
+        "w": 50,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.0991,
+      0.4362,
+      0.4291
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/invite/accept?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/invite/accept",
+    "screenshot": "screenshots/invite-accept-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0113,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 8,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Create account\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "input#invite-password",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#invite-repeat",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Create account\"",
+        "w": 378,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0113,
+      0.0113,
+      0.0113
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/invite/accept?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/invite/accept",
+    "screenshot": "screenshots/invite-accept-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0514,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 8,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Create account\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "input#invite-password",
+        "w": 301,
+        "h": 39
+      },
+      {
+        "el": "input#invite-repeat",
+        "w": 301,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Create account\"",
+        "w": 301,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0514,
+      0.0514,
+      0.0514
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/invite/accept?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/invite/accept",
+    "screenshot": "screenshots/invite-accept-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0184,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 8,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Create account\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "input#invite-password",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#invite-repeat",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Create account\"",
+        "w": 378,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0184,
+      0.0184,
+      0.0184
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/notifications",
+    "role": "patient",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/notifications",
+    "screenshot": "screenshots/notifications-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0029,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span \"One email the day before an approved vis\"",
+    "textElements": 6,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 2,
+    "tapUnder44": 2,
+    "tapUnder24": 2,
+    "tapSamples": [
+      {
+        "el": "input",
+        "w": 13,
+        "h": 13
+      },
+      {
+        "el": "input",
+        "w": 13,
+        "h": 13
+      }
+    ],
+    "clsLoads": [
+      0.0029,
+      0.0029,
+      0.0029
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/notifications",
+    "role": "patient",
+    "note": "",
+    "width": 375,
+    "finalPath": "/notifications",
+    "screenshot": "screenshots/notifications-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0117,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span \"One email the day before an approved vis\"",
+    "textElements": 6,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 2,
+    "tapUnder44": 2,
+    "tapUnder24": 2,
+    "tapSamples": [
+      {
+        "el": "input",
+        "w": 13,
+        "h": 13
+      },
+      {
+        "el": "input",
+        "w": 13,
+        "h": 13
+      }
+    ],
+    "clsLoads": [
+      0.0117,
+      0.0117,
+      0.0117
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/notifications",
+    "role": "patient",
+    "note": "",
+    "width": 768,
+    "finalPath": "/notifications",
+    "screenshot": "screenshots/notifications-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0048,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span \"One email the day before an approved vis\"",
+    "textElements": 6,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 2,
+    "tapUnder44": 2,
+    "tapUnder24": 2,
+    "tapSamples": [
+      {
+        "el": "input",
+        "w": 13,
+        "h": 13
+      },
+      {
+        "el": "input",
+        "w": 13,
+        "h": 13
+      }
+    ],
+    "clsLoads": [
+      0.0048,
+      0.0048,
+      0.0048
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/notifications/unsubscribe?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/notifications/unsubscribe",
+    "screenshot": "screenshots/notifications-unsubscribe-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0012,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "button.btn.btn-primary \"Unsubscribe\"",
+    "textElements": 3,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Unsubscribe\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 1,
+    "tapUnder44": 1,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "button.btn.btn-primary \"Unsubscribe\"",
+        "w": 358,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0012,
+      0.0012,
+      0.0012
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/notifications/unsubscribe?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/notifications/unsubscribe",
+    "screenshot": "screenshots/notifications-unsubscribe-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0058,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "button.btn.btn-primary \"Unsubscribe\"",
+    "textElements": 3,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Unsubscribe\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 1,
+    "tapUnder44": 1,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "button.btn.btn-primary \"Unsubscribe\"",
+        "w": 333,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0058,
+      0.0058,
+      0.0058
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/notifications/unsubscribe?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/notifications/unsubscribe",
+    "screenshot": "screenshots/notifications-unsubscribe-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0019,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "button.btn.btn-primary \"Unsubscribe\"",
+    "textElements": 3,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Unsubscribe\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 1,
+    "tapUnder44": 1,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "button.btn.btn-primary \"Unsubscribe\"",
+        "w": 358,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0019,
+      0.0019,
+      0.0019
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/oversight",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/oversight",
+    "screenshot": "screenshots/oversight-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 2,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.0072,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Admin\"",
+    "textElements": 64,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Oversight\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 9,
+    "tapUnder44": 9,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Flag for physician review\"",
+        "w": 165,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Flag for physician review\"",
+        "w": 165,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.0072,
+      0.0072,
+      0.0072
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/oversight",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/oversight",
+    "screenshot": "screenshots/oversight-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 2,
+        "help": "Table header text should not be empty"
+      },
+      {
+        "id": "scrollable-region-focusable",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Scrollable region must have keyboard access"
+      }
+    ],
+    "cls": 0.2012,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Admin\"",
+    "textElements": 64,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Oversight\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 9,
+    "tapUnder44": 7,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.2012,
+      0.2012,
+      0.2012
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/oversight",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/oversight",
+    "screenshot": "screenshots/oversight-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 2,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.0437,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Admin\"",
+    "textElements": 64,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Oversight\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 9,
+    "tapUnder44": 7,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.0437,
+      0.0437,
+      0.0437
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/patient/pt-0001",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/patient/pt-0001",
+    "screenshot": "screenshots/patient-pt-0001-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "heading-order",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Heading levels should only increase by one"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 6,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.007,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 60,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "span.badge.badge-high \"poor adherence\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 14
+      },
+      {
+        "text": "span.badge.badge-high \"severe\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      }
+    ],
+    "tapTargets": 16,
+    "tapUnder44": 16,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"← Back\"",
+        "w": 78,
+        "h": 36
+      },
+      {
+        "el": "a \"Approvals queue\"",
+        "w": 96,
+        "h": 15
+      },
+      {
+        "el": "button.nav-link.active \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"Risk Predictions\"",
+        "w": 139,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"Adherence\"",
+        "w": 105,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"Med Reminders\"",
+        "w": 137,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"5-Year Analysis\"",
+        "w": 136,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"Similar Patients\"",
+        "w": 135,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.007,
+      0.007,
+      0.007
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/patient/pt-0001",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/patient/pt-0001",
+    "screenshot": "screenshots/patient-pt-0001-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "heading-order",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Heading levels should only increase by one"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 6,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.1834,
+    "overflowPx": 65,
+    "overflowing": [
+      "button.nav-link \"Med Reminders\" (right edge 447px)",
+      "button.nav-link \"5-Year Analysis\" (right edge 540px)",
+      "button.nav-link \"Similar Patients\" (right edge 630px)",
+      "button.nav-link \"Labs & Vitals\" (right edge 703px)",
+      "div.card \"Medicationsmetformin500 mg · twice daily\" (right edge 440px)",
+      "div.card \"Recent Encounters2026-11-12 — outpatient\" (right edge 440px)"
+    ],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 60,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "span.badge.badge-high \"poor adherence\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 14
+      },
+      {
+        "text": "span.badge.badge-high \"severe\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      }
+    ],
+    "tapTargets": 16,
+    "tapUnder44": 9,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"← Back\"",
+        "w": 78,
+        "h": 36
+      },
+      {
+        "el": "a \"Approvals queue\"",
+        "w": 96,
+        "h": 15
+      }
+    ],
+    "clsLoads": [
+      0.1834,
+      0.1834,
+      0.1834
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/patient/pt-0001",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/patient/pt-0001",
+    "screenshot": "screenshots/patient-pt-0001-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "heading-order",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Heading levels should only increase by one"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 6,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0.0881,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 60,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "span.badge.badge-high \"poor adherence\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 14
+      },
+      {
+        "text": "span.badge.badge-high \"severe\"",
+        "ratio": 4.38,
+        "fg": "rgb(252,165,165)",
+        "bg": "rgb(153,27,27)",
+        "px": 12
+      }
+    ],
+    "tapTargets": 16,
+    "tapUnder44": 9,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"← Back\"",
+        "w": 78,
+        "h": 36
+      },
+      {
+        "el": "a \"Approvals queue\"",
+        "w": 96,
+        "h": 15
+      }
+    ],
+    "clsLoads": [
+      0.0881,
+      0.0226,
+      0.0881
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal",
+    "role": "physician",
+    "note": "redirects to the role home",
+    "width": 1280,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.0026,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 66,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"My patients\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 24,
+    "tapUnder44": 24,
+    "tapUnder24": 8,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "w": 210,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      }
+    ],
+    "clsLoads": [
+      0.0026,
+      0.0026,
+      0.0026
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal",
+    "role": "physician",
+    "note": "redirects to the role home",
+    "width": 375,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.108,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 66,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"My patients\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 24,
+    "tapUnder44": 24,
+    "tapUnder24": 8,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "w": 210,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      }
+    ],
+    "clsLoads": [
+      0.108,
+      0.108,
+      0.108
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal",
+    "role": "physician",
+    "note": "redirects to the role home",
+    "width": 768,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.0414,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 66,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"My patients\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 24,
+    "tapUnder44": 24,
+    "tapUnder24": 8,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "w": 210,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      }
+    ],
+    "clsLoads": [
+      0.0414,
+      0.0414,
+      0.0414
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/admin",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/admin",
+    "screenshot": "screenshots/portal-admin-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0449,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Admin\"",
+    "textElements": 79,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Overview\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a.btn.btn-primary \"Oversight\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 9,
+    "tapUnder44": 9,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "a.btn.btn-secondary \"Audit log\"",
+        "w": 94,
+        "h": 39
+      },
+      {
+        "el": "a.btn.btn-primary \"Oversight\"",
+        "w": 97,
+        "h": 39
+      }
+    ],
+    "clsLoads": [
+      0.0449,
+      0.0449,
+      0.0997
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/admin",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/admin",
+    "screenshot": "screenshots/portal-admin-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.2174,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Admin\"",
+    "textElements": 79,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Overview\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a.btn.btn-primary \"Oversight\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 9,
+    "tapUnder44": 9,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "a.btn.btn-secondary \"Audit log\"",
+        "w": 94,
+        "h": 39
+      },
+      {
+        "el": "a.btn.btn-primary \"Oversight\"",
+        "w": 97,
+        "h": 39
+      }
+    ],
+    "clsLoads": [
+      0.2174,
+      0.2174,
+      0.2174
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/admin",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/admin",
+    "screenshot": "screenshots/portal-admin-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0802,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Admin\"",
+    "textElements": 79,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Overview\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a.btn.btn-primary \"Oversight\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 9,
+    "tapUnder44": 9,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"Overview\"",
+        "w": 96,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Oversight\"",
+        "w": 97,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Audit log\"",
+        "w": 92,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Models\"",
+        "w": 81,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "a.btn.btn-secondary \"Audit log\"",
+        "w": 94,
+        "h": 39
+      },
+      {
+        "el": "a.btn.btn-primary \"Oversight\"",
+        "w": 97,
+        "h": 39
+      }
+    ],
+    "clsLoads": [
+      0.0802,
+      0.1806,
+      0.0802
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.0026,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 66,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"My patients\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 24,
+    "tapUnder44": 24,
+    "tapUnder24": 8,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "w": 210,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      }
+    ],
+    "clsLoads": [
+      0.0026,
+      0.0026,
+      0.0026
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.108,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 66,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"My patients\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 24,
+    "tapUnder44": 24,
+    "tapUnder24": 8,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "w": 210,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      }
+    ],
+    "clsLoads": [
+      0.108,
+      0.108,
+      0.108
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.0414,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Physician\"",
+    "textElements": 66,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"My patients\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 24,
+    "tapUnder44": 24,
+    "tapUnder24": 8,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"My patients\"",
+        "w": 111,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Patient search\"",
+        "w": 128,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Alerts\"",
+        "w": 72,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "w": 210,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      }
+    ],
+    "clsLoads": [
+      0.0414,
+      0.0414,
+      0.0414
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/coordinator",
+    "role": "coordinator",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/coordinator",
+    "screenshot": "screenshots/portal-coordinator-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0013,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Care coordinator\"",
+    "textElements": 54,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Scheduling\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 8,
+    "tapUnder44": 8,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"Scheduling\"",
+        "w": 107,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input \"Visit date for PC-0000001\"",
+        "w": 136,
+        "h": 38
+      },
+      {
+        "el": "button.btn.btn-secondary \"Schedule\"",
+        "w": 72,
+        "h": 24
+      },
+      {
+        "el": "input \"Visit date for PC-0000002\"",
+        "w": 136,
+        "h": 38
+      },
+      {
+        "el": "button.btn.btn-secondary \"Move\"",
+        "w": 50,
+        "h": 24
+      }
+    ],
+    "clsLoads": [
+      0.0013,
+      0.0013,
+      0.0013
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/coordinator",
+    "role": "coordinator",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/coordinator",
+    "screenshot": "screenshots/portal-coordinator-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0421,
+    "overflowPx": 149,
+    "overflowing": [
+      "table \"MRNNameContactUpcoming visitsPC-0000001A\" (right edge 524px)"
+    ],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Care coordinator\"",
+    "textElements": 54,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Scheduling\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 8,
+    "tapUnder44": 8,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"Scheduling\"",
+        "w": 107,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input \"Visit date for PC-0000001\"",
+        "w": 136,
+        "h": 38
+      },
+      {
+        "el": "button.btn.btn-secondary \"Schedule\"",
+        "w": 72,
+        "h": 24
+      },
+      {
+        "el": "input \"Visit date for PC-0000002\"",
+        "w": 136,
+        "h": 38
+      },
+      {
+        "el": "button.btn.btn-secondary \"Move\"",
+        "w": 50,
+        "h": 24
+      }
+    ],
+    "clsLoads": [
+      0.0421,
+      0.0421,
+      0.0421
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/coordinator",
+    "role": "coordinator",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/coordinator",
+    "screenshot": "screenshots/portal-coordinator-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0014,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Care coordinator\"",
+    "textElements": 54,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Scheduling\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 8,
+    "tapUnder44": 8,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"Scheduling\"",
+        "w": 107,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Approvals\"",
+        "w": 100,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input \"Visit date for PC-0000001\"",
+        "w": 136,
+        "h": 38
+      },
+      {
+        "el": "button.btn.btn-secondary \"Schedule\"",
+        "w": 72,
+        "h": 24
+      },
+      {
+        "el": "input \"Visit date for PC-0000002\"",
+        "w": 136,
+        "h": 38
+      },
+      {
+        "el": "button.btn.btn-secondary \"Move\"",
+        "w": 50,
+        "h": 24
+      }
+    ],
+    "clsLoads": [
+      0.0014,
+      0.0014,
+      0.0014
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/patient",
+    "role": "patient",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/patient",
+    "screenshot": "screenshots/portal-patient-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "aria-prohibited-attr",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must only use permitted ARIA attributes"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0013,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Patient\"",
+    "textElements": 67,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"My health\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 12,
+    "tapUnder44": 12,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"My health\"",
+        "w": 98,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Taken\"",
+        "w": 56,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Not taken\"",
+        "w": 77,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Remind me later\"",
+        "w": 115,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Taken\"",
+        "w": 56,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Not taken\"",
+        "w": 77,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Remind me later\"",
+        "w": 115,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Taken\"",
+        "w": 56,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Not taken\"",
+        "w": 77,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Remind me later\"",
+        "w": 115,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.0013,
+      0.0013,
+      0.0013
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/patient",
+    "role": "patient",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/patient",
+    "screenshot": "screenshots/portal-patient-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "aria-prohibited-attr",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must only use permitted ARIA attributes"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0143,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Patient\"",
+    "textElements": 67,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"My health\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 12,
+    "tapUnder44": 12,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"My health\"",
+        "w": 98,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Taken\"",
+        "w": 56,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Not taken\"",
+        "w": 77,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Remind me later\"",
+        "w": 115,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Taken\"",
+        "w": 56,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Not taken\"",
+        "w": 77,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Remind me later\"",
+        "w": 115,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Taken\"",
+        "w": 56,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Not taken\"",
+        "w": 77,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Remind me later\"",
+        "w": 115,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.0143,
+      0.0143,
+      0.0143
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/patient",
+    "role": "patient",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/patient",
+    "screenshot": "screenshots/portal-patient-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "aria-prohibited-attr",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must only use permitted ARIA attributes"
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0014,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Patient\"",
+    "textElements": 67,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"My health\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 12,
+    "tapUnder44": 12,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"My health\"",
+        "w": 98,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Taken\"",
+        "w": 56,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Not taken\"",
+        "w": 77,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Remind me later\"",
+        "w": 115,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Taken\"",
+        "w": 56,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Not taken\"",
+        "w": 77,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Remind me later\"",
+        "w": 115,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Taken\"",
+        "w": 56,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Not taken\"",
+        "w": 77,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"Remind me later\"",
+        "w": 115,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0.0014,
+      0.0014,
+      0.0014
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/pharmacy",
+    "role": "pharmacist",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/pharmacy",
+    "screenshot": "screenshots/portal-pharmacy-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0231,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Pharmacist\"",
+    "textElements": 46,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Pharmacy\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 13,
+    "tapUnder44": 13,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"Pharmacy\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input#pharmacy-search \"Search by name or MRN\"",
+        "w": 337,
+        "h": 39
+      },
+      {
+        "el": "button.nav-link \"PC-0000001 · Ava Bennett\"",
+        "w": 337,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"PC-0000002 · Marcus Cole\"",
+        "w": 337,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"PC-0000003 · Lena Duarte\"",
+        "w": 337,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"PC-0000004 · Samuel Ekwueme\"",
+        "w": 337,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"PC-0000005 · Grace Fischer\"",
+        "w": 337,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"PC-0000006 · Hiro Gonda\"",
+        "w": 337,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"PC-0000007 · Priya Hale\"",
+        "w": 337,
+        "h": 37
+      },
+      {
+        "el": "button.nav-link \"PC-0000008 · Tomas Iverson\"",
+        "w": 337,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0231,
+      0.0231,
+      0.0231
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/pharmacy",
+    "role": "pharmacist",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/pharmacy",
+    "screenshot": "screenshots/portal-pharmacy-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.1596,
+    "overflowPx": 42,
+    "overflowing": [
+      "section.card \"Medications and adherencePick a patient.\" (right edge 417px)"
+    ],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Pharmacist\"",
+    "textElements": 46,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Pharmacy\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 13,
+    "tapUnder44": 5,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"Pharmacy\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input#pharmacy-search \"Search by name or MRN\"",
+        "w": 198,
+        "h": 39
+      }
+    ],
+    "clsLoads": [
+      0.1596,
+      0.1596,
+      0.1596
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/portal/pharmacy",
+    "role": "pharmacist",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/pharmacy",
+    "screenshot": "screenshots/portal-pharmacy-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0236,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Pharmacist\"",
+    "textElements": 46,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Pharmacy\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 13,
+    "tapUnder44": 5,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link.active \"Pharmacy\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "input#pharmacy-search \"Search by name or MRN\"",
+        "w": 198,
+        "h": 39
+      }
+    ],
+    "clsLoads": [
+      0.0236,
+      0.0236,
+      0.0236
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/prescriptions",
+    "role": "pharmacist",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/prescriptions",
+    "screenshot": "screenshots/prescriptions-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0022,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Pharmacist\"",
+    "textElements": 12,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Prescriptions\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "button.btn.btn-primary \"Classify\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 6,
+    "tapUnder44": 5,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Pharmacy\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-primary \"Classify\"",
+        "w": 86,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0022,
+      0.0022,
+      0.0022
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/prescriptions",
+    "role": "pharmacist",
+    "note": "",
+    "width": 375,
+    "finalPath": "/prescriptions",
+    "screenshot": "screenshots/prescriptions-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0864,
+    "overflowPx": 18,
+    "overflowing": [
+      "form.card \"Prescription image (PNG or JPEG, up to 5\" (right edge 393px)",
+      "p \"Synthetic prescriptions only. The dose l\" (right edge 393px)"
+    ],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Pharmacist\"",
+    "textElements": 12,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Prescriptions\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "button.btn.btn-primary \"Classify\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 6,
+    "tapUnder44": 5,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Pharmacy\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-primary \"Classify\"",
+        "w": 86,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0864,
+      0.0864,
+      0.0864
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/prescriptions",
+    "role": "pharmacist",
+    "note": "",
+    "width": 768,
+    "finalPath": "/prescriptions",
+    "screenshot": "screenshots/prescriptions-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0035,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "span.badge.badge-low \"Pharmacist\"",
+    "textElements": 12,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "a.nav-link.active \"Prescriptions\"",
+        "ratio": 4.28,
+        "fg": "rgb(59,130,246)",
+        "bg": "rgb(21,35,60)",
+        "px": 14
+      },
+      {
+        "text": "button.btn.btn-primary \"Classify\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 6,
+    "tapUnder44": 5,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "a \"PredictiveCare\"",
+        "w": 130,
+        "h": 27
+      },
+      {
+        "el": "a.nav-link \"Pharmacy\"",
+        "w": 99,
+        "h": 37
+      },
+      {
+        "el": "a.nav-link.active \"Prescriptions\"",
+        "w": 120,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Logout\"",
+        "w": 66,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-primary \"Classify\"",
+        "w": 86,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0035,
+      0.0035,
+      0.0035
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/reset-password",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/reset-password",
+    "screenshot": "screenshots/reset-password-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 13,
+    "minFontSample": "label \"Email address\"",
+    "textElements": 7,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Send reset link\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#reset-email",
+        "w": 358,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Send reset link\"",
+        "w": 358,
+        "h": 37
+      },
+      {
+        "el": "a \"Back to sign in\"",
+        "w": 90,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/reset-password",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/reset-password",
+    "screenshot": "screenshots/reset-password-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 13,
+    "minFontSample": "label \"Email address\"",
+    "textElements": 7,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Send reset link\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#reset-email",
+        "w": 333,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Send reset link\"",
+        "w": 333,
+        "h": 37
+      },
+      {
+        "el": "a \"Back to sign in\"",
+        "w": 90,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/reset-password",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/reset-password",
+    "screenshot": "screenshots/reset-password-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 13,
+    "minFontSample": "label \"Email address\"",
+    "textElements": 7,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Send reset link\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#reset-email",
+        "w": 358,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Send reset link\"",
+        "w": 358,
+        "h": 37
+      },
+      {
+        "el": "a \"Back to sign in\"",
+        "w": 90,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/reset-password/confirm?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/reset-password/confirm",
+    "screenshot": "screenshots/reset-password-confirm-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0088,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 13,
+    "minFontSample": "label \"New password (at least 12 characters)\"",
+    "textElements": 8,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Set new password\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "input#new-password",
+        "w": 358,
+        "h": 39
+      },
+      {
+        "el": "input#repeat-password",
+        "w": 358,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Set new password\"",
+        "w": 358,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0088,
+      0.0088,
+      0.0088
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/reset-password/confirm?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/reset-password/confirm",
+    "screenshot": "screenshots/reset-password-confirm-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0439,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 13,
+    "minFontSample": "label \"New password (at least 12 characters)\"",
+    "textElements": 8,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Set new password\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "input#new-password",
+        "w": 333,
+        "h": 39
+      },
+      {
+        "el": "input#repeat-password",
+        "w": 333,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Set new password\"",
+        "w": 333,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0439,
+      0.0439,
+      0.0439
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/reset-password/confirm?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/reset-password/confirm",
+    "screenshot": "screenshots/reset-password-confirm-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0144,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 13,
+    "minFontSample": "label \"New password (at least 12 characters)\"",
+    "textElements": 8,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Set new password\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 0,
+    "tapSamples": [
+      {
+        "el": "input#new-password",
+        "w": 358,
+        "h": 39
+      },
+      {
+        "el": "input#repeat-password",
+        "w": 358,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Set new password\"",
+        "w": 358,
+        "h": 37
+      }
+    ],
+    "clsLoads": [
+      0.0144,
+      0.0144,
+      0.0144
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/",
+    "screenshot": "screenshots/root-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Page should contain a level-one heading"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 5,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 11,
+    "minFontSample": "div \"HIPAA-Compliant · XGBoost/LightGBM · SHA\"",
+    "textElements": 26,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "div \"HIPAA-Compliant · XGBoost/LightGBM · SHA\"",
+        "ratio": 4.19,
+        "fg": "rgb(139,92,246)",
+        "bg": "rgb(17,24,39)",
+        "px": 11
+      },
+      {
+        "text": "button.btn.btn-primary \"Sign In\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 15,
+    "tapUnder44": 15,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#login-username \"Username\"",
+        "w": 398,
+        "h": 39
+      },
+      {
+        "el": "input#login-password \"Password\"",
+        "w": 398,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Sign In\"",
+        "w": 398,
+        "h": 37
+      },
+      {
+        "el": "a \"New patient? Sign up\"",
+        "w": 130,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"physician\"",
+        "w": 81,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"dr.patel\"",
+        "w": 69,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"nurse\"",
+        "w": 59,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"rn.williams\"",
+        "w": 88,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"pharmacist\"",
+        "w": 90,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"ph.chen\"",
+        "w": 73,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"coordinator\"",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"admin\"",
+        "w": 61,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"patient1\"",
+        "w": 71,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"patient2\"",
+        "w": 73,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"patient3\"",
+        "w": 73,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/",
+    "screenshot": "screenshots/root-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Page should contain a level-one heading"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 5,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 11,
+    "minFontSample": "div \"HIPAA-Compliant · XGBoost/LightGBM · SHA\"",
+    "textElements": 26,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "div \"HIPAA-Compliant · XGBoost/LightGBM · SHA\"",
+        "ratio": 4.19,
+        "fg": "rgb(139,92,246)",
+        "bg": "rgb(17,24,39)",
+        "px": 11
+      },
+      {
+        "text": "button.btn.btn-primary \"Sign In\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 15,
+    "tapUnder44": 15,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#login-username \"Username\"",
+        "w": 333,
+        "h": 39
+      },
+      {
+        "el": "input#login-password \"Password\"",
+        "w": 333,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Sign In\"",
+        "w": 333,
+        "h": 37
+      },
+      {
+        "el": "a \"New patient? Sign up\"",
+        "w": 130,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"physician\"",
+        "w": 81,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"dr.patel\"",
+        "w": 69,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"nurse\"",
+        "w": 59,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"rn.williams\"",
+        "w": 88,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"pharmacist\"",
+        "w": 90,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"ph.chen\"",
+        "w": 73,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"coordinator\"",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"admin\"",
+        "w": 61,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"patient1\"",
+        "w": 71,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"patient2\"",
+        "w": 73,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"patient3\"",
+        "w": 73,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/",
+    "screenshot": "screenshots/root-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 2,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      },
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark"
+      },
+      {
+        "id": "page-has-heading-one",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Page should contain a level-one heading"
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 5,
+        "help": "All page content should be contained by landmarks"
+      }
+    ],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 11,
+    "minFontSample": "div \"HIPAA-Compliant · XGBoost/LightGBM · SHA\"",
+    "textElements": 26,
+    "contrastFailures": 2,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "div \"HIPAA-Compliant · XGBoost/LightGBM · SHA\"",
+        "ratio": 4.19,
+        "fg": "rgb(139,92,246)",
+        "bg": "rgb(17,24,39)",
+        "px": 11
+      },
+      {
+        "text": "button.btn.btn-primary \"Sign In\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 15,
+    "tapUnder44": 15,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#login-username \"Username\"",
+        "w": 398,
+        "h": 39
+      },
+      {
+        "el": "input#login-password \"Password\"",
+        "w": 398,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Sign In\"",
+        "w": 398,
+        "h": 37
+      },
+      {
+        "el": "a \"New patient? Sign up\"",
+        "w": 130,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"physician\"",
+        "w": 81,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"dr.patel\"",
+        "w": 69,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"nurse\"",
+        "w": 59,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"rn.williams\"",
+        "w": 88,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"pharmacist\"",
+        "w": 90,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"ph.chen\"",
+        "w": 73,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"coordinator\"",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"admin\"",
+        "w": 61,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"patient1\"",
+        "w": 71,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"patient2\"",
+        "w": 73,
+        "h": 28
+      },
+      {
+        "el": "button.btn.btn-secondary \"patient3\"",
+        "w": 73,
+        "h": 28
+      }
+    ],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/signup",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/signup",
+    "screenshot": "screenshots/signup-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 8,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#signup-email",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Send verification link\"",
+        "w": 378,
+        "h": 37
+      },
+      {
+        "el": "a \"Already have an account? Sign in\"",
+        "w": 204,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/signup",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/signup",
+    "screenshot": "screenshots/signup-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 8,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#signup-email",
+        "w": 301,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Send verification link\"",
+        "w": 301,
+        "h": 37
+      },
+      {
+        "el": "a \"Already have an account? Sign in\"",
+        "w": 204,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/signup",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/signup",
+    "screenshot": "screenshots/signup-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 8,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 3,
+    "tapUnder44": 3,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#signup-email",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "button.btn.btn-primary \"Send verification link\"",
+        "w": 378,
+        "h": 37
+      },
+      {
+        "el": "a \"Already have an account? Sign in\"",
+        "w": 204,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/signup/complete",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/signup/complete",
+    "screenshot": "screenshots/signup-complete-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.1171,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 24,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Finish sign-up\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 10,
+    "tapUnder44": 10,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#signup-password",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#signup-confirm",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#signup-first_name",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#signup-last_name",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#signup-date_of_birth",
+        "w": 378,
+        "h": 41
+      },
+      {
+        "el": "input#signup-phone",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "select#signup-visit_type \"NonePrimary careSpecialistTelehealthUrge\"",
+        "w": 378,
+        "h": 37
+      },
+      {
+        "el": "input#signup-visit_date",
+        "w": 378,
+        "h": 41
+      },
+      {
+        "el": "button.btn.btn-primary \"Finish sign-up\"",
+        "w": 378,
+        "h": 37
+      },
+      {
+        "el": "a \"Already have an account? Sign in\"",
+        "w": 204,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0.1171,
+      0.1171,
+      0.1171
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/signup/complete",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/signup/complete",
+    "screenshot": "screenshots/signup-complete-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.5082,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 24,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Finish sign-up\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 10,
+    "tapUnder44": 10,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#signup-password",
+        "w": 301,
+        "h": 39
+      },
+      {
+        "el": "input#signup-confirm",
+        "w": 301,
+        "h": 39
+      },
+      {
+        "el": "input#signup-first_name",
+        "w": 301,
+        "h": 39
+      },
+      {
+        "el": "input#signup-last_name",
+        "w": 301,
+        "h": 39
+      },
+      {
+        "el": "input#signup-date_of_birth",
+        "w": 301,
+        "h": 41
+      },
+      {
+        "el": "input#signup-phone",
+        "w": 301,
+        "h": 39
+      },
+      {
+        "el": "select#signup-visit_type \"NonePrimary careSpecialistTelehealthUrge\"",
+        "w": 301,
+        "h": 37
+      },
+      {
+        "el": "input#signup-visit_date",
+        "w": 301,
+        "h": 41
+      },
+      {
+        "el": "button.btn.btn-primary \"Finish sign-up\"",
+        "w": 301,
+        "h": 37
+      },
+      {
+        "el": "a \"Already have an account? Sign in\"",
+        "w": 204,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0.5082,
+      0.5082,
+      0.5082
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/signup/complete",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/signup/complete",
+    "screenshot": "screenshots/signup-complete-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.1847,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 24,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Finish sign-up\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 10,
+    "tapUnder44": 10,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "input#signup-password",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#signup-confirm",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#signup-first_name",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#signup-last_name",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "input#signup-date_of_birth",
+        "w": 378,
+        "h": 41
+      },
+      {
+        "el": "input#signup-phone",
+        "w": 378,
+        "h": 39
+      },
+      {
+        "el": "select#signup-visit_type \"NonePrimary careSpecialistTelehealthUrge\"",
+        "w": 378,
+        "h": 37
+      },
+      {
+        "el": "input#signup-visit_date",
+        "w": 378,
+        "h": 41
+      },
+      {
+        "el": "button.btn.btn-primary \"Finish sign-up\"",
+        "w": 378,
+        "h": 37
+      },
+      {
+        "el": "a \"Already have an account? Sign in\"",
+        "w": 204,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0.1847,
+      0.1847,
+      0.1847
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/signup/verify?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/signup/verify",
+    "screenshot": "screenshots/signup-verify-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0025,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 7,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Verify\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 2,
+    "tapUnder44": 2,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "button.btn.btn-primary \"Verify\"",
+        "w": 378,
+        "h": 37
+      },
+      {
+        "el": "a \"Already have an account? Sign in\"",
+        "w": 204,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0.0025,
+      0.0025,
+      0.0025
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/signup/verify?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 375,
+    "finalPath": "/signup/verify",
+    "screenshot": "screenshots/signup-verify-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.017,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 7,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Verify\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 2,
+    "tapUnder44": 2,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "button.btn.btn-primary \"Verify\"",
+        "w": 301,
+        "h": 37
+      },
+      {
+        "el": "a \"Already have an account? Sign in\"",
+        "w": 204,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0.017,
+      0.017,
+      0.017
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  },
+  {
+    "path": "/signup/verify?token=e2e-synthetic-token",
+    "role": "anonymous",
+    "note": "",
+    "width": 768,
+    "finalPath": "/signup/verify",
+    "screenshot": "screenshots/signup-verify-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds"
+      }
+    ],
+    "cls": 0.0041,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "p \"Demo only: every patient record in Predi\"",
+    "textElements": 7,
+    "contrastFailures": 1,
+    "contrastUnknown": 0,
+    "contrastSamples": [
+      {
+        "text": "button.btn.btn-primary \"Verify\"",
+        "ratio": 3.68,
+        "fg": "rgb(255,255,255)",
+        "bg": "rgb(59,130,246)",
+        "px": 14
+      }
+    ],
+    "tapTargets": 2,
+    "tapUnder44": 2,
+    "tapUnder24": 1,
+    "tapSamples": [
+      {
+        "el": "button.btn.btn-primary \"Verify\"",
+        "w": 378,
+        "h": 37
+      },
+      {
+        "el": "a \"Already have an account? Sign in\"",
+        "w": 204,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0.0041,
+      0.0041,
+      0.0041
+    ],
+    "unmocked": [],
+    "pageErrors": []
+  }
+]

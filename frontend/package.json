@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "check:contrast": "node scripts/check-contrast.mjs"
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "e2e:audit": "playwright test -c e2e/playwright.config.ts",
+    "e2e:baseline": "E2E_OUT=../docs/ui/baseline-2026-11-29 E2E_TITLE=\"UI baseline before the redo\" playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
     "next": "^15.1.0",
@@ -16,6 +18,7 @@
     "recharts": "^2.15.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@types/node": "^22.0.0",

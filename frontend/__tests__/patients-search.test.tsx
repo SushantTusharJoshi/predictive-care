@@ -19,7 +19,7 @@ function searchMode(q: string): 'uuid' | 'uuid_prefix' | 'name' {
 }
 
 function mockFetch() {
-  const fetchMock = vi.fn(async () => new Response(
+  const fetchMock = vi.fn<typeof fetch>(async () => new Response(
     JSON.stringify({ patients: [], total: 0, page: 1, total_pages: 1 }),
     { status: 200, headers: { 'Content-Type': 'application/json' } },
   ));
