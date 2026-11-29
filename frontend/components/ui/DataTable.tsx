@@ -11,6 +11,8 @@ export type Column<T> = {
   numeric?: boolean;
   // a phone-friendly minimum width for the column
   minWidth?: number;
+  // the cell that names the row (usually the first): a <th scope="row"> so screen readers announce it per cell
+  rowHeader?: boolean;
 };
 
 type DataTableProps<T> = {
@@ -58,11 +60,14 @@ export function DataTable<T>({ caption, captionHidden, columns, rows, rowKey, em
         <tbody>
           {rows.map(row => (
             <tr key={rowKey(row)} className={cx(isNew?.(row) && 'ui-arrive')}>
-              {columns.map(c => (
-                <td key={c.key} className={cx(c.numeric && 'is-numeric')}>
-                  {c.render ? c.render(row) : String((row as Record<string, unknown>)[c.key] ?? '')}
-                </td>
-              ))}
+              {columns.map(c => {
+                const Cell = c.rowHeader ? 'th' : 'td';
+                return (
+                  <Cell key={c.key} scope={c.rowHeader ? 'row' : undefined} className={cx(c.numeric && 'is-numeric')}>
+                    {c.render ? c.render(row) : String((row as Record<string, unknown>)[c.key] ?? '')}
+                  </Cell>
+                );
+              })}
             </tr>
           ))}
         </tbody>

@@ -107,7 +107,7 @@ Import from `components/ui`, for example `import { Button, Card } from '../compo
 | `PageContainer` | The page's `<main id="main">`, centred with responsive gutters. `width="narrow"` for forms. |
 | `PageHeader` | The one `h1` of a page. `title`, `description`, `actions`. |
 | `Card` | A surface. With `title` it is a `<section>` named by an `h2` (`titleAs="h3"` when nested). `description`, `actions`, `padding="lg"`. |
-| `DataTable` | Records. `caption` (required, `captionHidden` to hide it visually), `columns` (`key`, `header`, `render`, `numeric`), `rows`, `rowKey`, `emptyTitle`, `isNew` (one-time highlight). Sticky header inside a `maxHeight` box (default `min(70vh, 640px)`, `null` to let it grow), zebra rows, right-aligned tabular numbers, sideways scroll on phones. |
+| `DataTable` | Records. `caption` (required, `captionHidden` to hide it visually), `columns` (`key`, `header`, `render`, `numeric`, `rowHeader` for the cell that names the row), `rows`, `rowKey`, `emptyTitle`, `isNew` (one-time highlight). Sticky header inside a `maxHeight` box (default `min(70vh, 640px)`, `null` to let it grow), zebra rows, right-aligned tabular numbers, sideways scroll on phones. |
 | `Badge` | Short status or category. `tone` neutral, info, success, warning, danger; each status tone adds its own icon. |
 | `RiskBadge` | `level` low, moderate or high reads "Low risk", "Moderate risk", "High risk" with a distinct icon and colour; anything else reads "Not enough data yet". `value` adds a figure. |
 | `Button` | `variant` primary, secondary (default), danger, ghost; `icon`; `loading` with `loadingText`; `fullWidth`. Defaults to `type="button"`. |
@@ -200,7 +200,9 @@ is no flash of the wrong theme.
 
 Moved to the new components: the shell (`app/layout.tsx`, `components/Nav.tsx`,
 `components/portal/PortalPage.tsx` including its `Section` and `Notice` helpers), the sign-in page
-(`app/page.tsx`) and the patient portal home (`components/portal/PatientHome.tsx`, route `/portal/patient`).
+(`app/page.tsx`), the patient portal home (`components/portal/PatientHome.tsx`, route `/portal/patient`), the
+pharmacist home (`components/portal/PharmacyHome.tsx`, route `/portal/pharmacy`) and the care coordinator home
+(`components/portal/CoordinatorHome.tsx`, route `/portal/coordinator`).
 
 Still on inline styles, to be redone:
 
@@ -220,8 +222,6 @@ Still on inline styles, to be redone:
 | `/portal` | `app/portal/page.tsx` (redirect, loading text only) |
 | `/portal/admin` | body in `components/portal/AdminHome.tsx` (frame done) |
 | `/portal/care-team` | body in `components/portal/CareTeamHome.tsx` (frame done) |
-| `/portal/coordinator` | body in `components/portal/CoordinatorHome.tsx` (frame done) |
-| `/portal/pharmacy` | body in `components/portal/PharmacyHome.tsx` (frame done) |
 | `/prescriptions` | `app/prescriptions/page.tsx`, `RxClassify.tsx` |
 | `/reset-password` | `app/reset-password/page.tsx` |
 | `/reset-password/confirm` | `app/reset-password/confirm/page.tsx`, `ConfirmForm.tsx` |
