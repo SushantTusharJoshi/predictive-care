@@ -119,7 +119,8 @@ contains the staging API address and not the production one.
 
 ## Backup (production, read-only)
 
-There is no scheduled backup yet. Railway's own volume backups were not used: the CLI (v5.76) has no backup command
+This is the manual method used in the first drill; the scheduled one is in [Nightly backups](#nightly-backups).
+Railway's own volume backups were not used: the CLI (v5.76) has no backup command
 and the plan's backup feature was not checked. The drill used a logical backup with `pg_dump` (custom format), run
 inside the production Postgres container, because that image has the matching client (`pg_dump` 18.7) and the API
 image has none. The output is streamed to the operator's machine; nothing is written in the production container.
@@ -227,8 +228,202 @@ RTO (time to recover): about 9 minutes of measured steps from a fresh dump to a 
 wall clock (dump start 02:34:10, staging healthy with models 02:50:14), including a failed first transfer with
 64 MiB pieces and the staging frontend deploy done in between. If the models volume survives, training is not needed.
 
-RPO (data you can lose): this backup is the database as of 02:34:10 UTC (WAL position `2/8A4759D8`). With no
-scheduled backup, production's RPO today is the age of the last manual dump. A daily dump would bound it to 24 hours.
+RPO (data you can lose): this backup is the database as of 02:34:10 UTC (WAL position `2/8A4759D8`). At the time
+there was no scheduled backup. Since the nightly backup below, the RPO is at most about 24 hours.
+
+## Nightly backups
+
+A Railway cron service in production runs [backup.sh](../../infra/railway/backup/backup.sh) every night and keeps
+the dumps on its own volume. It only reads production: `pg_dump` uses its own read-only transaction and every session
+starts with `default_transaction_read_only=on`.
+
+| | |
+|---|---|
+| Service | `backup-cron` (production only; staging has no instance), image built from [infra/railway/backup](../../infra/railway/backup/Dockerfile) (`postgres:18`, `pg_dump` 18.7) |
+| Schedule | `33 5 * * *` (05:33 UTC daily; Railway cron is UTC and may start a minute or so late), restart policy `NEVER` |
+| Variables | `DATABASE_URL=${{predictive-care.DATABASE_URL}}` (a reference to the private-network URL; the value is never copied), `BACKUP_DIR=/backups`, `KEEP=7` |
+| Volume | `backup-cron-volume` at `/backups`, 5,000 MB |
+| Files | `predictive-care-<UTC stamp>.dump` (`pg_dump -Fc -Z 6`), `.dump.sha256` (for `sha256sum -c`), `.dump.counts` (exact row count per table, taken just before and just after the dump) |
+| Retention | the newest 7 dumps; older ones are removed only after a new dump succeeded, so a run needs room for 8 |
+
+Each run logs one line with the file, size, `pg_dump` seconds, table count and whether the row counts were the same
+before and after the dump (if not, it names the tables that changed), then the sha256, what was removed, and the
+space left. No connection string is printed. A failed run exits non-zero and leaves no file behind (tested locally
+with a failing `pg_dump`; no failed run has been seen on Railway yet). Nothing alerts on a failed run; check
+`railway cron list` and the log, or wire Railway's notifications (not checked).
+
+05:33 keeps clear of the `ops-notify` run at :37 (see [Scheduler](#scheduler)); each `/ops` call writes an
+`audit_log` row, which would show up as a count change during the dump.
+
+### How it was set up
+
+The Railway environment ID and service IDs below are not secrets. From the linked directory (production):
+
+```bash
+railway add -s backup-cron -v 'DATABASE_URL=${{predictive-care.DATABASE_URL}}' -v BACKUP_DIR=/backups -v KEEP=7
+railway volume -s 537c6d13-e6b7-4063-9e93-bc06b90cfb27 -e production add --mount-path /backups   # by name the CLI panicked
+```
+
+Settings: `railway environment edit ... deploy.cronSchedule` answered "No changes to apply" and the
+`serviceInstanceUpdate` mutation rejected `cronSchedule` ("Problem processing request"; it did accept
+`restartPolicyType: NEVER`). An environment patch through the API worked:
+
+```bash
+railway api 'mutation($e:String!,$p:EnvironmentConfig){environmentPatchCommit(environmentId:$e, patch:$p,
+  commitMessage:"backup-cron schedule", skipDeploys:true)}' \
+  --raw-var e=0547d46e-7d8f-4ce2-8b49-7bba3c9a3749 \
+  --var 'p={"services":{"537c6d13-e6b7-4063-9e93-bc06b90cfb27":{"deploy":{"cronSchedule":"33 5 * * *"},
+         "build":{"builder":"DOCKERFILE","dockerfilePath":"Dockerfile"}}}}'
+railway api 'query{serviceInstance(serviceId:"537c6d13-e6b7-4063-9e93-bc06b90cfb27",
+  environmentId:"0547d46e-7d8f-4ce2-8b49-7bba3c9a3749"){cronSchedule nextCronRunAt restartPolicyType startCommand}}'
+```
+
+Deploy (and redeploy after changing `backup.sh`) from the repo:
+
+```bash
+cd infra/railway
+railway up backup --path-as-root -p 279aa03c-6da3-4c41-8886-a446ec5c35e9 -e production -s backup-cron --detach
+```
+
+A `railway.json` in the upload was ignored (the deployment's file manifest was empty), so the settings live on the
+service, not in the repo. Pin the builder as above: `railway service redeploy` rebuilt with Railpack and failed
+before it was pinned. With a schedule set, a deploy does not start a run; the first deploy, made before the schedule
+existed, ran the backup straight away.
+
+Run it now, list runs, read the log:
+
+```bash
+railway cron run -s backup-cron -e production --yes
+railway cron list -s backup-cron -e production
+railway logs -s backup-cron -e production
+```
+
+First runs (2026-11-29):
+
+| Run | Result |
+|---|---|
+| 12:21:55 UTC (first deploy) | 418,933,157 bytes, `pg_dump` 39 s, 27 tables, counts the same before and after, sha256 `382ea7c8...` |
+| 12:28:38 UTC (`railway cron run`) | 418,933,254 bytes, `pg_dump` 42 s, 27 tables, counts the same; 2 dumps kept, 3,799 MB free |
+| 12:46:54 UTC (`railway cron run`, final script) | 418,933,310 bytes, `pg_dump` 41 s, 27 tables, counts the same; run 45 s, 3 dumps kept, 3,399 MB free |
+
+Later target: copy each dump and its sidecars to S3 once AWS is approved (a bucket with versioning, server-side
+encryption and a lifecycle rule, written by a role that can only put objects under one prefix). The volume copy stays
+as the fast path; S3 adds a copy outside Railway. Not checked: Railway buckets (`railway bucket`) and the Postgres
+point-in-time recovery feature (`railway postgres`), both listed by CLI v5.76.
+
+## Restore from a nightly file
+
+A cron container exits when the run is done, and `railway ssh` and `railway volume files` need a running one. So
+hold one open, copy the file out, release the hold, then restore into staging as in
+[Restore (into staging)](#restore-into-staging). Measured on 2026-11-29 with the 12:21:55 dump.
+
+1. Hold a container open. A run uses the latest deployment's settings, so deploy after the patch:
+
+   ```bash
+   railway api 'mutation($e:String!,$p:EnvironmentConfig){environmentPatchCommit(environmentId:$e, patch:$p,
+     commitMessage:"backup-cron: hold for a restore", skipDeploys:true)}' \
+     --raw-var e=0547d46e-7d8f-4ce2-8b49-7bba3c9a3749 \
+     --var 'p={"services":{"537c6d13-e6b7-4063-9e93-bc06b90cfb27":{"deploy":{"startCommand":"sleep 3600"}}}}'
+   (cd infra/railway && railway up backup --path-as-root -p 279aa03c-6da3-4c41-8886-a446ec5c35e9 -e production -s backup-cron --detach)
+   railway cron run -s backup-cron -e production --yes     # wait until `railway cron list` shows RUNNING
+   ```
+
+2. Copy the file and its sidecars out and check them (400 MiB in 93 s; `railway volume files download` also works but
+   ran at about 0.3 MB/s):
+
+   ```bash
+   F=predictive-care-20261129T122155Z.dump     # pick one: railway volume -e production files --volume backup-cron-volume list /
+   for x in "$F" "$F.sha256" "$F.counts"; do
+     railway ssh -p 279aa03c-6da3-4c41-8886-a446ec5c35e9 -e production -s backup-cron -- cat "/backups/$x" > "$x"
+   done
+   shasum -a 256 -c "$F.sha256"
+   ```
+
+3. Release the hold right away (same patch with `"startCommand":null`, then the same `railway up`), and check that
+   `serviceInstance` shows `startCommand: null`. Left in place, the nightly runs would only sleep; a held container
+   also makes Railway skip a scheduled run that falls due while it is up.
+
+4. Send the file to staging in 16 MiB pieces, join it, check the sha256 and run `pg_restore` there, exactly as in
+   [Restore (into staging)](#restore-into-staging) (name the joined file after `$F`). Measured: 25 pieces in 253 s with
+   19 retries, every piece and the joined file matched; `pg_restore -j 4` 163 s (12:41:26 to 12:44:09 UTC), exit 0.
+
+5. Compare the staging counts with the dump's own counts. The `after|` lines of `.counts` are the source counts; run
+   the count query from [Verify](#verify) (first statement only) in staging and diff:
+
+   ```bash
+   grep '^after|' "$F.counts" | cut -d'|' -f2- > dump.txt
+   diff dump.txt staging.txt && echo match
+   ```
+
+   Result: all 27 tables matched (for example `patients` 10,000, `adherence_events` 11,225,020,
+   `pharmacy_refills` 315,749, `vitals` 152,995, `care_team` 40,000, `audit_log` 3,113). Staging `/health` stayed
+   healthy with models loaded. The copies in staging `/tmp` and on the operator's machine were deleted afterwards.
+
+## Scheduler
+
+GitHub's scheduled workflows are best effort: on the night before 2026-11-29 only Notify ran here, and the Monitor
+run at 06:17 UTC was skipped. Three Railway cron services now call the `/ops` endpoints directly with
+[ops.py](../../infra/railway/ops-cron/ops.py) (standard library only); the job comes from each service's `OPS_JOB`.
+The GitHub workflows stay as a backup.
+
+| Service | `OPS_JOB` | Railway schedule (UTC) | Calls | GitHub backup |
+|---|---|---|---|---|
+| `ops-notify` | `notify` | `7,22,37,52 * * * *` | `POST /ops/notify` | `notify.yml`, every 15 minutes |
+| `ops-monitor` | `monitor` | `5 6 * * *` | `GET /ops/drift`; on `drift`, `POST /ops/retrain?trigger=drift` and wait | `monitor.yml`, 06:17 |
+| `ops-retrain` | `retrain` | `29 7 * * 1` (Mondays) | `POST /ops/retrain?trigger=schedule`, then poll `GET /ops/retrain` up to 90 minutes | `retrain.yml`, Mondays 07:41 |
+
+All three: variables `OPS_TOKEN=${{predictive-care-api.OPS_TOKEN}}`,
+`API_BASE=https://${{predictive-care-api.RAILWAY_PUBLIC_DOMAIN}}` and `OPS_JOB`; restart policy `NEVER`; Dockerfile
+builder; no volume; production only. Created and deployed like `backup-cron` (`railway add`, the same patch with
+`cronSchedule` and `variables.OPS_JOB.value`, then `railway up ops-cron --path-as-root ... -s <service>`).
+Service IDs: `ops-notify` `42e12fa6-72cf-44f4-9273-3570ed3544b1`, `ops-monitor` `8c61ee39-c021-46a5-84ac-57fe8f6291ff`,
+`ops-retrain` `6f9263ea-041f-4a68-9cb6-ee28104ffc7d`.
+
+Running both schedulers is safe. Notify sends each reminder once (one run at a time per worker, a UNIQUE claim
+across workers), and the Railway minutes sit between GitHub's. A second retrain gets 409 and follows the running one.
+The drift check only reads (plus one audit row). The Railway monitor runs before GitHub's, logs the result and starts
+the retrain on drift; opening the `drift` and `storage` issues stays with `monitor.yml`. A failed call, a failed or
+unverified retrain exits non-zero (checked against a local stub; nothing alerts on it). The token is never printed.
+
+Checked on 2026-11-29: a manual `ops-notify` run and the first scheduled one (due 12:37, started 12:38:07 UTC) both
+ended `EXITED` and logged `notify sent=0 already_sent=0 ... failed=0 cap=250 cap_reached=False`. A manual `ops-monitor` run logged
+`drift status=ok model=20261128T015035Z-nogit n_live=10000 drifting=- storage=unknown (storage query failed (TypeError))`;
+the storage section of `/ops/drift` fails in production today, which this change does not touch. `ops-retrain` was not
+run by hand (it would retrain production); its code was checked against a local stub of the API.
+
+### The other repositories (proposed, not set up)
+
+These nightly jobs are GitHub workflows and were also skipped that night: `pg-mcp-server` `security-drift.yml`
+(06:07), `llm-eval-kit` `guardrails.yml` (06:17) and `live.yml` (06:30), `ai-playlist-mixer` `drift.yml` (07:13). Each
+has `workflow_dispatch`, and none changes behaviour by trigger (`live.yml` only prints the event name;
+`security-drift.yml` has a `dry_run` input that defaults to false).
+
+Simplest reliable trigger: one more cron service in this project, for example `gh-dispatch` at `45 7 * * *`, that for
+each workflow asks whether a scheduled run started today and dispatches one only if not, so GitHub's own schedule
+stays first and nothing runs twice:
+
+```bash
+# per repo/workflow, with GH_TOKEN from a Railway variable
+today=$(date -u +%F)
+n=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+  "https://api.github.com/repos/SushantTusharJoshi/$repo/actions/workflows/$wf/runs?event=schedule&created=%3E%3D$today&per_page=1" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["total_count"])')
+[ "$n" = 0 ] && curl -sS --fail-with-body -X POST -H "Authorization: Bearer $GH_TOKEN" \
+  -H "Accept: application/vnd.github+json" \
+  "https://api.github.com/repos/SushantTusharJoshi/$repo/actions/workflows/$wf/dispatches" -d '{"ref":"main"}'
+```
+
+What the owner must do first (no token has been created):
+
+1. GitHub, Settings, Developer settings, Personal access tokens, Fine-grained tokens, Generate new token. Name
+   `railway-gh-dispatch`; resource owner `SushantTusharJoshi`; expiration up to one year (note the date);
+   Repository access "Only select repositories": `pg-mcp-server`, `llm-eval-kit`, `ai-playlist-mixer`; Repository
+   permissions: Actions "Read and write" (Metadata "Read-only" is added by GitHub). Nothing else.
+2. Store it on Railway without it touching the shell history or the screen:
+   `railway add -s gh-dispatch` from the linked directory, then
+   `pbpaste | railway variable set -e production -s gh-dispatch --stdin GH_TOKEN --skip-deploys` with the token on the
+   clipboard, and clear the clipboard.
+3. Say so; the script and its schedule then follow in a separate change, tested with one dispatch per repository.
 
 ## Costs and limits to watch
 
@@ -238,6 +433,10 @@ scheduled backup, production's RPO today is the age of the last manual dump. A d
   needs room for the new copy and its WAL; grow the volume before restoring production, and watch the volume alerts
   at 80, 95 and 100 %.
 - Egress: each drill moves the dump out of Railway and back in (about 400 MiB each way).
+- Cron services (`backup-cron`, `ops-notify`, `ops-monitor`, `ops-retrain`) are billed only while a run is up:
+  about 45 s a night for the backup, a few seconds per ops call. `backup-cron-volume` (5,000 MB) keeps 7 dumps of
+  about 400 MiB each (roughly 2.8 GB) and needs room for an eighth during a run; if the database grows, grow the
+  volume before that stops fitting (the log's `free_mb` shows the room left).
 - Vercel: the staging project is a second project in the same team; its deploys count toward the team's build usage.
 - Demo logins are on in staging too (copied `DEMO_LOGINS=true`), so it is public like the demo; the data is synthetic.
 
