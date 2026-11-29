@@ -136,7 +136,7 @@ type Group = {
 };
 
 const FAIRNESS_COLUMNS: Column<Group>[] = [
-  { key: 'group', header: 'Archetype', minWidth: 120, render: g => <span className="ui-capitalize">{g.group}</span> },
+  { key: 'group', header: 'Archetype', minWidth: 120, rowHeader: true, render: g => <span className="ui-capitalize">{g.group}</span> },
   { key: 'n', header: 'Patients', numeric: true },
   { key: 'positives', header: 'Positives', numeric: true },
   { key: 'observed', header: 'Observed', numeric: true, render: g => pct(g.observed_rate) },
@@ -180,7 +180,7 @@ function BiasAuditTab({ data, metrics }: { data: any; metrics: any }) {
   const even = archDist.length ? 100 / archDist.length : 0;
   const rows: Share[] = archDist.map((r: any) => ({ group: r.group, count: Number(r.count), pct: r.pct, diff: parseFloat(r.pct) - even }));
   const columns: Column<Share>[] = [
-    { key: 'group', header: 'Archetype', minWidth: 120, render: r => <span className="ui-capitalize">{r.group}</span> },
+    { key: 'group', header: 'Archetype', minWidth: 120, rowHeader: true, render: r => <span className="ui-capitalize">{r.group}</span> },
     { key: 'count', header: 'Patients', numeric: true, render: r => r.count.toLocaleString() },
     { key: 'pct', header: 'Share', numeric: true, render: r => `${r.pct}%` },
     { key: 'diff', header: `Difference from an even split (${even.toFixed(1)}%)`, numeric: true, minWidth: 180,
@@ -231,7 +231,7 @@ function ModelMetricsTab({ metrics }: { metrics: any }) {
   }
   type Feature = { name: string; importance: string | null };
   const featureColumns: Column<Feature>[] = [
-    { key: 'name', header: 'Feature', minWidth: 160 },
+    { key: 'name', header: 'Feature', minWidth: 160, rowHeader: true },
     { key: 'importance', header: 'Importance', numeric: true, render: f => f.importance ?? '-' },
   ];
 
@@ -273,7 +273,7 @@ function detailText(d: AuditEvent['details']): string {
 }
 
 const AUDIT_COLUMNS: Column<AuditEvent>[] = [
-  { key: 'time', header: 'Time', numeric: true, minWidth: 170, render: e => (e.timestamp ? String(e.timestamp).slice(0, 19).replace('T', ' ') : '-') },
+  { key: 'time', header: 'Time', numeric: true, minWidth: 170, rowHeader: true, render: e => (e.timestamp ? String(e.timestamp).slice(0, 19).replace('T', ' ') : '-') },
   { key: 'user', header: 'User', minWidth: 140, render: e => e.user || e.username || '-' },
   { key: 'role', header: 'Role', render: e => <span className="ui-capitalize">{e.role || '-'}</span> },
   { key: 'action', header: 'Action', minWidth: 160, render: e => words(e.action) || '-' },

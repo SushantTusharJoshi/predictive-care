@@ -51,6 +51,8 @@ export function StaffInvites() {
   const [message, setMessage] = useState('');
   const [link, setLink] = useState('');
   const [error, setError] = useState('');
+  // what the viewer must fix before anything is sent (rule 15: summary at the top, linked to the field)
+  const [emailError, setEmailError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [busy, setBusy] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -67,11 +69,23 @@ export function StaffInvites() {
   }
 
   useEffect(() => { load(); }, []);
-  useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
+  useEffect(() => {
+    if (!error && !emailError) return;
+    errorRef.current?.focus();
+    // the page title says so too, for screen reader users who move by title (rule 15)
+    const title = document.title;
+    if (!title.startsWith('Error:')) document.title = `Error: ${title}`;
+    return () => { document.title = title; };
+  }, [error, emailError]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(''); setMessage(''); setLink('');
+    const address = email.trim();
+    const problem = !address ? 'Enter the email address of the person to invite.'
+      : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? 'Enter an email address like name@clinic.example.' : '';
+    setEmailError(problem);
+    if (problem) return;
     setBusy(true);
     try {
       const res = await api('/staff/invites', {
@@ -107,7 +121,7 @@ export function StaffInvites() {
   }
 
   const columns: Column<Invite>[] = [
-    { key: 'email_masked', header: 'Email', minWidth: 180 },
+    { key: 'email_masked', header: 'Email', minWidth: 180, rowHeader: true },
     { key: 'role', header: 'Role', render: inv => <span className="ui-capitalize">{inv.role}</span> },
     { key: 'status', header: 'Status',
       render: inv => <Badge tone={STATUS_TONE[inv.status] ?? 'neutral'}><span className="ui-capitalize">{inv.status}</span></Badge> },
@@ -135,17 +149,24 @@ export function StaffInvites() {
         </Alert>
       )}
       {message && <Alert tone="success" title={message} />}
-      {error && (
+      {(error || emailError) && (
         <div ref={errorRef} tabIndex={-1}>
-          <Alert tone="danger" title="Error: nothing was changed">{error}</Alert>
+          {emailError ? (
+            <Alert tone="danger" title="Error: the invitation was not sent">
+              <a href="#invite-email">{emailError}</a>
+            </Alert>
+          ) : (
+            <Alert tone="danger" title="Error: nothing was changed">{error}</Alert>
+          )}
         </div>
       )}
 
       {canSend && (
         <Card title="Invite a staff member">
-          <form onSubmit={submit} aria-label="Invite staff" className="ui-stack">
-            <Field label="Email address">
-              <Input type="email" required aria-required autoComplete="off" value={email} onChange={e => setEmail(e.target.value)} />
+          <form onSubmit={submit} aria-label="Invite staff" className="ui-stack" noValidate>
+            <Field label="Email address" error={emailError || undefined}>
+              <Input id="invite-email" type="email" aria-required autoComplete="off" value={email}
+                onChange={e => setEmail(e.target.value)} />
             </Field>
             <Field label="Role">
               <Select value={role} onChange={e => setRole(e.target.value)}>

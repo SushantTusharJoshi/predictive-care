@@ -57,6 +57,23 @@ describe('staff invites for the demo admin', () => {
   });
 });
 
+describe('staff invite form errors', () => {
+  it('stops an empty address with a summary that links to the field, sending nothing', async () => {
+    const fetchMock = stubFetch({ '/staff/invites': { invites: [], can_send: true } });
+    render(<StaffInvites />);
+    await screen.findByText('No invitations yet.');
+    const send = screen.getByRole('button', { name: 'Send invitation' });
+    expect((send as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(send);
+    const summary = await screen.findByRole('alert');
+    expect(summary.textContent).toMatch(/^Error:/);
+    expect(document.title).toMatch(/^Error:/);
+    expect(within(summary).getByRole('link').getAttribute('href')).toBe('#invite-email');
+    expect(screen.getByLabelText('Email address').getAttribute('aria-invalid')).toBe('true');
+    expect(calls(fetchMock).some(c => c.method === 'POST')).toBe(false);
+  });
+});
+
 const EVENTS = [
   { timestamp: '2026-11-28T09:12:44', user: 'dr.patel', role: 'physician', action: 'view_patient', resource: 'PC-0000001',
     details: { outcome: 'allowed' } },

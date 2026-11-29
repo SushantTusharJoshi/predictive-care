@@ -103,7 +103,7 @@ export default function OversightPage() {
 
   const score = (r: Row) => `${pct(r.predicted_probability)} / ${pct(r.threshold)}`;
   const againstColumns: Column<Row>[] = [
-    { key: 'mrn', header: 'MRN', minWidth: 140 },
+    { key: 'mrn', header: 'MRN', minWidth: 140, rowHeader: true },
     nameColumn<Row>(),
     { key: 'prediction', header: 'Prediction', minWidth: 140, render: r => label(r.prediction_type) },
     { key: 'score', header: 'Score / threshold', numeric: true, minWidth: 140, render: score },
@@ -115,7 +115,7 @@ export default function OversightPage() {
     ...action(),
   ];
   const overdueColumns: Column<Row>[] = [
-    { key: 'mrn', header: 'MRN', minWidth: 140 },
+    { key: 'mrn', header: 'MRN', minWidth: 140, rowHeader: true },
     nameColumn<Row>(),
     { key: 'prediction', header: 'Prediction', minWidth: 140, render: r => label(r.prediction_type) },
     { key: 'score', header: 'Score / threshold', numeric: true, minWidth: 140, render: score },
@@ -124,7 +124,7 @@ export default function OversightPage() {
     ...action(),
   ];
   const flagColumns: Column<FlagRow>[] = [
-    { key: 'mrn', header: 'MRN', minWidth: 140 },
+    { key: 'mrn', header: 'MRN', minWidth: 140, rowHeader: true },
     nameColumn<FlagRow>(),
     { key: 'prediction', header: 'Prediction', minWidth: 140, render: f => label(f.prediction_type) },
     { key: 'status', header: 'Status', render: f => <span className="ui-capitalize">{f.recommendation_status}</span> },

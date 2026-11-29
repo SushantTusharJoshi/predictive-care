@@ -1,0 +1,1853 @@
+[
+  {
+    "path": "/admin",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/admin",
+    "screenshot": "screenshots/admin-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0035,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 119,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 15,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0035,
+      0.0035,
+      0.0035
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Admin | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Admin | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 12,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/admin",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin",
+        "role": "coordinator",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/admin",
+        "role": "patient",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/admin",
+        "role": "pharmacist",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/admin",
+        "role": "physician",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me",
+          "/stats"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 1,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/admin",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/admin",
+    "screenshot": "screenshots/admin-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p.ui-card__description \"Test slice of synthetic demo data. Group\"",
+    "textElements": 110,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 9,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Admin | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Admin\" not in header",
+        "user \"Site Admin\" not in header",
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Admin | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/admin",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/admin",
+    "screenshot": "screenshots/admin-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.2162,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 119,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 15,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.2162,
+      0.2162,
+      0.2162
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Admin | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Admin | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/admin/invites",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/admin/invites",
+    "screenshot": "screenshots/admin-invites-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0035,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 46,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 16,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0035,
+      0.0035,
+      0.0035
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Staff invitations | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Staff invitations | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 15,
+        "missing": []
+      },
+      "c12": {
+        "failed": [],
+        "summaryLinks": 1,
+        "invalid": 1,
+        "titleError": true,
+        "focus": "div",
+        "onSubmit": false
+      },
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/admin/invites",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/admin/invites",
+        "role": "coordinator",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/admin/invites",
+        "role": "patient",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/admin/invites",
+        "role": "pharmacist",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/admin/invites",
+        "role": "physician",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/stats",
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 1,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": 0,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/admin/invites",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/admin/invites",
+    "screenshot": "screenshots/admin-invites-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p#field-_r_3_-hint.ui-field__hint \"Comma or space separated, for example PC\"",
+    "textElements": 39,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 10,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Staff invitations | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Admin\" not in header",
+        "user \"Site Admin\" not in header",
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Staff invitations | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/admin/invites",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/admin/invites",
+    "screenshot": "screenshots/admin-invites-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.2162,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 46,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 16,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.2162,
+      0.2162,
+      0.2162
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Staff invitations | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Staff invitations | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/oversight",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/oversight",
+    "screenshot": "screenshots/oversight-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0035,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 76,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 14,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0035,
+      0.0035,
+      0.0035
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Oversight | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Oversight | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 13,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/oversight",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/oversight",
+        "role": "coordinator",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/oversight",
+        "role": "patient",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/oversight",
+        "role": "pharmacist",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [
+          "GET /stats"
+        ],
+        "c17": []
+      },
+      {
+        "route": "/oversight",
+        "role": "physician",
+        "finalPath": "/dashboard",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [
+          "/auth/me",
+          "/stats"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 1,
+      "C6": 0,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/oversight",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/oversight",
+    "screenshot": "screenshots/oversight-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "p.ui-card__description \"Rejected or modified while the model sco\"",
+    "textElements": 69,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 8,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0,
+      0,
+      0
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Oversight | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Admin\" not in header",
+        "user \"Site Admin\" not in header",
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Oversight | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/oversight",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/oversight",
+    "screenshot": "screenshots/oversight-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.2162,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 76,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 14,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.2162,
+      0.2162,
+      0.2162
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "Oversight | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 3,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "Oversight | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/admin",
+    "role": "admin",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/admin",
+    "screenshot": "screenshots/portal-admin-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0035,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 98,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 14,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0035,
+      0.0035,
+      0.0035
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "System overview | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "System overview | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 13,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 0,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/portal/admin",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/admin",
+        "role": "coordinator",
+        "finalPath": "/portal/admin",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/admin",
+        "role": "patient",
+        "finalPath": "/portal/admin",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/admin",
+        "role": "pharmacist",
+        "finalPath": "/portal/admin",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/admin",
+        "role": "physician",
+        "finalPath": "/portal/admin",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 1,
+      "C6": 4,
+      "C7": 0,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 0,
+      "C14": 0,
+      "C15": 0,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal/admin",
+    "role": "admin",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/admin",
+    "screenshot": "screenshots/portal-admin-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.0083,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "dt.ui-stat__label \"Patients\"",
+    "textElements": 91,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 8,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.0083,
+      0.0083,
+      0.0083
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "System overview | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Admin\" not in header",
+        "user \"Site Admin\" not in header",
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "System overview | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/admin",
+    "role": "admin",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/admin",
+    "screenshot": "screenshots/portal-admin-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [],
+    "cls": 0.1791,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 14,
+    "minFontSample": "span.ui-nav__name \"Site Admin\"",
+    "textElements": 98,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 14,
+    "tapUnder44": 0,
+    "tapUnder24": 0,
+    "tapSamples": [],
+    "clsLoads": [
+      0.1791,
+      0.1791,
+      0.1791
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "System overview | PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "no \"De-identified view\" banner"
+      ],
+      "c7": {
+        "count": 0,
+        "samples": []
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 2,
+        "issues": []
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "System overview | PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 1280,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-1280.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.1101,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "button.btn.btn-secondary \"Show\"",
+    "textElements": 76,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 28,
+    "tapUnder44": 17,
+    "tapUnder24": 8,
+    "tapSamples": [
+      {
+        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "w": 210,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0.1101,
+      0.1101,
+      0.1101
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 17,
+        "samples": [
+          "a.btn.btn-primary \"Open the Approvals queue\" 210x37",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24"
+        ]
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": [
+          "table 1: no caption",
+          "table 1: 6 th without scope",
+          "table 1: 8 rows whose first cell is not a th",
+          "table 1: 8 numeric cells not right-aligned"
+        ]
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": [],
+      "c1": [],
+      "c8": {
+        "stops": 27,
+        "missing": []
+      },
+      "c12": null,
+      "c9": [],
+      "c15": {
+        "at320": 21,
+        "zoom200": 0
+      }
+    },
+    "denied": [
+      {
+        "route": "/portal/care-team",
+        "role": "admin",
+        "finalPath": "/portal/care-team",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "anonymous",
+        "finalPath": "/",
+        "outcome": "redirect",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [],
+        "calls": [],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "coordinator",
+        "finalPath": "/portal/care-team",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "patient",
+        "finalPath": "/portal/care-team",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      },
+      {
+        "route": "/portal/care-team",
+        "role": "pharmacist",
+        "finalPath": "/portal/care-team",
+        "outcome": "message without heading",
+        "heading": "",
+        "wayBack": true,
+        "phi": [],
+        "problems": [
+          "message without heading"
+        ],
+        "calls": [
+          "/auth/me"
+        ],
+        "unmocked": [],
+        "c17": []
+      }
+    ],
+    "ruleCounts": {
+      "C1": 0,
+      "C2": 0,
+      "C3": 0,
+      "C4": 0,
+      "C5": 0,
+      "C6": 4,
+      "C7": 17,
+      "C8": 0,
+      "C9": 0,
+      "C10": 0,
+      "C11": 0,
+      "C12": null,
+      "C13": 4,
+      "C14": 0,
+      "C15": 1,
+      "C16": 0,
+      "C17": 0,
+      "C18": 0
+    }
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 375,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-375.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.2081,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "button.btn.btn-secondary \"Show\"",
+    "textElements": 69,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 22,
+    "tapUnder44": 17,
+    "tapUnder24": 8,
+    "tapSamples": [
+      {
+        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "w": 210,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0.2081,
+      0.2081,
+      0.2081
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [
+        "role \"Physician\" not in header",
+        "user \"Dr. Anika Patel\" not in header"
+      ],
+      "c7": {
+        "count": 17,
+        "samples": [
+          "a.btn.btn-primary \"Open the Approvals queue\" 210x37",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24"
+        ]
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": [
+          "table 1: no caption",
+          "table 1: 6 th without scope",
+          "table 1: 8 rows whose first cell is not a th",
+          "table 1: 8 numeric cells not right-aligned"
+        ]
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  },
+  {
+    "path": "/portal/care-team",
+    "role": "physician",
+    "note": "",
+    "width": 768,
+    "finalPath": "/portal/care-team",
+    "screenshot": "screenshots/portal-care-team-768.png",
+    "browserVersion": "159.0.8154.6",
+    "axe": [
+      {
+        "id": "empty-table-header",
+        "impact": "minor",
+        "nodes": 1,
+        "help": "Table header text should not be empty"
+      }
+    ],
+    "cls": 0.2333,
+    "overflowPx": 0,
+    "overflowing": [],
+    "minFontPx": 12,
+    "minFontSample": "button.btn.btn-secondary \"Show\"",
+    "textElements": 76,
+    "contrastFailures": 0,
+    "contrastUnknown": 0,
+    "contrastSamples": [],
+    "tapTargets": 28,
+    "tapUnder44": 17,
+    "tapUnder24": 8,
+    "tapSamples": [
+      {
+        "el": "a.btn.btn-primary \"Open the Approvals queue\"",
+        "w": 210,
+        "h": 37
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      },
+      {
+        "el": "button.btn.btn-secondary \"Show\"",
+        "w": 50,
+        "h": 24
+      },
+      {
+        "el": "a \"Open\"",
+        "w": 33,
+        "h": 16
+      }
+    ],
+    "clsLoads": [
+      0.2333,
+      0.2333,
+      0.2333
+    ],
+    "unmocked": [],
+    "pageErrors": [],
+    "checks": {
+      "title": "PredictiveCare",
+      "c3": [],
+      "c4": [],
+      "c5": [],
+      "c7": {
+        "count": 17,
+        "samples": [
+          "a.btn.btn-primary \"Open the Approvals queue\" 210x37",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24",
+          "a \"Open\" 33x16",
+          "button.btn.btn-secondary \"Show\" 50x24"
+        ]
+      },
+      "c10": [],
+      "c11": {
+        "colors": [],
+        "elements": 0,
+        "tokens": 25
+      },
+      "c13": {
+        "tables": 1,
+        "issues": [
+          "table 1: no caption",
+          "table 1: 6 th without scope",
+          "table 1: 8 rows whose first cell is not a th",
+          "table 1: 8 numeric cells not right-aligned"
+        ]
+      },
+      "c14": {
+        "h1": 1,
+        "skipped": [],
+        "lang": "en",
+        "title": "PredictiveCare"
+      },
+      "c16": {
+        "alerts": 0,
+        "samples": []
+      },
+      "c18": [],
+      "c2": [],
+      "c17": []
+    }
+  }
+]

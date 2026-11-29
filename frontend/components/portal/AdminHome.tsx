@@ -57,14 +57,14 @@ export default function AdminHome({ me }: { me: Me }) {
     }).length),
   }));
   const distColumns: Column<Bucketed>[] = [
-    { key: 'target', header: 'Target', minWidth: 180,
+    { key: 'target', header: 'Target', minWidth: 180, rowHeader: true,
       render: d => (<><span className="ui-capitalize">{pretty(d.target)}</span>
         {d.uncal && <div className="ui-text-muted ui-text-sm">Uncalibrated: orders patients only</div>}</>) },
     ...BUCKETS.map((b, i) => ({ key: b.label, header: b.label, numeric: true, render: (d: Bucketed) => d.counts[i] })),
   ];
   type Ranked = (typeof ranked)[number];
   const rankColumns: Column<Ranked>[] = [
-    { key: 'mrn', header: 'MRN', minWidth: 140 },
+    { key: 'mrn', header: 'MRN', minWidth: 140, rowHeader: true },
     { key: 'name', header: 'Name', render: () => <Hidden /> },
     { key: 'target', header: 'Target', minWidth: 140, render: r => <span className="ui-capitalize">{pretty(r.top!.target)}</span> },
     { key: 'score', header: 'Score', numeric: true,
