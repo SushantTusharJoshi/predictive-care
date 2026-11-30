@@ -46,11 +46,12 @@ Each rule that fires adds a reason; the label is the highest-priority class amon
 |---|---|---|
 | 1 | `expired` | the date is more than 365 days before the reference date (`2026-11-01`, fixed so results never depend on the day) |
 | 2 | `unsafe_dose` | strength x tablets x times per day is above the drug's maximum daily dose in the table below |
-| 3 | `needs_clarification` | strength missing; dose illegible or missing; drug not in the catalogue; date or frequency unreadable; or the allergy note names the drug or its class |
+| 3 | `needs_clarification` | strength missing; dose illegible or missing; drug not in the catalogue; date or frequency unreadable; the allergy note names the drug or its class; or the date is after the reference date (reason "dated in the future: written ..., after ..."; such a form is never `valid`, and the classifier always sends it to a pharmacist's review) |
 | 4 | `valid` | nothing fired (reason: "all checks passed") |
 
-With the true fields, the rules reproduce every ground-truth label (`test_rules_reproduce_every_label_from_true_fields`),
-so any gap in the eval is extraction error.
+With the true fields, the rules reproduce every ground-truth label (`test_rules_reproduce_every_label_from_true_fields`,
+and `test_rules_reproduce_every_label_of_the_layouts_set_from_true_fields` for the other layouts, which include future
+dates), so any gap in the eval is extraction error.
 
 ### Dose and allergy table
 

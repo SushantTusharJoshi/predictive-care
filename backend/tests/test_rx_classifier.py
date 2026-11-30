@@ -1,4 +1,5 @@
-"""Rx classifier interface (app/ml/rx/classifier.py): the abstain path, the Nova stub and the provider chain.
+"""Rx classifier interface (app/ml/rx/classifier.py): the abstain path, field status, the Nova stub and the provider
+chain with its cross-check.
 
 Pure Python with fakes: no image, model or AWS needed.
 """
@@ -12,7 +13,9 @@ from app.ml.rx.classifier import (
     LocalRxClassifier,
     NovaNotConfigured,
     NovaRxClassifier,
+    NovaRxReader,
     RxClassifier,
+    RxReader,
     RxResult,
     decide,
 )
@@ -87,7 +90,7 @@ def test_local_classifier_marks_a_reread_result_for_review(monkeypatch):
 
     reading = R.Reading(rows={}, text="", fields=dict(VALID_FIELDS), field_confidence={}, angle=0.0,
                         rereads=("date",), first_date="2056-10-20")
-    monkeypatch.setattr(R, "read_image", lambda image, model=None: reading)
+    monkeypatch.setattr(LocalRxClassifier, "read", lambda self, image: reading)
     monkeypatch.setattr(R.Reading, "confidence", property(lambda self: 0.9))
     result = LocalRxClassifier(model=object(), calibration=IDENTITY).classify(b"png")
     assert result.label == "valid" and not result.abstained
@@ -96,7 +99,8 @@ def test_local_classifier_marks_a_reread_result_for_review(monkeypatch):
 
 def test_calibration_maps_raw_confidence_and_round_trips(tmp_path):
     cal = Calibration((0.2, 0.6, 0.9), (0.1, 0.5, 0.95), 0.4, {"fitted_on": "validation"})
-    assert cal(0.0) == pytest.approx(0.1) and cal(1.0) == pytest.approx(0.95)
+    assert cal(0.05) == pytest.approx(0.1) and cal(1.0) == pytest.approx(0.95)
+    assert cal(0.0) == 0.0      # a raw 0 means nothing the rules need was read: never mapped above 0
     assert cal(0.4) == pytest.approx(0.3)
     cal.save(tmp_path / "c.json")
     assert Calibration.load(tmp_path / "c.json") == cal
@@ -131,19 +135,34 @@ def test_nova_stub_is_not_configured_without_the_env(monkeypatch):
         nova.classify(b"png")
 
 
-def test_nova_stub_reads_the_model_id_but_still_refuses_until_wired(monkeypatch):
-    monkeypatch.setenv(C.NOVA_MODEL_ENV, "amazon.nova-lite-v1:0")
-    nova = NovaRxClassifier()
-    assert nova.configured and nova.model_id == "amazon.nova-lite-v1:0"
+NOVA_ON = {C.NOVA_ENABLED_ENV: "1", C.NOVA_MODEL_ENV: "amazon.nova-lite-v1:0", "AWS_ACCESS_KEY_ID": "test",
+           "AWS_SECRET_ACCESS_KEY": "test"}
+
+
+@pytest.mark.parametrize("drop", [C.NOVA_ENABLED_ENV, C.NOVA_MODEL_ENV, "AWS_SECRET_ACCESS_KEY"])
+def test_nova_stays_disabled_unless_the_flag_the_model_and_aws_credentials_are_all_set(drop):
+    env = {k: v for k, v in NOVA_ON.items() if k != drop}
+    nova = NovaRxReader(env=env)
+    assert not nova.available and not nova.configured
+    with pytest.raises(NovaNotConfigured, match="disabled"):
+        nova.classify(b"png")
+
+
+def test_nova_stub_with_everything_set_is_available_but_still_refuses_until_wired():
+    nova = NovaRxReader(env=NOVA_ON)
+    assert nova.available and nova.model_id == "amazon.nova-lite-v1:0"
+    assert isinstance(nova, RxReader)
     with pytest.raises(NovaNotConfigured, match="not wired up yet"):
         nova.classify(b"png")
 
 
-def test_chain_uses_nova_when_configured():
+def test_chain_uses_nova_when_configured_and_cross_checks_it_against_local():
     nova, local = FakeNova(), FakeLocal()
     result = ChainRxClassifier(nova, local).classify(b"img")
     assert result.provider == "nova" and result.label == "expired"
-    assert (nova.calls, local.calls) == (1, 0)
+    assert (nova.calls, local.calls) == (1, 1)
+    # the labels disagree (expired against valid): a pharmacist reviews it
+    assert result.needs_review and result.cross_check["labels"] == ["expired", "valid"]
 
 
 def test_chain_skips_nova_when_unset():
@@ -162,8 +181,106 @@ def test_chain_falls_back_to_local_when_nova_fails(error):
 
 
 def test_default_chain_falls_back_to_the_local_stub_path(monkeypatch):
-    """With the real Nova stub and the variable set, every call ends on the local classifier."""
-    monkeypatch.setenv(C.NOVA_MODEL_ENV, "amazon.nova-lite-v1:0")
+    """With the real Nova stub enabled, every call ends on the local classifier."""
+    for k, v in NOVA_ON.items():
+        monkeypatch.setenv(k, v)
     local = FakeLocal()
     result = ChainRxClassifier(NovaRxClassifier(), local).classify(b"img")
     assert result.provider == "local" and result.fallback_reason == "nova failed (NovaNotConfigured)"
+
+
+def test_the_default_nova_reader_is_off_without_the_flag(monkeypatch):
+    monkeypatch.delenv(C.NOVA_ENABLED_ENV, raising=False)
+    monkeypatch.setenv(C.NOVA_MODEL_ENV, "amazon.nova-lite-v1:0")
+    local = FakeLocal()
+    result = ChainRxClassifier(NovaRxReader(), local).classify(b"img")
+    assert result.provider == "local" and result.fallback_reason is None and local.calls == 1
+
+
+# ---------- cross-check with fakes
+
+class FieldReader:
+    def __init__(self, name, fields, label="valid", available=True, delay=0.0, error=None):
+        self.name, self.fields, self.label, self.available = name, fields, label, available
+        self.delay, self.error, self.calls = delay, error, 0
+
+    def classify(self, image):
+        import time
+
+        self.calls += 1
+        time.sleep(self.delay)
+        if self.error:
+            raise self.error
+        return RxResult(label=self.label, confidence=0.9, reasons=["all checks passed"], fields=dict(self.fields),
+                        provider=self.name)
+
+
+def test_cross_check_agreeing_readers_need_no_extra_review():
+    nova, local = FieldReader("nova", VALID_FIELDS), FieldReader("local", VALID_FIELDS)
+    result = ChainRxClassifier(nova, local).classify(b"img")
+    assert result.provider == "nova" and not result.needs_review and result.cross_check is None
+
+
+@pytest.mark.parametrize("field,other", [("date", "2026-10-21"), ("strength", "1000 mg"), ("drug_name", None),
+                                         ("allergies", "penicillin")])
+def test_cross_check_any_field_disagreement_sends_the_result_to_review(field, other):
+    nova = FieldReader("nova", VALID_FIELDS)
+    local = FieldReader("local", {**VALID_FIELDS, field: other})
+    result = ChainRxClassifier(nova, local).classify(b"img")
+    assert result.provider == "nova" and result.needs_review
+    assert result.cross_check["fields"] == [field] and result.cross_check["local"] == {field: other}
+    assert "disagree on" in result.review_reasons[-1] and C.FIELD_WORDS[field] in result.review_reasons[-1]
+
+
+def test_cross_check_ignores_case_and_spacing():
+    nova = FieldReader("nova", {**VALID_FIELDS, "allergies": "nkda "})
+    assert C.cross_check(nova.classify(b""), FieldReader("local", VALID_FIELDS).classify(b"")) == []
+
+
+def test_chain_uses_local_when_nova_times_out():
+    nova, local = FieldReader("nova", VALID_FIELDS, delay=0.5), FieldReader("local", VALID_FIELDS)
+    result = ChainRxClassifier(nova, local, timeout_s=0.05).classify(b"img")
+    assert result.provider == "local" and result.fallback_reason == "nova failed (TimeoutError)"
+
+
+def test_chain_uses_local_once_the_call_budget_is_spent():
+    clock = [0.0]
+    budget = C.CallBudget(max_calls=1, window_s=60.0, clock=lambda: clock[0])
+    nova, local = FieldReader("nova", VALID_FIELDS), FieldReader("local", VALID_FIELDS)
+    chain = ChainRxClassifier(nova, local, budget=budget)
+    assert chain.classify(b"1").provider == "nova"
+    second = chain.classify(b"2")
+    assert second.provider == "local" and second.fallback_reason == "nova skipped (call budget spent)"
+    assert nova.calls == 1
+    clock[0] = 61.0     # the window has passed
+    assert chain.classify(b"3").provider == "nova" and nova.calls == 2
+
+
+def test_aws_credentials_are_found_by_variable_name_only():
+    assert C.aws_credentials_in_env({"AWS_PROFILE": "dev"})
+    assert C.aws_credentials_in_env({"AWS_ACCESS_KEY_ID": "a", "AWS_SECRET_ACCESS_KEY": "b"})
+    assert not C.aws_credentials_in_env({"AWS_ACCESS_KEY_ID": "a"})
+    assert not C.aws_credentials_in_env({})
+
+
+# ---------- field status and the future date
+
+def test_field_status_says_read_unsure_or_unreadable():
+    fields = {**VALID_FIELDS, "drug_name": None}
+    conf = {f: 0.95 for f in VALID_FIELDS} | {"strength": 0.2}
+    status = C.field_status(fields, conf, rereads=("date",))
+    assert status["drug_name"]["status"] == "unreadable"
+    assert status["strength"]["status"] == "unsure"
+    assert status["date"]["status"] == "unsure"           # a re-read value is never "read"
+    assert status["refills"] == {"status": "read", "confidence": 0.95}
+    reasons = C.status_review(fields, status)
+    assert reasons == ["Could not read: drug. Check the paper.", "Not sure of: strength, date. Check against the paper."]
+
+
+def test_a_future_date_is_never_valid_and_goes_to_review():
+    fields = {**VALID_FIELDS, "date": "2028-10-28"}
+    label, reasons, *_ = decide(fields, 0.99, IDENTITY)
+    assert label == "needs_clarification" and reasons[0].startswith("dated in the future")
+    status = C.field_status(fields, {f: 0.99 for f in fields})
+    assert any("dated in the future (2028-10-28" in r for r in C.status_review(fields, status))
+

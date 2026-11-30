@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { RxClassify } from '../app/prescriptions/RxClassify';
+import { expectNoAxeViolations } from './helpers/axe';
 
 // Stage B2 prescription check: upload checks run before any request, the image is sent as the request body with
 // its own type, and the result (label, confidence, reasons, fields) shows with the synthetic disclaimer.
@@ -91,7 +92,7 @@ describe('prescription check page', () => {
     render(<RxClassify />);
     choose(new File(['%PDF'], 'rx.pdf', { type: 'application/pdf' }));
     fireEvent.click(screen.getByRole('button', { name: 'Classify' }));
-    expect(screen.getByRole('alert').textContent).toContain('Only PNG and JPEG');
+    expect(screen.getByRole('alert').textContent).toContain('Only PNG, JPEG and WebP');
 
     choose(png(5 * 1024 * 1024 + 1));
     fireEvent.click(screen.getByRole('button', { name: 'Classify' }));
@@ -103,7 +104,7 @@ describe('prescription check page', () => {
     const fetchMock = mockFetch(200, RESULT);
     render(<RxClassify />);
     fireEvent.click(screen.getByRole('button', { name: 'Classify' }));
-    expect(screen.getByRole('alert').textContent).toContain('Choose a PNG or JPEG');
+    expect(screen.getByRole('alert').textContent).toContain('Choose a PNG, JPEG or WebP');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -116,6 +117,54 @@ describe('prescription check page', () => {
 
     mockFetch(415, { detail: 'The file content is not the declared image type' });
     fireEvent.click(screen.getByRole('button', { name: 'Classify' }));
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Only PNG and JPEG'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Only PNG, JPEG and WebP'));
+  });
+
+  it('accepts a WebP photo', async () => {
+    const fetchMock = mockFetch(200, RESULT);
+    render(<RxClassify />);
+    choose(new File([new Uint8Array(10)], 'rx.webp', { type: 'image/webp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Classify' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>)['Content-Type']).toBe('image/webp');
+  });
+
+  it('says per field what was read and what to check on the paper, in words with an icon', async () => {
+    const st = (status: string, confidence: number) => ({ status, confidence });
+    mockFetch(200, {
+      ...RESULT, label: 'needs_clarification', confidence: 0.2, abstained: true, needs_review: true, path: 'layout',
+      page_found: true, rereads: [],
+      reasons: ['drug not recognised in the medication catalogue'],
+      review_reasons: ['Could not read: drug. Check the paper.'],
+      fields: { ...RESULT.fields, drug_name: null, refills: 0, prescriber: 'Dr. Avery Placeholder, MD' },
+      field_status: {
+        drug_name: st('unreadable', 0), strength: st('unsure', 0.3), dose: st('read', 0.9), route: st('read', 0.9),
+        frequency: st('read', 0.9), quantity: st('read', 0.9), refills: st('read', 0.95), date: st('read', 0.9),
+        allergies: st('read', 0.9), prescriber: st('read', 0.94),
+      },
+    });
+    const { container } = render(<RxClassify />);
+    choose(png());
+    fireEvent.click(screen.getByRole('button', { name: 'Classify' }));
+    await waitFor(() => expect(screen.getByTestId('rx-field-summary')).toBeTruthy());
+    const summary = screen.getByTestId('rx-field-summary').textContent!;
+    expect(summary).toContain('Prescriber: read.');
+    expect(summary).toContain('Refills 0: read.');
+    expect(summary).toContain('Drug: unreadable, check the paper.');
+    expect(summary).toContain('Strength 300 mg: unsure, check the paper.');
+    const drugRow = screen.getByRole('rowheader', { name: 'Drug' }).closest('tr')!;
+    expect(drugRow.textContent).toContain('Unreadable: check the paper');
+    expect(drugRow.getAttribute('data-flagged')).toBe('true');
+    // never colour alone: every status badge carries its words and an icon
+    for (const badge of Array.from(container.querySelectorAll('[data-status]'))) {
+      expect(badge.textContent!.length).toBeGreaterThan(3);
+      expect(badge.querySelector('svg')).not.toBeNull();
+    }
+    const refillsRow = screen.getByRole('rowheader', { name: 'Refills' }).closest('tr')!;
+    expect(refillsRow.textContent).toContain('Read');
+    expect(refillsRow.getAttribute('data-flagged')).toBeNull();
+    expect(screen.getByTestId('rx-path').textContent).toContain('found by their printed labels');
+    await expectNoAxeViolations(container);
   });
 });

@@ -61,12 +61,25 @@ def allergy_conflict(drug: str | None, allergies: str | None) -> str | None:
     return None
 
 
+FUTURE_REASON = "dated in the future"
+
+
+def future_reason(written: date, reference_date: date) -> str:
+    return f"{FUTURE_REASON}: written {written.isoformat()}, after {reference_date.isoformat()}"
+
+
+def is_future(fields: dict, reference_date: date = REFERENCE_DATE) -> bool:
+    written = _iso(fields.get("date"))
+    return written is not None and written > reference_date
+
+
 def classify_rules(fields: dict, reference_date: date = REFERENCE_DATE) -> tuple[str, list[str]]:
     """Classify one prescription from its extracted fields.
 
     fields: the dict extract_fields returns (drug_name, strength, dose, frequency, date, allergies, ...); a value
     that could not be read is None. Returns (label, reasons): label is one of CLASSES, reasons lists every rule
-    that fired in plain words (["all checks passed"] for valid).
+    that fired in plain words (["all checks passed"] for valid). A date after reference_date is never valid: it is
+    needs_clarification with the reason "dated in the future", and the classifier sends it to a pharmacist's review.
     """
     fired: dict[str, list[str]] = {c: [] for c in PRIORITY}
     drug = fields.get("drug_name")
@@ -74,6 +87,8 @@ def classify_rules(fields: dict, reference_date: date = REFERENCE_DATE) -> tuple
     written = _iso(fields.get("date"))
     if written is None:
         fired["needs_clarification"].append("date missing or unreadable")
+    elif written > reference_date:
+        fired["needs_clarification"].append(future_reason(written, reference_date))
     elif reference_date - written > timedelta(days=VALID_FOR_DAYS):
         fired["expired"].append(f"written {written.isoformat()}, more than {VALID_FOR_DAYS} days before "
                                 f"{reference_date.isoformat()}")

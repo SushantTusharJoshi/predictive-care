@@ -194,11 +194,14 @@ app's synthetic catalogue and writes a ground-truth JSON per image plus `manifes
 the fixed seed regenerates the rest.
 
 `POST /prescriptions/classify` (pharmacist and physician, permission `classify_prescriptions`, 20/minute) takes one
-PNG or JPEG of at most 5 MB, classifies it with a local trained reader plus deterministic rules
+PNG, JPEG or WebP of at most 5 MB, classifies it with a local trained reader plus deterministic rules
 ([backend/app/ml/rx/](backend/app/ml/rx/), CPU only, no network) and never stores the image; the audit row holds
-the label, confidence, provider, byte count and format, never the image or the fields read from it. An Amazon Nova
-classifier is stubbed behind `RX_BEDROCK_MODEL_ID` but not wired yet, so the local reader always answers. Method,
-rules and held-out results: [docs/rx/](docs/rx/). The dose table is illustrative, not clinical guidance.
+the label, confidence, provider, byte count and format, never the image or the fields read from it. Our own form is
+read at its fixed row positions; photos and other layouts go through a page finder and a reader that finds the rows
+by their printed labels ([docs/rx/layouts.md](docs/rx/layouts.md)), and each field comes back as read, unsure or
+unreadable. An Amazon Nova reader is stubbed and stays off unless `RX_NOVA_ENABLED=1`, `RX_BEDROCK_MODEL_ID` and AWS
+credentials are all set; it is not wired yet, so the local reader always answers. Method, rules and held-out results:
+[docs/rx/](docs/rx/). The dose table is illustrative, not clinical guidance.
 
 ---
 
