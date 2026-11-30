@@ -90,6 +90,91 @@ then without `--dry-run`). Compare the printed table with the staging one below.
 claim_reliability_state`: nothing else depends on it, and the API replays a patient in memory when no saved state
 exists.
 
+### Linked refills (synthetic, owner approved 2026-11-29)
+
+Script: [backend/app/data/add_linked_refills.py](../../backend/app/data/add_linked_refills.py).
+Tests: [backend/tests/test_add_linked_refills.py](../../backend/tests/test_add_linked_refills.py).
+
+Why: most answers could not be checked because the generator drew the refill medicines independently of the
+medicine list. The script adds refills for each patient's existing active medicines, so their answers have something
+to be checked against.
+
+Where the timing comes from (not from the answers). In the generator (`app/data/ingest_synthea.py`) a dose answer is
+"Taken" exactly when the simulated dose was taken: on staging `adherence_events.taken` equals
+`patient_response = 'YES'` on all 11,225,023 rows, so the data has no "truly taken" flag apart from the answer. The
+one piece of ground truth that is not an answer is the adherence archetype stored on each patient, whose
+`(rate, spread)` in `ARCHETYPE_RATES` is what the generator drew the doses from. The script reads only that, the
+active medicines (id, name, start, end) and the dates of the patient's stored activity (dose answers of any response,
+the original refills, ER visits) for their history window. It never reads `taken` or `patient_response`; a test
+flips every answer and checks the planned refills are identical. Because the simulated patients answer truthfully
+by construction, answers and refills share a cause (the archetype), the way an honest patient's would; they are
+still drawn separately, period by period, so they can disagree.
+
+Pharmacy behaviour, per medicine, seeded by patient and medication id:
+
+| Rule | Value |
+|---|---|
+| Days supply | one of 30, 60, 90 (the generator's catalogue, read by `load_catalogue`), fixed per medicine |
+| First fill | the medicine's start date, or a random point within one supply after the history starts if the patient was already on it |
+| Next fill | when the supply runs out: supply / share of doses taken that period, share drawn from Gauss(archetype rate, spread), at least 0.10 |
+| Pickup lag | -2 to +5 days; never before 75 % of the supply has passed (refill too soon) |
+| Missed refill | chance per refill 2 % excellent, 5 % good, 10 % moderate, 20 % poor, 25 % erratic; a lapse of 14 to 60 days |
+| Window | only between the patient's first and last stored activity and the medicine's start and end, so 1y, 2y and 5y keep their depth and sparse patients stay sparse |
+
+Safety: additive only. It adds a nullable `source` column to `pharmacy_refills` if missing (no existing row is
+rewritten), inserts rows tagged `source = 'synthetic_linked_v1'` with deterministic ids (uuid5 of patient, medicine,
+index) in one transaction, and never updates or deletes a row. A medicine that already has tagged rows is skipped, so
+a rerun adds nothing. It prints the row counts of every source table before and after.
+
+```bash
+cd backend
+python -m app.data.add_linked_refills --dry-run   # what would be added, nothing written
+python -m app.data.add_linked_refills             # add, then print the same report
+python -m app.data.backfill_claim_reliability     # replay every patient with the new refills
+```
+
+To remove everything it added (then rerun the backfill):
+
+```sql
+DELETE FROM pharmacy_refills WHERE source = 'synthetic_linked_v1';
+```
+
+Run 2026-11-29 (the script sent to `/tmp` in the API service over `railway ssh`, nothing deployed; the deployed
+backfill and reliability modules are identical to this branch):
+
+| | staging | production |
+|---|---:|---:|
+| Medicines linked | 24,844 | 24,844 |
+| Refill rows added | 210,518 | 210,514 |
+| Rerun adds | 0 | 0 |
+| Refills per medicine-year (excellent / good / moderate / poor / erratic) | 6.5 / 5.8 / 4.5 / 2.6 / 3.1 | 6.5 / 5.8 / 4.5 / 2.6 / 3.1 |
+| Other tables before = after (patients, medications, adherence_events, encounters, diagnoses) | yes | yes |
+| Original refills (untagged) before = after | 315,749 = 315,749 | 315,749 = 315,749 |
+
+Production first took a fresh backup (`railway cron run -s backup-cron -e production --yes`; log `backup ok file
+predictive-care-20261130T011901Z.dump bytes 420921234 ... counts_stable yes`).
+
+Claim reliability after the backfill, staging:
+
+| history | Consistent | Mixed | Not consistent | Not enough data | total |
+|---|---:|---:|---:|---:|---:|
+| 1y | 396 | 561 | 13 | 1030 | 2000 |
+| 2y | 1262 | 1626 | 57 | 2055 | 5000 |
+| 5y | 844 | 1012 | 32 | 1112 | 3000 |
+| all | 2502 | 3199 | 102 | 4197 | 10000 |
+
+Production: the same rows for the 10,000 synthetic patients (1y 396 / 561 / 13 / 1030, 2y 1262 / 1626 / 57 / 2055,
+5y 844 / 1012 / 32 / 1112), plus one patient with no stored activity (Not enough data, no rows added): all 2502 /
+3199 / 102 / 4198 of 10,001. Production has 2 fewer dose answers than staging, which shortens one window and gives 4
+fewer refill rows.
+
+Against version 2 (1478 / 2087 / 51 / 6384): Not enough data falls by 2,187, the depth totals (2000 / 5000 / 3000)
+are unchanged. Mixed stays large because answers and refills are drawn separately each period, so a patient's
+claimed days and their supply often differ by more than the grace. The 4,197 left are patients who answer about
+medicines that are not on their active medicine list (the generator drew those lists independently too, and only
+about a quarter of answered medicines are on it); the script does not add refills for those, as it links only
+existing active medicines.
+
 ### Staging run, version 2 (2026-11-29)
 
 Ran on staging 2026-11-29 inside the staging API service (the branch's modules sent over `railway ssh`, nothing deployed), `--attribution`: 10,000 patients read; only `claim_reliability_state` rewritten (10,000 rows, version 2); no source row changed or deleted.
