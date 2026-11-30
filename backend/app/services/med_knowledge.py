@@ -36,6 +36,23 @@ INDICATIONS = {
                    "FDA label (postherpetic neuralgia, partial seizures)"),
 }
 
+# class (as in INDICATIONS) -> other names FDA labels use for it in their drug interactions text, for the label
+# interaction check (app/services/fda_labels.py). Text matching only, not a clinical grouping: a name is listed only
+# after it was seen in a real openFDA label's drug_interactions field (set_id beside it, checked 2026-11-30).
+# The class name itself is always searched too (calcium channel blocker: seen in 7e41818c metformin).
+LABEL_CLASS_TERMS = {
+    # plural only: the singular is also an adjective ("reduced diuretic effects", ca012edc losartan)
+    "loop diuretic": ("diuretics",),   # a33d860a lisinopril "7.1 Diuretics", 7e41818c metformin, 230d66fc albuterol
+    "ACE inhibitor": ("angiotensin-converting enzyme inhibitor",),   # 3ba730ab furosemide
+    "angiotensin receptor blocker": ("angiotensin II receptor blocker",    # 3ba730ab furosemide
+                                     "angiotensin II receptor antagonist"),  # ca012edc losartan
+    "short-acting beta agonist": ("beta-agonist",      # 230d66fc albuterol
+                                  "sympathomimetic"),  # 7e41818c metformin, 230d66fc albuterol
+    "SSRI antidepressant": ("SSRI",),                  # a7854be8 sertraline
+    "proton pump inhibitor": ("PPI",),                 # e235ef89 omeprazole
+    "gabapentinoid": ("antiepileptic drug",),          # 3f1535d9 gabapentin
+}
+
 # brand -> ingredient (FDA Orange Book names for the catalogue ingredients)
 BRANDS = {
     "glucophage": "metformin", "zestril": "lisinopril", "prinivil": "lisinopril", "cozaar": "losartan",

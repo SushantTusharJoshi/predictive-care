@@ -980,3 +980,8 @@ app.include_router(clinical_events_router)
 from app.routers.allergies import router as allergies_router  # noqa: E402
 
 app.include_router(allergies_router)
+
+# ━━━ Drug label interaction check from openFDA (app/routers/interactions.py) ━━━
+from app.routers.interactions import router as interactions_router  # noqa: E402
+
+app.include_router(interactions_router)
