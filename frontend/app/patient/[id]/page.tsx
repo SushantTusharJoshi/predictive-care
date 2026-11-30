@@ -10,6 +10,7 @@ import {
 } from '../../../components/clinical/PatientSections';
 import { formatTime } from '../../../components/clinical/format';
 import { RecordVisitDialog } from '../../../components/clinical/RecordDialogs';
+import { AllergiesCard } from '../../../components/clinical/Allergies';
 import '../../../components/clinical/clinical.css';
 import { RoleGate } from '../../../components/RoleDenied';
 import { api, isForbidden } from '../../../lib/api';
@@ -121,8 +122,20 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const clinical = can(me, 'view_clinical');
   const hasAdherence = 'adherence_summary' in patient || 'recent_adherence' in patient;
 
+  // refresh the record quietly after a write, so the change shows without a loading flash
+  const refresh = () => api(`/patients/${id}`).then(p => { setPatient(p); setLoadedAt(new Date()); }).catch(() => {});
+
   const tabs = [
-    { id: 'overview', label: 'Overview', content: <OverviewSection patient={patient} /> },
+    { id: 'overview', label: 'Overview', content: (
+      <Stack gap={6}>
+        {/* the server sends allergies only to roles that may see them (never the de-identified admin) */}
+        {'allergies' in patient && (
+          <AllergiesCard allergies={patient.allergies} patientId={patient.patient_id || id} audience="clinician"
+            canRecord={can(me, 'record_allergies')} canCorrect={can(me, 'correct_allergies')} onChanged={refresh} />
+        )}
+        <OverviewSection patient={patient} />
+      </Stack>
+    ) },
     ...(canViewPredictions ? [{ id: 'predictions', label: 'Risk predictions', content: (
       <PredictionsSection patient={patient} loadedAt={loadedAt} narrative={narrative} onNarrative={loadNarrative}
         canExplain={can(me, 'view_shap')} canSuggest={can(me, 'create_recommendations')} onRetry={loadPatient} />
@@ -166,8 +179,8 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
             onSaved={() => {
               setRecordingVisit(false);
               setVisitSaved(true);
-              // refresh the record quietly, so the claim check reflects the visit without a loading flash
-              api(`/patients/${id}`).then(p => { setPatient(p); setLoadedAt(new Date()); }).catch(() => {});
+              // the claim check reflects the visit
+              refresh();
             }} />
         )}
       </PageContainer>

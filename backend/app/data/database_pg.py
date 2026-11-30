@@ -1032,6 +1032,7 @@ def _adh_dict(a):
 def _lab_dict(l):
     return {"lab_id": str(l.lab_id), "test_name": l.test_name,
             "value": l.value, "unit": l.unit, "flag": l.flag,
+            "reference_low": l.reference_low, "reference_high": l.reference_high,
             "lab_date": str(l.lab_date) if l.lab_date else None}
 
 def _vital_dict(v):

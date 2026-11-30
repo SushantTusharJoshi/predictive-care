@@ -67,16 +67,16 @@ SCOPE = {"patient": "self", "nurse": "care_team", "physician": "care_team", "pha
          "coordinator": "care_team", "admin": "all"}
 
 # What a role may see of a patient in its scope. A category it does not list must not appear in any response.
-ALL = {"uuid", "mrn", "name", "dob", "contact", "medications", "clinical", "notes", "risk", "shap"}
+ALL = {"uuid", "mrn", "name", "dob", "contact", "medications", "allergies", "clinical", "notes", "risk", "shap"}
 SEES = {
     "physician": ALL,
     "nurse": ALL - {"shap"},                                       # no model explanations
-    "pharmacist": {"uuid", "mrn", "name", "dob", "medications"},   # no diagnoses, labs, vitals, encounters,
+    "pharmacist": {"uuid", "mrn", "name", "dob", "medications", "allergies"},   # no diagnoses, labs, vitals, encounters,
                                                                    # notes, contact or predictions
     "coordinator": {"uuid", "mrn", "name", "dob", "contact"},      # no diagnoses, labs, vitals, medications,
                                                                    # SHAP or risk
-    "admin": {"mrn", "risk"},                                      # MRN and risk probabilities only
-    "patient": {"uuid", "mrn", "name", "dob", "contact", "medications"},   # own record only
+    "admin": {"mrn", "risk"},                                      # MRN and risk probabilities only (no allergies)
+    "patient": {"uuid", "mrn", "name", "dob", "contact", "medications", "allergies"},   # own record only
 }
 
 # Keys that carry each category, anywhere in a response
@@ -86,6 +86,7 @@ KEYS = {
     "dob": {"date_of_birth"},
     "contact": {"address_city", "address_state", "address_zip", "phone", "email"},
     "medications": {"medications", "adherence_summary", "recent_adherence", "refills"},
+    "allergies": {"allergies", "substance", "reaction"},
     "clinical": {"diagnoses", "labs", "vitals", "encounters", "claim_reliability"},
     "notes": {"notes", "chief_complaint"},
     "risk": {"predictions", "risk_scores", "predicted_probability", "risk_band"},
@@ -94,10 +95,11 @@ KEYS = {
 
 # Keys the detail route must return, so the checks above are never vacuous
 DETAIL_HAS = {
-    "patient": {"mrn", "first_name", "email", "medications", "upcoming_visits"},
-    "nurse": {"first_name", "email", "diagnoses", "labs", "vitals", "encounters", "medications", "claim_reliability"},
-    "physician": {"first_name", "diagnoses", "labs", "predictions", "claim_reliability"},
-    "pharmacist": {"mrn", "first_name", "medications", "refills"},
+    "patient": {"mrn", "first_name", "email", "medications", "allergies", "upcoming_visits"},
+    "nurse": {"first_name", "email", "diagnoses", "labs", "vitals", "encounters", "medications", "allergies",
+              "claim_reliability"},
+    "physician": {"first_name", "diagnoses", "labs", "predictions", "allergies", "claim_reliability"},
+    "pharmacist": {"mrn", "first_name", "medications", "allergies", "refills"},
     "coordinator": {"mrn", "first_name", "email", "upcoming_visits"},
     "admin": {"mrn", "age", "predictions"},
 }
@@ -121,7 +123,14 @@ WRITES = [
      {"patient": 403, "nurse": 403, "physician": 403, "pharmacist": 201, "coordinator": 403, "admin": 403}),
     ("/patients/{ref}/encounters", {"encounter_date": _YESTERDAY, "encounter_type": "er", "reason": "Chest pain"},
      {"patient": 403, "nurse": 201, "physician": 201, "pharmacist": 403, "coordinator": 403, "admin": 403}),
+    # a patient records their own; clinicians on the care team and the pharmacist (shared scope) record any
+    ("/patients/{ref}/allergies", {"substance": "Penicillin", "reaction": "Rash", "severity": "moderate"},
+     {"patient": 201, "nurse": 201, "physician": 201, "pharmacist": 201, "coordinator": 403, "admin": 403}),
 ]
+# Marking an allergy entered in error (never a hard delete): clinicians and the pharmacist, not the patient
+CORRECTIONS = {"patient": 403, "nurse": 200, "physician": 200, "pharmacist": 200, "coordinator": 403, "admin": 403}
+# Keys a write response may carry: ids and status, never what was recorded
+WRITE_KEYS = {"refill_id", "encounter_id", "allergy_id", "status"}
 
 
 def _parse(spec: str) -> list[tuple[str, str, dict]]:
@@ -142,6 +151,7 @@ P1 = "00000000-0000-0000-0000-0000000000a1"   # on the care team of physician, n
 P2 = "00000000-0000-0000-0000-0000000000a2"   # on nobody's team; patient2's record
 REC = {P1: "00000000-0000-0000-0000-0000000000c1", P2: "00000000-0000-0000-0000-0000000000c2"}
 UPLOAD = {P1: 1, P2: 2}                         # one pending prescription upload per patient
+ALLERGY = {P1: 1, P2: 2}                        # one recorded allergy per patient (allergy ids)
 TEAM = {"physician": {P1}, "nurse": {P1}, "coordinator": {P1}}
 ACCOUNTS = {"patient1": P1, "patient2": P2}
 ACCOUNT_OF = {"patient": "patient1", "nurse": "nurse", "physician": "physician", "pharmacist": "ph.chen",
@@ -150,11 +160,11 @@ ACCOUNT_OF = {"patient": "patient1", "nurse": "nurse", "physician": "physician",
 PATIENT = {
     P1: dict(mrn="PC-0000101", first="Zelda", last="Quintero", dob="1951-07-19", city="Tucsonville", zip="85799",
              email="zelda.q@example.test", phone="555-0142", med="Medsentinel-A1", dx="dxsentinel_a1",
-             lab="LABSENTINEL-A1", complaint="NOTESENTINEL-A1 chest pain", reason="REASONSENTINEL-A1 not now",
+             lab="LABSENTINEL-A1", allergy="ALLERGYSENTINEL-A1", complaint="NOTESENTINEL-A1 chest pain", reason="REASONSENTINEL-A1 not now",
              risk=0.8137, shap="shapsentinel_a1"),
     P2: dict(mrn="PC-0000102", first="Yusuf", last="Ortega", dob="1949-03-08", city="Mesaville", zip="85711",
              email="yusuf.o@example.test", phone="555-0177", med="Medsentinel-B2", dx="dxsentinel_b2",
-             lab="LABSENTINEL-B2", complaint="NOTESENTINEL-B2 fall", reason="REASONSENTINEL-B2 not now",
+             lab="LABSENTINEL-B2", allergy="ALLERGYSENTINEL-B2", complaint="NOTESENTINEL-B2 fall", reason="REASONSENTINEL-B2 not now",
              risk=0.7243, shap="shapsentinel_b2"),
 }
 MRN_TO_ID = {p["mrn"]: pid for pid, p in PATIENT.items()}
@@ -165,7 +175,7 @@ def sentinels(pid: str) -> dict[str, list[str]]:
     p = PATIENT[pid]
     return {"uuid": [pid], "mrn": [p["mrn"]], "name": [p["first"], p["last"]], "dob": [p["dob"]],
             "contact": [p["city"], p["zip"], p["email"], p["phone"]], "medications": [p["med"]],
-            "clinical": [p["dx"], p["lab"]], "notes": [p["complaint"], p["reason"]],
+            "allergies": [p["allergy"]], "clinical": [p["dx"], p["lab"]], "notes": [p["complaint"], p["reason"]],
             "risk": [json.dumps(p["risk"])], "shap": [p["shap"]]}
 
 
@@ -224,6 +234,9 @@ def check_column(http: TestClient, role: str) -> list[tuple]:
             wrong.append((role, method, path, "leak", bad))
         if path == "/patients/{ref}" and not DETAIL_HAS[role] <= set(body):
             wrong.append((role, method, path, "missing", sorted(DETAIL_HAS[role] - set(body))))
+        if path == "/patients/{ref}" and "labs" in body and any(
+                lab.get("reference_low") is None or lab.get("reference_high") is None for lab in body["labs"]):
+            wrong.append((role, method, path, "lab reference range missing", body["labs"]))
         if "{ref}" in path:
             other = call(method, path, P2)
             want = 200 if SCOPE[role] == "all" else 403
@@ -242,8 +255,16 @@ def check_column(http: TestClient, role: str) -> list[tuple]:
             resp = http.post(path.replace("{ref}", ref(role, pid)), headers=headers, json=body)
             if resp.status_code != want:
                 wrong.append((role, "POST", path, pid, "write", resp.status_code, resp.text[:200]))
-            elif want == 201 and set(resp.json()) - {"refill_id", "encounter_id", "status"}:
+            elif want == 201 and set(resp.json()) - WRITE_KEYS:
                 wrong.append((role, "POST", path, "write response carries more than ids", sorted(resp.json())))
+
+    for pid in (P1, P2):
+        want = CORRECTIONS[role] if pid == P1 or SCOPE[role] == "all" or CORRECTIONS[role] != 200 else 403
+        resp = http.post(f"/patients/{ref(role, pid)}/allergies/{ALLERGY[pid]}/entered-in-error", headers=headers)
+        if resp.status_code != want:
+            wrong.append((role, "POST", "entered-in-error", pid, resp.status_code, resp.text[:200]))
+        elif want == 200 and set(resp.json()) - WRITE_KEYS:
+            wrong.append((role, "POST", "entered-in-error", "response carries more than ids", sorted(resp.json())))
 
     if role == "admin":
         for method, path, body in ADMIN_NEVER:
@@ -322,7 +343,7 @@ def _detail(pid: str) -> dict:
         "diagnoses": [{"condition": p["dx"]}], "medications": [{"medication_name": p["med"]}],
         "adherence_summary": [{"medication_name": p["med"], "adherence_pct": 60}],
         "recent_adherence": [{"medication_name": p["med"], "taken": True}],
-        "labs": [{"test_name": p["lab"], "value": 9.1}], "vitals": [{"systolic_bp": 187}],
+        "labs": [{"test_name": p["lab"], "value": 9.1, "reference_low": 4.0, "reference_high": 5.6}], "vitals": [{"systolic_bp": 187}],
         "encounters": [{"encounter_type": "er", "chief_complaint": p["complaint"]}],
         "notes": p["complaint"], "trust_scores": [{"medication_name": p["med"], "score": 0.5}],
     }
@@ -422,6 +443,11 @@ def fake_db(monkeypatch, models, services):
     monkeypatch.setattr(events_store, "record_refill", AsyncMock(return_value={"refill_id": "r", "status": "recorded"}))
     monkeypatch.setattr(events_store, "record_encounter", AsyncMock(
         return_value={"encounter_id": "e", "status": "recorded"}))
+    from app.data import allergies_store
+    monkeypatch.setattr(allergies_store, "list_active", AsyncMock(side_effect=lambda pid: [allergy_row(pid)]))
+    monkeypatch.setattr(allergies_store, "add", AsyncMock(return_value=allergy_row(P1)))
+    monkeypatch.setattr(allergies_store, "mark_entered_in_error", AsyncMock(
+        side_effect=lambda pid, aid, role: ALLERGY.get(pid) == aid))
     # the clinician-only claim reliability (physician and nurse), with an ER reason that names a complaint
     monkeypatch.setattr(m, "get_claim_reliability", AsyncMock(side_effect=lambda pid: {
         "label": "mixed", "reliability": 0.4, "effective_adherence_pct": 61.0,
@@ -433,6 +459,13 @@ def fake_db(monkeypatch, models, services):
                                                for p in _in_scope(care_team_of)]))
     monkeypatch.setattr(patient_rx_store, "get", AsyncMock(
         side_effect=lambda i: next((upload_row(p) for p in PATIENT if UPLOAD[p] == i), None)))
+
+
+def allergy_row(pid: str) -> dict:
+    """An active allergy as allergies_store returns it, the substance being the patient's sentinel."""
+    return {"allergy_id": ALLERGY[pid], "substance": PATIENT[pid]["allergy"], "reaction": "Hives", "severity": "mild",
+            "no_known_allergies": False, "source": "clinician", "recorded_by_role": "nurse",
+            "recorded_at": "2026-11-29T09:00:00"}
 
 
 def upload_row(pid: str) -> dict:
@@ -492,8 +525,8 @@ def _seed(pg_db) -> None:
                 "INSERT INTO pharmacy_refills (refill_id, patient_id, medication_id, medication_name, refill_date, "
                 "supply_days) VALUES (gen_random_uuid(), :pid, :mid, :med, :d, 30)"),
                 {"pid": pid, "mid": med_id, "med": p["med"], "d": today - timedelta(days=20)})
-            conn.execute(text("INSERT INTO lab_results (lab_id, patient_id, test_name, value, lab_date) "
-                              "VALUES (gen_random_uuid(), :pid, :lab, 9.1, :d)"),
+            conn.execute(text("INSERT INTO lab_results (lab_id, patient_id, test_name, value, reference_low, "
+                              "reference_high, lab_date) VALUES (gen_random_uuid(), :pid, :lab, 9.1, 4.0, 5.6, :d)"),
                          {"pid": pid, "lab": p["lab"], "d": today - timedelta(days=10)})
             conn.execute(text("INSERT INTO vitals (vital_id, patient_id, vital_date, systolic_bp) "
                               "VALUES (gen_random_uuid(), :pid, :d, 187)"), {"pid": pid, "d": today - timedelta(days=10)})
@@ -526,6 +559,11 @@ def _seed(pg_db) -> None:
         row = pg_db.run(patient_rx_store.create_pending(pid, {"drug_name": PATIENT[pid]["med"],
                                                               "frequency": "once_daily"}, "valid", 0.9, False, "p"))
         assert row["id"] == UPLOAD[pid]
+    from app.data import allergies_store
+    for pid in PATIENT:
+        row = pg_db.run(allergies_store.add(pid, source="clinician", role="nurse", substance=PATIENT[pid]["allergy"],
+                                            reaction="Hives", severity="mild"))
+        assert row["allergy_id"] == ALLERGY[pid]
     pg_db.run(oversight.flag_for_physician_review(REC[P1][:-2] + "d1", "admin", "Please look at this decision again."))
     for user, role, action, pid in [("physician", "physician", "view_patient", P1),
                                     ("patient1", "patient", "view_own_record", P1),

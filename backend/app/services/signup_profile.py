@@ -10,10 +10,13 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from app.data.models_allergies import SUBSTANCE_MAX, clean_text
+
 NAME_MAX = 50
 MAX_AGE = 120
 VISIT_DAYS_AHEAD = 365
 VISIT_TYPES = ("primary_care", "specialist", "telehealth", "urgent_care", "other")
+ALLERGIES_MAX = 10   # substances in the sign-up allergies field, separated by commas
 
 _NAME = re.compile(r"^[A-Za-z][A-Za-z '\-]*$")
 _PHONE = re.compile(r"^\+?\d{7,15}$")
@@ -27,6 +30,7 @@ class CleanProfile:
     phone: str | None = None
     visit_type: str | None = None
     visit_date: date | None = None
+    allergies: tuple[str, ...] | None = None   # substances the patient typed; None means nothing recorded
 
 
 def _blank(v) -> bool:
@@ -94,6 +98,19 @@ def validate_profile(raw: dict, today: date | None = None) -> tuple[CleanProfile
     if visit_type is not None and visit_date is None and "visit_date" not in errors:
         errors["visit_date"] = "Enter the visit date for this visit type."
 
+    allergies: list[str] = []
+    if not _blank(raw.get("allergies")):
+        parts = [p for p in (" ".join(x.split()) for x in str(raw["allergies"]).split(",")) if p]
+        try:
+            allergies = [clean_text(p, "Allergies") for p in parts]
+        except ValueError:
+            errors["allergies"] = "Allergies can use letters, numbers, spaces and - ' ( ) / . only."
+        if "allergies" not in errors and len(parts) > ALLERGIES_MAX:
+            errors["allergies"] = f"List at most {ALLERGIES_MAX} allergies, separated by commas."
+        elif "allergies" not in errors and any(len(p) > SUBSTANCE_MAX for p in parts):
+            errors["allergies"] = f"Each allergy must be at most {SUBSTANCE_MAX} characters."
+
     clean = CleanProfile(first_name=first, last_name=last, date_of_birth=dob, phone=phone,
-                         visit_type=visit_type, visit_date=visit_date)
+                         visit_type=visit_type, visit_date=visit_date,
+                         allergies=tuple(dict.fromkeys(allergies)) if allergies and "allergies" not in errors else None)
     return clean, errors

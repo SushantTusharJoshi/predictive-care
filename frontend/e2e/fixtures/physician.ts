@@ -32,7 +32,18 @@ const detail = {
     care_need_30d: { probability: 0.46, risk_level: 'moderate', calibrated: true, top_features: [feature('bmi', 0.05), feature('adherence_rate', -0.04)] },
   },
   recent_adherence: [],
-  labs: [],
+  // synthetic: one entry the patient reported at sign-up (GET /patients/{id} field "allergies", active entries only)
+  allergies: [
+    { allergy_id: 4, substance: 'Penicillin', reaction: 'Hives', severity: 'moderate', no_known_allergies: false,
+      source: 'patient', recorded_by_role: 'patient', recorded_at: '2026-11-20T10:00:00' },
+  ],
+  // synthetic: stored reference ranges on three rows, none on the last (its range reads "Not supplied")
+  labs: [
+    { lab_id: 'l-1', test_name: 'hba1c', value: 7.4, unit: '%', reference_low: 4.0, reference_high: 5.6, flag: 'high', lab_date: '2026-11-10' },
+    { lab_id: 'l-2', test_name: 'potassium', value: 3.2, unit: 'mmol/L', reference_low: 3.5, reference_high: 5.1, flag: 'low', lab_date: '2026-11-10' },
+    { lab_id: 'l-3', test_name: 'creatinine', value: 0.9, unit: 'mg/dL', reference_low: 0.6, reference_high: 1.2, flag: null, lab_date: '2026-11-10' },
+    { lab_id: 'l-4', test_name: 'vitamin_d', value: 28, unit: 'ng/mL', reference_low: null, reference_high: null, flag: null, lab_date: '2026-09-02' },
+  ],
   vitals: [],
   // synthetic: the claim check after an ER visit for chest pain while lisinopril was reported taken
   claim_reliability: {
@@ -79,7 +90,7 @@ export const physician: Fixture = {
       'approve_recommendations', 'view_shap', 'view_trust_scores', 'view_longitudinal', 'view_adherence',
       'view_reminders', 'view_scheduling', 'view_hitl', 'view_ml_metrics', 'override_predictions',
       'create_patients', 'record_responses', 'create_recommendations', 'classify_prescriptions', 'confirm_care_team',
-      'record_encounters'],
+      'record_encounters', 'record_allergies', 'correct_allergies'],
     visibility: { scope: 'care_team', view: 'clinical_full', field_groups: ['*'], deidentified: false },
   },
   routes: [

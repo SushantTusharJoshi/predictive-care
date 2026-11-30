@@ -52,6 +52,13 @@ Each rule that fires adds a reason; the label is the highest-priority class amon
 With the true fields, the rules reproduce every ground-truth label (`test_rules_reproduce_every_label_from_true_fields`),
 so any gap in the eval is extraction error.
 
+Recorded allergies: when a patient uploads a prescription (`POST /patients/me/prescriptions`), the allergies on
+their record (`patient_allergies`, active entries) are checked against the drug read, with the same terms as the
+allergy note (`with_recorded_allergies` in `app/ml/rx/rules.py`; `classify_rules` takes them as
+`recorded_allergies`). A conflict adds the reason "recorded allergy '...' conflicts with ...", turns a `valid`
+label into `needs_clarification` (a higher-priority label stays), and holds the upload for the pharmacist's review.
+The eval above uses no recorded allergies, so its numbers do not change.
+
 ### Dose and allergy table
 
 ILLUSTRATIVE, NOT CLINICAL. These numbers are the synthetic generator's plausibility table

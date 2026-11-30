@@ -61,11 +61,35 @@ def allergy_conflict(drug: str | None, allergies: str | None) -> str | None:
     return None
 
 
-def classify_rules(fields: dict, reference_date: date = REFERENCE_DATE) -> tuple[str, list[str]]:
+def recorded_allergy_conflict(drug: str | None, recorded) -> tuple[str, str] | None:
+    """(recorded substance, conflicting term) for the first of the patient's recorded allergies that conflicts with
+    the drug, if any. Same match as allergy_conflict, one recorded substance at a time."""
+    for substance in recorded or ():
+        term = allergy_conflict(drug, substance)
+        if term:
+            return substance, term
+    return None
+
+
+def with_recorded_allergies(label: str, reasons: list[str], drug: str | None, recorded) -> tuple[str, list[str]]:
+    """The label and reasons once the patient's recorded allergies are checked too: a conflict adds a reason and
+    raises a valid label to needs_clarification (a higher-priority label stays)."""
+    hit = recorded_allergy_conflict(drug, recorded)
+    if not hit:
+        return label, reasons
+    reason = f"recorded allergy '{hit[0]}' conflicts with {drug} ({hit[1]})"
+    if label == "valid":
+        return "needs_clarification", [reason]
+    return label, [*reasons, reason]
+
+
+def classify_rules(fields: dict, reference_date: date = REFERENCE_DATE,
+                   recorded_allergies=()) -> tuple[str, list[str]]:
     """Classify one prescription from its extracted fields.
 
     fields: the dict extract_fields returns (drug_name, strength, dose, frequency, date, allergies, ...); a value
-    that could not be read is None. Returns (label, reasons): label is one of CLASSES, reasons lists every rule
+    that could not be read is None. recorded_allergies: the substances on the patient's record, checked against
+    the drug as well as the allergy line read from the image. Returns (label, reasons): label is one of CLASSES, reasons lists every rule
     that fired in plain words (["all checks passed"] for valid).
     """
     fired: dict[str, list[str]] = {c: [] for c in PRIORITY}
@@ -100,6 +124,10 @@ def classify_rules(fields: dict, reference_date: date = REFERENCE_DATE) -> tuple
     if term:
         fired["needs_clarification"].append(f"allergy note '{fields.get('allergies')}' conflicts with {drug} "
                                             f"({term})")
+
+    hit = recorded_allergy_conflict(drug, recorded_allergies)
+    if hit:
+        fired["needs_clarification"].append(f"recorded allergy '{hit[0]}' conflicts with {drug} ({hit[1]})")
 
     for label in PRIORITY:
         if fired[label]:
