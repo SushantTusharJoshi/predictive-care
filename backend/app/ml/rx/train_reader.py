@@ -136,8 +136,57 @@ def _rotate_x(x: float, y: float, deg: float, cx: float = 600.0, cy: float = 450
     return cx + (x - cx) * math.cos(a) + (y - cy) * math.sin(a)
 
 
-def image_samples(label: dict, seed: int):
-    """(features uint8, labels) for one image: windows on every character centre and on gaps between them."""
+def _blur(a, sigma: float):
+    """Separable Gaussian blur of a strip (edges repeated)."""
+    import numpy as np
+
+    r = 3
+    k = np.exp(-np.arange(-r, r + 1) ** 2 / (2 * sigma ** 2))
+    k /= k.sum()
+    p = np.pad(a, r, mode="edge")
+    v = sum(k[j] * p[j:j + a.shape[0], :] for j in range(2 * r + 1))
+    return sum(k[j] * v[:, j:j + a.shape[1]] for j in range(2 * r + 1))
+
+
+def year_digit_windows(strip, centers, chars: list[str], year: str, rng, copies: int):
+    """Degraded windows on the date row's last year digit, labelled with the digit written.
+
+    They reproduce the shapes of the year misreads (docs/rx/reader.md, "Year misreads"): the digit before it pressed
+    2 to 4 pixels into it, the window 1 or 2 columns off the centre, blur, low contrast and thinner strokes. Used
+    only to train the year model (reader_year.npz), which is asked about that one column.
+    """
+    import numpy as np
+
+    from app.ml.rx.reader import windows
+
+    text = "".join(chars)
+    i = text.rfind(year) + 3
+    if i < 4 or i >= len(centers):
+        return None, []
+    c, prev, width = centers[i], centers[i - 1], strip.shape[1]
+    feats = []
+    for _ in range(copies):
+        s = strip.copy()
+        if rng.random() < 0.5:   # the previous digit overlapping this one
+            lo, hi, d = max(int(prev - (c - prev) / 2), 0), min(int((prev + c) / 2), width), int(rng.integers(2, 5))
+            end = min(hi + d, width)
+            if end > lo + d:
+                s[:, lo + d:end] = np.maximum(s[:, lo + d:end], strip[:, lo:end - d])
+        if rng.random() < 0.4:
+            s = _blur(s, rng.uniform(0.6, 1.4))
+        if rng.random() < 0.3:   # thinner strokes
+            s = np.minimum(s, np.roll(s, 1, axis=1))
+        if rng.random() < 0.4:   # low contrast, with some noise
+            s = np.clip(s * rng.uniform(0.35, 0.7) + rng.normal(0, 0.04, s.shape), 0, 1)
+        col = int(round(c)) + int(rng.integers(-2, 3))
+        feats.append(min(max(col, 0), width - 1))
+        feats[-1] = (windows(s, [feats[-1]]) * 255).round().astype(np.uint8)
+    return np.concatenate(feats), [chars[i]] * copies
+
+
+def image_samples(label: dict, seed: int, year_aug: int = 0):
+    """(features uint8, labels) for one image: windows on every character centre and on gaps between them, plus
+    `year_aug` degraded windows on the year's last digit (year_digit_windows)."""
     import numpy as np
 
     from app.ml.rx.reader import normalized_ink, row_strip, windows
@@ -171,19 +220,26 @@ def image_samples(label: dict, seed: int):
                 ys.append(NONE)
         feats.append((windows(strip, cols) * 255).round().astype(np.uint8))
         labs += ys
+        if year_aug and row.name == "date" and label["fields"].get("date"):
+            # its own random stream, so the windows above are the same with or without it
+            x_aug, y_aug = year_digit_windows(strip, centers, chars, label["fields"]["date"][:4],
+                                              np.random.default_rng((seed, 1)), year_aug)
+            if y_aug:
+                feats.append(x_aug)
+                labs += y_aug
     return np.concatenate(feats), labs
 
 
 def _samples_job(args):
-    label, seed = args
-    return image_samples(label, seed)
+    label, seed, year_aug = args
+    return image_samples(label, seed, year_aug)
 
 
-def build_samples(labels: list[dict], workers: int | None = None):
+def build_samples(labels: list[dict], workers: int | None = None, year_aug: int = 0):
     import numpy as np
 
     with ProcessPoolExecutor(max_workers=workers) as pool:
-        parts = list(pool.map(_samples_job, [(lab, i) for i, lab in enumerate(labels)], chunksize=4))
+        parts = list(pool.map(_samples_job, [(lab, i, year_aug) for i, lab in enumerate(labels)], chunksize=4))
     return np.concatenate([p[0] for p in parts]), [y for p in parts for y in p[1]]
 
 
@@ -240,6 +296,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--total", type=int, default=dataset.DEFAULT_TOTAL)
     parser.add_argument("--extra", type=int, default=2900, help="generated images beyond the train split")
     parser.add_argument("--old-dates", type=int, default=0, help="extra expired forms (a year before the reference)")
+    parser.add_argument("--year-aug", type=int, default=0,
+                        help="degraded windows per image on the year's last digit (for reader_year.npz only)")
     parser.add_argument("--images", type=int, default=None, help="use only the first N training images")
     parser.add_argument("--hidden", type=int, nargs="+", default=[512])   # the committed reader_model.npz
     parser.add_argument("--epochs", type=int, default=12)
@@ -248,12 +306,12 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     labels = training_labels(args.seed, args.total, args.extra, args.old_dates)[:args.images]
     t0 = time.time()
-    x, y = build_samples(labels, args.workers)
+    x, y = build_samples(labels, args.workers, args.year_aug)
     print(f"{len(labels)} training images -> {len(y)} windows, {len(set(y))} classes ({time.time() - t0:.0f}s)",
           flush=True)
     model = train(x, y, tuple(args.hidden), args.epochs)
     model.meta.update({"train_images": len(labels), "windows": len(y), "seed": args.seed, "total": args.total,
-                       "extra": args.extra, "old_dates": args.old_dates})
+                       "extra": args.extra, "old_dates": args.old_dates, "year_aug": args.year_aug})
     model.save(args.out)
     print(f"saved {args.out} ({args.out.stat().st_size / 1e6:.2f} MB) {model.meta} ({time.time() - t0:.0f}s)")
 

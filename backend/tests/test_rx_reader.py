@@ -53,6 +53,17 @@ def test_training_windows_have_the_reader_shape(labels):
     assert R.NONE in y and "T" in y
 
 
+def test_year_augmentation_adds_only_windows_on_the_last_year_digit(labels):
+    lab = next(lab for lab in labels["train"] if lab["fields"].get("date"))
+    x0, y0 = image_samples(lab, seed=0)
+    x1, y1 = image_samples(lab, seed=0, year_aug=6)
+    assert len(y1) == len(y0) + 6 and x1.shape[1] == x0.shape[1]
+    extra = list(y1)
+    for ch in y0:
+        extra.remove(ch)
+    assert extra == [lab["fields"]["date"][3]] * 6
+
+
 def test_decode_reads_peaks_and_spaces():
     classes = [R.NONE, R.SPACE, "1", "a"]
     probs = np.zeros((30, 4))
