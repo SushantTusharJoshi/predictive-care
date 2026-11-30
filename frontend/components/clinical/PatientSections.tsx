@@ -505,7 +505,9 @@ function LabValue({ lab }: { lab: any }) {
 
 function LabFlag({ flag }: { flag: string | null | undefined }) {
   const f = (flag || '').toLowerCase();
-  if (!f || f === 'normal') return <>Normal</>;
+  // no flag on the row is not a finding: say so instead of implying the lab marked it normal
+  if (!f) return <>Not flagged</>;
+  if (f === 'normal') return <>Normal</>;
   if (f.includes('critical') || f.includes('panic')) return <Badge tone="danger">{sentence(flag)}</Badge>;
   return <Badge tone="warning">{sentence(flag)}</Badge>;
 }
