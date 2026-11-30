@@ -307,6 +307,28 @@ def authenticate(username: str, password: str) -> dict | None:
             "demo": _restricted(user.get("demo", False), username)}
 
 
+# /auth/login's answer for a demo account name while demo logins are on
+DEMO_LOGIN_REFUSED = ("Demo accounts sign in with the demo section of the sign-in page: enter your email, "
+                      "agree to follow-up, then choose a demo account.")
+
+
+def is_demo_login(username) -> bool:
+    """A demo account name while demo logins are on (USERS holds them only then). AUTH_USERS names are never demo."""
+    return isinstance(username, str) and bool(USERS.get(username, {}).get("demo"))
+
+
+def demo_user(username: str) -> dict | None:
+    """The signed-in user for a demo account, the same dict authenticate() returns for it; None for any other name.
+
+    No password check: demo passwords are public, and the email form on the sign-in page is the gate
+    (POST /auth/demo-login in app/routers/demo_leads.py).
+    """
+    if not is_demo_login(username):
+        return None
+    user = USERS[username]
+    return {"username": username, "role": user["role"], "name": user["name"], "demo": _restricted(True, username)}
+
+
 def create_token(user: dict) -> str:
     """Create a JWT token from user info dict.
 

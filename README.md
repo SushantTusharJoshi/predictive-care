@@ -360,12 +360,13 @@ the route's auth, so a bad token gets its 401 without using anyone's budget.
 |---|---|---|---|
 | `GET /health` | none | | Platform health checks call it; it reads nothing |
 | `POST /auth/login` | 10/minute | address | Password guessing. On top, 5 failed sign-ins per username in 5 minutes, from any address, refuse that name until the oldest ages out (any name, known or not; not demo logins, whose passwords are public; in-process) |
+| `POST /auth/demo-login` | 10/minute | address | Each one stores an email. On top, 20 per email per hour, from any address, in the same limiter storage |
 | `POST /onboarding/start`, `POST /auth/password-reset/request` | 5/minute | address | Each can send an email. The services also allow 3 per email per 15 minutes and 10 per address per hour. The 429 here depends only on the caller's address, so it says nothing about whether an email has an account |
 | `POST /onboarding/verify`, `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
 | `POST /notifications/unsubscribe` | 20/minute | address | A one-click write from a signed link; the signature is the guard, the limit only caps volume |
 | `POST /staff/invites` | 5/minute | admin | Sends an email; the service also allows 20 per admin per hour |
 | `POST /ops/notify` | 5/minute | ops token | Sends the due reminder emails; notify.yml calls it every 15 minutes |
-| `GET /auth/me`, `/models/metrics`, `/hipaa/data-flow`, `/approvals/queue`, `/oversight`, `/schedule/care-team`, `GET /notifications/preferences`, `GET /staff/invites` | 60/minute | account | Reads behind page loads and refreshes; the same as `RATE_LIMIT_PER_MINUTE` |
+| `GET /auth/me`, `/models/metrics`, `/hipaa/data-flow`, `/approvals/queue`, `/oversight`, `/schedule/care-team`, `GET /notifications/preferences`, `GET /staff/invites`, `GET /admin/demo-leads` | 60/minute | account | Reads behind page loads and refreshes; the same as `RATE_LIMIT_PER_MINUTE` |
 | `POST /approvals/{id}/decision`, `/approvals/flags/{id}/resolve`, `/oversight/{id}/flag`, `/patients/{id}/refill-flags`, `/schedule/{id}/visit-date`, `/prescriptions/classify`, `PUT /notifications/preferences`, `POST /staff/invites/{id}/revoke` | 20/minute | account | One person working record by record stays well below; a script changing records in bulk does not |
 | Patient, prediction, schedule, `/stats`, `/audit` and `/pharmacy/inventory` routes in `main.py` | 20, 30 or `RATE_LIMIT_PER_MINUTE` (60)/minute | account | Values unchanged; they used to count per address |
 | `GET /ops/drift` 10, `POST /ops/retrain` 5, `GET /ops/retrain` 30 per minute | as listed | ops token | Values unchanged |
@@ -403,9 +404,15 @@ cd ../frontend && npm ci && npm run dev                # http://localhost:3000
 python -m pytest -q                                    # from backend/
 ```
 
-Demo logins (username = password) are on outside production: `admin`, `physician`, `dr.patel`, `nurse`,
+Demo logins are on outside production: `admin`, `physician`, `dr.patel`, `nurse`,
 `rn.williams`, `coordinator`, `pharmacist`, `ph.chen`, `patient1`, `patient2`, `patient3`. In production they are off
-unless `DEMO_LOGINS=true`. They use synthetic data and act with their full role (`DEMO_FULL_ROLE` lists them all;
+unless `DEMO_LOGINS=true`. On the sign-in page a visitor enters an email address and ticks the follow-up consent box
+above the demo buttons, then picks an account: the page calls `POST /auth/demo-login {username, email, consent}`,
+which accepts demo names only, stores the email in `demo_leads` and returns the same token `/auth/login` would.
+While demo logins are on, `/auth/login` refuses demo names with a 403 that points to that form; real accounts
+(`AUTH_USERS`, invited staff, sign-up patients) sign in there as before. The admin page's "Demo sign-ins" tab lists
+the emails (`GET /admin/demo-leads`; the public demo admin sees them masked). What is kept and for how long:
+[docs/security/demo-email-gate.md](docs/security/demo-email-gate.md). They use synthetic data and act with their full role (`DEMO_FULL_ROLE` lists them all;
 the admin's full role has no approve or override). `DEMO_READ_ONLY=true` makes every demo account view-only. After
 loading data, run `python -m app.data.assign_care_teams` once so caregivers have care teams and the patient logins
 have records. Real accounts go in `AUTH_USERS` as bcrypt hashes, and real staff see patients once a `care_team` row

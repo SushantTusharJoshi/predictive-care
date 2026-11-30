@@ -33,6 +33,7 @@ import app.data.database_pg as _db_mod
 from app.services import auth, rate_limit
 from app.services.onboarding import SlidingWindowLimiter
 from tests.conftest import auth_header
+from tests.conftest import login as demo_login
 from tests.onboarding_fakes import Clock, make_service, token_from
 from tests.test_staff_invites import (  # noqa: F401  (world: the invite fixture, by name)
     ADMIN,
@@ -196,7 +197,7 @@ def test_phi_log_line_has_the_route_template_not_the_raw_path(client, caplog, mo
     monkeypatch.setattr("app.main.compute_trust_score", AsyncMock(return_value={"trust_score": 0.9}))
     monkeypatch.setattr("app.main.log_audit", AsyncMock())
     pid = str(uuid.uuid4())
-    token = client.post("/auth/login", json={"username": "physician", "password": "physician"}).json()["token"]
+    token = demo_login(client, "physician").json()["token"]
     paths = [f"/patients/{pid}/trust-scores/Metformin", "/patients/PC-0000042/no-such-thing"]
     with caplog.at_level(logging.INFO, logger="app.middleware.hipaa"):
         statuses = [client.get(path, headers=auth_header(token)).status_code for path in paths]
@@ -237,7 +238,7 @@ def test_password_reset_and_demo_switch_end_older_tokens(pg_db, monkeypatch):
         def me(token):
             return c.get("/auth/me", headers=auth_header(token)).status_code
 
-        before, demo = login(staff, PASSWORD), login("physician", "physician")
+        before, demo = login(staff, PASSWORD), demo_login(c, "physician").json()["token"]
         assert me(before) == me(demo) == 200
         assert pg_db.run(SqlStaffCredentials().update_password_hash(staff, auth.pwd_ctx.hash(new_password)))
         assert me(before) == 401
@@ -251,7 +252,7 @@ def test_password_reset_and_demo_switch_end_older_tokens(pg_db, monkeypatch):
 def test_demo_admin_may_list_invites_but_not_send_or_revoke(request):
     w = request.getfixturevalue("world")
     c = w["c"]
-    demo = auth_header(c.post("/auth/login", json={"username": "admin", "password": "admin"}).json()["token"])
+    demo = auth_header(demo_login(c, "admin").json()["token"])
     sent = c.post("/staff/invites", headers=demo, json={"email": EMAIL, "role": "nurse", "same_team_as": "physician"})
     assert sent.status_code == 403 and sent.json() == {"detail": "Your role is not authorized for this action"}
     assert w["store"].rows == {} and w["sender"].sent == []
@@ -364,8 +365,9 @@ def test_login_is_throttled_per_username_across_addresses(client, behind_one_pro
     assert [login(KNOWN, "wrong-password-123", n) for n in range(5)] == [401] * 5
     assert login(KNOWN.upper(), PASSWORD, 9) == 429  # the right password too, from a new address
     assert login("someone.else@example.org", "wrong-password-123", 10) == 401
-    assert [login("physician", "wrong", n) for n in range(20, 26)] == [401] * 6  # demo: public password, no lock
-    assert login("physician", "physician", 30) == 200
+    # demo names are refused here (they sign in through /auth/demo-login), so they never count or lock
+    assert [login("physician", "wrong", n) for n in range(20, 26)] == [403] * 6
+    assert demo_login(client, "physician", headers=_from("203.0.113.30")).status_code == 200
     clock.now += auth.login_failures.window
     assert login(KNOWN, PASSWORD, 31) == 200
 
@@ -388,7 +390,7 @@ def test_invite_audit_rows_show_what_the_invite_granted(request):
 
 
 def _login(c, username, password=None):
-    r = c.post("/auth/login", json={"username": username, "password": password or username})
+    r = demo_login(c, username, password)
     assert r.status_code == 200, r.text
     return auth_header(r.json()["token"])
 

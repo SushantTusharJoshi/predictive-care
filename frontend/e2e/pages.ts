@@ -17,7 +17,11 @@ const TOKEN = 'e2e-synthetic-token';
 
 export const PAGES: AuditPage[] = [
   { path: '/', role: 'anonymous' },
+  { path: '/#demo-error', role: 'anonymous', expect: '/', note: 'Demo account pressed without an email or consent',
+    steps: [{ role: 'button', name: 'physician' }] },
   { path: '/admin', role: 'admin' },
+  { path: '/admin#demo-leads', role: 'admin', expect: '/admin', note: 'Demo sign-ins tab open',
+    steps: [{ role: 'tab', name: 'Demo sign-ins' }] },
   { path: '/admin/invites', role: 'admin' },
   { path: '/alerts', role: 'physician', note: 'empty: the list route gives physicians no risk' },
   { path: '/approvals', role: 'physician' },

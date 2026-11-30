@@ -188,8 +188,10 @@ class Harness:
         headers = {"x-forwarded-for": acct.address} if self.spoof and acct.address else {}
         t0 = time.monotonic()
         try:
-            r = await self.client.post("/auth/login", json={"username": acct.username, "password": acct.username},
-                                       headers=headers)
+            # demo accounts sign in through the email form; each user has its own reserved example.test address
+            # (the per-email limit is 20 an hour), kept as a lead for 90 days like any demo sign-in
+            r = await self.client.post("/auth/demo-login", headers=headers, json={
+                "username": acct.username, "email": f"load.{acct.username}.{id(acct)}@example.test", "consent": True})
         except httpx.HTTPError:
             if record:
                 self.stats.record("login", "transport", time.monotonic() - t0)

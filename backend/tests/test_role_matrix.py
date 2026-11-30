@@ -27,7 +27,7 @@ import app.data.database_pg as db
 from app.data import patient_rx_store
 from app.services import approvals as approvals_svc
 from app.services import oversight
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 ROLES = ("patient", "nurse", "physician", "pharmacist", "coordinator", "admin")
 
@@ -58,6 +58,7 @@ GET /models/metrics                                       403     403   200     
 GET /pharmacy/inventory                                   403     403   403       200        403         403
 GET /notifications/preferences                            200     403   403       403        403         403
 GET /staff/invites                                        403     403   403       403        403         200
+GET /admin/demo-leads?page=1&page_size=50                 403     403   403       403        403         200
 GET /patients/me/prescriptions                            200     403   403       403        403         403
 GET /prescriptions/patient-uploads                        403     403   200       200        403         403
 GET /patients/{ref}/interaction-check                     403     403   200       200        403         403
@@ -215,9 +216,9 @@ def ref(role: str, pid: str) -> str:
 
 def check_column(http: TestClient, role: str) -> list[tuple]:
     """Every cell of one role's column; returns the cells that disagree with the spec."""
-    login = http.post("/auth/login", json={"username": ACCOUNT_OF[role], "password": ACCOUNT_OF[role]})
-    assert login.status_code == 200, login.text
-    headers = auth_header(login.json()["token"])
+    signed_in = login(http, ACCOUNT_OF[role])
+    assert signed_in.status_code == 200, signed_in.text
+    headers = auth_header(signed_in.json()["token"])
     wrong = []
 
     def call(method, path, pid=P1):
@@ -277,7 +278,7 @@ def check_column(http: TestClient, role: str) -> list[tuple]:
 
 
 def test_spec_covers_every_role_and_route():
-    assert len(MATRIX) * len(ROLES) == 162
+    assert len(MATRIX) * len(ROLES) == 168
     assert set(SEES) == set(SCOPE) == set(DETAIL_HAS) == set(ACCOUNT_OF) == set(ROLES)
     for _method, path, codes in MATRIX:
         assert set(codes.values()) <= {200, 403}, path

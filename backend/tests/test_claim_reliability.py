@@ -19,7 +19,7 @@ from app.services.claim_reliability import (
     sort_events,
     summarize,
 )
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 MED = "lisinopril"
 START = date(2024, 1, 1)
@@ -364,7 +364,7 @@ def test_recorded_visit_and_refill_change_the_score_in_the_same_request(pg_db):
     before = pg_db.run(cr.get_claim_reliability(str(pid)))
 
     def token(http, user):
-        return {"Authorization": "Bearer " + http.post("/auth/login", json={"username": user, "password": user}).json()["token"]}
+        return {"Authorization": "Bearer " + login(http, user).json()["token"]}
 
     with patch("app.main.init_db"), patch("app.main.close_db"), patch("app.main.load_models"), TestClient(app) as http:
         app.state.limiter.reset()

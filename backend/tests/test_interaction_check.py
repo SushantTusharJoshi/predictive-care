@@ -15,7 +15,7 @@ import pytest
 from app.data import database_pg as db
 from app.data import portal_store as store
 from app.services import fda_labels as f
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 PID = "00000000-0000-0000-0000-000000000001"
 
@@ -191,7 +191,7 @@ def test_api_key_is_sent_but_never_logged(caplog):
 # ---------- the route ----------
 
 def _login(client, username):
-    return auth_header(client.post("/auth/login", json={"username": username, "password": username}).json()["token"])
+    return auth_header(login(client, username).json()["token"])
 
 
 @pytest.fixture()

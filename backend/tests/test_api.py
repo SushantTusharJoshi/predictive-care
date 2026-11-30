@@ -1,6 +1,6 @@
 """API integration tests using httpx TestClient."""
 
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 
 class TestHealth:
@@ -19,16 +19,16 @@ class TestHealth:
 
 class TestAuth:
     def test_login_valid(self, client):
-        resp = client.post("/auth/login", json={"username": "admin", "password": "admin"})
+        resp = login(client, "admin")
         assert resp.status_code == 200
         data = resp.json()
         assert "token" in data
         assert data["role"] == "admin"
         assert data["username"] == "admin"
 
-    def test_login_invalid(self, client):
+    def test_login_demo_name_points_to_the_email_form(self, client):
         resp = client.post("/auth/login", json={"username": "admin", "password": "wrong"})
-        assert resp.status_code == 401
+        assert resp.status_code == 403 and "demo section of the sign-in page" in resp.json()["detail"]
 
     def test_login_nonexistent_user(self, client):
         resp = client.post("/auth/login", json={"username": "nobody", "password": "nope"})
@@ -36,7 +36,7 @@ class TestAuth:
 
     def test_all_roles_can_login(self, client):
         for username in ["admin", "physician", "nurse", "coordinator", "dr.patel", "rn.williams"]:
-            resp = client.post("/auth/login", json={"username": username, "password": username})
+            resp = login(client, username)
             assert resp.status_code == 200, f"Login failed for {username}"
 
 

@@ -180,25 +180,53 @@ def client():
     _db_mod._async_session_factory = None
 
 
+@pytest.fixture(autouse=True)
+def demo_leads(request):
+    """Demo sign-in records an email lead (app/routers/demo_leads.py): on the mocked database it goes to an
+    in-memory store; tests read `demo_leads.rows`. Postgres tests keep the real table (and get None)."""
+    from app.routers import demo_leads as routes
+
+    if request.node.get_closest_marker("postgres"):
+        routes.set_demo_lead_store(None)
+        yield None
+        return
+    from tests.demo_leads_fakes import FakeDemoLeadStore
+
+    store = FakeDemoLeadStore()
+    routes.set_demo_lead_store(store)
+    yield store
+    routes.set_demo_lead_store(None)
+
+
+DEMO_EMAIL = "demo.visitor@example.test"
+
+
+def login(client, username: str, password: str | None = None, email: str = DEMO_EMAIL, **kwargs):
+    """Sign in as the sign-in page does: a demo account through the email form (POST /auth/demo-login), any other
+    account through POST /auth/login. Returns the response."""
+    from app.services.auth import is_demo_login
+
+    if is_demo_login(username):
+        return client.post("/auth/demo-login", json={"username": username, "email": email, "consent": True}, **kwargs)
+    return client.post("/auth/login", json={"username": username, "password": password or username}, **kwargs)
+
+
 @pytest.fixture()
 def admin_token(client):
     """JWT token for admin user."""
-    resp = client.post("/auth/login", json={"username": "admin", "password": "admin"})
-    return resp.json()["token"]
+    return login(client, "admin").json()["token"]
 
 
 @pytest.fixture()
 def physician_token(client):
     """JWT token for physician user."""
-    resp = client.post("/auth/login", json={"username": "physician", "password": "physician"})
-    return resp.json()["token"]
+    return login(client, "physician").json()["token"]
 
 
 @pytest.fixture()
 def nurse_token(client):
     """JWT token for nurse user."""
-    resp = client.post("/auth/login", json={"username": "nurse", "password": "nurse"})
-    return resp.json()["token"]
+    return login(client, "nurse").json()["token"]
 
 
 def auth_header(token: str) -> dict:

@@ -12,7 +12,7 @@ from starlette.testclient import TestClient
 import app.data.database_pg as db
 from app.services import visibility as vis
 from app.services.auth import ROLE_PERMISSIONS, roles_with
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 P1 = "00000000-0000-0000-0000-0000000000a1"
 P2 = "00000000-0000-0000-0000-0000000000a2"
@@ -80,7 +80,7 @@ def world(monkeypatch):
 
 
 def _token(client, username):
-    resp = client.post("/auth/login", json={"username": username, "password": username})
+    resp = login(client, username)
     assert resp.status_code == 200, username
     return resp.json()["token"]
 

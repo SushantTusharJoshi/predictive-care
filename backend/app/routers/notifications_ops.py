@@ -1,6 +1,7 @@
 """Notification routes.
 
-    POST /ops/notify                     run send_due_notifications(now); machine token (OPS_TOKEN), like /ops/drift
+    POST /ops/notify                     run send_due_notifications(now); machine token (OPS_TOKEN), like /ops/drift.
+                                         Also deletes demo sign-in emails older than 90 days (app.routers.demo_leads)
     GET  /notifications/preferences      the patient's own email preferences
     PUT  /notifications/preferences      change them (appointment_emails, dose_emails)
     POST /notifications/unsubscribe      {token} from an email link; a button press on the web page sends it,
@@ -17,6 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import app.data.models_notifications  # noqa: F401  (creates the notification tables at init_db)
+from app.routers.demo_leads import purge_expired
 from app.services import visibility as vis
 from app.services.auth import require_ops_token, require_role
 from app.services.email_sender import sender_from_env
@@ -81,7 +83,9 @@ async def ops_notify(request: Request, ops=Depends(require_ops_token),
                      service: NotificationService = Depends(get_notification_service)):
     """Send the reminders that are due now. Safe to call repeatedly: each reminder goes out once."""
     report = (await service.send_due_notifications(datetime.now(UTC))).as_dict()
-    await _audit(ops, "send_notifications", "ops/notify", details=report)
+    # the scheduled run also deletes demo sign-in emails past their 90 days (app/routers/demo_leads.py)
+    deleted = await purge_expired()
+    await _audit(ops, "send_notifications", "ops/notify", details={**report, "demo_leads_deleted": deleted})
     return report
 
 

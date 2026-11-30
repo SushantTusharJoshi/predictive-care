@@ -15,7 +15,7 @@ from PIL import Image  # noqa: E402
 from app.main import app  # noqa: E402
 from app.ml.rx.classifier import RxResult  # noqa: E402
 from app.routers import prescriptions as rx  # noqa: E402
-from tests.conftest import auth_header  # noqa: E402
+from tests.conftest import auth_header, login  # noqa: E402
 
 URL = "/prescriptions/classify"
 
@@ -44,7 +44,7 @@ def fake():
 
 
 def _login(client, username: str) -> dict:
-    return auth_header(client.post("/auth/login", json={"username": username, "password": username}).json()["token"])
+    return auth_header(login(client, username).json()["token"])
 
 
 def _image(fmt: str = "PNG", size=(40, 30)) -> bytes:

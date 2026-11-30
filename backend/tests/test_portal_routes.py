@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.data import portal_store as store
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 PID = "00000000-0000-0000-0000-000000000001"
 REC = "00000000-0000-0000-0000-0000000000e1"
@@ -18,7 +18,7 @@ ROUTER = Path(__file__).resolve().parents[1] / "app" / "routers" / "portal.py"
 
 
 def _login(client, username: str) -> dict:
-    return auth_header(client.post("/auth/login", json={"username": username, "password": username}).json()["token"])
+    return auth_header(login(client, username).json()["token"])
 
 
 def test_every_portal_route_logs_its_success():

@@ -16,7 +16,7 @@ from app.data import allergies_store as store
 from app.ml.rx.rules import classify_rules, with_recorded_allergies
 from app.services import visibility as vis
 from app.services.signup_profile import validate_profile
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 PID = "00000000-0000-0000-0000-0000000000a1"
 
@@ -34,7 +34,7 @@ def fakes(monkeypatch):
 
 
 def _post(http, role_user: str, body: dict, path=f"/patients/{PID}/allergies"):
-    token = http.post("/auth/login", json={"username": role_user, "password": role_user}).json()["token"]
+    token = login(http, role_user).json()["token"]
     return http.post(path, json=body, headers=auth_header(token))
 
 
