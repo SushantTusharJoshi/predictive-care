@@ -73,6 +73,52 @@ def write_split(out: Path = DEFAULT_OUT, seed: int = DEFAULT_SEED, total: int = 
     return {s: labels[s] for s in splits}
 
 
+# ---------------------------------------------------------------- the other layouts (app/data/prescriptions/layouts.py)
+
+LAYOUT_OFFSET = 300_000   # layout chunk k is build_layout_labels(seed + LAYOUT_OFFSET + k): never an own-form chunk
+DEFAULT_LAYOUT_OUT = Path(tempfile.gettempdir()) / "predictive-care-rx-layouts"
+
+
+def build_layout_split_labels(seed: int = DEFAULT_SEED, total: int = DEFAULT_TOTAL) -> dict[str, list[dict]]:
+    """The same 70 / 15 / 15 chunk split for the layouts set; every chunk keeps the 16 / 8 / 3 / 3 class plan."""
+    from app.data.prescriptions.layouts import build_layout_labels
+
+    n_chunks = max(3, total // CHUNK)
+    out: dict[str, list[dict]] = {s: [] for s in SPLITS}
+    for k in range(n_chunks):
+        split = split_of_chunk(k, n_chunks)
+        for lab in build_layout_labels(seed=seed + LAYOUT_OFFSET + k, count=CHUNK):
+            uid = f"L{k:03d}_{lab['id']}"
+            out[split].append({**lab, "uid": uid, "chunk": k, "split": split, "image": f"{split}/{uid}.png"})
+    return out
+
+
+def _render_layout_one(args: tuple[dict, str]) -> str:
+    from app.data.prescriptions.layouts import render_capture
+
+    label, path = args
+    if not os.path.exists(path):
+        render_capture(label).save(path, format="PNG", compress_level=1)
+    return path
+
+
+def write_layout_split(out: Path = DEFAULT_LAYOUT_OUT, seed: int = DEFAULT_SEED, total: int = DEFAULT_TOTAL,
+                       splits: tuple[str, ...] = ("val", "test"), workers: int | None = None) -> dict[str, list[dict]]:
+    """Render the layouts set's splits (with their photo captures) and write <split>/manifest.jsonl."""
+    labels = build_layout_split_labels(seed, total)
+    jobs = []
+    for split in splits:
+        (out / split).mkdir(parents=True, exist_ok=True)
+        with open(out / split / "manifest.jsonl", "w") as fh:
+            for lab in labels[split]:
+                fh.write(json.dumps(lab, sort_keys=True) + "\n")
+        jobs += [(lab, str(out / lab["image"])) for lab in labels[split]]
+    if jobs:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(_render_layout_one, jobs, chunksize=8))
+    return {s: labels[s] for s in splits}
+
+
 def read_manifest(out: Path, split: str) -> list[dict]:
     return [json.loads(line) for line in (out / split / "manifest.jsonl").read_text().splitlines()]
 

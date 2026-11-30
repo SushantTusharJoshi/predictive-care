@@ -1,7 +1,7 @@
 """Stage B2 evaluation: the trained reader + rules + abstain path, on the same held-out test split as B1.
 
 Steps (all deterministic by seed): render the validation and test splits of the 3000-image set (dataset.py), read
-every image with the trained reader, fit the confidence calibration and pick the abstain threshold on validation
+every image the way the API does (classifier.read_routed), fit the confidence calibration and pick the abstain threshold on validation
 only (or load the committed reader_calibration.json with --use-committed), then score the test split once.
 
 Usage (from backend/, needs Pillow, numpy and scikit-learn; no Tesseract):
@@ -31,11 +31,13 @@ THRESHOLDS = [round(0.05 * i, 2) for i in range(0, 20)]
 # ---------------------------------------------------------------- reading a split
 
 def _read_one(args: tuple[str, str]) -> dict:
-    from app.ml.rx.reader import read_image
+    """One image read the way the API reads it (classifier.read_routed: the fixed rows, or the layout-free reader
+    when they do not fit)."""
+    from app.ml.rx.classifier import read_routed
 
     path, model_path = args
-    reading = read_image(path, _model(model_path))
-    return {"fields": reading.fields, "raw_confidence": reading.confidence,
+    reading = read_routed(path, _model(model_path))
+    return {"fields": reading.fields, "raw_confidence": reading.confidence, "path": reading.path,
             "rows": {k: v["text"] for k, v in reading.rows.items()}, "text": reading.text}
 
 

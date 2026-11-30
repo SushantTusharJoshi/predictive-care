@@ -65,7 +65,7 @@ async def upload_prescription(
     patient_id = await vis.own_patient_id(user)
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type not in rx.SIGNATURES:
-        raise HTTPException(415, "Upload a PNG or JPEG image (Content-Type image/png or image/jpeg)")
+        raise HTTPException(415, rx.UNSUPPORTED)
     data = await rx.read_limited(request)
     rx.check_image(data, content_type)
     result = await run_in_threadpool(classifier.classify, data)

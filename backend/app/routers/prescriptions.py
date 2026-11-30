@@ -2,13 +2,14 @@
 
     POST /prescriptions/classify   pharmacist, physician (classify_prescriptions)
 
-The body is the image itself (Content-Type image/png or image/jpeg), at most 5 MB. It is read into memory in
+The body is the image itself (Content-Type image/png, image/jpeg or image/webp), at most 5 MB. It is read into memory in
 chunks and refused as soon as it passes the limit, so nothing is spooled to disk, and it is never stored: the
 bytes are dropped when the response is sent. The file signature must match the declared type, and Pillow must
-open it as a PNG or JPEG of at most MAX_PIXELS.
+open it as a PNG, JPEG or WebP of at most MAX_PIXELS.
 
 The answer comes from app.ml.rx.classifier.default_chain(): Amazon Nova once configured, the local trained
-reader plus rules otherwise. Each success writes one audit row with the label, confidence, whether a pharmacist
+reader plus rules otherwise. The answer carries each field's status (read, unsure or unreadable, with the
+reader's confidence) so the page can say which fields to check on the paper. Each success writes one audit row with the label, confidence, whether a pharmacist
 must review it, provider, byte count and format, never the image or the fields read from it. The path is in
 PHI_PATHS, so refused and failed calls are audited by the middleware in main.py.
 
@@ -27,7 +28,9 @@ router = APIRouter(tags=["prescriptions"])
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PIXELS = 16_000_000
-SIGNATURES = {"image/png": (b"\x89PNG\r\n\x1a\n", "PNG"), "image/jpeg": (b"\xff\xd8\xff", "JPEG")}
+SIGNATURES = {"image/png": (b"\x89PNG\r\n\x1a\n", "PNG"), "image/jpeg": (b"\xff\xd8\xff", "JPEG"),
+              "image/webp": (b"RIFF", "WEBP")}   # phone photos are often WebP; bytes 8 to 12 must read WEBP too
+UNSUPPORTED = "Upload a PNG, JPEG or WebP image (Content-Type image/png, image/jpeg or image/webp)"
 DISCLAIMER = ("Synthetic prescriptions only. The dose limits are illustrative, not clinical guidance; a "
               "pharmacist or physician makes every decision.")
 
@@ -46,13 +49,13 @@ async def read_limited(request: Request, limit: int = MAX_BYTES) -> bytes:
 
 
 def check_image(data: bytes, content_type: str) -> str:
-    """The image format if data is a PNG or JPEG matching content_type; HTTPException otherwise."""
+    """The image format if data is a PNG, JPEG or WebP matching content_type; HTTPException otherwise."""
     if content_type not in SIGNATURES:
-        raise HTTPException(415, "Upload a PNG or JPEG image (Content-Type image/png or image/jpeg)")
+        raise HTTPException(415, UNSUPPORTED)
     if not data:
         raise HTTPException(400, "The image is empty")
     magic, fmt = SIGNATURES[content_type]
-    if not data.startswith(magic):
+    if not data.startswith(magic) or (fmt == "WEBP" and data[8:12] != b"WEBP"):
         raise HTTPException(415, "The file content is not the declared image type")
     from PIL import Image, UnidentifiedImageError
 
@@ -87,14 +90,14 @@ async def classify_prescription(
     """Classify one prescription image: label, calibrated confidence, reasons and the fields read."""
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type not in SIGNATURES:
-        raise HTTPException(415, "Upload a PNG or JPEG image (Content-Type image/png or image/jpeg)")
+        raise HTTPException(415, UNSUPPORTED)
     data = await read_limited(request)
     fmt = check_image(data, content_type)
     result = await run_in_threadpool(classifier.classify, data)
     await db.log_audit(user["username"], user["role"], "classify_prescription", "prescriptions/classify",
                        details={"outcome": "allowed", "label": result.label, "confidence": result.confidence,
                                 "abstained": result.abstained, "needs_review": result.needs_review,
-                                "provider": result.provider,
+                                "provider": result.provider, "path": result.path,
                                 "fallback": result.fallback_reason, "bytes": len(data), "format": fmt})
     return {
         "label": result.label,
@@ -106,6 +109,10 @@ async def classify_prescription(
         "needs_review": result.needs_review,
         "review_reasons": result.review_reasons,
         "rereads": result.rereads,
+        "field_status": result.field_status,
+        "path": result.path,
+        "page_found": result.page_found,
+        "cross_check": result.cross_check,
         "provider": result.provider,
         "synthetic": True,
         "disclaimer": DISCLAIMER,

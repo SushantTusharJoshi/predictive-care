@@ -306,13 +306,43 @@ def _date_row(text: str, overrides: dict[int, dict[str, float]] | None = None):
     return peaks, probs, classes, adv
 
 
-def test_reread_date_never_returns_a_date_after_today():
+def test_reread_date_never_returns_a_year_past_the_future_window():
     from datetime import date
 
-    # "2096": the network's second choice for the third year digit is 2, the only one that is not in the future
+    # "2096": the network's second choice for the third year digit is 2, the only one within FUTURE_YEARS of today
     peaks, probs, classes, adv = _date_row("10/16/2096", {8: {"9": 0.8, "2": 0.2}})
     iso, conf = R.reread_date(peaks, probs, classes, adv, date(2026, 11, 1))
     assert iso == "2026-10-16" and conf == pytest.approx(0.2)
+
+
+def test_reread_date_reads_a_clear_future_date_but_not_a_doubtful_one():
+    from datetime import date
+
+    today = date(2026, 11, 1)
+    assert R.reread_date(*_date_row("10/28/2028"), today) == ("2028-10-28", pytest.approx(1.0))
+    # the last year digit is barely an 8 over a 6: log(0.55 / 0.45) is under FUTURE_MARGIN, so the date up to today
+    doubtful = _date_row("10/28/2028", {9: {"8": 0.55, "6": 0.45}})
+    assert R.reread_date(*doubtful, today)[0] == "2026-10-28"
+
+
+@pytest.mark.parametrize("text,iso", [("3/5/27", "2027-03-05"), ("10/2/25", "2025-10-02"), ("12/25/26", "2026-12-25"),
+                                      ("05-Mar-2027", "2027-03-05")])
+def test_reread_date_extended_reads_the_other_layouts_formats(text, iso):
+    from datetime import date
+
+    peaks, probs, classes, adv = _date_row(text)
+    assert R.reread_date(peaks, probs, classes, adv, date(2026, 11, 1), extended=True)[0] == iso
+
+
+def test_a_future_date_on_our_form_is_read_and_flagged(labels):
+    from app.ml.rx.rules import classify_rules
+
+    lab = next(lab for lab in labels["test"] if lab["render"]["style"] == "printed" and not lab["render"]["blur_radius"])
+    lab = {**lab, "fields": {**lab["fields"], "date": "2028-10-28"}}
+    reading = R.read_image(render(lab))
+    assert reading.fields["date"] == "2028-10-28"
+    label, reasons = classify_rules(reading.fields)
+    assert label == "needs_clarification" and any(r.startswith("dated in the future") for r in reasons)
 
 
 def test_reread_date_keeps_a_clear_date_and_reads_every_layout():
