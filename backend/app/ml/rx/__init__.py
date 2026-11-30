@@ -16,6 +16,15 @@ Stage B2 (docs/rx/reader.md, docs/rx/eval-trained.md):
     python -m app.ml.rx.train_reader                   rebuilds reader_model.npz
     python -m app.ml.rx.evaluate_trained               scores it on the B1 test split
 
+Photos and other layouts (docs/rx/layouts.md):
+
+    find_page / dewarp / flatten_light                 app.ml.rx.page          paper in a photo, straightened
+    read_layout_free(image) -> Reading                 app.ml.rx.layout        rows found by their printed labels
+    read_routed(image) -> Reading                      app.ml.rx.classifier    fixed rows, else layout-free
+    python -m app.ml.rx.train_reader --layouts         rebuilds reader_layout.npz
+    python -m app.ml.rx.evaluate_layouts               scores it on the layouts test split
+    python -m app.ml.rx.external --dir <folder>        held-out external set (evaluation only)
+
 extract_fields is imported lazily so the rules work without Pillow or Tesseract installed.
 """
 from app.ml.rx.rules import CLASSES, classify_rules

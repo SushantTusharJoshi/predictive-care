@@ -30,7 +30,9 @@ class FakeClassifier:
         self.seen.append(image)
         return RxResult(label="valid", confidence=0.93, reasons=["all checks passed"],
                         fields={"drug_name": "metformin", "date": "2026-10-01"}, provider="local",
-                        field_confidence={"date": 0.99})
+                        field_confidence={"date": 0.99},
+                        field_status={"date": {"status": "read", "confidence": 0.99},
+                                      "drug_name": {"status": "unsure", "confidence": 0.4}})
 
 
 @pytest.fixture
@@ -71,9 +73,23 @@ def test_pharmacist_and_physician_classify_and_the_audit_has_no_image(client, fa
     assert args[2:4] == ("classify_prescription", "prescriptions/classify")
     assert body["needs_review"] is False and body["review_reasons"] == [] and body["rereads"] == []
     assert kwargs["details"] == {"outcome": "allowed", "label": "valid", "confidence": 0.93, "abstained": False,
-                                 "needs_review": False, "provider": "local", "fallback": None, "bytes": len(data), "format": "png"}
+                                 "needs_review": False, "provider": "local", "path": "fixed", "fallback": None,
+                                 "bytes": len(data), "format": "png"}
+    # each field's status reaches the page; the audit row never holds it
+    assert body["field_status"]["drug_name"] == {"status": "unsure", "confidence": 0.4}
+    assert body["path"] == "fixed" and body["page_found"] is False and body["cross_check"] is None
+    assert "unsure" not in repr(audit.await_args)
     # neither the image nor the fields read from it reach the audit row
     assert "metformin" not in repr(audit.await_args) and "\\x89PNG" not in repr(audit.await_args)
+
+
+def test_webp_is_accepted_and_its_signature_checked(client, fake):
+    headers = _login(client, "pharmacist")
+    with patch("app.data.database_pg.log_audit", new=AsyncMock()):
+        assert _post(client, headers, _image("WEBP"), "image/webp").status_code == 200
+        # RIFF but not WebP inside (a WAV header)
+        assert _post(client, headers, b"RIFF\0\0\0\0WAVEfmt " + b"\0" * 64, "image/webp").status_code == 415
+        assert _post(client, headers, _image("PNG"), "image/webp").status_code == 415
 
 
 def test_jpeg_is_accepted(client, fake):
@@ -101,7 +117,7 @@ def test_no_token_is_401(client, fake):
 
 
 @pytest.mark.parametrize("content_type", ["application/pdf", "image/gif", "text/plain", ""])
-def test_only_png_and_jpeg_content_types(client, fake, content_type):
+def test_only_png_jpeg_and_webp_content_types(client, fake, content_type):
     with patch("app.data.database_pg.log_audit", new=AsyncMock()):
         resp = _post(client, _login(client, "pharmacist"), _image(), content_type)
     assert resp.status_code == 415 and fake.seen == []

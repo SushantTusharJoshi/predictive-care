@@ -1,7 +1,8 @@
 # Prescription images, stage B2: the trained reader
 
 The local classifier that Amazon Nova will later replace as primary. Results on the held-out test split are in
-[eval-trained.md](eval-trained.md); the B1 baseline is [eval-rules-only.md](eval-rules-only.md). Synthetic data
+[eval-trained.md](eval-trained.md); the B1 baseline is [eval-rules-only.md](eval-rules-only.md). Photos, other
+layouts, future dates, field status and the provider chain: [layouts.md](layouts.md). Synthetic data
 only, and the dose table is illustrative, not clinical ([rules.md](rules.md)).
 
 ## What runs
@@ -14,7 +15,7 @@ only, and the dose table is illustrative, not clinical ([rules.md](rules.md)).
    "which character is centred here", "space", "scribble" or "none". Peaks of P(character), with overlapping
    peaks suppressed by the expected glyph widths, give the row text; a space is inserted where the network gives
    a space at least `SPACE_P` between two characters.
-3. The date row is re-read as a real calendar date no later than today (`reread_date`, section "Date re-read
+3. The date row is re-read as a real calendar date (`reread_date`, section "Date re-read
    and dose check" below), and the year's last digit gets a second opinion from `reader_year.npz` (section
    "Year misreads"); when the peak read of step 2 is already a real date and the re-read beats it only
    weakly (`DATE_KEEP_MARGIN`), the peak read is kept. Only when that re-read cannot place a date on the row does the older snap to the
@@ -122,8 +123,10 @@ right in the probabilities and wrong in where it was read.
   name) is placed on the date row with digit slots, and the best-scoring layout is kept. With the slots' columns
   fixed, every real calendar date from 2000-01-01 to today in that layout is scored by the network's digit
   probabilities at those columns, and the best is the read. So a digit is read where the whole date puts it, and
-  impossible reads are out of the race: a day 39, a month 00 and a year after today (a prescription cannot be
-  written after the day it is read; today is the rules' reference date, `rules.REFERENCE_DATE`). There is no
+  impossible reads are out of the race: a day 39, a month 00 and a year after today (today is the rules'
+  reference date, `rules.REFERENCE_DATE`). Since the layout-free reader, dates up to five years after today are in
+  the race too, when the pixels clearly say so, and the rules flag them as dated in the future
+  ([layouts.md](layouts.md), "Future dates"). There is no
   prior on how old a date is: the pixels decide between possible dates. The date row's confidence becomes the
   weakest digit of the chosen date.
 - On the plausibility checks proposed for the date: the form prints one date (written) and no issue or expiry
@@ -413,8 +416,8 @@ F1 0.977, date read exactly 97.8% (97.6%).
 
 ## Limits
 
-- The reader knows this synthetic form's layout: row positions, fonts and date layouts. A different form
-  needs new row positions and retraining. An unknown image is resized to 1200 x 900 and will usually read with
+- This reader knows this synthetic form's layout: row positions, fonts and date layouts. Other forms and photos
+  go to the layout-free reader ([layouts.md](layouts.md)). An unknown image is resized to 1200 x 900 and will usually read with
   low confidence, which the abstain path turns into `needs_clarification`.
 - The date re-read has no prior on a date's age, so a year it cannot see well can come out older than written
   (two test forms read 2020 and 2006 become `expired`), and it overrides a correct peak read now and then: 9 of
