@@ -8,11 +8,11 @@ from starlette.testclient import TestClient
 
 import app.services.auth as auth
 from app.services.narratives import safe_insurance
-from tests.conftest import auth_header, decision_store
+from tests.conftest import auth_header, decision_store, login
 
 
 def _login(client, username):
-    resp = client.post("/auth/login", json={"username": username, "password": username})
+    resp = login(client, username)
     assert resp.status_code == 200
     return resp.json()
 

@@ -52,6 +52,9 @@ ROUTES = [
     (200, "GET", "/staff/invites", 60, "admin", None),
     (422, "POST", "/staff/invites/accept", 5, None, {"token": "t", "password": "p"}),
     (404, "POST", "/staff/invites/abc/revoke", 20, "admin", None),
+    # demo_leads.py
+    (200, "POST", "/auth/demo-login", 10, None, {"username": "nurse", "email": "visitor@example.com", "consent": True}),
+    (200, "GET", "/admin/demo-leads", 60, "admin", None),
 ]
 
 

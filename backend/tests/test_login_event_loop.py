@@ -31,7 +31,7 @@ def slow_authenticate(calls: list):
 def test_login_runs_authenticate_off_the_event_loop(client):
     calls: list[bool] = []
     with patch("app.main.authenticate", slow_authenticate(calls)):
-        resp = client.post("/auth/login", json={"username": "admin", "password": "admin"})
+        resp = client.post("/auth/login", json={"username": "real.admin", "password": "admin"})
     assert resp.status_code == 200
     assert calls == [False], "authenticate ran on the event loop thread"
 
@@ -47,7 +47,7 @@ def test_other_requests_are_served_while_a_login_is_checking_its_password(client
             t0 = time.monotonic()
 
             async def login() -> float:
-                r = await ac.post("/auth/login", json={"username": "admin", "password": "x"})
+                r = await ac.post("/auth/login", json={"username": "real.admin", "password": "x"})
                 assert r.status_code == 200
                 return time.monotonic() - t0
 

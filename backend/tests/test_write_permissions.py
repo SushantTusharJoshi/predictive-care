@@ -9,11 +9,11 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.services.auth import ROLE_PERMISSIONS
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 
 def _token(client, username):
-    return client.post("/auth/login", json={"username": username, "password": username}).json()["token"]
+    return login(client, username).json()["token"]
 
 
 def test_permission_grants():

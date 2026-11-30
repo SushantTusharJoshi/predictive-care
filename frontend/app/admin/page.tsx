@@ -10,7 +10,7 @@ import {
 import { api, getRole, isForbidden } from '../../lib/api';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer } from 'recharts';
 
-const TABS = ['bias', 'models', 'audit'] as const;
+const TABS = ['bias', 'models', 'audit', 'leads'] as const;
 type Tab = (typeof TABS)[number];
 const PAGE_SIZE = 50;
 
@@ -37,6 +37,7 @@ function viewQuery(v: View): string {
     if (v.action) q.set('action', v.action);
     if (v.page > 1) q.set('page', String(v.page));
   }
+  if (v.tab === 'leads' && v.page > 1) q.set('page', String(v.page));
   return q.toString();
 }
 
@@ -121,6 +122,9 @@ export default function AdminPage() {
               { id: 'models', label: 'Models', content: panel(<ModelMetricsTab metrics={metrics} />) },
               { id: 'audit', label: 'Audit log', content: panel(
                 <AuditLogTab events={auditLog} state={auditState} view={view} onChange={go} onRetry={loadData} />) },
+              // fetched only while open, so the other tabs make no call for it
+              { id: 'leads', label: 'Demo sign-ins', content: view.tab === 'leads'
+                ? <DemoLeadsTab page={view.page} onPage={p => go({ page: p })} /> : null },
             ]} />
         </Stack>
       </PageContainer>
@@ -344,6 +348,66 @@ function AuditLogTab({ events, state, view, onChange, onRetry }:
                 {page < pages && <Button icon="chevron-right" onClick={() => onChange({ page: page + 1 })}>Next page</Button>}
               </Cluster>
             )}
+          </Cluster>
+        )}
+      </Stack>
+    </Card>
+  );
+}
+
+type DemoLead = { email?: string; email_masked?: string; created_at: string | null; consent: boolean };
+type LeadsPage = { leads: DemoLead[]; total: number; page: number; page_size: number; masked: boolean; retention_days: number };
+
+const LEAD_COLUMNS: Column<DemoLead & { key: string }>[] = [
+  { key: 'time', header: 'Signed in', numeric: true, minWidth: 170, rowHeader: true,
+    render: l => (l.created_at ? String(l.created_at).slice(0, 19).replace('T', ' ') : '-') },
+  { key: 'email', header: 'Email', minWidth: 220, render: l => l.email ?? l.email_masked ?? '-' },
+  { key: 'consent', header: 'Follow-up consent', render: l => (l.consent ? 'Yes' : 'No') },
+];
+
+// The emails visitors entered on the sign-in page to open a demo account (GET /admin/demo-leads), newest first
+function DemoLeadsTab({ page, onPage }: { page: number; onPage: (page: number) => void }) {
+  const [data, setData] = useState<LeadsPage | null>(null);
+  const [state, setState] = useState<'loading' | 'ok' | 'error'>('loading');
+
+  const load = () => {
+    setState('loading');
+    api(`/admin/demo-leads?page=${page}&page_size=${PAGE_SIZE}`)
+      .then(r => { setData(r); setState('ok'); })
+      .catch(() => setState('error'));
+  };
+  useEffect(load, [page]);
+
+  if (state === 'loading') return <Stack gap={6}><Skeleton label="Loading..." height={120} /><Skeleton lines={4} height={44} /></Stack>;
+  if (state === 'error' || !data) {
+    return (
+      <Alert tone="danger" title="Could not load the demo sign-ins" action={<Button icon="refresh" onClick={load}>Try again</Button>}>
+        The list of demo sign-ins is not available right now.
+      </Alert>
+    );
+  }
+  const pages = Math.max(1, Math.ceil(data.total / data.page_size));
+  const rows = data.leads.map((l, i) => ({ ...l, key: `${i}-${l.created_at ?? ''}` }));
+  return (
+    <Card title="Demo sign-ins"
+      description={`Emails entered on the sign-in page to open a demo account, newest first. Each is deleted after ${data.retention_days} days.`}>
+      <Stack gap={4}>
+        {data.masked && (
+          <Alert tone="info" role={null}>
+            Addresses are masked for the demo admin account. A real admin account sees them in full.
+          </Alert>
+        )}
+        <p className="ui-text-secondary" aria-live="polite">
+          {data.total === 0 ? 'No demo sign-ins' : `Showing ${(data.page - 1) * data.page_size + 1} to ${(data.page - 1) * data.page_size + rows.length} of ${data.total} demo sign-ins`}.
+        </p>
+        <DataTable caption="Demo sign-in emails" captionHidden columns={LEAD_COLUMNS} rows={rows} rowKey={l => l.key}
+          emptyTitle="No demo sign-ins yet"
+          emptyDescription="Each email a visitor enters to open a demo account appears here until it is deleted." />
+        {pages > 1 && (
+          <Cluster justify="end" gap={2}>
+            {page > 1 && <Button icon="arrow-left" onClick={() => onPage(page - 1)}>Previous page</Button>}
+            <span className="ui-text-secondary ui-tabular">Page {page} of {pages}</span>
+            {page < pages && <Button icon="chevron-right" onClick={() => onPage(page + 1)}>Next page</Button>}
           </Cluster>
         )}
       </Stack>

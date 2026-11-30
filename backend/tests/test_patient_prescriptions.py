@@ -23,7 +23,7 @@ from app.data.models_patient_rx import PatientPrescription  # noqa: E402
 from app.main import app  # noqa: E402
 from app.ml.rx.classifier import RxResult  # noqa: E402
 from app.routers import prescriptions as rx  # noqa: E402
-from tests.conftest import auth_header  # noqa: E402
+from tests.conftest import auth_header, login  # noqa: E402
 
 OWN = "00000000-0000-0000-0000-0000000000a1"
 OTHER = "00000000-0000-0000-0000-0000000000a2"
@@ -75,7 +75,7 @@ def fakes(monkeypatch):
 
 
 def _login(client, username: str) -> dict:
-    return auth_header(client.post("/auth/login", json={"username": username, "password": username}).json()["token"])
+    return auth_header(login(client, username).json()["token"])
 
 
 def _image() -> bytes:

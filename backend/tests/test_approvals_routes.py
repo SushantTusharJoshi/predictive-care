@@ -17,7 +17,7 @@ from app.data import portal_store as store
 from app.routers import approvals as routes
 from app.services import approvals as svc
 from app.services import oversight
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 P1 = "00000000-0000-0000-0000-0000000000a1"
 P2 = "00000000-0000-0000-0000-0000000000a2"
@@ -92,7 +92,7 @@ def world(monkeypatch):
 
 
 def _token(client, username):
-    resp = client.post("/auth/login", json={"username": username, "password": username})
+    resp = login(client, username)
     assert resp.status_code == 200, username
     return resp.json()["token"]
 

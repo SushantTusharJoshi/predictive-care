@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 
 from app.data import patient_rx_store as store
 from app.services.reminders import get_patient_reminder_schedule
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 
 pytestmark = pytest.mark.postgres
 
@@ -90,10 +90,10 @@ def test_pharmacist_confirm_shows_on_the_patients_next_load(pg_db):
             TestClient(app) as http:
         app.state.limiter.reset()
 
-        def login(u):
-            return auth_header(http.post("/auth/login", json={"username": u, "password": u}).json()["token"])
+        def headers_for(u):
+            return auth_header(login(http, u).json()["token"])
 
-        ph, me = login("ph.chen"), login("patient1")
+        ph, me = headers_for("ph.chen"), headers_for("patient1")
         queue = http.get("/prescriptions/patient-uploads", headers=ph).json()["uploads"]
         assert [q["id"] for q in queue] == [row["id"]]
         resp = http.post(f"/prescriptions/patient-uploads/{row['id']}/confirm", json={}, headers=ph)

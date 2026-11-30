@@ -19,7 +19,7 @@ from app.services.notifications import (
     UnsubscribeSigner,
     is_reserved_address,
 )
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 from tests.notifications_fakes import InMemoryLog, InMemoryPreferences, InMemorySource
 from tests.onboarding_fakes import RecordingSender
 
@@ -343,7 +343,7 @@ def test_patient_preferences_routes(client, notify_routes, monkeypatch):
         return P2 if username == "patient1" else None
 
     monkeypatch.setattr(db, "account_patient_id", account_patient_id)
-    token = client.post("/auth/login", json={"username": "patient1", "password": "patient1"}).json()["token"]
+    token = login(client, "patient1").json()["token"]
     r = client.get("/notifications/preferences", headers=auth_header(token))
     assert r.json() == {"appointment_emails": True, "dose_emails": True}
     r = client.put("/notifications/preferences", json={"appointment_emails": False}, headers=auth_header(token))

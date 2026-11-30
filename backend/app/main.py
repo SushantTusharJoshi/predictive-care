@@ -54,10 +54,12 @@ from app.routers.portal import router as portal_router
 from app.services import visibility as vis
 from app.services.auth import (
     ALL_ROLES,
+    DEMO_LOGIN_REFUSED,
     authenticate,
     check_default_credentials,
     create_token,
     effective_permissions,
+    is_demo_login,
     login_failures,
     require_ops_token,
     require_role,
@@ -282,6 +284,9 @@ async def health():  # no limit: platform health checks call it, and it reads no
 async def login(request: Request):
     body = await request.json()
     username = body.get("username", "")
+    # Demo accounts sign in through the email form (POST /auth/demo-login); real accounts are unaffected
+    if is_demo_login(username):
+        raise HTTPException(403, DEMO_LOGIN_REFUSED)
     # Per account, on top of the per-address limit above: a guesser spread over many addresses is slowed too
     if login_failures.blocked(username):
         return JSONResponse(status_code=429, content=dict(RATE_LIMITED_BODY),
@@ -985,3 +990,8 @@ app.include_router(allergies_router)
 from app.routers.interactions import router as interactions_router  # noqa: E402
 
 app.include_router(interactions_router)
+
+# ━━━ Demo sign-in behind an email and consent, and the admin's list of leads (app/routers/demo_leads.py) ━━━
+from app.routers.demo_leads import router as demo_leads_router  # noqa: E402
+
+app.include_router(demo_leads_router)

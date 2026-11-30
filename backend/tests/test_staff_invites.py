@@ -28,7 +28,7 @@ from app.services.staff_invites import (
     build_invite_email,
     mask_email,
 )
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 from tests.onboarding_fakes import InMemoryPatientAccounts
 
 P1 = "00000000-0000-4000-8000-0000000000b1"
@@ -216,7 +216,7 @@ def world(client, monkeypatch):
 
 
 def _token(client, username):
-    r = client.post("/auth/login", json={"username": username, "password": username})
+    r = login(client, username)
     assert r.status_code == 200, r.text
     return r.json()["token"]
 
@@ -428,7 +428,7 @@ def test_patient_sign_up_logins_still_work_through_the_chain(world):
         assert patient.status_code == 200 and patient.json()["role"] == "patient"
         staff = world["c"].post("/auth/login", json={"username": NORMAL, "password": PASSWORD})
         assert staff.json()["role"] == "nurse"
-        assert world["c"].post("/auth/login", json={"username": "admin", "password": "admin"}).status_code == 200
+        assert login(world["c"], "admin").status_code == 200
     finally:
         auth.set_account_lookup(None)
 

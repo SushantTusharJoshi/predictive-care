@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.data.database_pg import search_mode
-from tests.conftest import auth_header, decision_store
+from tests.conftest import auth_header, decision_store, login
 
 PENDING = [{"recommendation_id": "r1", "patient_id": "p1", "patient_name": "A B", "prediction_type": "er_visit_30d",
             "predicted_probability": 0.8, "visit_type": "follow_up", "window_start": "2026-12-01",
@@ -15,7 +15,7 @@ class TestApprovalQueue:
     def test_demo_coordinator_sees_queue_but_cannot_approve(self, client, monkeypatch):
         import app.services.auth as auth
         monkeypatch.setattr(auth.settings, "demo_read_only", True)
-        token = client.post("/auth/login", json={"username": "coordinator", "password": "coordinator"}).json()["token"]
+        token = login(client, "coordinator").json()["token"]
         with patch("app.main.list_pending_recommendations", new=AsyncMock(return_value=PENDING)), \
                 patch("app.main.log_audit", new=AsyncMock()) as audit:
             resp = client.get("/schedule/pending", headers=auth_header(token))
@@ -34,7 +34,7 @@ class TestApprovalQueue:
         assert resp.json() == {"recommendations": PENDING, "can_approve": True}
 
     def test_patient_cannot_see_queue(self, client):
-        token = client.post("/auth/login", json={"username": "patient1", "password": "patient1"}).json()["token"]
+        token = login(client, "patient1").json()["token"]
         assert client.get("/schedule/pending", headers=auth_header(token)).status_code == 403
 
     def test_action_must_be_a_known_verb(self, client):

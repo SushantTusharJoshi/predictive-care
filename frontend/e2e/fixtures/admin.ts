@@ -69,6 +69,15 @@ const INVITES = {
   can_send: true,
 };
 
+// GET /admin/demo-leads as the demo admin gets it: every address masked
+const DEMO_LEADS = {
+  leads: [
+    { email_masked: 'v***@example.test', created_at: '2026-11-30T09:15:00+00:00', consent: true },
+    { email_masked: 'r***@example.test', created_at: '2026-11-29T16:40:00+00:00', consent: true },
+  ],
+  total: 2, page: 1, page_size: 50, masked: true, retention_days: 90,
+};
+
 export const admin: Fixture = {
   role: 'admin',
   me: {
@@ -85,5 +94,6 @@ export const admin: Fixture = {
     { method: 'GET', path: '/models/metrics', body: METRICS },
     { method: 'GET', path: '/oversight', body: OVERSIGHT },
     { method: 'GET', path: '/staff/invites', body: INVITES },
+    { method: 'GET', path: '/admin/demo-leads', body: DEMO_LEADS },
   ],
 };

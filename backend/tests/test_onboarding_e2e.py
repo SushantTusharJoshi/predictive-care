@@ -14,7 +14,7 @@ from app.routers import onboarding as routes
 from app.services import auth
 from app.services.email_sender import ConsoleEmailSender
 from app.services.onboarding import OnboardingService
-from tests.conftest import auth_header
+from tests.conftest import auth_header, login
 from tests.onboarding_fakes import (
     InMemoryPatientAccounts,
     InMemoryVerificationStore,
@@ -119,5 +119,5 @@ def test_second_sign_up_gets_its_own_new_patient(flow):
 
 def test_demo_logins_still_work_alongside(flow):
     c, _ = flow
-    r = c.post("/auth/login", json={"username": "patient1", "password": "patient1"})
+    r = login(c, "patient1")
     assert r.status_code == 200 and r.json()["role"] == "patient"
