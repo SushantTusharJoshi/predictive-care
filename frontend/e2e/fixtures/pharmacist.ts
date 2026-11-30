@@ -34,8 +34,8 @@ export const pharmacist: Fixture = {
     username: 'ph.chen', role: 'pharmacist', name: 'Wei Chen', demo: false,
     permissions: ['view_patients', 'search_patients', 'view_medications', 'view_adherence', 'view_reminders',
       'view_refills', 'view_inventory', 'flag_refills', 'classify_prescriptions', 'review_patient_prescriptions',
-      'record_refills'],
-    visibility: { scope: 'all', view: 'medication', field_groups: ['adherence', 'archetype', 'basic', 'identity', 'medications', 'record_id', 'refills'], deidentified: false },
+      'record_refills', 'record_allergies', 'correct_allergies'],
+    visibility: { scope: 'all', view: 'medication', field_groups: ['adherence', 'allergies', 'archetype', 'basic', 'identity', 'medications', 'record_id', 'refills'], deidentified: false },
   },
   routes: [
     { method: 'GET', path: '/pharmacy/inventory', body: INVENTORY },

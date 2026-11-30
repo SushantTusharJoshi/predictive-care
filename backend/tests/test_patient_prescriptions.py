@@ -17,6 +17,7 @@ from PIL import Image  # noqa: E402
 from sqlalchemy import LargeBinary  # noqa: E402
 
 import app.data.database_pg as db  # noqa: E402
+from app.data import allergies_store  # noqa: E402
 from app.data import patient_rx_store as store  # noqa: E402
 from app.data.models_patient_rx import PatientPrescription  # noqa: E402
 from app.main import app  # noqa: E402
@@ -63,6 +64,8 @@ def fakes(monkeypatch):
                                                                                  "label": label,
                                                                                  "needs_review": review})
     monkeypatch.setattr(store, "create_pending", create)
+    # the upload checks the patient's recorded allergies too (none by default)
+    monkeypatch.setattr(allergies_store, "active_substances", AsyncMock(return_value=[]))
     monkeypatch.setattr(store, "get", AsyncMock(return_value=row))
     monkeypatch.setattr(store, "confirm", AsyncMock(side_effect=lambda i, f, by: {
         **row, "fields": f, "status": "confirmed", "reminder_times": ["08:00", "20:00"], "medication_id": "m1"}))
@@ -101,6 +104,19 @@ def test_patient_uploads_for_own_record_only(client, fake, fakes):
     # there is no route that names another patient
     assert _upload(client, _login(client, "patient1"), path=f"/patients/{OTHER}/prescriptions").status_code in (
         404, 405)
+
+
+def test_recorded_allergy_holds_an_upload_for_review(client, fake, fakes, monkeypatch):
+    """The image's allergy line says nothing, but the record lists a biguanide allergy: metformin is held."""
+    audit, _ = fakes
+    monkeypatch.setattr(allergies_store, "active_substances", AsyncMock(return_value=["Latex", "Biguanides"]))
+    assert _upload(client, _login(client, "patient1")).status_code == 201
+    allergies_store.active_substances.assert_awaited_once_with(OWN)
+    pid, fields, label, _conf, review, _by = store.create_pending.await_args.args
+    assert (pid, label, review) == (OWN, "needs_clarification", True)
+    assert fields["recorded_allergy_conflict"] == "recorded allergy 'Biguanides' conflicts with metformin (biguanide)"
+    assert store.is_flagged({"label": label, "needs_review": review})
+    assert "Biguanides" not in repr(audit.await_args)
 
 
 def test_unmapped_patient_login_gets_404(client, fake, fakes):

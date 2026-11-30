@@ -1,16 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { sexLabel } from './format';
+import { allergySummary } from './Allergies';
 
 export const HIDDEN = 'Hidden';
-
-// Allergies as the record gives them. The patient record has no allergy field today, so this reads
-// "Not recorded", which is not the same as "No known allergies".
-function allergyText(allergies: unknown): string {
-  if (allergies === undefined || allergies === null) return 'Not recorded';
-  if (Array.isArray(allergies)) return allergies.length ? allergies.join(', ') : 'No known allergies';
-  return String(allergies) || 'Not recorded';
-}
 
 // The sticky app header changes height (its links wrap at tablet widths, the phone menu opens), so the strip sits
 // below its measured height rather than a fixed offset.
@@ -45,7 +38,7 @@ export function IdentityStrip({ patient }: { patient: any }) {
         {deidentified && patient.mrn && <div><dt>MRN</dt><dd className="ui-tabular">{patient.mrn}</dd></div>}
         <div><dt>Age</dt><dd className="ui-tabular">{patient.age != null ? `${patient.age} years` : '-'}</dd></div>
         <div><dt>Sex</dt><dd>{sexLabel(patient.gender)}</dd></div>
-        {clinical && !deidentified && <div><dt>Allergies</dt><dd>{allergyText(patient.allergies)}</dd></div>}
+        {clinical && !deidentified && <div><dt>Allergies</dt><dd>{allergySummary(patient.allergies)}</dd></div>}
       </dl>
     </section>
   );

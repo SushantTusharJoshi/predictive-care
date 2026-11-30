@@ -476,6 +476,33 @@ function labRange(l: any): string {
   return lo != null ? `${num(lo, 1)} or more${unit}` : `${num(hi, 1)} or less${unit}`;
 }
 
+// Where the value sits against its stored reference range, in words and an icon (never colour alone). No status
+// when the row has no range: the range column says "Not supplied" instead.
+const RANGE_STATUS = {
+  low: { text: 'Low', tone: 'warning', icon: 'alert-triangle' },
+  normal: { text: 'Normal', tone: 'success', icon: 'check-circle' },
+  high: { text: 'High', tone: 'warning', icon: 'alert-triangle' },
+} as const;
+
+export function labRangeStatus(l: any): keyof typeof RANGE_STATUS | null {
+  const lo = l.reference_low, hi = l.reference_high, v = l.value;
+  if (v == null || (lo == null && hi == null)) return null;
+  if (lo != null && v < lo) return 'low';
+  if (hi != null && v > hi) return 'high';
+  return 'normal';
+}
+
+function LabValue({ lab }: { lab: any }) {
+  const status = labRangeStatus(lab);
+  const s = status ? RANGE_STATUS[status] : null;
+  return (
+    <span className="cl-lab-value">
+      <span className="ui-tabular">{`${num(lab.value, 1)}${lab.unit ? ` ${lab.unit}` : ''}`}</span>
+      {s && <Badge tone={s.tone} icon={s.icon} data-range={status!}>{s.text}</Badge>}
+    </span>
+  );
+}
+
 function LabFlag({ flag }: { flag: string | null | undefined }) {
   const f = (flag || '').toLowerCase();
   if (!f || f === 'normal') return <>Normal</>;
@@ -500,7 +527,7 @@ export function LabsSection({ patient }: { patient: any }) {
         <DataTable caption="Lab results, newest first" rows={labs} rowKey={(l: any) => l.lab_id}
           emptyTitle="No lab results on file for this patient." columns={[
             { key: 'test_name', header: 'Test', rowHeader: true, render: (l: any) => sentence(l.test_name) },
-            { key: 'value', header: 'Result', numeric: true, render: (l: any) => `${num(l.value, 1)}${l.unit ? ` ${l.unit}` : ''}` },
+            { key: 'value', header: 'Result', numeric: true, minWidth: 160, render: (l: any) => <LabValue lab={l} /> },
             { key: 'range', header: 'Reference range', render: labRange },
             { key: 'flag', header: 'Flag', render: (l: any) => <LabFlag flag={l.flag} /> },
             { key: 'lab_date', header: 'Collected', minWidth: 128, render: (l: any) => formatDate(l.lab_date) },

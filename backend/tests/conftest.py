@@ -76,6 +76,7 @@ def _care_team_lookups(monkeypatch, request):
     monkeypatch.setattr("app.main.patient_mrn", AsyncMock(return_value=None))
     monkeypatch.setattr("app.main.get_upcoming_visits", AsyncMock(return_value=[]))
     monkeypatch.setattr("app.main.get_patient_refills", AsyncMock(return_value=[]))
+    monkeypatch.setattr("app.data.allergies_store.list_active", AsyncMock(return_value=[]))   # nothing recorded
     monkeypatch.setattr("app.main.get_claim_reliability", AsyncMock(return_value=None))
     monkeypatch.setattr("app.main.record_claim_event", AsyncMock())
     monkeypatch.setattr("app.main.ensure_care_team", AsyncMock())

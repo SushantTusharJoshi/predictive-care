@@ -12,8 +12,8 @@ import {
 } from '../shared';
 import { EMPTY_PROFILE, type Profile, validateProfile, VISIT_TYPES } from './validation';
 
-// Step 3: set the password for the new patient login, plus optional name, date of birth, phone and an
-// upcoming visit. The API creates a new patient record with only these values (nothing is prefilled)
+// Step 3: set the password for the new patient login, plus optional name, date of birth, phone, allergies and
+// an upcoming visit. The API creates a new patient record with only these values (nothing is prefilled)
 // and returns its MRN and the login username (the verified email). The page then signs the patient in
 // with that username and password, so the button opens the portal's patient home (/portal/patient).
 async function signIn(username: string, password: string): Promise<string | null> {
@@ -41,7 +41,7 @@ const CONFIRM = 'signup-confirm';
 // The control each profile error links to; the date of birth links to its day box.
 const fieldId = (key: string) => (key === 'date_of_birth' ? 'signup-date_of_birth-day' : `signup-${key}`);
 // Form order, so the error summary lists problems top to bottom.
-const ORDER = ['first_name', 'last_name', 'date_of_birth', 'phone', 'visit_type', 'visit_date'];
+const ORDER = ['first_name', 'last_name', 'date_of_birth', 'phone', 'allergies', 'visit_type', 'visit_date'];
 const DOB_PARTS = 'Enter a day, a month and a 4-digit year, for example 27 3 1980.';
 
 function profileErrors(errs: Record<string, string>): FormError[] {
@@ -62,6 +62,7 @@ export default function CompletePage() {
   const [mrn, setMrn] = useState('');
   const [expired, setExpired] = useState(false);
   const [home, setHome] = useState<string | null>(null);
+  const [allergiesSaved, setAllergiesSaved] = useState(true);
 
   useEffect(() => { setToken(readToken()); }, []);
 
@@ -96,6 +97,7 @@ export default function CompletePage() {
     if (status === 200 && body.mrn) {
       clearToken();
       setHome(body.username ? await signIn(body.username, password) : null);
+      setAllergiesSaved(body.allergies_saved !== false);
       setMrn(body.mrn);
     } else if (status === 400) {
       clearToken();
@@ -125,6 +127,9 @@ export default function CompletePage() {
       <SignupShell title="You are signed up">
         <p role="status">Your patient record is ready. Your medical record number:</p>
         <p className="ui-auth__value" data-testid="linked-mrn">MRN {mrn}</p>
+        {!allergiesSaved && (
+          <Alert tone="warning">Your allergies were not saved. Add them in your patient portal under My allergies.</Alert>
+        )}
         <p className="ui-text-secondary">
           {home
             ? 'You are signed in. Next time, sign in with your email address and the password you just set.'
@@ -169,6 +174,11 @@ export default function CompletePage() {
             hint="For example, 27 3 1980." value={dob} onChange={setDob}
             error={errorFor(errors, fieldId('date_of_birth'))} />
           {text('phone', 'Phone', 'tel', 'tel', 'For example, +15551234567.')}
+          <Field label="Allergies" optional error={errorFor(errors, fieldId('allergies'))}
+            hint="Medicines, foods or materials you react to, separated by commas, for example penicillin, latex. Leave empty if you are not sure.">
+            <Input id={fieldId('allergies')} type="text" autoComplete="off" value={profile.allergies} maxLength={1200}
+              onChange={e => setProfile({ ...profile, allergies: e.target.value })} />
+          </Field>
           <Fieldset legend="Upcoming visit (if any)">
             <Field label="Visit type" optional error={errorFor(errors, fieldId('visit_type'))}>
               <Select id={fieldId('visit_type')} value={profile.visit_type}
