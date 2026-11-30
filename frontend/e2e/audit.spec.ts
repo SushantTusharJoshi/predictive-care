@@ -47,7 +47,7 @@ async function load(browser: Browser, baseURL: string, pg: AuditPage, viewport: 
   await page.waitForTimeout(1500);
   for (const step of pg.steps || []) {
     await page.getByRole(step.role, { name: step.name, exact: true }).click();
-    await page.waitForTimeout(500);   // the tab's content or the dialog has rendered and settled
+    await page.waitForTimeout(step.settleMs ?? 500);   // the tab's content or the dialog has rendered and settled
   }
   return { context, page, unmocked, pageErrors, served, urls };
 }

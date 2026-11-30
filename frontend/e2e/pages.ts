@@ -1,4 +1,4 @@
-// The 24 app routes, each opened as the role that sees it, plus three states opened by a click. `expect` is where the page must end up
+// The 24 app routes, each opened as the role that sees it, plus four states opened by a click. `expect` is where the page must end up
 // (a redirect elsewhere means the auth state or a fixture is wrong, and the check fails).
 // `session` seeds sessionStorage before load (sign-up step 3 needs the verified token from step 2).
 // `steps` are clicks made after load and before anything is measured, so a tab or a dialog that only opens on
@@ -9,7 +9,8 @@ export type AuditPage = {
   expect?: string;
   session?: Record<string, string>;
   note?: string;
-  steps?: { role: 'tab' | 'button'; name: string }[];
+  // settleMs: how long to wait after the click (default 500), for a click that starts more than one API call
+  steps?: { role: 'tab' | 'button'; name: string; settleMs?: number }[];
 };
 
 const TOKEN = 'e2e-synthetic-token';
@@ -40,6 +41,9 @@ export const PAGES: AuditPage[] = [
   { path: '/portal/pharmacy#record-refill', role: 'pharmacist', expect: '/portal/pharmacy',
     note: 'Record a refill dialog open', steps: [{ role: 'button', name: 'View refills for Ava Bennett' },
       { role: 'button', name: 'Record a refill of Metformin' }] },
+  { path: '/portal/pharmacy#interaction-check', role: 'pharmacist', expect: '/portal/pharmacy',
+    note: 'Patient chosen: medicines and the FDA label interaction check',
+    steps: [{ role: 'button', name: 'View refills for Ava Bennett', settleMs: 1500 }] },
   { path: '/prescriptions', role: 'pharmacist' },
   { path: '/reset-password', role: 'anonymous' },
   { path: `/reset-password/confirm?token=${TOKEN}`, role: 'anonymous' },

@@ -28,19 +28,41 @@ const UPLOADS = {
   })),
 };
 
+// GET /patients/{id}/interaction-check for the active medicines above. Fixture text, not real label text.
+const DAILYMED = 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=';
+const label = (drug: string, set: string) => ({ label_of: drug, status: 'not_found', set_id: set,
+  effective_time: '2026-11-16', dailymed_url: `${DAILYMED}${set}` });
+const INTERACTIONS = {
+  status: 'checked', medicines: ['atorvastatin', 'lisinopril', 'metformin'],
+  labels: [{ drug: 'atorvastatin', found: true }, { drug: 'lisinopril', found: true }, { drug: 'metformin', found: true }],
+  pairs: [
+    { drug_a: 'atorvastatin', drug_b: 'lisinopril', found: false,
+      checks: [label('atorvastatin', 'set-ator'), label('lisinopril', 'set-lis')] },
+    { drug_a: 'atorvastatin', drug_b: 'metformin', found: false,
+      checks: [label('atorvastatin', 'set-ator'), label('metformin', 'set-met')] },
+    { drug_a: 'lisinopril', drug_b: 'metformin', found: true, checks: [
+      label('lisinopril', 'set-lis'),
+      { ...label('metformin', 'set-met'), status: 'found', match: 'class', term: 'ACE inhibitor',
+        excerpt: 'Fixture sentence: an ACE inhibitor given with metformin may change blood glucose control.' }] },
+  ],
+  source: 'openFDA drug label API (api.fda.gov/drug/label.json)',
+  note: 'From FDA drug label text via openFDA. Not graded by severity and not a safety clearance; a pharmacist confirms.',
+};
+
 export const pharmacist: Fixture = {
   role: 'pharmacist',
   me: {
     username: 'ph.chen', role: 'pharmacist', name: 'Wei Chen', demo: false,
     permissions: ['view_patients', 'search_patients', 'view_medications', 'view_adherence', 'view_reminders',
       'view_refills', 'view_inventory', 'flag_refills', 'classify_prescriptions', 'review_patient_prescriptions',
-      'record_refills'],
+      'record_refills', 'check_interactions'],
     visibility: { scope: 'all', view: 'medication', field_groups: ['adherence', 'archetype', 'basic', 'identity', 'medications', 'record_id', 'refills'], deidentified: false },
   },
   routes: [
     { method: 'GET', path: '/pharmacy/inventory', body: INVENTORY },
     { method: 'GET', path: '/prescriptions/patient-uploads', body: UPLOADS },
     { method: 'GET', path: '/patients', body: patientList(rows) },
+    { method: 'GET', path: '/patients/:id/interaction-check', body: INTERACTIONS },
     // one patient in the medication view (backend/app/services/visibility.py): no clinical fields
     { method: 'GET', path: '/patients/:id', body: {
       ...rows[0], medications: MEDICATIONS, adherence_summary: ADHERENCE_SUMMARY, recent_adherence: [],

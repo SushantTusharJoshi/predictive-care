@@ -60,6 +60,7 @@ GET /notifications/preferences                            200     403   403     
 GET /staff/invites                                        403     403   403       403        403         200
 GET /patients/me/prescriptions                            200     403   403       403        403         403
 GET /prescriptions/patient-uploads                        403     403   200       200        403         403
+GET /patients/{ref}/interaction-check                     403     403   200       200        403         403
 """
 
 # Which patients a role reaches: its care team, its own record, or every patient.
@@ -255,7 +256,7 @@ def check_column(http: TestClient, role: str) -> list[tuple]:
 
 
 def test_spec_covers_every_role_and_route():
-    assert len(MATRIX) * len(ROLES) == 156
+    assert len(MATRIX) * len(ROLES) == 162
     assert set(SEES) == set(SCOPE) == set(DETAIL_HAS) == set(ACCOUNT_OF) == set(ROLES)
     for _method, path, codes in MATRIX:
         assert set(codes.values()) <= {200, 403}, path
@@ -426,6 +427,8 @@ def fake_db(monkeypatch, models, services):
     monkeypatch.setattr(m, "get_claim_reliability", AsyncMock(side_effect=lambda pid: {
         "label": "mixed", "reliability": 0.4, "effective_adherence_pct": 61.0,
         "er_reason": f"ER visit on 2026-11-01 ({PATIENT[pid]['complaint']}) after {PATIENT[pid]['med']} was reported taken."}))
+    # one active medicine per patient, so the interaction check answers "too_few" without calling openFDA
+    monkeypatch.setattr(portal_store, "active_medication_names", AsyncMock(side_effect=lambda pid: [PATIENT[pid]["med"]]))
     monkeypatch.setattr(patient_rx_store, "list_for_patient", AsyncMock(side_effect=lambda pid: [upload_row(pid)]))
     monkeypatch.setattr(patient_rx_store, "list_pending", AsyncMock(
         side_effect=lambda care_team_of=None: [{**upload_row(p), "mrn": PATIENT[p]["mrn"],

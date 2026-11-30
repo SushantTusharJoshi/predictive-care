@@ -4,6 +4,7 @@ import { RecordRefillDialog } from '../clinical/RecordDialogs';
 import { api, isForbidden } from '../../lib/api';
 import { can, type Me } from '../../lib/roles';
 import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
+import InteractionCheck from './InteractionCheck';
 import PrescriptionQueue from './PrescriptionQueue';
 import {
   Alert, Badge, Button, Card, DataTable, EmptyState, Field, FilterBar, Input, Select, Skeleton, Stack, Stat, StatGroup,
@@ -14,7 +15,8 @@ import {
 // (pharmacy is shared, so every patient), and one patient's medications, adherence and refills from
 // GET /patients/{id}, which the server redacts to the medication view. Refill problems are recorded with
 // POST /patients/{id}/refill-flags (permission flag_refills). Prescriptions patients sent from their portal wait
-// in PrescriptionQueue for a confirm or reject.
+// in PrescriptionQueue for a confirm or reject. InteractionCheck checks the chosen patient's medicine pairs against
+// FDA label text (GET /patients/{id}/interaction-check, permission check_interactions).
 // Only the fields named below are ever rendered (name, MRN, age, medications, adherence, refills), so a
 // diagnosis, lab, vital, note, contact detail or prediction never reaches the page even if a payload carried one.
 const ISSUES = [
@@ -172,6 +174,8 @@ export default function PharmacyHome({ me }: { me: Me }) {
       </Card>
 
       <Card title={detailTitle}>{detail}</Card>
+
+      {selected && !selected.loading && can(me, 'check_interactions') && <InteractionCheck patientId={selectedId} />}
 
       <Card title="Inventory" description="Refills by medication in the last 90 days, most late refills first.">
         {invError ? (
