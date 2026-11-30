@@ -14,7 +14,7 @@ export const LABEL_NOTE = 'From FDA drug label text via openFDA. Not graded by s
 
 type Check = {
   label_of: string; status: 'found' | 'not_found' | 'no_label'; match?: 'name' | 'class'; term?: string;
-  excerpt?: string; set_id?: string; effective_time?: string | null; dailymed_url?: string | null;
+  excerpt?: string; excerpt_kind?: 'prose' | 'table'; set_id?: string; effective_time?: string | null; dailymed_url?: string | null;
 };
 type Pair = { drug_a: string; drug_b: string; found: boolean; checks: Check[] };
 type Result = { status: 'checked' | 'too_few'; medicines: string[]; labels: { drug: string; found: boolean }[];
@@ -117,7 +117,16 @@ function PairsTable({ result }: { result: Result }) {
                 <span className="ui-text-sm ui-text-secondary">
                   {sentence(c.label_of)} label{c.match === 'class' ? `, by class (${c.term})` : ''}:
                 </span>{' '}
-                {c.excerpt}
+                {c.excerpt_kind === 'table' && c.dailymed_url ? (
+                  // the label names the medicine only inside a data table, which reads badly as text
+                  <>
+                    Mentioned in a data table in the label;{' '}
+                    <a href={c.dailymed_url} target="_blank" rel="noopener noreferrer"
+                      aria-label={`open the ${pretty(c.label_of)} label to read it (opens in a new tab)`}>
+                      open the label to read it
+                    </a>
+                  </>
+                ) : c.excerpt}
               </p>
             ))}
           </Stack>

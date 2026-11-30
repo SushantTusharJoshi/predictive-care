@@ -4,7 +4,9 @@ openFDA is never called: the matching and the cache run on a fake label source, 
 httpx.MockTransport that records every request it was sent.
 """
 import asyncio
+import json
 import logging
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import httpx
@@ -222,3 +224,61 @@ def test_route_unavailable_is_503_with_the_fallback_text(client, route):
     resp = client.get(f"/patients/{PID}/interaction-check", headers=_login(client, "physician"))
     assert resp.status_code == 503
     assert resp.json()["detail"] == "Label check unavailable, try again or use Drugs.com."
+
+
+# ---------- real label text (tests/fixtures/openfda_labels.json, saved from openFDA on 2026-11-30) ----------
+
+REAL = json.loads((Path(__file__).parent / "fixtures" / "openfda_labels.json").read_text())
+
+
+def real_check(label_of, other):
+    return f.check_label(label_of, REAL[label_of], other)
+
+
+def test_real_furosemide_lisinopril_found_by_class_both_ways():
+    lis = real_check("lisinopril", "furosemide")
+    assert (lis["status"], lis["match"], lis["term"], lis["excerpt_kind"]) == ("found", "class", "diuretics", "prose")
+    assert "Initiation of lisinopril in patients on diuretics may result in excessive reduction of blood pressure." \
+        in lis["excerpt"]
+    assert lis["set_id"] == "a33d860a-1e17-45b7-aede-51ab3223bebd"
+    fur = real_check("furosemide", "lisinopril")
+    assert (fur["match"], fur["term"]) == ("class", "angiotensin-converting enzyme inhibitors")
+    assert fur["excerpt"].startswith("Furosemide combined with angiotensin-converting enzyme inhibitors")
+
+
+def test_real_furosemide_metformin_quotes_prose_not_the_pharmacokinetic_table():
+    met = real_check("metformin", "furosemide")
+    # the label names furosemide only in a flattened table; the prose sentence names it by class
+    assert (met["match"], met["term"], met["excerpt_kind"]) == ("class", "diuretics", "prose")
+    assert met["excerpt"].startswith("Clinical Impact: Certain drugs tend to produce hyperglycemia")
+    assert "Thiazides and other diuretics" in met["excerpt"] and "850 mg" not in met["excerpt"]
+    assert len(met["excerpt"]) <= f.EXCERPT_CHARS + 6
+    assert real_check("furosemide", "metformin")["status"] == "not_found"
+
+
+def test_real_table_only_mention_falls_back_to_the_label_link():
+    for drug in ("propranolol", "glyburide"):           # in metformin's label only inside the table
+        c = real_check("metformin", drug)
+        assert (c["status"], c["excerpt_kind"], c["excerpt"]) == ("found", "table", f.TABLE_FALLBACK)
+        assert c["dailymed_url"].endswith("7e41818c-60e9-4bcf-9586-7bb8d33d5e89")
+
+
+def test_real_lisinopril_losartan_quotes_the_interaction_not_the_trial():
+    for label_of, other in (("lisinopril", "losartan"), ("losartan", "lisinopril")):
+        c = real_check(label_of, other)
+        assert c["status"] == "found" and "Dual blockade of the RAS" in c["excerpt"], c
+        assert "randomized" not in c["excerpt"] and "placebo" not in c["excerpt"]
+    assert real_check("losartan", "lisinopril")["term"] == "ACE inhibitors"
+
+
+def test_whole_words_plural_tolerant_and_no_adjective_diuretic():
+    assert f._pattern("ACE inhibitor").search("Dual blockade with ace inhibitors.")
+    assert f._pattern("angiotensin-converting enzyme inhibitor").search("angiotensin converting enzyme inhibitors")
+    assert not f._pattern("statin").search("simvastatin")
+    loop = [t for k, t in f._terms("furosemide") if k == "class"]
+    assert not any(f._pattern(t).search("reduced diuretic, natriuretic, and antihypertensive effects") for t in loop)
+
+
+def test_label_class_terms_belong_to_catalogue_classes():
+    from app.services.med_knowledge import INDICATIONS, LABEL_CLASS_TERMS
+    assert set(LABEL_CLASS_TERMS) <= {c for c, _, _ in INDICATIONS.values()}

@@ -1,8 +1,13 @@
 """Drug label interaction check from openFDA (https://api.fda.gov/drug/label.json, field drug_interactions).
 
 For each pair of a patient's active medicines A and B: does the "Drug interactions" text of A's FDA label name B
-(its generic name, or its class from app.services.med_knowledge.INDICATIONS), and the other way round. Text match
+(its generic name, its class from app.services.med_knowledge.INDICATIONS, or a label name of that class from
+med_knowledge.LABEL_CLASS_TERMS), and the other way round. Whole words, any case, plural tolerant. Text match
 only: no severity grading, and a pair with no mention is never reported as safe.
+
+The excerpt is one sentence of the label. When several match, prose comes before rows of a flattened data table,
+then sentences that state an interaction ("concomitant", "may", "risk", ...), trial narrative ("randomized",
+"placebo", ...) last. When only a table row matches, the excerpt says so and points to the label.
 
 Only generic drug names leave the server, never a patient identifier. One label per drug: the newest by
 effective_time that has a drug_interactions section, first by exact openfda.generic_name, then (for salts such as
@@ -23,7 +28,7 @@ from typing import Protocol
 import httpx
 
 from app.config import get_settings
-from app.services.med_knowledge import _NOISE, INDICATIONS, normalize_med
+from app.services.med_knowledge import _NOISE, INDICATIONS, LABEL_CLASS_TERMS, normalize_med
 
 logger = logging.getLogger(__name__)
 
@@ -122,35 +127,93 @@ def set_label_source(source: CachedLabels | None) -> None:
 
 # ---------- the text match ----------
 
+# words that state an interaction, and words of a trial or study narrative: the first rank a sentence up, the
+# second down, when several sentences of a label match
+_INTERACTION = re.compile(r"\b(co-?administ\w*|concomitant\w*|avoid\w*|monitor\w*|increas\w*|decreas\w*|"
+                          r"dual blockade|may|risks?|reduc\w*|potentiat\w*|not recommended|contraindicat\w*|"
+                          r"caution\w*|toxicity|combined with|result(s|ed)? in|lead(s)? to)\b", re.I)
+_TRIAL = re.compile(r"\b(randomi[sz]ed|placebo|trials?|study|studies|enrolled|endpoints?|median of|"
+                    r"followed (them|up)|patients receiving)\b", re.I)
+# where label text breaks into sentences: after . ! ? before a capital, at bullets, before a section number
+# ("7.1 Diuretics") and after a highlights cross-reference ("( 7.1 )")
+_BREAKS = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\u2022])|\s*\u2022\s*|\s+(?=\d+(?:\.\d+)+\s+[A-Z])|"
+                     r"(?<=\))\s+(?=[A-Z][A-Za-z -]{2,40}:)")
+TABLE_FALLBACK = "Mentioned in a data table in the label; open the label to read it"
+
+
 def _terms(generic: str) -> list[tuple[str, str]]:
-    """(kind, term) to look for when checking another label for this drug: its name, then its class."""
+    """(kind, term) to look for when checking another label for this drug: its name, its class, the class's
+    label names (med_knowledge.LABEL_CLASS_TERMS)."""
     out = [("name", generic)]
     if generic in INDICATIONS:
-        out.append(("class", INDICATIONS[generic][0]))
+        cls = INDICATIONS[generic][0]
+        out += [("class", cls)] + [("class", t) for t in LABEL_CLASS_TERMS.get(cls, ())]
     return out
 
 
 def _pattern(term: str) -> re.Pattern:
-    words = r"[\s-]+".join(re.escape(w) for w in term.split())
+    """Whole words, any case, plural tolerant; a space or a hyphen between words."""
+    words = r"[\s-]+".join(re.escape(w) for w in re.split(r"[\s-]+", term))
     return re.compile(rf"\b{words}(?:s|es)?\b", re.I)
 
 
-def _excerpt(text: str, start: int, end: int) -> str:
-    """The sentence holding text[start:end], cut to about EXCERPT_CHARS around the match."""
-    left = max(text.rfind(". ", 0, start), text.rfind("\n", 0, start))
-    left = 0 if left < 0 else left + 1
-    right = min((i for i in (text.find(". ", end), text.find("\n", end)) if i >= 0), default=len(text) - 1) + 1
-    s, e = left, right
-    if e - s > EXCERPT_CHARS:
-        s = max(s, start - EXCERPT_CHARS // 2)
-        e = min(e, s + EXCERPT_CHARS)
-        # cut at whole words
-        if s > left and (sp := text.find(" ", s, start)) >= 0:
-            s = sp + 1
-        if e < right and (sp := text.rfind(" ", end, e)) >= 0:
-            e = sp
-    out = re.sub(r"\s+", " ", text[s:e]).strip()
-    return ("..." if s > left else "") + out + ("..." if e < right else "")
+def _sentences(text: str) -> list[str]:
+    return [t for t in (re.sub(r"\s+", " ", x).strip() for x in _BREAKS.split(text)) if t]
+
+
+# tokens of a pharmacokinetic table flattened into text ("Furosemide 40 mg 850 mg metformin 1.09 1.22", "AUC = AUC inf")
+_TABLE_TOKENS = {"mg", "mcg", "ml", "auc", "cmax", "c", "max", "inf", "=", "<", ">", "hr", "ratio"}
+
+
+def _is_table(sentence: str) -> bool:
+    """A table row flattened into text: a large share of numbers, units and pharmacokinetic terms."""
+    tokens = sentence.lower().split()
+    tabular = sum(any(ch.isdigit() for ch in t) or t.strip("(),;:") in _TABLE_TOKENS for t in tokens)
+    return tabular / max(len(tokens), 1) > 0.3
+
+
+def _cut(sentence: str, start: int, end: int) -> str:
+    """The sentence, or about EXCERPT_CHARS of it around the match, cut at whole words."""
+    if len(sentence) <= EXCERPT_CHARS:
+        return sentence
+    s = max(0, min(start - EXCERPT_CHARS // 2, len(sentence) - EXCERPT_CHARS))
+    e = min(len(sentence), s + EXCERPT_CHARS)
+    if s > 0 and (sp := sentence.find(" ", s, start)) >= 0:
+        s = sp + 1
+    if e < len(sentence) and (sp := sentence.rfind(" ", end, e)) >= 0:
+        e = sp
+    return ("..." if s > 0 else "") + sentence[s:e].strip() + ("..." if e < len(sentence) else "")
+
+
+def _as_written(words: str) -> str:
+    """The matched words in lower case, keeping abbreviations and numerals ("ACE inhibitors", "angiotensin II")."""
+    return " ".join(w if len(w) > 1 and w.isupper() else w.lower() for w in words.split())
+
+
+def check_label(label_of: str, label: dict | None, other: str) -> dict:
+    """Does label_of's label mention other (by name or class)? Of the matching sentences, prose before table rows,
+    then the ones that state an interaction, trial narrative last; a name before a class on a tie."""
+    if label is None:
+        return {"label_of": label_of, "status": "no_label"}
+    found, impact = [], ""
+    for n, sentence in enumerate(_sentences("\n".join(label.get("drug_interactions") or []))):
+        # labels in the "Clinical Impact / Intervention / Examples" layout name the drugs in "Examples:" and the
+        # effect in "Clinical Impact:"; quote both, so the excerpt says what the interaction is
+        if "Clinical Impact:" in sentence:
+            impact = sentence[sentence.index("Clinical Impact:"):]
+        elif sentence.startswith("Examples:") and impact:
+            sentence = f"{impact} {sentence}"
+        for kind, term in _terms(other):
+            if m := _pattern(term).search(sentence):
+                score = 2 * len(_INTERACTION.findall(sentence)) - 3 * len(_TRIAL.findall(sentence))
+                found.append(((_is_table(sentence), -score, kind != "name", n), kind, m, sentence))
+                break
+    if not found:
+        return {"label_of": label_of, "status": "not_found", **_label_meta(label)}
+    (table, *_), kind, m, sentence = min(found, key=lambda f: f[0])
+    return {"label_of": label_of, "status": "found", "match": kind, "term": _as_written(m.group(0)),
+            "excerpt": TABLE_FALLBACK if table else _cut(sentence, m.start(), m.end()),
+            "excerpt_kind": "table" if table else "prose", **_label_meta(label)}
 
 
 def _label_meta(label: dict) -> dict:
@@ -159,19 +222,6 @@ def _label_meta(label: dict) -> dict:
     return {"set_id": set_id,
             "effective_time": f"{eff[:4]}-{eff[4:6]}-{eff[6:8]}" if len(eff) == 8 else eff or None,
             "dailymed_url": DAILYMED_URL.format(set_id=set_id) if set_id else None}
-
-
-def check_label(label_of: str, label: dict | None, other: str) -> dict:
-    """Does label_of's label mention other (by name, else by class)?"""
-    if label is None:
-        return {"label_of": label_of, "status": "no_label"}
-    text = "\n".join(label.get("drug_interactions") or [])
-    for kind, term in _terms(other):
-        m = _pattern(term).search(text)
-        if m:
-            return {"label_of": label_of, "status": "found", "match": kind, "term": term,
-                    "excerpt": _excerpt(text, m.start(), m.end()), **_label_meta(label)}
-    return {"label_of": label_of, "status": "not_found", **_label_meta(label)}
 
 
 async def interaction_check(medication_names: list[str], source: CachedLabels | None = None) -> dict:

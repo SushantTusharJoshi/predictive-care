@@ -38,11 +38,12 @@ const INTERACTIONS = {
   pairs: [
     { drug_a: 'atorvastatin', drug_b: 'lisinopril', found: false,
       checks: [label('atorvastatin', 'set-ator'), label('lisinopril', 'set-lis')] },
-    { drug_a: 'atorvastatin', drug_b: 'metformin', found: false,
-      checks: [label('atorvastatin', 'set-ator'), label('metformin', 'set-met')] },
+    { drug_a: 'atorvastatin', drug_b: 'metformin', found: true, checks: [label('atorvastatin', 'set-ator'),
+      { ...label('metformin', 'set-met'), status: 'found', match: 'name', term: 'atorvastatin', excerpt_kind: 'table',
+        excerpt: 'Mentioned in a data table in the label; open the label to read it' }] },
     { drug_a: 'lisinopril', drug_b: 'metformin', found: true, checks: [
       label('lisinopril', 'set-lis'),
-      { ...label('metformin', 'set-met'), status: 'found', match: 'class', term: 'ACE inhibitor',
+      { ...label('metformin', 'set-met'), status: 'found', match: 'class', term: 'ACE inhibitors', excerpt_kind: 'prose',
         excerpt: 'Fixture sentence: an ACE inhibitor given with metformin may change blood glucose control.' }] },
   ],
   source: 'openFDA drug label API (api.fda.gov/drug/label.json)',

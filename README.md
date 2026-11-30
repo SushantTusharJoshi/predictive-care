@@ -269,8 +269,10 @@ assessment and written policies.
 - Drug label interaction check: `GET /patients/{id}/interaction-check` (`check_interactions`: pharmacist and
   physician; [routers/interactions.py](backend/app/routers/interactions.py),
   [services/fda_labels.py](backend/app/services/fda_labels.py)) takes the patient's active medicines and, for each
-  pair, says whether one's FDA label "Drug interactions" text names the other (generic name, or its class from
-  `med_knowledge.py`), with the sentence, the label's set id, date and DailyMed link. Labels come from openFDA
+  pair, says whether one's FDA label "Drug interactions" text names the other (generic name, its class from
+  `med_knowledge.py`, or a name labels use for that class, `LABEL_CLASS_TERMS`, each seen in a real label), with
+  one sentence (prose before table rows, interaction statements before trial narrative; a mention only inside a
+  data table says so and points to the label), the label's set id, date and DailyMed link. Labels come from openFDA
   (`api.fda.gov/drug/label.json`): only generic drug names are sent, never a patient identifier, and each label is
   cached in process for 24 hours. A text match only: no severity, never "safe". openFDA down or timing out is a
   503 ("Label check unavailable"). Optional `OPENFDA_API_KEY` raises openFDA's limits; it is never logged. The

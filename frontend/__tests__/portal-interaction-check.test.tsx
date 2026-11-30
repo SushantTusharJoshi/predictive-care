@@ -105,6 +105,37 @@ describe('interaction check (FDA labels)', () => {
   });
 });
 
+describe('interaction check excerpts', () => {
+  beforeEach(() => { resetMe(); signIn('pharmacist'); });
+
+  it('shows the class name that matched, and points to the label when the mention is only in a data table', async () => {
+    const met = 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=met-1';
+    stubFetch({ [PATH]: { status: 'checked', medicines: ['furosemide', 'lisinopril', 'metformin'],
+      labels: [{ drug: 'furosemide', found: true }, { drug: 'lisinopril', found: true }, { drug: 'metformin', found: true }],
+      pairs: [
+        { drug_a: 'furosemide', drug_b: 'lisinopril', found: true, checks: [
+          { label_of: 'furosemide', status: 'not_found', set_id: 'fur-1', effective_time: '2026-11-16', dailymed_url: 'https://x.test/fur' },
+          { label_of: 'lisinopril', status: 'found', match: 'class', term: 'diuretics', excerpt_kind: 'prose',
+            excerpt: '7.1 Diuretics Initiation of lisinopril in patients on diuretics may result in excessive reduction of blood pressure.',
+            set_id: 'lis-1', effective_time: '2026-11-16', dailymed_url: 'https://x.test/lis' }] },
+        { drug_a: 'metformin', drug_b: 'propranolol', found: true, checks: [
+          { label_of: 'metformin', status: 'found', match: 'name', term: 'propranolol', excerpt_kind: 'table',
+            excerpt: 'Mentioned in a data table in the label; open the label to read it',
+            set_id: 'met-1', effective_time: '2026-09-15', dailymed_url: met },
+          { label_of: 'propranolol', status: 'no_label' }] },
+      ] } });
+    const view = render(<InteractionCheck patientId={PID} />);
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('Lisinopril label, by class (diuretics):')).toBeTruthy();
+    const row = within(table).getByRole('rowheader', { name: 'Metformin and propranolol' }).closest('tr')!;
+    expect(row.textContent).toContain('Mentioned in a data table in the label; open the label to read it');
+    const open = within(row).getByRole('link', { name: /open the metformin label to read it/ });
+    expect(open.getAttribute('href')).toBe(met);
+    expect(open.getAttribute('rel')).toBe('noopener noreferrer');
+    await expectNoAxeViolations(view.container);
+  });
+});
+
 describe('Drugs.com link on the pharmacist patient view', () => {
   beforeEach(() => { resetMe(); signIn('pharmacist'); });
 
