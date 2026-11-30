@@ -11,15 +11,20 @@ export const VISIT_TYPES: { value: string; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
+export const ALLERGIES_MAX = 10;
+export const ALLERGY_MAX_LEN = 100;
+
 export type Profile = {
   first_name: string; last_name: string; date_of_birth: string; phone: string; visit_type: string; visit_date: string;
+  allergies: string;
 };
 export const EMPTY_PROFILE: Profile = {
-  first_name: '', last_name: '', date_of_birth: '', phone: '', visit_type: '', visit_date: '',
+  first_name: '', last_name: '', date_of_birth: '', phone: '', visit_type: '', visit_date: '', allergies: '',
 };
 
 const NAME = /^[A-Za-z][A-Za-z '\-]*$/;
 const PHONE = /^\+?\d{7,15}$/;
+const ALLERGY = /^[A-Za-z0-9][A-Za-z0-9 '\-()/.]*$/;
 
 function parseDate(v: string): Date | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
@@ -77,5 +82,11 @@ export function validateProfile(p: Profile, now: Date = new Date()): Record<stri
   }
   if (dateRaw && !type && !errors.visit_date) errors.visit_type = 'Choose a visit type for this date.';
   if (type && !dateRaw && !errors.visit_date) errors.visit_date = 'Enter the visit date for this visit type.';
+
+  // comma separated substances, each like the allergy form (backend/app/data/models_allergies.py clean_text)
+  const parts = p.allergies.split(',').map(a => a.trim().split(/\s+/).join(' ')).filter(Boolean);
+  if (parts.some(a => !ALLERGY.test(a))) errors.allergies = "Allergies can use letters, numbers, spaces and - ' ( ) / . only.";
+  else if (parts.length > ALLERGIES_MAX) errors.allergies = `List at most ${ALLERGIES_MAX} allergies, separated by commas.`;
+  else if (parts.some(a => a.length > ALLERGY_MAX_LEN)) errors.allergies = `Each allergy must be at most ${ALLERGY_MAX_LEN} characters.`;
   return errors;
 }

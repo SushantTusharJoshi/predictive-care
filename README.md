@@ -194,11 +194,14 @@ app's synthetic catalogue and writes a ground-truth JSON per image plus `manifes
 the fixed seed regenerates the rest.
 
 `POST /prescriptions/classify` (pharmacist and physician, permission `classify_prescriptions`, 20/minute) takes one
-PNG or JPEG of at most 5 MB, classifies it with a local trained reader plus deterministic rules
+PNG, JPEG or WebP of at most 5 MB, classifies it with a local trained reader plus deterministic rules
 ([backend/app/ml/rx/](backend/app/ml/rx/), CPU only, no network) and never stores the image; the audit row holds
-the label, confidence, provider, byte count and format, never the image or the fields read from it. An Amazon Nova
-classifier is stubbed behind `RX_BEDROCK_MODEL_ID` but not wired yet, so the local reader always answers. Method,
-rules and held-out results: [docs/rx/](docs/rx/). The dose table is illustrative, not clinical guidance.
+the label, confidence, provider, byte count and format, never the image or the fields read from it. Our own form is
+read at its fixed row positions; photos and other layouts go through a page finder and a reader that finds the rows
+by their printed labels ([docs/rx/layouts.md](docs/rx/layouts.md)), and each field comes back as read, unsure or
+unreadable. An Amazon Nova reader is stubbed and stays off unless `RX_NOVA_ENABLED=1`, `RX_BEDROCK_MODEL_ID` and AWS
+credentials are all set; it is not wired yet, so the local reader always answers. Method, rules and held-out results:
+[docs/rx/](docs/rx/). The dose table is illustrative, not clinical guidance.
 
 ---
 
@@ -244,9 +247,9 @@ assessment and written policies.
 
   | Role | Which patients | Sees | Can do (permissions) |
   |---|---|---|---|
-  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions` |
+  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions`, `check_interactions` |
   | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses` |
-  | pharmacist | all (pharmacy is shared) | MRN, name, date of birth, age, gender, insurance, archetype, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact or predictions | `flag_refills`, `classify_prescriptions` |
+  | pharmacist | all (pharmacy is shared) | MRN, name, date of birth, age, gender, insurance, archetype, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact or predictions | `flag_refills`, `classify_prescriptions`, `check_interactions` |
   | coordinator | care team | MRN, name, date of birth, age, gender, insurance, contact (address, phone, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits` |
   | admin | all, de-identified | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities; `/stats`, `/audit`, `/oversight`, `/models/metrics`, `/staff/invites`, and `GET /schedule/pending` de-identified (MRN and risk only) | `flag_decisions`, `view_audit`, `invite_staff`; never approves, rejects or overrides |
   | patient | own record only | own MRN, name, date of birth, contact, age, gender, insurance, medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
@@ -266,6 +269,17 @@ assessment and written policies.
   note never reaches the audit row) and `POST /schedule/{rec_id}/visit-date` (`schedule_visits`, approved
   recommendations only, stored in `scheduled_visits`). `GET /schedule/care-team` gives the coordinator name,
   contact and upcoming visits for the care team, redacted to the contact_scheduling view.
+- Drug label interaction check: `GET /patients/{id}/interaction-check` (`check_interactions`: pharmacist and
+  physician; [routers/interactions.py](backend/app/routers/interactions.py),
+  [services/fda_labels.py](backend/app/services/fda_labels.py)) takes the patient's active medicines and, for each
+  pair, says whether one's FDA label "Drug interactions" text names the other (generic name, its class from
+  `med_knowledge.py`, or a name labels use for that class, `LABEL_CLASS_TERMS`, each seen in a real label), with
+  one sentence (prose before table rows, interaction statements before trial narrative; a mention only inside a
+  data table says so and points to the label), the label's set id, date and DailyMed link. Labels come from openFDA
+  (`api.fda.gov/drug/label.json`): only generic drug names are sent, never a patient identifier, and each label is
+  cached in process for 24 hours. A text match only: no severity, never "safe". openFDA down or timing out is a
+  503 ("Label check unavailable"). Optional `OPENFDA_API_KEY` raises openFDA's limits; it is never logged. The
+  pharmacy page also links to the Drugs.com checker at its fixed URL, with no patient data in it.
 - HIPAA-aligned de-identification for admin (a design control, not HIPAA compliance): the medical record number
   (`patients.mrn`, `PC-0000001`, unique, assigned in a stable order by `python -m app.data.assign_mrn` and at
   startup) is the only patient identifier in admin responses: lists, search, detail, predictions, the approval

@@ -5,11 +5,14 @@ import { Alert, Badge, Button, Card, DataTable, Field, Input, Stack, type Column
 
 // Stage B2: upload one prescription image, see the label, the calibrated confidence, the reasons and the fields
 // read. When the reader was unsure or had to re-read a field the rules use, the result needs a pharmacist's
-// review, shown apart from the label with what to check. The image goes to POST /prescriptions/classify as the
-// request body and is not stored by the server.
+// review, shown apart from the label with what to check. Each field says whether it was read, the reader was
+// unsure, or it could not be read (field_status), in words and an icon, never colour alone. The image goes to
+// POST /prescriptions/classify as the request body and is not stored by the server.
 
 export const MAX_BYTES = 5 * 1024 * 1024;
-export const ACCEPTED = ['image/png', 'image/jpeg'];
+export const ACCEPTED = ['image/png', 'image/jpeg', 'image/webp'];
+
+export type FieldState = { status: 'read' | 'unsure' | 'unreadable'; confidence: number };
 
 export type RxResult = {
   label: string;
@@ -21,6 +24,9 @@ export type RxResult = {
   needs_review?: boolean;
   review_reasons?: string[];
   rereads?: string[];
+  field_status?: Record<string, FieldState>;
+  path?: string;
+  page_found?: boolean;
   provider: string;
   disclaimer?: string;
 };
@@ -43,15 +49,35 @@ const FIELD_TEXT: Record<string, string> = {
 // which field a re-read stands behind (the rows the reader re-reads)
 const REREAD_FIELD: Record<string, string> = { date: 'date', dose: 'dose', strength: 'strength' };
 const INPUT_ID = 'rx-image';
+const ONLY_TYPES = 'Only PNG, JPEG and WebP images can be classified.';
+// each status in words with its own icon (rule 23: word plus icon plus colour)
+const STATUS: Record<FieldState['status'], { text: string; tone: Tone; icon: 'check-circle' | 'alert-triangle' | 'help-circle' }> = {
+  read: { text: 'Read', tone: 'success', icon: 'check-circle' },
+  unsure: { text: 'Unsure: check the paper', tone: 'warning', icon: 'alert-triangle' },
+  unreadable: { text: 'Unreadable: check the paper', tone: 'warning', icon: 'help-circle' },
+};
+const SUMMARY_TEXT: Record<FieldState['status'], string> = {
+  read: 'read', unsure: 'unsure, check the paper', unreadable: 'unreadable, check the paper',
+};
 
 export function checkFile(file: File | null): string {
-  if (!file) return 'Choose a PNG or JPEG image first.';
-  if (!ACCEPTED.includes(file.type)) return 'Only PNG and JPEG images can be classified.';
+  if (!file) return 'Choose a PNG, JPEG or WebP image first.';
+  if (!ACCEPTED.includes(file.type)) return ONLY_TYPES;
   if (file.size > MAX_BYTES) return 'The image is larger than 5 MB.';
   return '';
 }
 
-type FieldRow = { key: string; value: string | number | null; reread: boolean };
+type FieldRow = { key: string; value: string | number | null; reread: boolean; state?: FieldState };
+
+// "Prescriber: read. Refills 0: read. Drug: unreadable, check the paper." A short value is named with its field.
+export function fieldSummary(rows: FieldRow[]): string {
+  return rows.filter(r => r.state).map(r => {
+    const value = r.value == null || r.state!.status === 'unreadable' ? '' : String(r.value).replace(/_/g, ' ');
+    const name = FIELD_TEXT[r.key] || r.key;
+    const label = value && value.length <= 12 ? `${name} ${value}` : name;
+    return `${label}: ${r.reread ? 're-read, check the paper' : SUMMARY_TEXT[r.state!.status]}.`;
+  }).join(' ');
+}
 
 export function RxClassify() {
   const [file, setFile] = useState<File | null>(null);
@@ -78,7 +104,7 @@ export function RxClassify() {
     } catch (err) {
       if (isForbidden(err)) setError('Prescription classification is not available for your role.');
       else if (err instanceof ApiError && err.status === 413) setError('The image is too large.');
-      else if (err instanceof ApiError && err.status === 415) setError('Only PNG and JPEG images can be classified.');
+      else if (err instanceof ApiError && err.status === 415) setError(ONLY_TYPES);
       else if (err instanceof ApiError && err.status === 429) setError('Too many requests. Try again in a minute.');
       else setError('The image could not be classified. Try again, or check the prescription by hand.');
     } finally {
@@ -92,15 +118,22 @@ export function RxClassify() {
     : ['The reader was not confident enough to decide, so this prescription needs a manual check of every field.'];
   const reread = new Set((result?.rereads || []).map(r => REREAD_FIELD[r]).filter(Boolean));
   const fieldRows: FieldRow[] = result
-    ? FIELD_ORDER.filter(f => f in result.fields).map(f => ({ key: f, value: result.fields[f], reread: reread.has(f) }))
+    ? FIELD_ORDER.filter(f => f in result.fields).map(f => ({ key: f, value: result.fields[f], reread: reread.has(f),
+      state: result.field_status?.[f] }))
     : [];
+  const summary = fieldSummary(fieldRows);
   const columns: Column<FieldRow>[] = [
     { key: 'field', header: 'Field', rowHeader: true, render: r => <span className="ui-text-secondary">{FIELD_TEXT[r.key] || r.key}</span> },
     { key: 'value', header: 'Value read',
-      render: r => (r.value == null || r.value === '' ? <em className="ui-text-muted">not read</em>
+      render: r => (r.value == null || r.value === '' || r.state?.status === 'unreadable' ? <em className="ui-text-muted">not read</em>
         : <span className="ui-tabular">{String(r.value).replace(/_/g, ' ')}</span>) },
-    { key: 'check', header: 'Check',
-      render: r => (r.reread ? <Badge tone="warning" icon="eye">Re-read: check this</Badge> : <span className="ui-text-muted">As read</span>) },
+    { key: 'check', header: 'Status',
+      render: r => {
+        if (r.reread) return <Badge tone="warning" icon="eye">Re-read: check this</Badge>;
+        if (!r.state) return <span className="ui-text-muted">As read</span>;
+        const st = STATUS[r.state.status];
+        return <Badge tone={st.tone} icon={st.icon} data-status={r.state.status}>{st.text}</Badge>;
+      } },
   ];
 
   return (
@@ -113,9 +146,9 @@ export function RxClassify() {
                 {fileError ? <a href={`#${INPUT_ID}`}>{fileError}</a> : error}
               </Alert>
             )}
-            <Field label="Prescription image" hint="PNG or JPEG, up to 5 MB. The image is checked and then dropped, never stored."
+            <Field label="Prescription image" hint="PNG, JPEG or WebP, up to 5 MB. The image is checked and then dropped, never stored."
               error={fileError || undefined}>
-              <Input id={INPUT_ID} type="file" accept="image/png,image/jpeg"
+              <Input id={INPUT_ID} type="file" accept="image/png,image/jpeg,image/webp"
                 onChange={e => { setFile(e.target.files?.[0] || null); setResult(null); setError(''); setFileError(''); }} />
             </Field>
             <div>
@@ -138,6 +171,13 @@ export function RxClassify() {
                 </span>
                 <span className="ui-text-muted ui-text-sm">Read by: {result.provider === 'local' ? 'the local reader' : result.provider}</span>
               </div>
+              {(result.path === 'layout' || result.page_found) && (
+                <p data-testid="rx-path" className="ui-text-muted ui-text-sm">
+                  {result.page_found ? 'The paper was found in the photo and straightened. ' : ''}
+                  {result.path === 'layout'
+                    ? 'The rows were found by their printed labels, not by our own form\'s layout.' : ''}
+                </p>
+              )}
             </Stack>
 
             {review ? (
@@ -161,8 +201,10 @@ export function RxClassify() {
               </ul>
             </div>
 
+            {summary && <p data-testid="rx-field-summary">{summary}</p>}
+
             <DataTable caption="Fields read" columns={columns} rows={fieldRows} rowKey={r => r.key} maxHeight={null}
-              rowData={r => ({ 'data-flagged': r.reread ? 'true' : undefined })}
+              rowData={r => ({ 'data-flagged': r.reread || (r.state && r.state.status !== 'read') ? 'true' : undefined })}
               emptyTitle="No fields could be read from this image" />
           </Stack>
         </Card>

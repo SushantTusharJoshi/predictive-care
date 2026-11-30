@@ -4,7 +4,7 @@ import './globals.css';
 import '../components/ui/ui.css';
 import { ToastProvider } from '../components/ui/Toast';
 import { THEME_INIT_SCRIPT } from '../lib/theme';
-import { DEID_INIT_SCRIPT } from '../components/Nav';
+import { DEID_INIT_SCRIPT } from '../lib/deidentified';
 
 const inter = Inter({ subsets: ['latin'] });
 

@@ -78,3 +78,25 @@ def test_rules_reproduce_every_label_from_true_fields():
             fields = {**lab["fields"], "allergies": lab["allergies"]}
             assert classify_rules(fields, date.fromisoformat(lab["reference_date"]))[0] == lab["class_label"], \
                 lab["uid"]
+
+
+def test_a_date_after_the_reference_date_is_dated_in_the_future_and_never_valid():
+    label, reasons = classify_rules(rx(date="2028-10-28"), REF)
+    assert label == "needs_clarification"
+    assert reasons == ["dated in the future: written 2028-10-28, after 2026-11-01"]
+    assert classify_rules(rx(date="2026-11-01"), REF)[0] == "valid"       # the reference day itself is fine
+    # a future date and an unsafe dose: the dose decides the label, both reasons are kept
+    label, reasons = classify_rules(rx(date="2027-01-01", strength="20 mg", dose="3 tablets",
+                                       frequency="twice_daily"), REF)
+    assert label == "unsafe_dose" and any(r.startswith("dated in the future") for r in reasons)
+
+
+def test_rules_reproduce_every_label_of_the_layouts_set_from_true_fields():
+    """The other layouts (future dates and illegible drug names included) keep the rules exact on true fields."""
+    from app.ml.rx.dataset import build_layout_split_labels
+
+    for labs in build_layout_split_labels(total=300).values():
+        for lab in labs:
+            fields = {**lab["fields"], "allergies": lab["allergies"]}
+            assert classify_rules(fields, date.fromisoformat(lab["reference_date"]))[0] == lab["class_label"], \
+                lab["uid"]

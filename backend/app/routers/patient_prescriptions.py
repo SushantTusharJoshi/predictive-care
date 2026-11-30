@@ -11,7 +11,10 @@ image is never stored: only the fields read, the label, the confidence and the r
 row. Nothing is added to the record until a person confirms it; no label confirms itself, and a row labelled
 unsafe_dose, expired or needs_clarification, or sent to review by the reader, is confirmed only with checked_flags.
 Confirm adds the medication with its reminder times in the same transaction (app.data.patient_rx_store.confirm).
-The admin holds neither permission. Audit rows carry ids and status only, never the fields or a reason.
+The patient's recorded allergies (app.data.allergies_store) are checked against the drug read, as well as the allergy
+line on the image (app.ml.rx.rules.with_recorded_allergies): a conflict holds the upload for review and is kept in
+its fields as recorded_allergy_conflict. The admin holds neither permission.
+Audit rows carry ids and status only, never the fields or a reason.
 """
 from typing import Literal
 
@@ -19,8 +22,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from app.data import allergies_store
 from app.data import database_pg as db
 from app.data import patient_rx_store as store
+from app.ml.rx.rules import with_recorded_allergies
 from app.routers import prescriptions as rx
 from app.services import visibility as vis
 from app.services.auth import require_role, roles_with
@@ -60,13 +65,20 @@ async def upload_prescription(
     patient_id = await vis.own_patient_id(user)
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type not in rx.SIGNATURES:
-        raise HTTPException(415, "Upload a PNG or JPEG image (Content-Type image/png or image/jpeg)")
+        raise HTTPException(415, rx.UNSUPPORTED)
     data = await rx.read_limited(request)
     rx.check_image(data, content_type)
     result = await run_in_threadpool(classifier.classify, data)
     del data   # the bytes go no further than the reader
-    row = await store.create_pending(patient_id, result.fields, result.label, result.confidence,
-                                     result.needs_review or result.abstained, user["username"])
+    # the allergies on the patient's record count too, not only the allergy line the reader read
+    fields, drug = dict(result.fields), result.fields.get("drug_name")
+    label, reasons = with_recorded_allergies(result.label, result.reasons, drug,
+                                             await allergies_store.active_substances(patient_id))
+    conflict = reasons != result.reasons
+    if conflict:
+        fields["recorded_allergy_conflict"] = reasons[-1]
+    row = await store.create_pending(patient_id, fields, label, result.confidence,
+                                     result.needs_review or result.abstained or conflict, user["username"])
     await db.log_audit(user["username"], user["role"], "upload_prescription", patient_id, patient_id=patient_id,
                        details={"upload_id": row["id"], "status": "pending"})
     return _for_patient(row)

@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from slowapi.errors import RateLimitExceeded
 
 from app.config import get_settings
+from app.data import allergies_store
 from app.data.audit_store import record_refusal
 from app.data.database_pg import (
     SORT_DIRECTIONS,
@@ -466,6 +467,8 @@ async def _patient_record(user: dict, patient_id: str) -> dict:
         detail["upcoming_visits"] = await get_upcoming_visits(patient_id)
     if vis.sees(role, "refills"):
         detail["refills"] = await get_patient_refills(patient_id)
+    if vis.sees(role, "allergies"):
+        detail["allergies"] = await allergies_store.list_active(patient_id)
     if vis.sees(role, "model"):
         try:
             detail["claim_reliability"] = await get_claim_reliability(patient_id)
@@ -972,3 +975,13 @@ app.include_router(patient_prescriptions_router)
 from app.routers.clinical_events import router as clinical_events_router  # noqa: E402
 
 app.include_router(clinical_events_router)
+
+# ━━━ Recorded allergies and entries marked entered in error (app/routers/allergies.py) ━━━
+from app.routers.allergies import router as allergies_router  # noqa: E402
+
+app.include_router(allergies_router)
+
+# ━━━ Drug label interaction check from openFDA (app/routers/interactions.py) ━━━
+from app.routers.interactions import router as interactions_router  # noqa: E402
+
+app.include_router(interactions_router)

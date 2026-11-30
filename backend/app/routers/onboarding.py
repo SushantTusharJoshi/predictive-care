@@ -95,6 +95,7 @@ class CompleteBody(BaseModel):
     phone: str | None = Field(default=None, max_length=40, repr=False)
     visit_type: str | None = Field(default=None, max_length=40)
     visit_date: str | None = Field(default=None, max_length=40, repr=False)
+    allergies: str | None = Field(default=None, max_length=1200, repr=False)   # comma separated substances
 
     @field_validator("password")
     @classmethod
@@ -173,7 +174,7 @@ async def complete(request: Request, body: CompleteBody, service: OnboardingServ
     from app.services.auth import pwd_ctx
 
     clean, errors = validate_profile(body.model_dump(include={"first_name", "last_name", "date_of_birth", "phone",
-                                                              "visit_type", "visit_date"}))
+                                                              "visit_type", "visit_date", "allergies"}))
     if errors:
         return JSONResponse(status_code=422, content={"status": "invalid", "errors": errors})
     password_hash = await asyncio.to_thread(pwd_ctx.hash, body.password)
@@ -183,6 +184,25 @@ async def complete(request: Request, body: CompleteBody, service: OnboardingServ
     await _audit("onboarding_complete", result, request)
     if not result.ok:
         return _invalid(result)
+    allergies_saved = await _save_signup_allergies(result.username, result.patient_id, clean.allergies or ())
     # username: what to sign in with (the verified email), so the page can sign the patient straight in.
     return {"status": "created", "mrn": result.mrn, "username": result.username,
-            "request_id": result.verification_id}
+            "request_id": result.verification_id, "allergies_saved": allergies_saved}
+
+
+async def _save_signup_allergies(username: str, patient_id: str, substances: tuple[str, ...]) -> bool:
+    """The allergies typed at sign-up, as patient-reported entries. The account exists already, so a failure here
+    does not undo it: the page says so and the patient adds them from the portal. The audit row holds ids only."""
+    if not substances:
+        return True
+    from app.data import allergies_store
+    from app.data.database_pg import log_audit
+
+    try:
+        ids = await allergies_store.add_many(patient_id, list(substances), source="patient", role="patient")
+        await log_audit(username, "patient", "record_allergy", "onboarding", patient_id=patient_id,
+                        details={"allergy_ids": ids, "status": "recorded"})
+        return True
+    except Exception as exc:
+        logger.warning("signup allergies not saved error=%s", type(exc).__name__)
+        return False

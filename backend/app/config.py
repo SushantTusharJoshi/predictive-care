@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_hours: int = 24
     groq_api_key: str = ""
+    # Optional openFDA key for the drug label interaction check (app/services/fda_labels.py); empty = no-key limits
+    openfda_api_key: str = ""
     frontend_url: str = "http://localhost:3000"
     environment: str = "development"
     # Railway sets RAILWAY_ENVIRONMENT_NAME on every deploy. When ENVIRONMENT is not declared, a Railway "production"

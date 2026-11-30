@@ -1,4 +1,4 @@
-// The 24 app routes, each opened as the role that sees it, plus three states opened by a click. `expect` is where the page must end up
+// The 24 app routes, each opened as the role that sees it, plus four states opened by a click. `expect` is where the page must end up
 // (a redirect elsewhere means the auth state or a fixture is wrong, and the check fails).
 // `session` seeds sessionStorage before load (sign-up step 3 needs the verified token from step 2).
 // `steps` are clicks made after load and before anything is measured, so a tab or a dialog that only opens on
@@ -9,7 +9,8 @@ export type AuditPage = {
   expect?: string;
   session?: Record<string, string>;
   note?: string;
-  steps?: { role: 'tab' | 'button'; name: string }[];
+  // settleMs: how long to wait after the click (default 500), for a click that starts more than one API call
+  steps?: { role: 'tab' | 'button'; name: string; settleMs?: number }[];
 };
 
 const TOKEN = 'e2e-synthetic-token';
@@ -31,15 +32,24 @@ export const PAGES: AuditPage[] = [
     steps: [{ role: 'tab', name: 'Adherence' }] },
   { path: '/patient/pt-0001#record-visit', role: 'physician', expect: '/patient/pt-0001', note: 'Record a visit dialog open',
     steps: [{ role: 'button', name: 'Record a visit' }] },
+  { path: '/patient/pt-0001#labs', role: 'physician', expect: '/patient/pt-0001', note: 'Labs tab open, with ranges',
+    steps: [{ role: 'tab', name: 'Labs and vitals' }] },
+  { path: '/patient/pt-0001#record-allergy', role: 'physician', expect: '/patient/pt-0001', note: 'Record an allergy dialog open',
+    steps: [{ role: 'button', name: 'Record an allergy' }] },
   { path: '/portal', role: 'physician', expect: '/portal/care-team', note: 'redirects to the role home' },
   { path: '/portal/admin', role: 'admin' },
   { path: '/portal/care-team', role: 'physician' },
   { path: '/portal/coordinator', role: 'coordinator' },
   { path: '/portal/patient', role: 'patient' },
+  { path: '/portal/patient#add-allergy', role: 'patient', expect: '/portal/patient', note: 'Add an allergy dialog open',
+    steps: [{ role: 'button', name: 'Add an allergy' }] },
   { path: '/portal/pharmacy', role: 'pharmacist' },
   { path: '/portal/pharmacy#record-refill', role: 'pharmacist', expect: '/portal/pharmacy',
     note: 'Record a refill dialog open', steps: [{ role: 'button', name: 'View refills for Ava Bennett' },
       { role: 'button', name: 'Record a refill of Metformin' }] },
+  { path: '/portal/pharmacy#interaction-check', role: 'pharmacist', expect: '/portal/pharmacy',
+    note: 'Patient chosen: medicines and the FDA label interaction check',
+    steps: [{ role: 'button', name: 'View refills for Ava Bennett', settleMs: 1500 }] },
   { path: '/prescriptions', role: 'pharmacist' },
   { path: '/reset-password', role: 'anonymous' },
   { path: `/reset-password/confirm?token=${TOKEN}`, role: 'anonymous' },

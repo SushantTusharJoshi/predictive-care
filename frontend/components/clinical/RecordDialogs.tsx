@@ -2,11 +2,12 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { api, isForbidden } from '../../lib/api';
 import {
-  Button, DateInput, Dialog, ErrorSummary, Field, Input, Select, Stack, datePartsToIso, errorFor,
+  Button, Checkbox, DateInput, Dialog, ErrorSummary, Field, Input, Select, Stack, datePartsToIso, errorFor,
   type DateParts, type FormError,
 } from '../ui';
+import { checkAllergyText } from './format';
 
-// Two small forms that record an event for one patient. The server writes the row and updates the patient's
+// Small forms that record an event for one patient (an allergy is at the end of this file). The server writes the row and updates the patient's
 // claim reliability in the same request (app/routers/clinical_events.py). Form rules 13 to 17: visible labels,
 // submit never disabled at rest, an error summary that takes focus, inline errors, day / month / year dates.
 
@@ -164,6 +165,88 @@ export function RecordVisitDialog({ open, onClose, onSaved, patientId }: {
         <Input id="visit-reason" aria-required="true" value={reason} maxLength={250}
           onChange={e => setReason(e.target.value)} />
       </Field>
+    </RecordForm>
+  );
+}
+
+const SEVERITIES = [
+  { value: '', label: 'Not known' },
+  { value: 'mild', label: 'Mild' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'severe', label: 'Severe' },
+];
+
+// An allergy for this patient (POST /patients/{id}/allergies). A clinician may instead record "no known drug
+// allergies" when none are on file; a patient adds the allergies they know of.
+export function RecordAllergyDialog({ open, onClose, onSaved, patientId, allowNoneKnown, audience }: {
+  open: boolean; onClose: () => void; onSaved: () => void; patientId: string; allowNoneKnown: boolean;
+  audience: 'clinician' | 'patient';
+}) {
+  const [substance, setSubstance] = useState('');
+  const [reaction, setReaction] = useState('');
+  const [severity, setSeverity] = useState('');
+  const [noneKnown, setNoneKnown] = useState(false);
+  const [errors, setErrors] = useState<FormError[]>([]);
+  const [tries, setTries] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const none = allowNoneKnown && noneKnown;
+
+  async function save() {
+    const errs: FormError[] = [];
+    if (!none) {
+      const s = checkAllergyText(substance, 'The substance', 100);
+      if (!substance.trim()) errs.push({ field: 'allergy-substance', message: 'Enter the substance, for example penicillin' });
+      else if (s) errs.push({ field: 'allergy-substance', message: s });
+      const r = checkAllergyText(reaction, 'The reaction', 200);
+      if (r) errs.push({ field: 'allergy-reaction', message: r });
+    }
+    setErrors(errs);
+    setTries(n => n + 1);
+    if (errs.length) return;
+    setSaving(true);
+    const body = none ? { no_known_allergies: true } : {
+      substance: substance.trim(), ...(reaction.trim() ? { reaction: reaction.trim() } : {}),
+      ...(severity ? { severity } : {}),
+    };
+    try {
+      await api(`/patients/${encodeURIComponent(patientId)}/allergies`, { method: 'POST', body: JSON.stringify(body) });
+      setErrors([]);
+      setSubstance(''); setReaction(''); setSeverity(''); setNoneKnown(false);
+      onSaved();
+    } catch (err) {
+      setErrors([serverError(err, 'allergy')]);
+      setTries(n => n + 1);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <RecordForm open={open} onClose={onClose} title={audience === 'patient' ? 'Add an allergy' : 'Record an allergy'}
+      description={audience === 'patient' ? 'Your care team and pharmacist see it on your record.'
+        : 'The allergy shows on the record and is checked against prescriptions the patient sends.'}
+      errors={errors} tries={tries} saving={saving} submitLabel="Save allergy" onSubmit={save}>
+      {allowNoneKnown && (
+        <Checkbox id="allergy-none" label="No known drug allergies" checked={noneKnown}
+          hint="Only when you have asked the patient and they know of none."
+          onChange={e => setNoneKnown(e.target.checked)} />
+      )}
+      {!none && <>
+        <Field label="Substance" hint="A medicine, food or material, for example penicillin or latex"
+          error={errorFor(errors, 'allergy-substance')}>
+          <Input id="allergy-substance" aria-required="true" value={substance} maxLength={120} autoComplete="off"
+            onChange={e => setSubstance(e.target.value)} />
+        </Field>
+        <Field label="Reaction" optional hint="For example rash or swelling" error={errorFor(errors, 'allergy-reaction')}>
+          <Input id="allergy-reaction" value={reaction} maxLength={220} autoComplete="off"
+            onChange={e => setReaction(e.target.value)} />
+        </Field>
+        <Field label="Severity" optional>
+          <Select id="allergy-severity" value={severity} onChange={e => setSeverity(e.target.value)}>
+            {SEVERITIES.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+          </Select>
+        </Field>
+      </>}
     </RecordForm>
   );
 }

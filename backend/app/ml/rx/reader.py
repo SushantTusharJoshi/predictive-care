@@ -41,7 +41,10 @@ CLEAN_STRENGTH = True     # check the strength against the drug's catalogue stre
 CLEAN_ALLERGIES = True    # snap the allergy row to the known notes and allergy terms (clean_allergies)
 CLEAN_DOSE = True         # re-read a tablet count missing between "Take" and "tablets" (clean_dose)
 CLEAN_SIG = True          # snap the sig row's route and frequency to the form's wordings (clean_sig)
-REREAD_DATES = True       # re-read the date row as a real date no later than today (reread_date)
+REREAD_DATES = True       # re-read the date row as a real calendar date (reread_date)
+FUTURE_YEARS = 5          # the re-read also considers dates after today, up to the end of today's year + this many
+FUTURE_MARGIN = 2.0       # log-likelihood by which a date after today must beat the best date up to today
+DATE_MIN_DIGITS = 4       # a row whose first read holds fewer digits is not re-read as a date (it is not a date)
 DATE_KEEP_MARGIN = 1.0    # log-likelihood by which the re-read must beat a real date the peak picker read (None: off)
 CHECK_DOSE = True         # re-read a tablet count that disagrees with the quantity dispensed (check_dose)
 YEAR_SECOND_OPINION = True  # let the year model replace the year's last digit when it clearly disagrees (year_second_opinion)
@@ -271,10 +274,18 @@ class Reading:
     # "date" when the date re-read disagreed with the first read, "dose" and "strength" when a re-read replaced them
     rereads: tuple[str, ...] = ()
     first_date: str | None = None   # the date row's first read (after clean_date), kept when the re-read differs
+    path: str = "fixed"             # "fixed": this module's row positions; "layout": rows found by label (layout.py)
+    labels_found: tuple[str, ...] = ()   # layout path: the fields whose printed label was found
+    page_found: bool = False        # the paper was found in a photo and straightened (page.py)
 
     @property
     def form_found(self) -> bool:
-        """The form's printed header names one of its prescribers (read on every validation and test image)."""
+        """Fixed path: the form's printed header names one of its prescribers (read on every validation and test
+        image). Layout path: at least layout.MIN_LABELS printed labels were found."""
+        if self.path == "layout":
+            from app.ml.rx.layout import MIN_LABELS
+
+            return len(self.labels_found) >= MIN_LABELS
         return self.fields.get("prescriber") is not None
 
     @property
@@ -473,11 +484,14 @@ def clean_strength(peaks, probs, classes: list[str], adv, drug: str | None) -> t
 DIGITS = tuple("0123456789")
 
 
-@lru_cache(maxsize=1)
-def _date_templates() -> tuple[tuple[str, list], ...]:
+@lru_cache(maxsize=2)
+def _date_templates(extended: bool = False) -> tuple[tuple[str, list], ...]:
     """(layout, slots) for the form's three date layouts; a digit slot is DIGITS, spaces are not slots.
 
     MM/DD/YYYY and YYYY-MM-DD, and "Mon DD, YYYY" once per month name (so the month is one of twelve words).
+    `extended` adds the other layouts' formats (app/data/prescriptions/layouts.py), for the layout-free reader
+    only: M/D/YY with one or two digits for the month and the day ("short12" is one month digit, two day digits) and
+    DD-Mon-YYYY once per month name ("dmy-" + the month).
     """
     d = DIGITS
     templates = [("mdy", [d, d, ("/",), d, d, ("/",), ("2",), ("0",), d, d]),
@@ -485,31 +499,44 @@ def _date_templates() -> tuple[tuple[str, list], ...]:
     for m in MONTHS:
         word = m.capitalize()
         templates.append((m, [(ch,) for ch in word] + [d, d, (",",), ("2",), ("0",), d, d]))
+    if extended:
+        for nm in (1, 2):
+            for nd in (1, 2):
+                templates.append((f"short{nm}{nd}", [d] * nm + [("/",)] + [d] * nd + [("/",), d, d]))
+        for m in MONTHS:
+            templates.append((f"dmy-{m}", [d, d, ("-",)] + [(ch,) for ch in m.capitalize()] +
+                              [("-",), ("2",), ("0",), d, d]))
     return tuple(templates)
 
 
 @lru_cache(maxsize=16)
 def _date_digits(layout: str, today) -> tuple[tuple, object]:
-    """Every real date from 2000-01-01 to today in this layout, and the digits it is written with (one row each)."""
+    """Every real date from 2000-01-01 to the end of today's year + FUTURE_YEARS in this layout, oldest first, and
+    the digits it is written with (one row each)."""
     from datetime import date, timedelta
 
     import numpy as np
 
-    start = date(2000, 1, 1)
-    days = [start + timedelta(days=k) for k in range((today - start).days + 1)]
+    start, end = date(2000, 1, 1), date(today.year + FUTURE_YEARS, 12, 31)
+    days = [start + timedelta(days=k) for k in range((end - start).days + 1)]
+    if layout.startswith("short"):   # M/D/YY: the month and day digits as written, then the year's last two
+        nm, nd = int(layout[5]), int(layout[6])
+        pool = tuple(dd for dd in days if len(str(dd.month)) == nm and len(str(dd.day)) == nd)
+        return pool, np.array([[int(ch) for ch in f"{dd.month}{dd.day}{dd.year % 100:02d}"] for dd in pool])
+    month = layout[4:] if layout.startswith("dmy-") else layout
     fmt = {"mdy": "%m%d%Y", "iso": "%Y%m%d"}.get(layout, "%d%Y")
-    pool = tuple(dd for dd in days if layout in ("mdy", "iso") or MONTHS[dd.month - 1] == layout)
+    pool = tuple(dd for dd in days if layout in ("mdy", "iso") or MONTHS[dd.month - 1] == month)
     return pool, np.array([[int(ch) for ch in dd.strftime(fmt)] for dd in pool])
 
 
-def reread_date(peaks, probs, classes: list[str], adv, today,
-                read: str | None = None) -> tuple[str | None, float | None]:
+def reread_date(peaks, probs, classes: list[str], adv, today, read: str | None = None,
+                extended: bool = False) -> tuple[str | None, float | None]:
     """See _reread_date; returns (ISO date, weakest digit probability)."""
-    return _reread_date(peaks, probs, classes, adv, today, read)[:2]
+    return _reread_date(peaks, probs, classes, adv, today, read, extended)[:2]
 
 
-def _reread_date(peaks, probs, classes: list[str], adv, today, read: str | None = None):
-    """The date row re-read as a real calendar date no later than `today`, and its weakest digit's probability.
+def _reread_date(peaks, probs, classes: list[str], adv, today, read: str | None = None, extended: bool = False):
+    """The date row re-read as a real calendar date, and its weakest digit's probability.
 
     The renderer writes the date in one of three layouts (MM/DD/YYYY, "Mon DD, YYYY", YYYY-MM-DD). Each layout is
     placed on the row with `place` (a digit slot takes its most probable digit at the column it is placed on),
@@ -517,41 +544,55 @@ def _reread_date(peaks, probs, classes: list[str], adv, today, read: str | None 
     `today` written in that layout is scored by the network's probabilities of its digits at those columns, and
     the best one is the reading. Two things change against the peak picker: a digit is read at the column the
     whole date's placement gives it, not at the strongest peak (a "5" overlapping the "2" before it peaks over the
-    "2" and reads as "6"), and impossible readings are out of the race (a day "39", a month "00", a year "2096":
-    a prescription cannot be written after the day it is read). The pixels still decide between possible dates;
-    there is no prior on how old a date is. When the peak picker's own read (`read`, ISO) is one of those dates and
+    "2" and reads as "6"), and impossible readings are out of the race (a day "39", a month "00", a year "2096").
+    A date after `today` (up to the end of today's year + FUTURE_YEARS) is read when the pixels say so clearly: it
+    must beat the best date up to today by FUTURE_MARGIN in summed log probability, so a doubtful digit does not
+    turn a recent date into a future one. The rules then flag it as dated in the future (rules.classify_rules).
+    There is no other prior on how old a date is. When the peak picker's own read (`read`, ISO) is one of those dates and
     the re-read's best beats it by less than DATE_KEEP_MARGIN in summed log probability at the same columns, the
     read is kept: the re-read overrides a real date only when the probabilities clearly disagree with it.
-    Returns (ISO date, weakest digit probability, layout, strip column of each digit), or Nones for an empty row or
-    one too short for any layout.
+    Returns (ISO date, weakest digit probability, layout, strip column of each digit), or Nones for an empty row,
+    one too short for any layout, or one whose first read holds fewer than DATE_MIN_DIGITS digits (scribbles or
+    the wrong part of a photo: there is no date there to re-read).
     """
     import numpy as np
 
     chars = [(c, ch) for c, ch, _ in peaks if ch != SPACE]
-    if not chars:
+    if not chars or sum(ch.isdigit() for _, ch in chars) < DATE_MIN_DIGITS:
         return None, None, None, None
     idx = {c: i for i, c in enumerate(classes)}
     half = lambda ch: adv[idx[ch]] / 2 if ch in idx else 0.0  # noqa: E731
     lo, hi = int(chars[0][0] - half(chars[0][1])) - 2, int(chars[-1][0] + half(chars[-1][1])) + 2
     best = None
-    for layout, slots in _date_templates():
+    for layout, slots in _date_templates(extended):
         placed = place(probs, classes, adv, lo, hi, slots)
         if placed is not None and (best is None or placed[0] > best[0]):
             best = (placed[0], layout, placed[1])
     if best is None:
         return None, None, None, None
     _, layout, cols = best
-    digit_cols = [c for c, slot in zip(cols, dict(_date_templates())[layout], strict=True) if slot[0].isdigit()]
+    digit_cols = [c for c, slot in zip(cols, dict(_date_templates(extended))[layout], strict=True) if slot[0].isdigit()]
     logp = np.log(np.clip(probs[np.ix_(digit_cols, [idx[d] for d in DIGITS])], REREAD_EPS, 1.0))
     pool, digits = _date_digits(layout, today)
     scores = logp[np.arange(len(digit_cols)), digits].sum(axis=1)
     k = int(np.argmax(scores))
+    if pool[k] > today:
+        past = _n_past(layout, today)
+        if past and FUTURE_MARGIN is not None and scores[k] - scores[:past].max() < FUTURE_MARGIN:
+            k = int(np.argmax(scores[:past]))
     if read is not None and DATE_KEEP_MARGIN is not None and read != pool[k].isoformat():
         j = next((j for j, d in enumerate(pool) if d.isoformat() == read), None)
-        if j is not None and scores[k] - scores[j] < DATE_KEEP_MARGIN:
+        # only a read up to today is kept this way; a date after today has to pass FUTURE_MARGIN above
+        if j is not None and pool[j] <= today and scores[k] - scores[j] < DATE_KEEP_MARGIN:
             k = j
     weakest = float(np.exp(logp[np.arange(len(digit_cols)), digits[k]].min()))
     return pool[k].isoformat(), weakest, layout, digit_cols
+
+
+@lru_cache(maxsize=16)
+def _n_past(layout: str, today) -> int:
+    """How many dates of _date_digits(layout, today) are no later than today (they come first)."""
+    return sum(d <= today for d in _date_digits(layout, today)[0])
 
 
 @lru_cache(maxsize=1)
@@ -852,6 +893,8 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
             # the row's confidence covers the digits the strength was finally read from
             rows["drug"]["confidence"] = min(rows["drug"]["confidence"], strength_conf)
             fields = parse_fields(compose(texts))
+    if fields.get("date") is None:
+        rows["date"]["confidence"] = 0.0   # no date could be read: nothing on that row is worth any confidence
     composed = compose(texts)
     field_conf = {f: rows[r]["confidence"] for f, r in FIELD_ROWS.items()}
     return Reading(rows=rows, text=composed, fields=fields, field_confidence=field_conf, angle=angle,

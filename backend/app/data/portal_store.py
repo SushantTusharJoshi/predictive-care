@@ -27,6 +27,14 @@ async def patient_has_medication(patient_id: str, medication_name: str) -> bool:
         return row.first() is not None
 
 
+async def active_medication_names(patient_id: str) -> list[str]:
+    """Names of the patient's active medications, for the drug label interaction check."""
+    async with get_session() as session:
+        rows = await session.execute(select(Medication.medication_name).where(
+            Medication.patient_id == uuid_mod.UUID(patient_id), Medication.active))
+        return [r[0] for r in rows if r[0]]
+
+
 async def create_refill_flag(patient_id: str, medication_name: str, issue: str, note: str, flagged_by: str) -> dict:
     async with get_session() as session:
         flag = RefillFlag(patient_id=uuid_mod.UUID(patient_id), medication_name=medication_name, issue=issue,

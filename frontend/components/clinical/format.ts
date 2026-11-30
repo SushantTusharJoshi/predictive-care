@@ -53,3 +53,13 @@ export function featureLabel(f: string | null | undefined): string {
     .replace(/\s(\d+)d$/, ', last $1 days');
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : '';
 }
+
+// Mirrors clean_text in backend/app/data/models_allergies.py.
+const TEXT = /^[A-Za-z0-9][A-Za-z0-9 '\-()/.,]*$/;
+export function checkAllergyText(v: string, label: string, max: number): string | null {
+  const value = v.trim().split(/\s+/).join(' ');
+  if (!value) return null;
+  if (value.length > max) return `${label} must be ${max} characters or fewer.`;
+  if (!TEXT.test(value)) return `${label} can use letters, numbers, spaces and - ' ( ) / . , only.`;
+  return null;
+}

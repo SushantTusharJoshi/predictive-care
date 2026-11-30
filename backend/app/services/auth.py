@@ -119,19 +119,19 @@ ROLE_PERMISSIONS = {
                   "view_adherence", "view_reminders", "view_scheduling", "view_hitl", "view_ml_metrics",
                   "override_predictions", "create_patients", "record_responses", "create_recommendations",
                   "classify_prescriptions", "confirm_care_team", "review_patient_prescriptions",
-                  "record_encounters"],
+                  "record_encounters", "record_allergies", "correct_allergies", "check_interactions"],
     "nurse": ["view_patients", "search_patients", "view_clinical", "view_alerts", "view_adherence",
               "view_reminders", "view_scheduling", "view_hitl", "approve_recommendations", "record_responses",
-              "record_encounters"],
+              "record_encounters", "record_allergies", "correct_allergies"],
     # Pharmacy is shared: every patient's medications, refills and adherence, nothing clinical.
     "pharmacist": ["view_patients", "search_patients", "view_medications", "view_adherence", "view_reminders",
                    "view_refills", "view_inventory", "flag_refills", "classify_prescriptions",
-                   "review_patient_prescriptions", "record_refills"],
+                   "review_patient_prescriptions", "record_refills", "record_allergies", "correct_allergies", "check_interactions"],
     # Names, contact and scheduling for care-team patients; no clinical details.
     "coordinator": ["view_patients", "search_patients", "view_contact", "view_alerts", "view_scheduling",
                     "create_recommendations", "schedule_visits"],
     "patient": ["view_own_record", "view_own_visits", "view_reminders", "view_adherence", "record_responses",
-                "submit_prescriptions"],
+                "submit_prescriptions", "record_allergies"],
 }
 
 ALL_ROLES = list(ROLE_PERMISSIONS)

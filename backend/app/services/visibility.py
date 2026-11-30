@@ -49,6 +49,7 @@ FIELD_GROUPS = {
     "archetype": {"adherence_archetype"},
     "diagnoses": {"diagnoses"},
     "medications": {"medications"},
+    "allergies": {"allergies"},
     "adherence": {"adherence_summary", "recent_adherence"},
     "refills": {"refills"},
     "labs": {"labs"},
@@ -72,13 +73,13 @@ ROLE_POLICY = {
     "physician": Policy(SCOPE_CARE_TEAM, "clinical_full", frozenset({"*"})),
     "nurse": Policy(SCOPE_CARE_TEAM, "clinical_full", frozenset({"*"})),
     "pharmacist": Policy(SCOPE_ALL, "medication", frozenset(
-        {"record_id", "identity", "basic", "archetype", "medications", "adherence", "refills"})),
+        {"record_id", "identity", "basic", "archetype", "medications", "allergies", "adherence", "refills"})),
     "coordinator": Policy(SCOPE_CARE_TEAM, "contact_scheduling", frozenset(
         {"record_id", "identity", "contact", "basic", "visits"})),
     "admin": Policy(SCOPE_ALL, "deidentified", frozenset(
         {"record_id", "basic", "social", "archetype", "predictions"}), deidentified=True),
     "patient": Policy(SCOPE_SELF, "self", frozenset(
-        {"record_id", "identity", "contact", "basic", "medications", "adherence", "visits"})),
+        {"record_id", "identity", "contact", "basic", "medications", "allergies", "adherence", "visits"})),
 }
 
 DENY = Policy(SCOPE_SELF, "none", frozenset())

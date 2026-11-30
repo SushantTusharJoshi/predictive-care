@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api, isForbidden } from '../../lib/api';
+import { AllergiesCard } from '../clinical/Allergies';
 import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
 import PatientPrescriptions from './PatientPrescriptions';
 import { Alert, Badge, Button, ButtonLink, Card, EmptyState, Icon, Skeleton, Stack, type Tone } from '../ui';
@@ -151,6 +152,14 @@ export default function PatientHome() {
             {record.age != null && <div><dt>Age</dt><dd className="ui-tabular">{record.age}</dd></div>}
           </dl>
         </Card>
+
+        {'allergies' in record && (
+          <AllergiesCard allergies={record.allergies} patientId={record.patient_id} audience="patient"
+            // /patients/me answers patient logins only, and every patient may add their own (record_allergies);
+            // marking an entry entered in error is for the care team
+            canRecord canCorrect={false}
+            onChanged={() => api('/patients/me').then(setRecord).catch(() => {})} />
+        )}
 
         <Card title="Today's doses"
           description={meds.length > 0 ? 'Tell us when you take a dose. Your care team sees your answers.' : undefined}
