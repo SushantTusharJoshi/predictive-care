@@ -6,8 +6,13 @@ med_knowledge.LABEL_CLASS_TERMS), and the other way round. Whole words, any case
 only: no severity grading, and a pair with no mention is never reported as safe.
 
 The excerpt is one sentence of the label. When several match, prose comes before rows of a flattened data table,
-then sentences that state an interaction ("concomitant", "may", "risk", ...), trial narrative ("randomized",
-"placebo", ...) last. When only a table row matches, the excerpt says so and points to the label.
+then the strongest label wording (below), then sentences that state an interaction ("concomitant", "may", "risk",
+...), trial narrative ("randomized", "placebo", ...) last. When only a table row matches, the excerpt says so and
+points to the label.
+
+Label wording: each found pair gets the strongest of a fixed list of phrases in the quoted sentences of both
+labels (Contraindicated, Avoid, Severe, Monitor, Adjust dose; Mentioned when none, or when the mention is only in a
+table). It reports the label's own words with their place in the excerpt, not a clinical grade.
 
 Only generic drug names leave the server, never a patient identifier. One label per drug: the newest by
 effective_time that has a drug_interactions section, first by exact openfda.generic_name, then (for salts such as
@@ -141,6 +146,42 @@ _BREAKS = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\u2022])|\s*\u2022\s*|\s+(?=\d+(?:\.
 TABLE_FALLBACK = "Mentioned in a data table in the label; open the label to read it"
 
 
+# label wording levels, strongest first, with the phrases that set them: whole words, any case
+WORDING_LEVELS = (
+    ("Contraindicated", ("contraindicated",)),
+    ("Avoid", ("avoid", "do not (?:co-?)?administer", "should not be used")),
+    ("Severe", ("severe", "serious", "life-threatening", "fatal")),
+    ("Monitor", ("monitor", "monitoring", "closely observe")),
+    ("Adjust dose", ("dose adjustment", "reduce the dose", "adjust the dose", "dosage adjustment")),
+)
+MENTIONED = "Mentioned"
+_WORDING = [(level, re.compile(r"\b(?:" + "|".join(t.replace(" ", r"\s+") for t in triggers) + r")\b", re.I))
+            for level, triggers in WORDING_LEVELS]
+
+
+def wording(text: str) -> tuple[int, str, re.Match | None]:
+    """(rank, level, match) of the strongest level in text, the earliest match of that level; rank 0 is strongest
+    and Mentioned (no match) is last."""
+    for rank, (level, rx) in enumerate(_WORDING):
+        if m := rx.search(text):
+            return rank, level, m
+    return len(_WORDING), MENTIONED, None
+
+
+def label_wording(checks: list[dict]) -> dict | None:
+    """The strongest wording in the found checks' excerpts, the first label on a tie; None when neither found the
+    other. span is the trigger's [start, end) in from_label's excerpt; a table-only mention is Mentioned."""
+    best = None
+    for c in checks:
+        if c["status"] != "found":
+            continue
+        rank, level, m = wording(c["excerpt"]) if c["excerpt_kind"] == "prose" else (len(_WORDING), MENTIONED, None)
+        if best is None or rank < best[0]:
+            best = (rank, {"level": level, "trigger": m.group(0) if m else None, "from_label": c["label_of"],
+                           "span": [m.start(), m.end()] if m else None})
+    return best[1] if best else None
+
+
 def _terms(generic: str) -> list[tuple[str, str]]:
     """(kind, term) to look for when checking another label for this drug: its name, its class, the class's
     label names (med_knowledge.LABEL_CLASS_TERMS)."""
@@ -192,7 +233,8 @@ def _as_written(words: str) -> str:
 
 def check_label(label_of: str, label: dict | None, other: str) -> dict:
     """Does label_of's label mention other (by name or class)? Of the matching sentences, prose before table rows,
-    then the ones that state an interaction, trial narrative last; a name before a class on a tie."""
+    then the strongest label wording, then the ones that state an interaction, trial narrative last; a name before a
+    class on a tie."""
     if label is None:
         return {"label_of": label_of, "status": "no_label"}
     found, impact = [], ""
@@ -206,13 +248,15 @@ def check_label(label_of: str, label: dict | None, other: str) -> dict:
         for kind, term in _terms(other):
             if m := _pattern(term).search(sentence):
                 score = 2 * len(_INTERACTION.findall(sentence)) - 3 * len(_TRIAL.findall(sentence))
-                found.append(((_is_table(sentence), -score, kind != "name", n), kind, m, sentence))
+                excerpt = _cut(sentence, m.start(), m.end())
+                table = _is_table(sentence)
+                found.append(((table, wording(excerpt)[0], -score, kind != "name", n), kind, m, excerpt))
                 break
     if not found:
         return {"label_of": label_of, "status": "not_found", **_label_meta(label)}
-    (table, *_), kind, m, sentence = min(found, key=lambda f: f[0])
+    (table, *_), kind, m, excerpt = min(found, key=lambda f: f[0])
     return {"label_of": label_of, "status": "found", "match": kind, "term": _as_written(m.group(0)),
-            "excerpt": TABLE_FALLBACK if table else _cut(sentence, m.start(), m.end()),
+            "excerpt": TABLE_FALLBACK if table else excerpt,
             "excerpt_kind": "table" if table else "prose", **_label_meta(label)}
 
 
@@ -236,7 +280,7 @@ async def interaction_check(medication_names: list[str], source: CachedLabels | 
     for a, b in combinations(generics, 2):
         checks = [check_label(a, by_drug[a], b), check_label(b, by_drug[b], a)]
         pairs.append({"drug_a": a, "drug_b": b, "found": any(c["status"] == "found" for c in checks),
-                      "checks": checks})
+                      "label_wording": label_wording(checks), "checks": checks})
     return {"status": "checked", "medicines": generics,
             "labels": [{"drug": g, "found": by_drug[g] is not None, **(_label_meta(by_drug[g]) if by_drug[g] else {})}
                        for g in generics],

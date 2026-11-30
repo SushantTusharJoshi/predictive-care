@@ -598,6 +598,15 @@ h3.ui-card__title { font-size: var(--font-size-md); }
 .ui-table tbody tr:last-child th { border-bottom: 0; }
 .ui-table tbody tr:nth-child(even) th { background: var(--color-surface-sunken); }
 .ui-table tbody tr.ui-arrive th { animation: ui-arrive var(--duration-highlight) var(--ease-standard) 1; }
+/* a help line under a column header (InteractionCheck "Label wording"); the header itself stays on one line */
+.ui-th-help { display: block; font-weight: var(--font-weight-regular); white-space: normal; }
+/* label wording level in the interaction check: word plus icon plus colour, red only for the two strongest */
+.ui-wording { font-weight: var(--font-weight-semibold); }
+.ui-wording--danger { color: var(--color-danger); }
+.ui-wording--warning { color: var(--color-warning); }
+.ui-wording--neutral { color: var(--color-text); }
+/* the label words that set the level, marked in the excerpt */
+.ui-mark { background: var(--color-accent-subtle); color: var(--color-text); font-weight: var(--font-weight-semibold); padding: 0 2px; border-radius: 2px; }
 /* a row that needs the reader's attention (an oversight flag): a bar on its first cell, the text stays neutral */
 .ui-table tbody tr[data-flagged='true'] > :first-child { box-shadow: inset 4px 0 0 var(--color-warning); }
 

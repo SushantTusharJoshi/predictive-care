@@ -282,3 +282,91 @@ def test_whole_words_plural_tolerant_and_no_adjective_diuretic():
 def test_label_class_terms_belong_to_catalogue_classes():
     from app.services.med_knowledge import INDICATIONS, LABEL_CLASS_TERMS
     assert set(LABEL_CLASS_TERMS) <= {c for c, _, _ in INDICATIONS.values()}
+
+
+# ---------- label wording: the strongest of a fixed list of phrases in the quoted sentences, not a clinical grade ----------
+
+def real_pair(a, b):
+    return run([a, b], FakeSource({a: REAL[a], b: REAL[b]}))["pairs"][0]
+
+
+def assert_trigger_in_excerpt(p):
+    w = p["label_wording"]
+    excerpt = next(c["excerpt"] for c in p["checks"] if c["label_of"] == w["from_label"])
+    assert excerpt[w["span"][0]:w["span"][1]] == w["trigger"]
+
+
+@pytest.mark.parametrize("label_of, other, level, trigger, set_id", [
+    # each sentence as served by openFDA on 2026-11-30, in the fixture
+    ("sertraline", "pimozide", "Contraindicated", "contraindicated", "a7854be8-c5c0-47e3-9b7f-a5134393045c"),
+    ("lisinopril", "aliskiren", "Avoid", "Do not co-administer", "a33d860a-1e17-45b7-aede-51ab3223bebd"),
+    ("furosemide", "ethacrynic acid", "Avoid", "should not be used", "3ba730ab-90d4-478a-80b3-1ea3edb03e4d"),
+    ("furosemide", "lisinopril", "Severe", "severe", "3ba730ab-90d4-478a-80b3-1ea3edb03e4d"),
+    ("lisinopril", "lithium", "Monitor", "Monitor", "a33d860a-1e17-45b7-aede-51ab3223bebd"),
+    ("gabapentin", "morphine", "Adjust dose", "dose adjustment", "3f1535d9-6c3b-4355-a2ef-eb6ee33054a5"),
+    ("lisinopril", "losartan", "Mentioned", None, "a33d860a-1e17-45b7-aede-51ab3223bebd"),
+])
+def test_real_label_wording_each_level(label_of, other, level, trigger, set_id):
+    c = real_check(label_of, other)
+    assert c["set_id"] == set_id
+    w = f.label_wording([c])
+    assert (w["level"], w["trigger"], w["from_label"]) == (level, trigger, label_of)
+    if trigger:
+        assert c["excerpt"][w["span"][0]:w["span"][1]] == trigger
+    else:
+        assert w["span"] is None
+
+
+def test_real_three_pairs_label_wording():
+    p = real_pair("furosemide", "lisinopril")
+    assert p["label_wording"] == {"level": "Severe", "trigger": "severe", "from_label": "furosemide", "span": [114, 120]}
+    assert "may lead to severe hypotension" in p["checks"][0]["excerpt"]
+    assert_trigger_in_excerpt(p)
+    for a, b in (("lisinopril", "losartan"), ("furosemide", "metformin")):
+        w = real_pair(a, b)["label_wording"]
+        assert (w["level"], w["trigger"], w["span"]) == ("Mentioned", None, None)
+    assert real_pair("furosemide", "metformin")["label_wording"]["from_label"] == "metformin"
+
+
+def test_strongest_wording_wins_within_a_sentence_and_across_labels():
+    # one real sentence with both "monitoring" and "adjust the dose": Monitor is the stronger
+    c = real_check("amlodipine", "cyclosporine")
+    assert "adjust the dose" in c["excerpt"]
+    assert (f.label_wording([c])["level"], f.label_wording([c])["trigger"]) == ("Monitor", "monitoring")
+    # furosemide's label says severe, lisinopril's says nothing on the list: the pair takes Severe from furosemide
+    p = real_pair("furosemide", "lisinopril")
+    assert p["label_wording"]["from_label"] == "furosemide"
+    # a weaker level in the first label does not hide a stronger one in the second
+    checks = [f.check_label("a", label("a-1", "Monitor b levels."), "b"),
+              f.check_label("b", label("b-1", "Use with a is contraindicated."), "a")]
+    w = f.label_wording(checks)
+    assert (w["level"], w["trigger"], w["from_label"], w["span"]) == ("Contraindicated", "contraindicated", "b", [14, 29])
+
+
+def test_excerpt_prefers_the_sentence_with_the_strongest_wording():
+    # sertraline names pimozide in an impact sentence first and says contraindicated later: quote the latter
+    c = real_check("sertraline", "pimozide")
+    assert c["excerpt"].startswith("Intervention: Concomitant use of pimozide and sertraline hydrochloride is contraindicated")
+
+
+def test_wording_whole_words_any_case_and_tie_goes_to_the_first_trigger():
+    assert f.wording("Monitored closely.")[1] == "Mentioned"           # whole words: monitored is not monitor
+    assert f.wording("Not CONTRAINDICATED.")[1] == "Contraindicated"
+    assert f.wording("do not  coadminister")[1] == "Avoid"
+    assert f.wording("a fatal or serious event")[2].group(0) == "fatal"  # earliest of the level
+
+
+def test_not_found_pair_has_no_wording():
+    r = run(["lisinopril", "metformin"], FakeSource({"lisinopril": REAL["lisinopril"], "metformin": REAL["metformin"]}))
+    assert pair(r, "lisinopril", "metformin")["found"] is False
+    assert pair(r, "lisinopril", "metformin")["label_wording"] is None
+    r = run(["a", "b"], FakeSource({}))
+    assert r["pairs"][0]["label_wording"] is None
+
+
+def test_table_only_mention_is_mentioned_even_with_wording_in_the_row():
+    c = f.check_label("a", label("a-1", "AUC 1.2 mg 850 mg b 0.9 1.1 severe"), "b")
+    assert c["excerpt_kind"] == "table"
+    assert f.label_wording([c]) == {"level": "Mentioned", "trigger": None, "from_label": "a", "span": None}
+    for drug in ("propranolol", "glyburide"):           # real: in metformin's label only inside the table
+        assert f.label_wording([real_check("metformin", drug)])["level"] == "Mentioned"
