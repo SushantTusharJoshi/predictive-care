@@ -114,6 +114,15 @@ ADMIN_NEVER = [
     ("POST", "/prescriptions/patient-uploads/{upload}/reject", {"reason": "not legible"}),
 ]
 
+# Recorded events that update claim reliability: who may write them (201) and who gets 403. Synthetic bodies.
+_YESTERDAY = (date.today() - timedelta(days=1)).isoformat()
+WRITES = [
+    ("/patients/{ref}/refills", {"medication_name": "metformin", "refill_date": _YESTERDAY, "supply_days": 30},
+     {"patient": 403, "nurse": 403, "physician": 403, "pharmacist": 201, "coordinator": 403, "admin": 403}),
+    ("/patients/{ref}/encounters", {"encounter_date": _YESTERDAY, "encounter_type": "er", "reason": "Chest pain"},
+     {"patient": 403, "nurse": 201, "physician": 201, "pharmacist": 403, "coordinator": 403, "admin": 403}),
+]
+
 
 def _parse(spec: str) -> list[tuple[str, str, dict]]:
     rows = []
@@ -226,6 +235,15 @@ def check_column(http: TestClient, role: str) -> list[tuple]:
                 by_uuid = http.request(method, path.replace("{ref}", P1), headers=headers)
                 if by_uuid.status_code != 403:
                     wrong.append((role, method, path, "admin by uuid", by_uuid.status_code))
+
+    for path, body, expected in WRITES:
+        for pid in (P1, P2):
+            want = expected[role] if pid == P1 or expected[role] != 201 or SCOPE[role] == "all" else 403
+            resp = http.post(path.replace("{ref}", ref(role, pid)), headers=headers, json=body)
+            if resp.status_code != want:
+                wrong.append((role, "POST", path, pid, "write", resp.status_code, resp.text[:200]))
+            elif want == 201 and set(resp.json()) - {"refill_id", "encounter_id", "status"}:
+                wrong.append((role, "POST", path, "write response carries more than ids", sorted(resp.json())))
 
     if role == "admin":
         for method, path, body in ADMIN_NEVER:
@@ -400,6 +418,10 @@ def fake_db(monkeypatch, models, services):
     monkeypatch.setattr(m, "compute_all_trust_scores", AsyncMock(side_effect=meds))
     monkeypatch.setattr(m, "get_longitudinal_analysis", AsyncMock(return_value={"months": []}))
     monkeypatch.setattr(m, "_fill_similar_adherence", AsyncMock())
+    from app.data import clinical_events_store as events_store
+    monkeypatch.setattr(events_store, "record_refill", AsyncMock(return_value={"refill_id": "r", "status": "recorded"}))
+    monkeypatch.setattr(events_store, "record_encounter", AsyncMock(
+        return_value={"encounter_id": "e", "status": "recorded"}))
     # the clinician-only claim reliability (physician and nurse), with an ER reason that names a complaint
     monkeypatch.setattr(m, "get_claim_reliability", AsyncMock(side_effect=lambda pid: {
         "label": "mixed", "reliability": 0.4, "effective_adherence_pct": 61.0,

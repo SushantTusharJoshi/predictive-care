@@ -21,6 +21,8 @@ def test_permission_grants():
     assert {r for r, p in ROLE_PERMISSIONS.items() if "create_recommendations" in p} == {
         "physician", "coordinator"}
     assert {r for r, p in ROLE_PERMISSIONS.items() if "override_predictions" in p} == {"physician"}
+    assert {r for r, p in ROLE_PERMISSIONS.items() if "record_refills" in p} == {"pharmacist"}
+    assert {r for r, p in ROLE_PERMISSIONS.items() if "record_encounters" in p} == {"physician", "nurse"}
 
 
 RESPOND = ("/patients/p1/respond", {"medication_name": "Metformin", "response": "YES"})
