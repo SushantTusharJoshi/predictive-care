@@ -342,6 +342,26 @@ placed the digit on, does not lead by 0.3 there. `c077_rx_028` on validation is 
 (2 of 8 on the expired set, 1 of 3 on test) with no measured cost; the cases left need a reader that sees the 5
 where the date is placed, which the full retrain did and could not keep the other rows unchanged.
 
+Retrained after PR #97: the year model only, on year-digit crops that reproduce the failure shapes in the table
+above (`train_reader.py --old-dates 900 --year-aug 16`). Every training image (the same 5910 forms) adds 16
+degraded windows on its date row's last year digit, labelled with the digit written: the digit before it pressed 2
+to 4 pixels into it, the window 1 or 2 columns off the centre, blur, low contrast with noise, and thinner strokes
+(`year_digit_windows`). They come from their own random stream, so all other windows are the same as before. The
+committed `reader_model.npz`, the rules and the 0.3 margin are unchanged (0.2 and 0.5 tried on validation: same on
+the first two sets; on the expired set 0.2 fixes one more form, 0.5 is the same as 0.3). Shipped year model
+against the retrained one, rules labels:
+
+| Set | Accuracy | Flagged called `valid` | Year misreads | Overrides right / wrong | Labels changed on forms whose year was already right |
+|---|---:|---:|---:|---:|---:|
+| Validation (450) | 448 -> 448 | 1 -> 1 | 2 -> 2 | 0 / 0 | 0 |
+| Second validation set (1200) | 1191 -> 1191 | 0 -> 0 | 0 -> 0 | 0 / 0 | 0 |
+| Expired set (450) | 444 -> 449 | 6 -> 1 | 6 -> 1 | 7 / 0 (was 2 / 0) | 0 |
+| Test (450, scored once at the end) | 445 -> 447 (99.3%) | 2 -> 0 | 4 -> 2 | 3 / 0 (was 1 / 0) | 0 |
+
+All three expired test forms are now read with a 2025 year and labelled `expired` (`c087_rx_005`, `c088_rx_002`,
+`c099_rx_024`). The two test year misreads left are not 5 as 6 (`c088_rx_006` 6 as 0, `c099_rx_005` 2 as 0).
+`c077_rx_028` on validation is still read as 2026, and on the expired set `estress096_rx_029` still is.
+
 ## Training (`train_reader.py`)
 
 - Images: the 2100-image train split of B1's 3000-image set plus 2910 more from generator chunks seeded past the
