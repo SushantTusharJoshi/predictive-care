@@ -90,6 +90,27 @@ then without `--dry-run`). Compare the printed table with the staging one below.
 claim_reliability_state`: nothing else depends on it, and the API replays a patient in memory when no saved state
 exists.
 
+### Staging run, version 2 (2026-11-29)
+
+Ran on staging 2026-11-29 inside the staging API service (the branch's modules sent over `railway ssh`, nothing deployed), `--attribution`: 10,000 patients read; only `claim_reliability_state` rewritten (10,000 rows, version 2); no source row changed or deleted.
+
+| history | Consistent | Mixed | Not consistent | Not enough data | total |
+|---|---:|---:|---:|---:|---:|
+| 1y | 213 | 343 | 5 | 1439 | 2000 |
+| 2y | 725 | 1085 | 25 | 3165 | 5000 |
+| 5y | 540 | 659 | 21 | 1780 | 3000 |
+| all | 1478 | 2087 | 51 | 6384 | 10000 |
+
+What moved it, against the first version (1784 / 258 / 0 / 7958):
+
+| Step | Consistent | Mixed | Not consistent | Not enough data |
+|---|---:|---:|---:|---:|
+| (a) name normalization | 0 | 0 | 0 | 0 (0 naming-only mismatches: the synthetic names are already one generic per ingredient) |
+| ER visits only for the patient's own conditions | -2 | -35 | 0 | +37 |
+| (b) partial checks from same-condition refills | -304 | +1864 | +51 | -1611 |
+
+Reading it: (b) gives 1,611 patients who could not be checked at all something to go on, and most of them land Mixed, because in the synthetic data the answers and the refills are drawn independently, so same-condition refills agree with the answers about as often as they do not. 304 patients who were Consistent on their own medicines' refills move to Mixed because a same-condition medicine lapsed while they reported "Taken". 6,384 remain Not enough data, mostly because their refilled medicines treat other conditions than the ones they answer about (general pharmacy activity is not counted as proof).
+
 ### Staging run, first version (2026-11-29)
 
 Ran on staging 2026-11-29 inside the staging API service (the branch's two modules sent over `railway ssh`, nothing deployed): 10,000 patients, 11,225,023 dose answers, 315,749 refills, 12,014 ER encounters read; only `claim_reliability_state` written (10,000 rows); no source row changed. History depth = years between a patient's first and last stored event.
