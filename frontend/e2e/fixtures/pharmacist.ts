@@ -1,5 +1,5 @@
 import type { Fixture } from './types';
-import { PATIENTS, mrn, patientList, pid } from './shared';
+import { ADHERENCE_SUMMARY, MEDICATIONS, PATIENTS, mrn, patientList, pid } from './shared';
 
 // Pharmacist (medication view, all patients): identity, basic and archetype fields, no clinical data.
 const rows = PATIENTS.map(p => ({
@@ -16,16 +16,39 @@ const INVENTORY = {
   ],
 };
 
+// Prescription photos patients sent, waiting for a decision: one read cleanly, one the reader flagged
+const UPLOADS = {
+  uploads: [PATIENTS[0], PATIENTS[1]].map((p, i) => ({
+    id: 40 + i, patient_id: pid(p.n), mrn: mrn(p.n), patient_name: `${p.first_name} ${p.last_name}`,
+    fields: i === 0
+      ? { drug_name: 'atorvastatin', strength: '20 mg', dose: '1 tablet', frequency: 'once_daily' }
+      : { drug_name: 'metformin', strength: '1000 mg', dose: '3 tablets', frequency: 'twice_daily' },
+    label: i === 0 ? 'valid' : 'unsafe_dose', needs_review: i !== 0, flagged: i !== 0,
+    created_at: `2026-11-2${8 + i}T09:00:00`,
+  })),
+};
+
 export const pharmacist: Fixture = {
   role: 'pharmacist',
   me: {
     username: 'ph.chen', role: 'pharmacist', name: 'Wei Chen', demo: false,
     permissions: ['view_patients', 'search_patients', 'view_medications', 'view_adherence', 'view_reminders',
-      'view_refills', 'view_inventory', 'flag_refills', 'classify_prescriptions'],
+      'view_refills', 'view_inventory', 'flag_refills', 'classify_prescriptions', 'review_patient_prescriptions',
+      'record_refills'],
     visibility: { scope: 'all', view: 'medication', field_groups: ['adherence', 'archetype', 'basic', 'identity', 'medications', 'record_id', 'refills'], deidentified: false },
   },
   routes: [
     { method: 'GET', path: '/pharmacy/inventory', body: INVENTORY },
+    { method: 'GET', path: '/prescriptions/patient-uploads', body: UPLOADS },
     { method: 'GET', path: '/patients', body: patientList(rows) },
+    // one patient in the medication view (backend/app/services/visibility.py): no clinical fields
+    { method: 'GET', path: '/patients/:id', body: {
+      ...rows[0], medications: MEDICATIONS, adherence_summary: ADHERENCE_SUMMARY, recent_adherence: [],
+      refills: [
+        { medication_name: 'metformin', refill_date: '2026-10-20', supply_days: 30, expected_gap_days: 30, actual_gap_days: 34 },
+        { medication_name: 'lisinopril', refill_date: '2026-11-10', supply_days: 30, expected_gap_days: 30, actual_gap_days: 30 },
+      ],
+      visibility: 'medication',
+    } },
   ],
 };

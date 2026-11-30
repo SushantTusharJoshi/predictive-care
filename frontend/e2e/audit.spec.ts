@@ -45,6 +45,10 @@ async function load(browser: Browser, baseURL: string, pg: AuditPage, viewport: 
   await page.goto(pg.path, { waitUntil: 'networkidle' });
   // let debounced fetches, chart animations and late layout shifts finish
   await page.waitForTimeout(1500);
+  for (const step of pg.steps || []) {
+    await page.getByRole(step.role, { name: step.name, exact: true }).click();
+    await page.waitForTimeout(500);   // the tab's content or the dialog has rendered and settled
+  }
   return { context, page, unmocked, pageErrors, served, urls };
 }
 

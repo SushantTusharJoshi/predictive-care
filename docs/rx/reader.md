@@ -15,7 +15,8 @@ only, and the dose table is illustrative, not clinical ([rules.md](rules.md)).
    peaks suppressed by the expected glyph widths, give the row text; a space is inserted where the network gives
    a space at least `SPACE_P` between two characters.
 3. The date row is re-read as a real calendar date no later than today (`reread_date`, section "Date re-read
-   and dose check" below); when the peak read of step 2 is already a real date and the re-read beats it only
+   and dose check" below), and the year's last digit gets a second opinion from `reader_year.npz` (section
+   "Year misreads"); when the peak read of step 2 is already a real date and the re-read beats it only
    weakly (`DATE_KEEP_MARGIN`), the peak read is kept. Only when that re-read cannot place a date on the row does the older snap to the
    form's three strftime layouts (`clean_date`) stand: spaces inside the date are ignored, a letter is read as
    the digit it resembles or as a separator, a month name goes to the single closest abbreviation, and a string
@@ -263,6 +264,83 @@ or more). This version adds a review outcome next to the label and keeps every l
   called `valid` on the second set (a neighbouring 6 bleeds into a 5, as with the mean). The test split was not
   scored with either variant. The weights, the keep margin and the threshold are unchanged, so test accuracy
   (98.7%) and the CI floors are unchanged.
+
+## Year misreads (diagnosis after PR #91)
+
+Every year misread on the validation sets, plus a third validation set made for this: 450 expired forms from chunk
+seeds + 400000 (never used for training or test; the second set has no year misreads, so it cannot show the
+problem). Columns: the wrong digit, the network's probability of the true digit at the column the date re-read
+placed it on, its best probability within 3 columns, the gap to the previous digit's column against the mean
+digit advance (9.7 strip pixels), and how much better the misread string scores than the true string when each
+is placed freely on the row (positive: the decoding prefers the misread). The test rows are listed for the
+diagnosis only; no choice was made on them.
+
+| Set | Form | True date | Read | Digit | P(true) at column | Best P(true) within 3 (offset) | Gap to previous digit | Lead of misread |
+|---|---|---|---|---|---:|---:|---:|---:|
+| validation | `c077_rx_028` | 2025-01-12 | 2026-01-12 | 5 as 6 | 0.056 | 0.056 (0) | 10 | 2.79 |
+| validation | `c081_rx_022` | 2026-09-30 | 2006-09-30 | 2 as 0 | 0.000 | 0.164 (+1) | 7 | -2.87 |
+| expired set | `estress017_rx_016` | 2025-08-31 | 2026-08-31 | 5 as 6 | 0.001 | 0.763 (+1) | 10 | 0.27 |
+| expired set | `estress019_rx_020` | 2025-09-06 | 2026-09-06 | 5 as 6 | 0.212 | 0.763 (+1) | 9 | 1.31 |
+| expired set | `estress023_rx_022` | 2025-07-15 | 2026-07-15 | 5 as 6 | 0.009 | 0.202 (+2) | 8 | 1.75 |
+| expired set | `estress036_rx_025` | 2025-07-31 | 2026-07-31 | 5 as 6 | 0.020 | 0.719 (+1) | 10 | 2.94 |
+| expired set | `estress050_rx_015` | 2025-04-13 | 2026-04-13 | 5 as 6 | 0.068 | 0.394 (+2) | 9 | 1.93 |
+| expired set | `estress088_rx_002` | 2025-04-04 | 2026-04-04 | 5 as 6 | 0.614 | 0.692 (+1) | 9 | -0.27 |
+| expired set | `estress096_rx_029` | 2025-03-11 | 2026-03-11 | 5 as 6 | 0.082 | 0.960 (+1) | 8 | 2.42 |
+| expired set | `estress131_rx_028` | 2025-05-06 | 2026-05-06 | 5 as 6 | 0.286 | 0.597 (-1) | 7 | 0.61 |
+| test | `c087_rx_005` | 2025-05-15 | 2026-05-15 | 5 as 6 | 0.012 | 0.487 (-1) | 10 | 0.56 |
+| test | `c088_rx_002` | 2025-02-20 | 2026-02-20 | 5 as 6 | 0.060 | 0.825 (-1) | 7 | 2.06 |
+| test | `c088_rx_006` | 2026-10-04 | 2020-10-04 | 6 as 0 | 0.003 | 0.008 (+1) | 10 | 4.23 |
+| test | `c099_rx_005` | 2026-10-31 | 2006-10-31 | 2 as 0 | 0.000 | 0.005 (-1) | 8 | 1.81 |
+| test | `c099_rx_024` | 2025-08-29 | 2026-08-29 | 5 as 6 | 0.004 | 0.883 (+2) | 10 | 3.74 |
+
+Read: every expired form called `valid` is the last year digit, a 5 read as 6. At the column where the date is
+placed the network gives the 5 little probability (under 0.1 on 9 of the 12), and the misread string wins the free
+placement too (lead above 0 on 11 of 12), so this is the network, not the placement: it says 6 where a 5 is
+written. A 5 usually does show one or two columns away (best 0.49 to 0.96 on 9 of 12), the trace of a glyph whose
+left part the network takes for a 6. The expired set reads 8 of 450 forms (1.8%) with a 2026 year. In training,
+nine forms in ten carry a date from the last 60 days, so "2026" is far more common than "2025"; the fix tried is
+in the training data (next section).
+
+Tried and not shipped: retraining with 900 extra expired forms (`train_reader.py --old-dates 900`, chunks seeded
+at seed + 600000, 5910 images in all; same seed, size and epochs as the committed weights). Rules labels on the
+validation sets, committed weights against the retrained ones:
+
+| Set | Accuracy | Flagged called `valid` | Year misreads | Date read exactly |
+|---|---:|---:|---:|---:|
+| Validation (450) | 448 -> 447 | 1 -> 0 | 2 -> 0 | 443 -> 444 |
+| Second validation set (1200) | 1191 -> 1191 | 0 -> 0 | 0 -> 1 | 1181 -> 1183 |
+| Expired set (450) | 442 -> 445 | 8 -> 4 | 8 -> 5 | 432 -> 438 |
+
+It fixes `c077_rx_028` and halves the expired forms called `valid` on the expired set, but the acceptance rule
+(on both validation sets: flagged called `valid` does not rise, year misreads fall, accuracy does not drop) fails
+twice: validation accuracy drops by one (three valid forms become `needs_clarification` from other fields while
+the two year errors are fixed), and the second set gains a year misread (a 2026 read as 2025, so a
+`needs_clarification` form becomes `expired`) along with label churn in both directions on 16 forms. Retraining
+moves every row, not only the year, as the augmentation for PR #65 did. The committed weights stay; the test split
+was not scored with the retrained reader.
+
+Shipped: the retrained network as a second opinion on the year's last digit only (`reader_year.npz`,
+`year_second_opinion` in reader.py). The committed `reader_model.npz` still reads every row; after the date re-read
+has placed the date, the year model is run on the date row and asked only about the column of the year's last
+digit. If its probability for another digit (one that keeps a real date no later than today) leads the digit as
+read by at least 0.3 (`YEAR_MARGIN`), that digit replaces it; the date row's confidence becomes the lower of the two
+and the date counts as re-read, so the result goes to a pharmacist's review. No other digit, field or row can
+change. The margin was chosen on the validation sets (0.3, 0.5, 0.7 and 0.9 tried; looking one or two columns
+either side changed nothing):
+
+| Set | Accuracy | Flagged called `valid` | Year misreads | Overrides right / wrong | Labels changed on forms whose year was already right |
+|---|---:|---:|---:|---:|---:|
+| Validation (450) | 448 -> 448 | 1 -> 1 | 2 -> 2 | 0 / 0 | 0 |
+| Second validation set (1200) | 1191 -> 1191 | 0 -> 0 | 0 -> 0 | 0 / 0 | 0 |
+| Expired set (450) | 442 -> 444 | 8 -> 6 | 8 -> 6 | 2 / 0 | 0 |
+| Test (450, scored once at the end) | 444 -> 445 (98.9%) | 3 -> 2 | 5 -> 4 | 1 / 0 | 0 |
+
+(Rules labels, before the abstain path.) At 0.5 and above it makes one override on the expired set, also right.
+Of the three expired test forms called `valid`, `c099_rx_024` (08/29/2025) is now read right and labelled
+`expired`; `c087_rx_005` and `c088_rx_002` are still read as 2026: the year model, asked at the column the re-read
+placed the digit on, does not lead by 0.3 there. `c077_rx_028` on validation is the same case. It is a small gain
+(2 of 8 on the expired set, 1 of 3 on test) with no measured cost; the cases left need a reader that sees the 5
+where the date is placed, which the full retrain did and could not keep the other rows unchanged.
 
 ## Training (`train_reader.py`)
 

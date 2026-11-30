@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, isForbidden } from '../../lib/api';
 import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
+import PatientPrescriptions from './PatientPrescriptions';
 import { Alert, Badge, Button, ButtonLink, Card, EmptyState, Icon, Skeleton, Stack, type Tone } from '../ui';
 
 // A patient's own record. Reads only GET /patients/me: the server maps the login to one patient, so no other
@@ -122,6 +123,8 @@ export default function PatientHome() {
         method: 'POST', body: JSON.stringify({ medication_name: medication, response }),
       });
       setAnswers(a => ({ ...a, [medication]: `Recorded: ${label}` }));
+      // goal 2: the taken and missed counts below update right after the answer (no loading flash)
+      api('/patients/me').then(setRecord).catch(() => {});
     } catch (err) {
       setAnswers(a => ({ ...a, [medication]: isForbidden(err) ? FORBIDDEN_TEXT : 'Could not save. Try again.' }));
     }
@@ -168,12 +171,11 @@ export default function PatientHome() {
                       <p className="ui-dose__plan">
                         {[dose(m.dosage), frequency(m.frequency)].filter(Boolean).join(', ')}
                       </p>
-                      {times.length > 0 && (
-                        <p className="ui-dose__schedule">
-                          <Icon name="clock" size={18} />
-                          <span>Reminder at {times.join(' and ')}</span>
-                        </p>
-                      )}
+                      <p className="ui-dose__schedule">
+                        <Icon name="clock" size={18} />
+                        <span>{times.length > 0 ? `Reminder at ${times.join(' and ')}`
+                          : 'No reminder time set yet. Your care team can add one.'}</span>
+                      </p>
                       {answer && (
                         <span role="status" className="ui-dose__status">
                           <Badge tone={answerTone(answer)}>{answer}</Badge>
@@ -195,6 +197,8 @@ export default function PatientHome() {
             </ul>
           )}
         </Card>
+
+        <PatientPrescriptions />
 
         <Card title="Upcoming visits">
           {visits.length === 0 ? (
@@ -236,7 +240,7 @@ export default function PatientHome() {
                     <p className="ui-adherence__figure ui-tabular">{pct}% of doses taken</p>
                     {s.total_events != null && (
                       <p className="ui-adherence__detail ui-tabular">
-                        {`${s.taken_count ?? 0} of ${s.total_events} doses`}
+                        {`${s.taken_count ?? 0} taken, ${Math.max(0, s.total_events - (s.taken_count ?? 0))} not taken`}
                         {s.first_event ? ` since ${longDate(s.first_event, false)}` : ''}
                       </p>
                     )}

@@ -5,6 +5,8 @@ import PatientsPage from '../app/dashboard/patients/page';
 import DashboardPage from '../app/dashboard/page';
 import PatientDetailPage from '../app/patient/[id]/page';
 import CareTeamHome from '../components/portal/CareTeamHome';
+import { ClaimCheck } from '../components/clinical/PatientSections';
+import { RecordVisitDialog } from '../components/clinical/RecordDialogs';
 import { resetMe } from '../lib/session';
 import { expectNoAxeViolations } from './helpers/axe';
 import { calls, meFor, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
@@ -217,5 +219,75 @@ describe('patients list, signed out', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('dose answers checked against refills', () => {
+  const MIXED = {
+    label: 'mixed', reliability: 0.462, interval: [0.211, 0.727], checks: 7, checks_confirmed: 4,
+    checks_contradicted: 3, claimed_adherence_pct: 91.2, refill_adherence_pct: 74.5, effective_adherence_pct: 78,
+    missing: [], er_reason: 'ER visit on 2026-10-03 (chest pain) after lisinopril was reported taken.',
+  };
+
+  it('shows effective, reported and refill adherence, the label in words and the ER reason', async () => {
+    const { container } = render(<ClaimCheck check={MIXED} />);
+    expect(screen.getByText('78.0%')).toBeTruthy();
+    expect(screen.getByText('91.2%')).toBeTruthy();
+    expect(screen.getByText('74.5%')).toBeTruthy();
+    expect(screen.getByText('Mixed')).toBeTruthy();
+    expect(screen.getByText(/likely between 21% and 73%/)).toBeTruthy();
+    expect(screen.getByTestId('claim-er-reason').textContent).toContain('ER visit on 2026-10-03 (chest pain)');
+    await expectNoAxeViolations(container);
+  });
+
+  it('says Not enough data and what is missing for a sparse patient', () => {
+    render(<ClaimCheck check={{ ...MIXED, label: 'not_enough_data', er_reason: null, refill_adherence_pct: null,
+      effective_adherence_pct: null, checks: 0, checks_confirmed: 0, checks_contradicted: 0,
+      missing: ['No pharmacy refills on record yet, so dose answers cannot be checked against supply.'] }} />);
+    expect(screen.getByText('Not enough data')).toBeTruthy();
+    expect(screen.getByText(/No pharmacy refills on record yet/)).toBeTruthy();
+    expect(screen.getByText('No refills to check against yet')).toBeTruthy();
+    expect(screen.queryByTestId('claim-er-reason')).toBeNull();
+  });
+
+  it('shows the empty and the failed states', () => {
+    const { unmount } = render(<ClaimCheck check={null} />);
+    expect(screen.getByText('No dose answers or refills to check yet.')).toBeTruthy();
+    unmount();
+    render(<ClaimCheck check={{ error: 'Claim check unavailable' }} />);
+    expect(screen.getByText('The check of dose answers could not be loaded.')).toBeTruthy();
+  });
+});
+
+describe('record a visit', () => {
+  it('asks for a reason instead of disabling the button, then posts the visit', async () => {
+    signIn('physician');
+    const fetchMock = stubFetch({ '/patients/p-1/encounters': { encounter_id: 'e-1', status: 'recorded' } });
+    let saved = 0;
+    const view = render(<RecordVisitDialog open onClose={() => {}} onSaved={() => { saved += 1; }} patientId="p-1" />);
+    const dialog = screen.getByRole('dialog', { name: 'Record a visit' });
+    const save = within(dialog).getByRole('button', { name: 'Save visit' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(within(dialog).getAllByText('Enter the reason for the visit, for example chest pain').length).toBe(2);
+    expect(within(dialog).getByLabelText(/Reason for the visit/).getAttribute('aria-invalid')).toBe('true');
+    await expectNoAxeViolations(dialog);
+
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the visit/), { target: { value: 'Chest pain' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(saved).toBe(1));
+    const [post] = calls(fetchMock);
+    expect(post.path).toBe('/patients/p-1/encounters');
+    expect(post.body).toMatchObject({ encounter_type: 'er', reason: 'Chest pain' });
+  });
+
+  it('refuses a date in the future', async () => {
+    const view = render(<RecordVisitDialog open onClose={() => {}} onSaved={() => {}} patientId="p-1" />);
+    fireEvent.change(screen.getByLabelText('Year'), { target: { value: String(new Date().getFullYear() + 1) } });
+    fireEvent.change(screen.getByLabelText(/Reason for the visit/), { target: { value: 'Chest pain' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save visit' }));
+    expect((await screen.findAllByText('The visit date cannot be in the future')).length).toBe(2);
+    view.unmount();
   });
 });

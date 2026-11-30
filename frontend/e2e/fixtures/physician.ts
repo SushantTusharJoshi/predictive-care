@@ -34,6 +34,13 @@ const detail = {
   recent_adherence: [],
   labs: [],
   vitals: [],
+  // synthetic: the claim check after an ER visit for chest pain while lisinopril was reported taken
+  claim_reliability: {
+    label: 'mixed', not_enough_data: false, mixed: true, reliability: 0.462, interval: [0.211, 0.727],
+    interval_width: 0.516, checks: 7, checks_confirmed: 4, checks_contradicted: 3, claim_weight: 0.211,
+    claimed_adherence_pct: 91.2, refill_adherence_pct: 74.5, effective_adherence_pct: 78.0, missing: [],
+    er_reason: 'ER visit on 2026-10-03 (chest pain) after lisinopril was reported taken.', as_of: '2026-11-20',
+  },
 };
 
 const QUEUE = {
@@ -71,7 +78,8 @@ export const physician: Fixture = {
     permissions: ['view_patients', 'search_patients', 'view_clinical', 'view_predictions', 'view_alerts',
       'approve_recommendations', 'view_shap', 'view_trust_scores', 'view_longitudinal', 'view_adherence',
       'view_reminders', 'view_scheduling', 'view_hitl', 'view_ml_metrics', 'override_predictions',
-      'create_patients', 'record_responses', 'create_recommendations', 'classify_prescriptions', 'confirm_care_team'],
+      'create_patients', 'record_responses', 'create_recommendations', 'classify_prescriptions', 'confirm_care_team',
+      'record_encounters'],
     visibility: { scope: 'care_team', view: 'clinical_full', field_groups: ['*'], deidentified: false },
   },
   routes: [

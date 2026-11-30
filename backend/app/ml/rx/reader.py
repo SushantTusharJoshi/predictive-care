@@ -26,6 +26,7 @@ from pathlib import Path
 from app.ml.rx.extract import parse_fields
 
 MODEL_PATH = Path(__file__).with_name("reader_model.npz")
+YEAR_MODEL_PATH = Path(__file__).with_name("reader_year.npz")   # second opinion, used only for the year's last digit
 FORM_SIZE = (1200, 900)   # app/data/prescriptions/render.py WIDTH, HEIGHT
 STRIP_H = 32          # strip height after resizing, in pixels
 WIN = 28              # window width, in strip pixels
@@ -43,6 +44,8 @@ CLEAN_SIG = True          # snap the sig row's route and frequency to the form's
 REREAD_DATES = True       # re-read the date row as a real date no later than today (reread_date)
 DATE_KEEP_MARGIN = 1.0    # log-likelihood by which the re-read must beat a real date the peak picker read (None: off)
 CHECK_DOSE = True         # re-read a tablet count that disagrees with the quantity dispensed (check_dose)
+YEAR_SECOND_OPINION = True  # let the year model replace the year's last digit when it clearly disagrees (year_second_opinion)
+YEAR_MARGIN = 0.3         # probability lead the year model needs over the digit as read
 DOSE_QUANTITY_PRIOR = 5.0  # log-odds added to a tablet count that agrees with the quantity, in that re-read
 REREAD_EPS = 1e-4         # probability floor inside the constrained re-read's logs
 CATALOGUE_PRIOR = 5.0     # log-odds added to a catalogue strength against the digits as read, in the re-read
@@ -501,6 +504,11 @@ def _date_digits(layout: str, today) -> tuple[tuple, object]:
 
 def reread_date(peaks, probs, classes: list[str], adv, today,
                 read: str | None = None) -> tuple[str | None, float | None]:
+    """See _reread_date; returns (ISO date, weakest digit probability)."""
+    return _reread_date(peaks, probs, classes, adv, today, read)[:2]
+
+
+def _reread_date(peaks, probs, classes: list[str], adv, today, read: str | None = None):
     """The date row re-read as a real calendar date no later than `today`, and its weakest digit's probability.
 
     The renderer writes the date in one of three layouts (MM/DD/YYYY, "Mon DD, YYYY", YYYY-MM-DD). Each layout is
@@ -514,13 +522,14 @@ def reread_date(peaks, probs, classes: list[str], adv, today,
     there is no prior on how old a date is. When the peak picker's own read (`read`, ISO) is one of those dates and
     the re-read's best beats it by less than DATE_KEEP_MARGIN in summed log probability at the same columns, the
     read is kept: the re-read overrides a real date only when the probabilities clearly disagree with it.
-    Returns (ISO date, weakest digit probability), or (None, None) for an empty row or one too short for any layout.
+    Returns (ISO date, weakest digit probability, layout, strip column of each digit), or Nones for an empty row or
+    one too short for any layout.
     """
     import numpy as np
 
     chars = [(c, ch) for c, ch, _ in peaks if ch != SPACE]
     if not chars:
-        return None, None
+        return None, None, None, None
     idx = {c: i for i, c in enumerate(classes)}
     half = lambda ch: adv[idx[ch]] / 2 if ch in idx else 0.0  # noqa: E731
     lo, hi = int(chars[0][0] - half(chars[0][1])) - 2, int(chars[-1][0] + half(chars[-1][1])) + 2
@@ -530,7 +539,7 @@ def reread_date(peaks, probs, classes: list[str], adv, today,
         if placed is not None and (best is None or placed[0] > best[0]):
             best = (placed[0], layout, placed[1])
     if best is None:
-        return None, None
+        return None, None, None, None
     _, layout, cols = best
     digit_cols = [c for c, slot in zip(cols, dict(_date_templates())[layout], strict=True) if slot[0].isdigit()]
     logp = np.log(np.clip(probs[np.ix_(digit_cols, [idx[d] for d in DIGITS])], REREAD_EPS, 1.0))
@@ -542,7 +551,42 @@ def reread_date(peaks, probs, classes: list[str], adv, today,
         if j is not None and scores[k] - scores[j] < DATE_KEEP_MARGIN:
             k = j
     weakest = float(np.exp(logp[np.arange(len(digit_cols)), digits[k]].min()))
-    return pool[k].isoformat(), weakest
+    return pool[k].isoformat(), weakest, layout, digit_cols
+
+
+@lru_cache(maxsize=1)
+def year_model() -> GlyphNet | None:
+    return GlyphNet.load(YEAR_MODEL_PATH) if YEAR_MODEL_PATH.exists() else None
+
+
+def year_second_opinion(iso: str, layout: str, digit_cols: list[int], probs2, classes2: list[str], today,
+                        margin: float = YEAR_MARGIN) -> tuple[str, float] | None:
+    """The date with its year's last digit replaced by the year model's reading, or None to keep it.
+
+    The year model (`reader_year.npz`, the same network retrained with extra expired forms, docs/rx/reader.md "Year
+    misreads") is asked only about the column the date re-read placed the year's last digit on. It replaces that
+    digit when its probability for another digit leads the digit as read by at least `margin` and the new date is a
+    real date no later than `today`. Nothing else on the form is read by it, so no other field can change.
+    """
+    from datetime import date
+
+    k = 3 if layout == "iso" else len(digit_cols) - 1   # the year ends the date except in YYYY-MM-DD
+    p = probs2[digit_cols[k]]
+    idx = {c: i for i, c in enumerate(classes2)}
+    d = date.fromisoformat(iso)
+    now = p[idx[iso[3]]]
+    options = []
+    for ch in DIGITS:
+        try:
+            alt = d.replace(year=d.year - d.year % 10 + int(ch))
+        except ValueError:
+            continue
+        if ch != iso[3] and date(2000, 1, 1) <= alt <= today:
+            options.append((float(p[idx[ch]]), alt))
+    if not options:
+        return None
+    best, alt = max(options)
+    return (alt.isoformat(), best) if best - now >= margin else None
 
 
 DOSE_CANDIDATES = tuple(str(n) for n in range(1, 13))   # the tablet counts parse_fields accepts
@@ -756,7 +800,15 @@ def read_image(image, model: GlyphNet | None = None) -> Reading:
         from app.ml.rx.rules import REFERENCE_DATE
 
         probs, adv, peaks = raw["date"]
-        iso, date_conf = reread_date(peaks, probs, model.classes, adv, REFERENCE_DATE, read=texts["date"])
+        iso, date_conf, layout, digit_cols = _reread_date(peaks, probs, model.classes, adv, REFERENCE_DATE,
+                                                          read=texts["date"])
+        second = year_model() if YEAR_SECOND_OPINION and iso is not None else None
+        if second is not None:
+            strip, _ = row_strip(ink, ROW_BY_NAME["date"])
+            alt = year_second_opinion(iso, layout, digit_cols, second.predict_proba(windows(strip)), second.classes,
+                                      REFERENCE_DATE)
+            if alt is not None:
+                iso, date_conf = alt[0], min(date_conf, alt[1])
         if iso is not None:
             if iso != texts["date"]:
                 rereads.append("date")

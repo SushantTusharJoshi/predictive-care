@@ -885,6 +885,12 @@ ul.ui-stack, ol.ui-stack, ul.ui-cluster, ol.ui-cluster, ul.ui-grid, ol.ui-grid {
 
 .ui-visit .ui-badge { margin-top: var(--space-2); }
 
+/* "Add a new prescription": field help at 16 px, then the list of prescriptions sent */
+.ui-patient .ui-field__hint,
+.ui-patient .ui-field__error { font-size: var(--font-size-base); }
+.ui-rx-sent__title { margin-bottom: var(--space-3); font-size: var(--font-size-md); font-weight: var(--font-weight-semibold); }
+.ui-rx-sent .ui-badge { margin-top: var(--space-2); }
+
 .ui-adherence__figure { margin-top: var(--space-1); }
 .ui-adherence__detail { color: var(--color-text-secondary); }
 .ui-adherence__track {

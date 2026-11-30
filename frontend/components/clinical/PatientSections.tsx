@@ -4,7 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { api } from '../../lib/api';
 import {
   Alert, Badge, Button, CHART, Card, DataTable, EmptyState, Grid, RiskBadge, Skeleton, Stack, Stat, StatGroup,
-  useChartDrawIn, NOT_ENOUGH_DATA, type Column,
+  useChartDrawIn, NOT_ENOUGH_DATA, type Column, type IconName, type Tone,
 } from '../ui';
 import { featureLabel, formatDate, formatTime, num, pretty, sentence, sexLabel, targetLabel, withUnit } from './format';
 
@@ -269,6 +269,8 @@ export function AdherenceSection({ patient }: { patient: any }) {
         )}
       </Card>
 
+      {'claim_reliability' in patient && <ClaimCheck check={patient.claim_reliability} />}
+
       <DataTable caption="Adherence by medication" rows={summary} rowKey={(a: any) => a.medication_name} maxHeight={null}
         emptyTitle="No adherence records for this patient yet." columns={[
           { key: 'medication_name', header: 'Medication', rowHeader: true, render: (a: any) => sentence(a.medication_name) },
@@ -278,6 +280,65 @@ export function AdherenceSection({ patient }: { patient: any }) {
           { key: 'period', header: 'Period', minWidth: 240, render: (a: any) => `${formatDate(a.first_event)} to ${formatDate(a.last_event)}` },
         ]} />
     </Stack>
+  );
+}
+
+// How far the patient's own dose answers hold up against refills and ER visits (physician and nurse only; the
+// field is absent for every other role, so the card is too). Words, icon and colour for each label.
+const CLAIM_LABEL: Record<string, { text: string; tone: Tone; icon: IconName }> = {
+  consistent: { text: 'Consistent', tone: 'success', icon: 'check-circle' },
+  mixed: { text: 'Mixed', tone: 'warning', icon: 'alert-triangle' },
+  inconsistent: { text: 'Not consistent', tone: 'danger', icon: 'alert-octagon' },
+  not_enough_data: { text: 'Not enough data', tone: 'neutral', icon: 'help-circle' },
+};
+
+function pct(v: number | null | undefined): string {
+  return v == null ? 'Not available' : `${num(v, 1)}%`;
+}
+
+export function ClaimCheck({ check }: { check: any }) {
+  if (!check) {
+    return (
+      <Card title="Dose answers checked against refills">
+        <EmptyState title="No dose answers or refills to check yet." />
+      </Card>
+    );
+  }
+  if (check.error) {
+    return (
+      <Alert tone="danger" title="The check of dose answers could not be loaded.">
+        Reload the page to try again. The adherence table below is not affected.
+      </Alert>
+    );
+  }
+  const label = CLAIM_LABEL[check.label] || CLAIM_LABEL.not_enough_data;
+  const [lo, hi] = check.interval || [];
+  return (
+    <Card title="Dose answers checked against refills" data-testid="claim-check"
+      description="Effective adherence blends what the patient reports with refill records, weighted by how well past answers held up.">
+      <Stack gap={4}>
+        <StatGroup>
+          <Stat label="Effective adherence" value={pct(check.effective_adherence_pct)}
+            detail={check.claimed_adherence_pct != null && check.refill_adherence_pct == null ? 'No refills to check against yet' : undefined} />
+          <Stat label="Reported by the patient" value={pct(check.claimed_adherence_pct)} />
+          <Stat label="From pharmacy refills" value={pct(check.refill_adherence_pct)} />
+        </StatGroup>
+        <p>
+          <span className="sr-only">Reliability of dose answers: </span>
+          <Badge tone={label.tone} icon={label.icon} data-claim={check.label}>{label.text}</Badge>{' '}
+          <span className="ui-tabular">
+            {`${num(Math.round(check.reliability * 100))}% of checks confirmed, likely between ${num(Math.round(lo * 100))}% and ${num(Math.round(hi * 100))}%`}
+            {` (${num(check.checks)} ${check.checks === 1 ? 'check' : 'checks'}: ${num(check.checks_confirmed)} confirmed, ${num(check.checks_contradicted)} contradicted)`}
+          </span>
+        </p>
+        {check.er_reason && <p data-testid="claim-er-reason"><strong>Lowered by:</strong> {check.er_reason}</p>}
+        {check.missing?.length > 0 && (
+          <ul className="ui-list" aria-label="What is missing">
+            {check.missing.map((m: string) => <li key={m}>{m}</li>)}
+          </ul>
+        )}
+      </Stack>
+    </Card>
   );
 }
 

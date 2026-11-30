@@ -4,6 +4,8 @@ Stage B2. A sliding-window character reader (`backend/app/ml/rx/reader.py`, trai
 
 Model: 0.88 MB, MLP [512] on 5010 generated training images (2592077 windows). Python 3.12.14. Regenerate with `python -m app.ml.rx.evaluate_trained --use-committed --baseline <rules-only report JSON> --previous <earlier trained report JSON> --report ../docs/rx/eval-trained.md` from `backend/` (without `--baseline` and `--previous` the two comparison sections are left out).
 
+Since this report, the year's last digit gets a second opinion (reader.md, "Year misreads"): test accuracy 98.9% (445 of 450 rules labels), flagged forms predicted `valid` 3 to 2; regenerate this report to update every table.
+
 Overall: accuracy 98.7%, macro F1 0.977, all nine fields right on 92.9% of images. Abstained on 0 images (threshold 0.55); accuracy on the 100.0% answered is 98.7%.
 
 ## Before and after the date re-read and the dose check (same 450 test images)
