@@ -1,12 +1,15 @@
-// The 24 app routes, each opened as the role that sees it. `expect` is where the page must end up
+// The 24 app routes, each opened as the role that sees it, plus three states opened by a click. `expect` is where the page must end up
 // (a redirect elsewhere means the auth state or a fixture is wrong, and the check fails).
 // `session` seeds sessionStorage before load (sign-up step 3 needs the verified token from step 2).
+// `steps` are clicks made after load and before anything is measured, so a tab or a dialog that only opens on
+// a click is audited too; such an entry gets a "#state" suffix on its path to keep its own row and screenshots.
 export type AuditPage = {
   path: string;
   role: string;
   expect?: string;
   session?: Record<string, string>;
   note?: string;
+  steps?: { role: 'tab' | 'button'; name: string }[];
 };
 
 const TOKEN = 'e2e-synthetic-token';
@@ -24,12 +27,19 @@ export const PAGES: AuditPage[] = [
   { path: `/notifications/unsubscribe?token=${TOKEN}`, role: 'anonymous' },
   { path: '/oversight', role: 'admin' },
   { path: '/patient/pt-0001', role: 'physician' },
+  { path: '/patient/pt-0001#adherence', role: 'physician', expect: '/patient/pt-0001', note: 'Adherence tab open',
+    steps: [{ role: 'tab', name: 'Adherence' }] },
+  { path: '/patient/pt-0001#record-visit', role: 'physician', expect: '/patient/pt-0001', note: 'Record a visit dialog open',
+    steps: [{ role: 'button', name: 'Record a visit' }] },
   { path: '/portal', role: 'physician', expect: '/portal/care-team', note: 'redirects to the role home' },
   { path: '/portal/admin', role: 'admin' },
   { path: '/portal/care-team', role: 'physician' },
   { path: '/portal/coordinator', role: 'coordinator' },
   { path: '/portal/patient', role: 'patient' },
   { path: '/portal/pharmacy', role: 'pharmacist' },
+  { path: '/portal/pharmacy#record-refill', role: 'pharmacist', expect: '/portal/pharmacy',
+    note: 'Record a refill dialog open', steps: [{ role: 'button', name: 'View refills for Ava Bennett' },
+      { role: 'button', name: 'Record a refill of Metformin' }] },
   { path: '/prescriptions', role: 'pharmacist' },
   { path: '/reset-password', role: 'anonymous' },
   { path: `/reset-password/confirm?token=${TOKEN}`, role: 'anonymous' },

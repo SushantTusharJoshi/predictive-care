@@ -78,7 +78,8 @@ export const physician: Fixture = {
     permissions: ['view_patients', 'search_patients', 'view_clinical', 'view_predictions', 'view_alerts',
       'approve_recommendations', 'view_shap', 'view_trust_scores', 'view_longitudinal', 'view_adherence',
       'view_reminders', 'view_scheduling', 'view_hitl', 'view_ml_metrics', 'override_predictions',
-      'create_patients', 'record_responses', 'create_recommendations', 'classify_prescriptions', 'confirm_care_team'],
+      'create_patients', 'record_responses', 'create_recommendations', 'classify_prescriptions', 'confirm_care_team',
+      'record_encounters'],
     visibility: { scope: 'care_team', view: 'clinical_full', field_groups: ['*'], deidentified: false },
   },
   routes: [

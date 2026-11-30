@@ -24,16 +24,19 @@ from sqlalchemy import text
 from app.data.database_pg import get_async_engine, get_session
 from app.data.models_pg import ClaimReliabilityState
 from app.services.claim_reliability import load_events, replay, save_state, summarize
+from app.services.med_knowledge import normalize_med
 
 logger = logging.getLogger(__name__)
 BATCH = 200
 
 
 def history_depth(events: list[dict]) -> str:
-    """Years between a patient's first and last stored event, as the buckets the data was made with."""
-    if not events:
+    """Years between a patient's first and last dose answer, refill or visit, as the buckets the data was made with.
+    Diagnoses and medicine start dates are context, not activity, so they do not stretch the history."""
+    dates = [e["date"] for e in events if e["kind"] in ("claim", "refill", "er")]
+    if not dates:
         return "none"
-    days = (date.fromisoformat(max(e["date"] for e in events)) - date.fromisoformat(min(e["date"] for e in events))).days
+    days = (date.fromisoformat(max(dates)) - date.fromisoformat(min(dates))).days
     years = days / 365.25
     if years < 1.5:
         return "1y"
@@ -42,7 +45,17 @@ def history_depth(events: list[dict]) -> str:
     return "5y"
 
 
-async def backfill(dry_run: bool = False, batch: int = BATCH) -> Counter:
+def naming_only_mismatch(events: list[dict]) -> bool:
+    """Answers and refills share no medicine by their stored names, but do once names are normalized."""
+    claims = {e["med"] for e in events if e["kind"] == "claim"}
+    refills = {e["med"] for e in events if e["kind"] == "refill"}
+    norm = {normalize_med(m) for m in claims} & {normalize_med(m) for m in refills}
+    return bool(claims and refills and not claims & refills and norm)
+
+
+async def backfill(dry_run: bool = False, batch: int = BATCH, attribution: Counter | None = None) -> Counter:
+    """Replays every patient and saves the state. With `attribution`, also counts the labels without the partial
+    refill evidence (key "no_partial") and the patients whose mismatch was naming only (key "naming_only")."""
     async with get_session() as session:
         ids = [r[0] for r in await session.execute(text("SELECT patient_id::text FROM patients ORDER BY patient_id"))]
     counts: Counter = Counter()
@@ -52,7 +65,11 @@ async def backfill(dry_run: bool = False, batch: int = BATCH) -> Counter:
             events = await load_events(session, chunk)
             for pid in chunk:
                 state = replay(events[pid])
-                counts[(history_depth(events[pid]), summarize(state)["label"])] += 1
+                depth = history_depth(events[pid])
+                counts[(depth, summarize(state)["label"])] += 1
+                if attribution is not None:
+                    attribution[("no_partial", depth, summarize(replay(events[pid], partial=False))["label"])] += 1
+                    attribution[("naming_only", depth)] += naming_only_mismatch(events[pid])
                 if not dry_run:
                     await save_state(session, pid, state)
         logger.info("claim reliability: %s of %s patients", min(i + batch, len(ids)), len(ids))
@@ -73,6 +90,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dry-run", action="store_true", help="count labels only, write nothing")
     parser.add_argument("--batch", type=int, default=BATCH)
+    parser.add_argument("--attribution", action="store_true",
+                        help="also print the labels without partial refill evidence and the naming-only mismatches")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
 
@@ -81,9 +100,15 @@ def main() -> None:
             # creates claim_reliability_state if it is not there yet; touches no other table
             async with get_async_engine().begin() as conn:
                 await conn.run_sync(lambda c: ClaimReliabilityState.__table__.create(c, checkfirst=True))
-        return await backfill(args.dry_run, args.batch)
+        return await backfill(args.dry_run, args.batch, extra)
 
+    extra: Counter | None = Counter() if args.attribution else None
     print(report(asyncio.run(run())))
+    if extra is not None:
+        print("\nWithout partial refill evidence:")
+        print(report(Counter({(d, lab): v for (k, d, *rest), v in extra.items() if k == "no_partial" for lab in rest})))
+        named = {d: v for (k, d, *_), v in extra.items() if k == "naming_only"}
+        print(f"\nNaming-only mismatches (answers and refills match once names are normalized): {named}")
 
 
 if __name__ == "__main__":

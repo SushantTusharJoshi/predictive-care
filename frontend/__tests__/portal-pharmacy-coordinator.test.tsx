@@ -96,6 +96,39 @@ describe('pharmacy home', () => {
     ]);
   });
 
+  it('records a dispensed refill from a medication row, then reloads the patient', async () => {
+    const fetchMock = stubFetch({ '/pharmacy/inventory': inventory, '/patients': list, [`/patients/${PID}`]: detail,
+      [`/patients/${PID}/refills`]: { refill_id: 'r-9', status: 'recorded' } });
+    const view = render(<PharmacyHome me={meFor('pharmacist')} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'View refills for Ana Lee' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Record a refill of Metformin' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Record a refill of metformin' });
+    await expectNoAxeViolations(dialog);
+
+    // a bad supply shows the summary and an inline error, and keeps what was typed
+    fireEvent.change(within(dialog).getByLabelText(/Days of supply/), { target: { value: '0' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save refill' }));
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(within(dialog).getAllByText('Enter the days of supply as a whole number from 1 to 365').length).toBe(2);
+
+    fireEvent.change(within(dialog).getByLabelText(/Days of supply/), { target: { value: '90' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save refill' }));
+    expect(await screen.findByText('Refill of Metformin recorded.')).toBeTruthy();
+    const posts = calls(fetchMock).filter(c => c.method === 'POST');
+    expect(posts).toEqual([{ path: `/patients/${PID}/refills`, method: 'POST',
+      body: { medication_name: 'metformin', refill_date: iso(0), supply_days: 90 } }]);
+    await waitFor(() => expect(calls(fetchMock).filter(c => c.path === `/patients/${PID}`).length).toBe(2));
+  });
+
+  it('leaves the refill control out without record_refills', async () => {
+    stubFetch({ '/pharmacy/inventory': inventory, '/patients': list, [`/patients/${PID}`]: detail });
+    const me = { ...meFor('pharmacist'), permissions: meFor('pharmacist').permissions.filter(p => p !== 'record_refills') };
+    render(<PharmacyHome me={me} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'View refills for Ana Lee' }));
+    await screen.findByRole('table', { name: 'Medications, overdue refills first' });
+    expect(screen.queryByRole('button', { name: /Record a refill/ })).toBeNull();
+  });
+
   it('leaves the flag control out for an account without flag_refills', async () => {
     stubFetch({ '/pharmacy/inventory': inventory, '/patients': list, [`/patients/${PID}`]: detail });
     const me = { ...meFor('pharmacist'), permissions: meFor('pharmacist').permissions.filter(p => p !== 'flag_refills') };

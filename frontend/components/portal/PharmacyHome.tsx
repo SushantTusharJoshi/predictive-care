@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { RecordRefillDialog } from '../clinical/RecordDialogs';
 import { api, isForbidden } from '../../lib/api';
 import { can, type Me } from '../../lib/roles';
 import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
@@ -137,7 +138,8 @@ export default function PharmacyHome({ me }: { me: Me }) {
   } else if (selected.loading) {
     detail = <Stack gap={3}><Skeleton label="Loading medications..." height={48} /><Skeleton lines={3} height={44} /></Stack>;
   } else {
-    detail = <PatientMeds patient={selected} canFlag={can(me, 'flag_refills')} />;
+    detail = <PatientMeds patient={selected} canFlag={can(me, 'flag_refills')} canRecord={can(me, 'record_refills')}
+      onRecorded={() => api(`/patients/${encodeURIComponent(selectedId)}`).then(setSelected).catch(() => {})} />;
   }
 
   const detailTitle = selected && !selected.loading
@@ -257,7 +259,10 @@ const STATUS: Record<RefillStatus, { text: string; tone: Tone; rank: number }> =
   stopped: { text: 'Stopped', tone: 'neutral', rank: 4 },
 };
 
-function PatientMeds({ patient, canFlag }: { patient: any; canFlag: boolean }) {
+function PatientMeds({ patient, canFlag, canRecord, onRecorded }:
+  { patient: any; canFlag: boolean; canRecord: boolean; onRecorded: () => void }) {
+  const [recording, setRecording] = useState('');
+  const [saved, setSaved] = useState('');
   const adherence: Record<string, number> = {};
   (patient.adherence_summary || []).forEach((a: any) => { adherence[a.medication_name] = a.adherence_pct; });
   const lastRefill: Record<string, any> = {};
@@ -311,6 +316,14 @@ function PatientMeds({ patient, canFlag }: { patient: any; canFlag: boolean }) {
       ) : '-') },
     { key: 'adherence', header: 'Adherence', numeric: true, render: m => (m.adherence != null ? `${m.adherence}%` : 'No data') },
   ];
+  if (canRecord) {
+    columns.push({ key: 'record', header: 'Dispensed today', minWidth: 200,
+      render: m => (m.stopped ? '-' : (
+        <Button icon="plus" aria-label={`Record a refill of ${sentence(m.name)}`} onClick={() => setRecording(m.name)}>
+          Record a refill
+        </Button>
+      )) });
+  }
   if (canFlag) {
     columns.push({ key: 'flag', header: 'Report a refill problem', minWidth: 280,
       render: m => <FlagRefill patientId={patient.patient_id} medication={m.name} /> });
@@ -324,9 +337,15 @@ function PatientMeds({ patient, canFlag }: { patient: any; canFlag: boolean }) {
         {patient.age != null && <div><dt>Age</dt><dd>{patient.age}</dd></div>}
         <div><dt>Overdue refills</dt><dd className="ui-tabular">{overdue}</dd></div>
       </dl>
+      {saved && <p role="status"><Badge tone="success">{saved}</Badge></p>}
       <DataTable caption="Medications, overdue refills first" captionHidden columns={columns} rows={rows} rowKey={m => m.key}
         maxHeight={null} emptyTitle="No medications on file"
         emptyDescription="Medications appear here once a prescriber adds them." />
+      {canRecord && (
+        <RecordRefillDialog open={!!recording} onClose={() => setRecording('')} patientId={patient.patient_id}
+          medication={recording}
+          onSaved={() => { setSaved(`Refill of ${sentence(recording)} recorded.`); setRecording(''); onRecorded(); }} />
+      )}
     </Stack>
   );
 }

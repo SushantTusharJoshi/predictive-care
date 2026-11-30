@@ -97,6 +97,10 @@ async def confirm(upload_id: int, fields: dict, decided_by: str) -> dict:
         row.status, row.medication_id = "confirmed", med.medication_id
         row.decided_by, row.decided_at = decided_by, datetime.now()
         await session.flush()
+        # the new medicine joins the patient's claim reliability state in this same transaction
+        from app.services.claim_reliability import record_event
+        await record_event(str(row.patient_id), {"kind": "medication", "date": med.start_date.isoformat(),
+                                                 "med": med.medication_name}, session=session)
         return {**_row(row, med), "medication_id": str(med.medication_id)}
 
 

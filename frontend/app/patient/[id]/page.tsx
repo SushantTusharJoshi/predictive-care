@@ -2,13 +2,14 @@
 import { useState, useEffect, use, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../../components/Nav';
-import { Alert, Button, ButtonLink, Cluster, PageContainer, PageHeader, Skeleton, Stack, Tabs } from '../../../components/ui';
+import { Alert, Badge, Button, ButtonLink, Cluster, PageContainer, PageHeader, Skeleton, Stack, Tabs } from '../../../components/ui';
 import { IdentityStrip } from '../../../components/clinical/IdentityStrip';
 import {
   AdherenceSection, LabsSection, LongitudinalSection, OverviewSection, PredictionsSection, RemindersSection,
   SimilarSection, type Lazy,
 } from '../../../components/clinical/PatientSections';
 import { formatTime } from '../../../components/clinical/format';
+import { RecordVisitDialog } from '../../../components/clinical/RecordDialogs';
 import '../../../components/clinical/clinical.css';
 import { RoleGate } from '../../../components/RoleDenied';
 import { api, isForbidden } from '../../../lib/api';
@@ -39,6 +40,8 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const [forbidden, setForbidden] = useState(false);
   const [failed, setFailed] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
+  const [recordingVisit, setRecordingVisit] = useState(false);
+  const [visitSaved, setVisitSaved] = useState(false);
   const router = useRouter();
   const similar = useLazy(`/patients/${id}/similar`);
   const reminders = useLazy(`/patients/${id}/reminders`);
@@ -147,13 +150,26 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
             <Cluster>
               {loadedAt && <span className="ui-text-muted ui-text-sm">Record loaded at {formatTime(loadedAt)}</span>}
               {can(me, 'view_scheduling') && <ButtonLink href="/approvals">Open the Approvals queue</ButtonLink>}
+              {can(me, 'record_encounters') && (
+                <Button icon="plus" onClick={() => { setVisitSaved(false); setRecordingVisit(true); }}>Record a visit</Button>
+              )}
             </Cluster>
           </Cluster>
+          {visitSaved && <p role="status"><Badge tone="success">Visit recorded. The Adherence tab shows its effect.</Badge></p>}
           <Tabs label="Patient record" value={tab}
             onChange={next => { setTab(next); tabs.find(t => t.id === next)?.onSelect?.(); }}
             // only the open tab renders, so charts measure a visible box and lazy tabs fetch on first open
             items={tabs.map(t => ({ id: t.id, label: t.label, content: t.id === tab ? t.content : null }))} />
         </Stack>
+        {can(me, 'record_encounters') && (
+          <RecordVisitDialog open={recordingVisit} onClose={() => setRecordingVisit(false)} patientId={patient.patient_id || id}
+            onSaved={() => {
+              setRecordingVisit(false);
+              setVisitSaved(true);
+              // refresh the record quietly, so the claim check reflects the visit without a loading flash
+              api(`/patients/${id}`).then(p => { setPatient(p); setLoadedAt(new Date()); }).catch(() => {});
+            }} />
+        )}
       </PageContainer>
     </div>
   );

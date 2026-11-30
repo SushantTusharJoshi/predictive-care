@@ -967,3 +967,8 @@ app.include_router(prescriptions_router)
 from app.routers.patient_prescriptions import router as patient_prescriptions_router  # noqa: E402
 
 app.include_router(patient_prescriptions_router)
+
+# ━━━ Recorded refills and visits, which update claim reliability (app/routers/clinical_events.py) ━━━
+from app.routers.clinical_events import router as clinical_events_router  # noqa: E402
+
+app.include_router(clinical_events_router)

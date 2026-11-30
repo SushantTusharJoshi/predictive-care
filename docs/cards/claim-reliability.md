@@ -1,7 +1,8 @@
 # Card: claim reliability
 
 Code: `_apply_in_place` (the rule; `apply_event` and `replay` call it) and `summarize` in [backend/app/services/claim_reliability.py](../../backend/app/services/claim_reliability.py),
-backfill in [backend/app/data/backfill_claim_reliability.py](../../backend/app/data/backfill_claim_reliability.py).
+backfill in [backend/app/data/backfill_claim_reliability.py](../../backend/app/data/backfill_claim_reliability.py),
+clinical reference tables in [backend/app/services/med_knowledge.py](../../backend/app/services/med_knowledge.py).
 Tests: [backend/tests/test_claim_reliability.py](../../backend/tests/test_claim_reliability.py).
 
 ## What it does
@@ -17,16 +18,24 @@ the field; the patient portal shows only their own taken and not-taken counts.
 
 ## The math in plain words
 
-1. Every stored event is read in date order: dose answers, refills, ER visits.
+1. Every stored event is read in date order: diagnoses, medicines on the list, dose answers, refills, ER visits.
+   Medicine names are first reduced to one ingredient (no strength, salt, form or brand: "Glucophage 500 MG Oral
+   Tablet" and "metformin" are the same medicine).
 2. A check happens when:
    - a refill closes a refill period in which the patient claimed doses, every claimed day fitted the previous
      refill's supply, and no related ER visit fell in it: one check that confirms the claims;
    - the patient claims doses on more days than the last refill could supply (plus a grace of a few days): one check
      that contradicts them;
-   - the patient lands in the ER with a complaint one of their medicines treats, after saying "Taken" for that
-     medicine on most answers of the 14 days before: one check that contradicts them.
-3. Reliability starts as a coin flip, Beta(1, 1). Each confirming check adds 1 to the first number, each
-   contradicting one adds 1 to the second. Older checks fade: every check loses half its weight each half-life.
+   - the patient lands in the ER for a reason that relates to a condition they actually have (from their diagnoses),
+     after saying "Taken" on most answers of the 14 days before for a medicine that treats that condition: one check
+     against. A direct link (chest pain with coronary disease, shortness of breath with asthma) counts in full; a
+     risk-factor link (chest pain with high blood pressure or diabetes) counts half. Injuries, infections, check-ups
+     and any reason not in the table never count;
+   - a medicine the patient answers about has never been refilled, but another medicine for the same condition is:
+     each refill of that other medicine is a half-weight check, for the claims when it came on time, against them when
+     the supply lapsed while the answers said "Taken". Refills of medicines for other conditions are not evidence.
+3. Reliability starts as a coin flip, Beta(1, 1). Each confirming check adds its weight (1, or 0.5 for a partial
+   check) to the first number, each contradicting one to the second. Older checks fade: every check loses half its weight each half-life.
 4. The reliability is the average of that Beta; the 90 % interval is its 5th to 95th percentile.
 5. The label compares the interval with a coin flip: low end above one half is Consistent, high end below one half is
    Not consistent, an interval across the middle with checks both ways is Mixed, and fewer than the minimum checks or a
@@ -36,7 +45,9 @@ the field; the patient portal shows only their own taken and not-taken counts.
    patient's own answers count more (and clinicians can trust them, making room for emergencies).
 
 One rule, `_apply_in_place`, does all of this one event at a time. The backfill replays a patient's whole history through
-it; a new dose answer applies one more event to the saved state. A test replays random histories both ways and checks
+it; a new dose answer, a refill recorded by a pharmacist (`POST /patients/{id}/refills`), a visit recorded by a
+physician or nurse (`POST /patients/{id}/encounters`) and a confirmed prescription each apply one more event to the
+saved state, in the same transaction that writes the row. A test replays random histories both ways and checks
 the states are equal. An event that sorts before the last one applied (backdated) triggers a full replay instead.
 
 ## Constants (all in one place, each with its reason in the code)
@@ -48,16 +59,20 @@ the states are equal. An event that sorts before the last one applied (backdated
 | `ER_LOOKBACK_DAYS` | 14 | Claims close enough to the visit to be about the same illness |
 | `ER_CLAIMED_SHARE` | 0.8 | The patient said "Taken" on most answers (4 in 5) before the visit |
 | `REFILL_GRACE_DAYS` | 3 | Spare tablets, an early pickup, a refill logged a day late |
-| `MIN_EVIDENCE` | 3 | Fewer checks than this are not labelled |
+| `ER_PARTIAL_WEIGHT` | 0.5 | A risk-factor link is weaker evidence than the condition's own emergency |
+| `PARTIAL_REFILL_WEIGHT` | 0.5 | Another medicine's refill shows the condition is treated, not that this medicine was taken |
+| `MIN_EVIDENCE` | 3 | Less evidence than this (partial checks count half) is not labelled |
 | `INTERVAL` | 0.90 | A 1-in-20 chance on each side |
-| `ER_TREATS` | 2 complaints | The data has no indication column; this table links an ER complaint to the medicines that treat it |
+| `med_knowledge.INDICATIONS` | 10 ingredients | What each medicine treats, by class, with a source per row (FDA label, BNF) |
+| `med_knowledge.ER_REASONS` | 8 reasons | Which conditions an ER reason is an emergency of, or a risk-factor link to (ACC/AHA, GINA, GOLD, ADA) |
 
 Not enough data comes from the patient's own checks (their count and the interval they produce), not from a global
 rule about history length.
 
 ## Running the backfill
 
-Read and derive only. It reads `adherence_events`, `pharmacy_refills` and `encounters`, writes only
+Read and derive only. It reads `adherence_events`, `pharmacy_refills`, `encounters`, `diagnoses` and `medications`,
+writes only
 `claim_reliability_state` (creating it if missing), and never changes or deletes a source row. It is idempotent: a
 second run writes the same states.
 
@@ -65,6 +80,7 @@ second run writes the same states.
 cd backend
 python -m app.data.backfill_claim_reliability --dry-run   # label counts by history depth, nothing written
 python -m app.data.backfill_claim_reliability             # write the states, then print the same table
+python -m app.data.backfill_claim_reliability --attribution   # also: labels without partial checks, naming-only mismatches
 ```
 
 Production, after review and merge: deploy the API (its start creates the table), take the backup in
@@ -74,7 +90,7 @@ then without `--dry-run`). Compare the printed table with the staging one below.
 claim_reliability_state`: nothing else depends on it, and the API replays a patient in memory when no saved state
 exists.
 
-### Staging run, 2026-11-29
+### Staging run, first version (2026-11-29)
 
 Ran on staging 2026-11-29 inside the staging API service (the branch's two modules sent over `railway ssh`, nothing deployed): 10,000 patients, 11,225,023 dose answers, 315,749 refills, 12,014 ER encounters read; only `claim_reliability_state` written (10,000 rows); no source row changed. History depth = years between a patient's first and last stored event.
 
@@ -89,13 +105,16 @@ Why most are Not enough data (reasons the API returns, counted on staging): for 
 
 ## Limits
 
-- Refill checks need refills for the same medicine the patient answers about. Patients whose refills are for other
-  medicines get Not enough data, and say so.
-- The ER link is a small complaint-to-medicine table. A complaint not in it never counts against a claim; the table is
-  a clinical choice to review, not something learned from data.
+- Refill checks need refills for the same medicine the patient answers about, or, at half weight, for another medicine
+  treating the same condition. A patient whose refills are all for unrelated medicines gets Not enough data and is
+  told so in plain words.
+- The links between medicines, conditions and ER reasons are reviewed reference tables in `med_knowledge.py`, not
+  learned from data. An ER reason not in the table never counts against a claim. A visit counts only for a condition
+  on the patient's own diagnosis list with an onset on or before the visit, so a patient with sparse diagnoses gets
+  few ER checks.
 - The refill-based number counts only closed refill periods; the current one counts once the next refill arrives.
-- Encounters and refills written outside the API (ingest, the pharmacy) reach the saved state at the next dose answer
-  for that patient (if it sorts after them) or at the next backfill; the patient detail reads the saved state.
+- Diagnoses written outside the API (ingest) reach the saved state at the next replay (a backdated event or the
+  backfill). Refills, visits, dose answers and confirmed prescriptions recorded through the API update it at once.
 - Decay is measured to the patient's own latest event, so a patient with no recent activity keeps the label they last
   earned.
 
@@ -111,13 +130,16 @@ Beta-Bernoulli update with exponential forgetting, run as a left fold over event
 
 ```mermaid
 flowchart TD
-    A[STEP: decay weights to this event's date] --> K{DECISION: claim?}
+    A[STEP: decay weights to this event's date] --> D{DECISION: diagnosis or medicine?}
+    D -->|yes| H[remember the condition or the medicine]
+    D -->|no| K{DECISION: claim?}
     K -->|yes| C[count it; more days than supply = evidence against]
     K -->|no| R{DECISION: refill?}
-    R -->|yes| F[close the period: covered days; clean claims = evidence for]
-    R -->|no| E{DECISION: related ER after claimed doses?}
-    E -->|yes| X[evidence against, keep the reason]
-    C --> Z[RETURN: new state keyed by this event]
+    R -->|yes| F[close the period: clean claims = evidence for; same-condition medicines = half weight]
+    R -->|no| E{DECISION: ER for one of the patient's conditions after claimed doses?}
+    E -->|yes| X[evidence against, full or half weight, keep the reason]
+    H --> Z[RETURN: new state keyed by this event]
+    C --> Z
     F --> Z
     E -->|no| Z
     X --> Z

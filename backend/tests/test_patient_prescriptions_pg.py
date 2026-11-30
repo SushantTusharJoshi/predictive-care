@@ -50,6 +50,9 @@ def test_confirm_adds_medication_and_reminders_together(pg_db):
 
     done = pg_db.run(store.confirm(row["id"], FIELDS, "ph.chen"))
     assert done["status"] == "confirmed" and done["reminder_times"] == ["08:00", "20:00"]
+    with pg_db.sync.begin() as conn:   # the claim reliability state learned the new medicine in the same transaction
+        state = conn.execute(text("SELECT state FROM claim_reliability_state WHERE patient_id = :p"), {"p": pid}).scalar()
+    assert "lisinopril" in state["meds"]
     schedule = pg_db.run(get_patient_reminder_schedule(pid))
     assert [s["dose_time"] for s in schedule if s["medication_name"] == "lisinopril"] == ["08:00", "20:00"]
     assert pg_db.run(store.list_for_patient(pid))[0]["reminder_times"] == ["08:00", "20:00"]
