@@ -23,6 +23,11 @@ def _encode_features(patients_data):
     """Encode demographic features for KNN."""
     global _label_encoders, _patient_info
 
+    # Self sign-up rows carry only a name until intake is filled in. With no age there is
+    # nothing to compare, and a filled-in default would match them to each other, so they
+    # stay out of the index and their page shows "No similar patients found".
+    patients_data = [p for p in patients_data if p.get("age") is not None]
+
     race_enc = LabelEncoder()
     ins_enc = LabelEncoder()
     arch_enc = LabelEncoder()
