@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import InteractionCheck, { DRUGS_COM_URL, LABEL_NOTE } from '../components/portal/InteractionCheck';
+import InteractionCheck, { DRUGS_COM_URL, LABEL_NOTE, WORDING_HELP } from '../components/portal/InteractionCheck';
 import PharmacyHome from '../components/portal/PharmacyHome';
 import { resetMe } from '../lib/session';
 import { meFor, signIn, stubFetch } from './helpers/portal';
@@ -20,7 +20,8 @@ const FULL = {
       { label_of: 'furosemide', status: 'not_found', set_id: 'fur-1', effective_time: '2026-11-16',
         dailymed_url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=fur-1' },
       { label_of: 'gabapentin', status: 'no_label' }] },
-    { drug_a: 'furosemide', drug_b: 'metformin', found: true, checks: [
+    { drug_a: 'furosemide', drug_b: 'metformin', found: true,
+      label_wording: { level: 'Mentioned', trigger: null, from_label: 'metformin', span: null }, checks: [
       { label_of: 'furosemide', status: 'not_found', set_id: 'fur-1', effective_time: '2026-11-16',
         dailymed_url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=fur-1' },
       { label_of: 'metformin', status: 'found', match: 'name', term: 'furosemide',
@@ -78,10 +79,11 @@ describe('interaction check (FDA labels)', () => {
   it('lists every pair in a real table: mentions first, word plus icon, excerpt and label source', async () => {
     stubFetch({ [PATH]: FULL });
     const view = render(<InteractionCheck patientId={PID} />);
-    const table = await screen.findByRole('table', { name: 'Medicine pairs checked against FDA label text, mentions first' });
+    const table = await screen.findByRole('table', { name: 'Medicine pairs checked against FDA label text, mentions first, strongest label wording first' });
     expect(table.querySelector('caption')).toBeTruthy();
     const heads = within(table).getAllByRole('columnheader');
-    expect(heads.map(h => h.textContent)).toEqual(['Pair', 'Label mentions interaction', 'Excerpt', 'Source']);
+    expect(heads.map(h => h.textContent)).toEqual(
+      ['Pair', 'Label mentions interaction', `Label wording${WORDING_HELP}`, 'Excerpt', 'Source']);
     heads.forEach(h => expect(h.getAttribute('scope')).toBe('col'));
     const pairs = within(table).getAllByRole('rowheader');
     expect(pairs.map(c => c.textContent)).toEqual(
@@ -176,5 +178,82 @@ describe('Drugs.com link on the pharmacist patient view', () => {
     await screen.findByText('Medications for Ana Lee');
     expect(screen.queryByText('Interaction check (FDA labels)')).toBeNull();
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes('interaction-check'))).toBe(false);
+  });
+});
+
+describe('interaction check label wording', () => {
+  beforeEach(() => { resetMe(); signIn('pharmacist'); });
+
+  const found = (a: string, b: string, level: string, excerpt: string, trigger: string | null) => {
+    const start = trigger ? excerpt.indexOf(trigger) : -1;
+    return { drug_a: a, drug_b: b, found: true,
+      label_wording: { level, trigger, from_label: a, span: trigger ? [start, start + trigger.length] : null },
+      checks: [
+        { label_of: a, status: 'found', match: 'name', term: b, excerpt_kind: 'prose', excerpt,
+          set_id: `${a}-1`, effective_time: '2026-11-16', dailymed_url: `https://x.test/${a}` },
+        { label_of: b, status: 'no_label' }] };
+  };
+  // the sentences are real label text (fixtures in backend/tests/fixtures/openfda_labels.json); listed weakest first
+  // so the table has to sort them
+  const PAIRS = [
+    { drug_a: 'lisinopril', drug_b: 'metformin', found: false, label_wording: null, checks: [
+      { label_of: 'lisinopril', status: 'not_found' }, { label_of: 'metformin', status: 'not_found' }] },
+    found('lisinopril', 'losartan', 'Mentioned', 'Dual blockade of the RAS with angiotensin receptor blockers is associated with increased risks of hypotension.', null),
+    found('gabapentin', 'morphine', 'Adjust dose', 'Concentrations increased by morphine; may need dose adjustment ( 5.4 , 7.1 )', 'dose adjustment'),
+    found('amlodipine', 'sildenafil', 'Monitor', 'Monitor for hypotension when sildenafil is co-administered with amlodipine.', 'Monitor'),
+    found('furosemide', 'lisinopril', 'Severe', 'Furosemide combined with angiotensin-converting enzyme inhibitors may lead to severe hypotension.', 'severe'),
+    found('lisinopril', 'aliskiren', 'Avoid', 'Do not co-administer aliskiren with lisinopril in patients with diabetes.', 'Do not co-administer'),
+    found('sertraline', 'pimozide', 'Contraindicated', 'Concomitant use of pimozide and sertraline hydrochloride is contraindicated.', 'contraindicated'),
+  ];
+  const RESULT = { status: 'checked', medicines: [], labels: [], pairs: PAIRS };
+
+  it('shows each level as a word and an icon, strongest first, with the header help text', async () => {
+    stubFetch({ [PATH]: RESULT });
+    const view = render(<InteractionCheck patientId={PID} />);
+    const table = await screen.findByRole('table');
+    const head = within(table).getAllByRole('columnheader')[2];
+    expect(head.textContent).toBe(`Label wording${WORDING_HELP}`);
+    expect(within(head).getByText(WORDING_HELP)).toBeTruthy();          // visible, not a tooltip
+    expect(WORDING_HELP).toBe('From label wording, not a clinical grade.');
+
+    const rows = within(table).getAllByRole('row').slice(1);
+    const cells = rows.map(r => r.querySelectorAll('td')[1]);
+    expect(cells.map(c => c.textContent)).toEqual(
+      ['Contraindicated', 'Avoid', 'Severe', 'Monitor', 'Adjust dose', 'Mentioned', '-']);
+    const tone = (i: number) => cells[i].querySelector('.ui-wording')!.className;
+    const icon = (i: number) => cells[i].querySelector('svg');
+    for (const i of [0, 1, 2, 3, 4, 5]) expect(icon(i)).toBeTruthy();   // word plus icon, never colour alone
+    expect([0, 1].map(tone).every(c => c.includes('ui-wording--danger'))).toBe(true);
+    expect([2, 3].map(tone).every(c => c.includes('ui-wording--warning'))).toBe(true);
+    expect([4, 5].map(tone).every(c => c.includes('ui-wording--neutral'))).toBe(true);
+    expect(view.container.querySelectorAll('.ui-wording--danger')).toHaveLength(2);   // red only for the two strongest
+    expect(within(rows[6]).getByRole('rowheader').textContent).toBe('Lisinopril and metformin');
+    expectNote();
+    expect(view.container.textContent).not.toMatch(/\u2014/);
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('marks the trigger words in the excerpt, and nothing when the level is Mentioned', async () => {
+    stubFetch({ [PATH]: RESULT });
+    const view = render(<InteractionCheck patientId={PID} />);
+    const table = await screen.findByRole('table');
+    const marks = Array.from(table.querySelectorAll('mark')).map(m => m.textContent);
+    expect(marks).toEqual(['contraindicated', 'Do not co-administer', 'severe', 'Monitor', 'dose adjustment']);
+    const severe = within(table).getByRole('rowheader', { name: 'Furosemide and lisinopril' }).closest('tr')!;
+    expect(severe.querySelector('td:nth-of-type(3)')!.textContent).toContain(
+      'may lead to severe hypotension.');                                 // the sentence reads whole around the mark
+    const mentioned = within(table).getByRole('rowheader', { name: 'Lisinopril and losartan' }).closest('tr')!;
+    expect(mentioned.querySelector('mark')).toBeNull();
+    await expectNoAxeViolations(view.container);
+  });
+
+  it('does not mark anything when the span does not hold the trigger', async () => {
+    const bad = found('furosemide', 'lisinopril', 'Severe', 'Furosemide may lead to severe hypotension.', 'severe');
+    bad.label_wording!.span = [0, 6];
+    stubFetch({ [PATH]: { ...RESULT, pairs: [bad] } });
+    render(<InteractionCheck patientId={PID} />);
+    const table = await screen.findByRole('table');
+    expect(table.querySelector('mark')).toBeNull();
+    expect(table.textContent).toContain('Furosemide may lead to severe hypotension.');
   });
 });

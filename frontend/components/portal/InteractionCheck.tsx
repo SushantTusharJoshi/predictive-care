@@ -7,6 +7,8 @@ import { Alert, Button, Card, DataTable, EmptyState, Icon, Skeleton, Stack, type
 // "Interaction check (FDA labels)" on the pharmacist's patient view. GET /patients/{id}/interaction-check
 // (backend/app/routers/interactions.py) compares each pair of the patient's active medicines against the other's
 // FDA label text from openFDA. It reports text mentions only: no severity, and no pair is ever called safe.
+// "Label wording" is the strongest of a fixed list of phrases in the quoted sentences (label_wording, from
+// fda_labels.py), shown as word plus icon plus colour, the phrase marked in the excerpt; it is not a clinical grade.
 // The Drugs.com link is a fixed URL: no patient, medicine or id is ever put in it (rule 41).
 export const DRUGS_COM_URL = 'https://www.drugs.com/drug_interactions.html';
 export const LABEL_NOTE = 'From FDA drug label text via openFDA. Not graded by severity and not a safety clearance; '
@@ -16,7 +18,36 @@ type Check = {
   label_of: string; status: 'found' | 'not_found' | 'no_label'; match?: 'name' | 'class'; term?: string;
   excerpt?: string; excerpt_kind?: 'prose' | 'table'; set_id?: string; effective_time?: string | null; dailymed_url?: string | null;
 };
-type Pair = { drug_a: string; drug_b: string; found: boolean; checks: Check[] };
+type Level = 'Contraindicated' | 'Avoid' | 'Severe' | 'Monitor' | 'Adjust dose' | 'Mentioned';
+type Wording = { level: Level; trigger: string | null; from_label: string; span: [number, number] | null };
+type Pair = { drug_a: string; drug_b: string; found: boolean; label_wording?: Wording | null; checks: Check[] };
+
+// strongest first. Red only for Contraindicated and Avoid, a warning tone for Severe and Monitor, neutral for the
+// rest (docs/ui/rules.md 23, 24); the icon shape follows the tone, so the level never rests on colour alone
+export const WORDING_HELP = 'From label wording, not a clinical grade.';
+const LEVELS: { level: Level; tone: 'danger' | 'warning' | 'neutral'; icon: IconName }[] = [
+  { level: 'Contraindicated', tone: 'danger', icon: 'alert-octagon' },
+  { level: 'Avoid', tone: 'danger', icon: 'alert-octagon' },
+  { level: 'Severe', tone: 'warning', icon: 'alert-triangle' },
+  { level: 'Monitor', tone: 'warning', icon: 'alert-triangle' },
+  { level: 'Adjust dose', tone: 'neutral', icon: 'info' },
+  { level: 'Mentioned', tone: 'neutral', icon: 'info' },
+];
+
+function rank(p: Pair): number {
+  if (!p.found) return LEVELS.length;
+  const i = LEVELS.findIndex(l => l.level === p.label_wording?.level);
+  return i < 0 ? LEVELS.length - 1 : i;
+}
+
+// the excerpt with the wording's trigger in <mark>, when this is the label it came from and the span still holds it
+function excerptText(c: Check, w: Wording | null | undefined) {
+  const text = c.excerpt ?? '';
+  if (!w?.span || !w.trigger || w.from_label !== c.label_of) return text;
+  const [start, end] = w.span;
+  if (text.slice(start, end) !== w.trigger) return text;
+  return <>{text.slice(0, start)}<mark className="ui-mark">{w.trigger}</mark>{text.slice(end)}</>;
+}
 type Result = { status: 'checked' | 'too_few'; medicines: string[]; labels: { drug: string; found: boolean }[];
   pairs: Pair[] };
 
@@ -93,7 +124,7 @@ export default function InteractionCheck({ patientId }: { patientId: string }) {
 
 function PairsTable({ result }: { result: Result }) {
   const missing = result.labels.filter(l => !l.found);
-  const rows = [...result.pairs].sort((a, b) => Number(b.found) - Number(a.found));
+  const rows = [...result.pairs].sort((a, b) => rank(a) - rank(b));
   const columns: Column<Pair>[] = [
     { key: 'pair', header: 'Pair', rowHeader: true, minWidth: 170,
       render: p => `${sentence(p.drug_a)} and ${pretty(p.drug_b)}` },
@@ -103,6 +134,18 @@ function PairsTable({ result }: { result: Result }) {
         return (
           <span className="ui-cluster" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
             <Icon name={m.icon} size={18} />{m.text}
+          </span>
+        );
+      } },
+    { key: 'wording', minWidth: 200,
+      header: <>Label wording<span className="ui-th-help">{WORDING_HELP}</span></>,
+      render: p => {
+        const l = p.found && LEVELS[rank(p)];
+        if (!l) return '-';
+        return (
+          <span className={`ui-cluster ui-wording ui-wording--${l.tone}`} data-level={l.level}
+            style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+            <Icon name={l.icon} size={18} />{l.level}
           </span>
         );
       } },
@@ -126,7 +169,7 @@ function PairsTable({ result }: { result: Result }) {
                       open the label to read it
                     </a>
                   </>
-                ) : c.excerpt}
+                ) : excerptText(c, p.label_wording)}
               </p>
             ))}
           </Stack>
@@ -163,7 +206,7 @@ function PairsTable({ result }: { result: Result }) {
           ))}
         </ul>
       )}
-      <DataTable caption="Medicine pairs checked against FDA label text, mentions first" columns={columns}
+      <DataTable caption="Medicine pairs checked against FDA label text, mentions first, strongest label wording first" columns={columns}
         rows={rows} rowKey={p => `${p.drug_a}|${p.drug_b}`} maxHeight={null}
         emptyTitle="No pairs to check" emptyDescription="The label check needs at least 2 active medicines." />
     </Stack>
