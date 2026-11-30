@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { logout } from '../lib/api';
 import { homeFor, navItems, roleLabel, type Me } from '../lib/roles';
 import { loadMe } from '../lib/session';
+import { DEID_ATTR, DEID_INIT_SCRIPT } from '../lib/deidentified';
 import { Badge, Button, Icon, ThemeToggle } from './ui';
 
 // useLayoutEffect warns during server rendering; the shell only needs it in the browser.
@@ -13,11 +14,9 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 
 type Who = { name: string; role: string; deidentified: boolean };
 
-// Runs in <head> before first paint (app/layout.tsx): marks <html> for the de-identified role from what sign-in
-// stored, so the banner below is laid out from the first frame and nothing moves when the page hydrates. Display
-// only; GET /auth/me then sets or clears the mark from the server's answer.
-export const DEID_ATTR = 'data-deidentified';
-export const DEID_INIT_SCRIPT = `try{if(localStorage.getItem('token')&&localStorage.getItem('role')==='admin')document.documentElement.setAttribute('${DEID_ATTR}','')}catch(e){}`;
+// The head script that marks <html> for the de-identified role before first paint lives in lib/deidentified.ts,
+// so app/layout.tsx can import it without going through this client module.
+export { DEID_ATTR, DEID_INIT_SCRIPT };
 
 // Items come from GET /auth/me (role and permissions), so each role sees only what it may use.
 // Under 1024 px the links, theme toggle and log out fold into a menu opened by the Menu button; the role
