@@ -145,8 +145,13 @@ casual hands (Caveat), cursive (Sacramento, MrDafoe) and scrawls (Zeyada, Dawnin
 - Our own form and the layouts set use Pillow's default font. Their pixels equal main's (tested against hashes of
   main's renders in `test_without_a_font_the_own_form_and_the_layouts_draw_as_on_main`).
 - CI re-renders 6 twin rows and compares them to the manifest (`test_a_sample_of_the_validation_twin_renders_to_its_committed_hashes`).
-- On this machine `--check` matches 1000 of 1000 for both manifests. A refit from a clean render of the twin gives
-  byte-identical floors and calibration files.
+- On the machine that made them (macOS, arm64) `--check` matches 1000 of 1000 for both manifests, and a refit from a
+  clean render of the twin gives byte-identical floors and calibration files.
+- Open: on CI (Linux, x86_64) these checks fail. The twin sample differs, 2 of 4 own-form images differ from main's
+  hashes made on the Mac, and the `--xval` guard refuses the twin rendered there. The own-form images use Pillow's
+  default font, unchanged from main, so the difference is not only the layout engine. Resampling and blur round
+  differently on the two CPU architectures. Byte-identical renders across architectures are not achieved; the checks
+  were left failing rather than loosened.
 
 ## Choices, on validation only (layouts val split + the VAL-font twin)
 
@@ -418,5 +423,7 @@ Where the columns come from:
 - On our own form a re-read date can still support `valid`, always with a review reason, as validated before.
 - JustAnotherHand, HomemadeApple and handwritten labels (L5) are still not read. Joins between cursive letters come
   only from each font's own shapes.
-- Cross-machine reproduction of the renders is checked in CI on a sample of the twin, the own form and the layouts.
-  The external set needs the owner's prompts file, so CI cannot re-render it.
+- Renders reproduce byte for byte only on the platform that made them (macOS arm64). On CI's Linux x86_64 the
+  render checks fail. Making one platform the reference means rendering, fitting and scoring there. That needs the
+  owner's call and a run on that platform. The external set needs the owner's prompts file, so CI cannot re-render
+  it.
