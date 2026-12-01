@@ -55,7 +55,11 @@ jobs:
         run: python -m app.ml.rx.evaluate_trained --use-committed --total 3000 --out "$RUNNER_TEMP/rx" --baseline "$RUNNER_TEMP/eval-rules-only.json" --report "$RUNNER_TEMP/eval-trained.md" --json "$RUNNER_TEMP/eval-trained.json" > /dev/null && cat "$RUNNER_TEMP/eval-trained.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Other layouts and photo captures eval (committed layout weights and calibration)
         if: ${{ !cancelled() }}
-        run: python -m app.ml.rx.evaluate_layouts --use-committed --total 3000 --out "$RUNNER_TEMP/rx-layouts" --report "$RUNNER_TEMP/eval-layouts.md" --json "$RUNNER_TEMP/eval-layouts.json" > /dev/null && cat "$RUNNER_TEMP/eval-layouts.md" >> "$GITHUB_STEP_SUMMARY"
+        # test split only (the committed floors need no validation reads); one BLAS thread per worker process
+        run: python -m app.ml.rx.evaluate_layouts --use-committed --no-validation --total 3000 --out "$RUNNER_TEMP/rx-layouts" --report "$RUNNER_TEMP/eval-layouts.md" --json "$RUNNER_TEMP/eval-layouts.json" > /dev/null && cat "$RUNNER_TEMP/eval-layouts.md" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -342,15 +342,18 @@ def review_every_wrong_answer(rows: list, floors: dict, calibrations: dict) -> l
 
 
 def run(out: Path, seed: int, total: int, layout_path: Path, use_committed: bool, workers: int | None = None,
-        fonts: bool = False, xval: Path | None = None, fit_only: bool = False, base_path: Path | None = None):
+        fonts: bool = False, xval: Path | None = None, fit_only: bool = False, base_path: Path | None = None,
+        validation: bool = True):
     import app.ml.rx.classifier as C
     from app.ml.rx.classifier import default_calibration
 
-    labels = dataset.write_layout_split(out, seed, total, ("val", "test"), workers, fonts)
-    val_labels = list(labels["val"])
-    if xval is not None:
+    validation = validation or not use_committed      # fitting needs the validation readings
+    labels = dataset.write_layout_split(out, seed, total, ("val", "test") if validation else ("test",), workers,
+                                        fonts)
+    val_labels = list(labels["val"]) if validation else []
+    if xval is not None and validation:
         val_labels += xval_labels(xval, out / "xval")
-    val = read_split(val_labels, out, layout_path, workers, base_path)
+    val = read_split(val_labels, out, layout_path, workers, base_path) if validation else {}
     base_cal = Calibration.load(BASE_LAYOUT_CALIBRATION_PATH)
     if use_committed:
         layout_cal = Calibration.load(LAYOUT_CALIBRATION_PATH)
@@ -365,8 +368,10 @@ def run(out: Path, seed: int, total: int, layout_path: Path, use_committed: bool
         floors = fit_floors(sets, val, cals)
     C.LAYOUT_FLOORS.clear()      # score with these floors (the fitted ones before they are written)
     C.LAYOUT_FLOORS.update({m: {f: tuple(v) for f, v in fl.items()} for m, fl in floors["floors"].items()})
-    report = {"validation": score(val_labels, val, cals)}
-    report["validation"].pop("rows")
+    report = {}
+    if validation:
+        report["validation"] = score(val_labels, val, cals)
+        report["validation"].pop("rows")
     if not fit_only:
         test = read_split(labels["test"], out, layout_path, workers, base_path)
         report.update(score(labels["test"], test, cals))
@@ -390,7 +395,7 @@ def _summary_line(r: dict) -> str:
 
 
 def to_markdown(report: dict) -> str:
-    v = report["validation"]
+    v = report.get("validation")
     fl = report["floors"]["floors"]
     lines = [
         "# Prescription images: other layouts and photo captures",
@@ -406,8 +411,9 @@ def to_markdown(report: dict) -> str:
     if "n" in report:
         lines += [f"Test: {report['n']} images. " + _summary_line(report) + f". Sent to review: {report['review']}.",
                   ""]
-    lines += [f"Validation: {v['n']} images. " + _summary_line(v) + ".", "",
-              f"Abstain thresholds: fonts network {report['calibration']['threshold']:.2f} (fitted on validation), "
+    if v:
+        lines += [f"Validation: {v['n']} images. " + _summary_line(v) + ".", ""]
+    lines += [f"Abstain thresholds: fonts network {report['calibration']['threshold']:.2f} (fitted on validation), "
               f"base network {report['calibration']['base_threshold']:.2f} (main's). Field-status floors, alone / "
               "when both networks read the same value:", "",
               "| Field | Base network | Fonts network |", "|---|---:|---:|"]
@@ -457,12 +463,14 @@ def main(argv: list[str] | None = None) -> None:
                         help="folder of the external validation twin (app.data.prescriptions.external_val)")
     parser.add_argument("--fonts", action="store_true",
                         help="add the training-font set's val and test splits (TRAIN fonts, chunks never trained on)")
+    parser.add_argument("--no-validation", action="store_true",
+                        help="with --use-committed: read the test split only (CI)")
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--report", type=Path, default=None)
     parser.add_argument("--json", type=Path, default=None)
     args = parser.parse_args(argv)
     report, cal, floors = run(args.out, args.seed, args.total, args.layout_model, args.use_committed, args.workers,
-                              args.fonts, args.xval, args.fit_only, args.base_model)
+                              args.fonts, args.xval, args.fit_only, args.base_model, not args.no_validation)
     if not args.use_committed:
         if args.fit_calibration:
             cal.save(LAYOUT_CALIBRATION_PATH)
