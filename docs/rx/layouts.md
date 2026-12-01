@@ -91,13 +91,21 @@ photo (uneven light, vignette, fold shading, glare, blur, noise, JPEG or WebP at
 (the photo warped onto a dark table). Chunks are seeded at seed + 300000 + k and split 70 / 15 / 15 by chunk, so no
 image is in two splits and none is an own-form image (`test_no_layout_image_is_in_two_splits`).
 
-Training (`python -m app.ml.rx.train_reader --layouts --layout-extra 2900`, about 9 minutes on a laptop): the
-2100-image train split plus 2900 images from chunks past the split, perspective captures trained as photos (the
-page finder undoes the geometry), windows cut exactly as `layout.py` reads (phrase boxes on the light-flattened
-page) and labelled with the renderer's traces of every printed and handwritten character (spaces included).
-5017071 windows, MLP 512, 12 epochs, 0.83 MB. Calibration (`reader_layout_calibration.json`): the same logistic fit
-on the layouts validation split, threshold 0.45 by validation macro F1. The own-form reader, its year model and
-its calibration are unchanged.
+A training-font set (`build_font_labels`, chunks at seed + 900000 + k, the same 70 / 15 / 15 split) draws the same
+labels with every value in one of 12 real handwriting fonts (the TRAIN fonts of `fonts/split.json`; the 5 TEST
+fonts are kept for the external set), with per-glyph jitter, five inks, five captures (adding crumpled and low
+light) and, on 15%, handwritten field labels. Details and results: [eval-handwriting-fonts.md](eval-handwriting-fonts.md).
+
+Training (`python -m app.ml.rx.train_reader --layouts --layout-extra 2900 --fonts --font-extra 900 --hidden 1024`,
+about 33 minutes on a laptop): the 2100-image layouts train split plus 2900 images from chunks past it, the
+2100-image font train split plus 900 font images past it, perspective captures trained as photos (the page finder
+undoes the geometry), windows cut exactly as `layout.py` reads (phrase boxes on the light-flattened page) and
+labelled with the renderer's traces of every printed and handwritten character (spaces included). 8165009
+windows, MLP 1024, 12 epochs, 1.66 MB. Calibration (`reader_layout_calibration.json`, `python -m
+app.ml.rx.evaluate_layouts --fonts --fit-calibration`): the same logistic fit on the layouts and font validation
+splits (900 images, TRAIN fonts only), threshold 0.50 by validation macro F1. The own-form reader, its year model
+and its calibration are unchanged. The earlier model (layouts only, MLP 512, 5017071 windows) scored 79.1% on the
+layouts test split; this one scores 76.9% there, see the table below.
 
 A model trained on the same data with the earlier rule eraser (one row at a time) scored 82.0% on validation
 against 79.1% for this one when both were read with the same code (before the last drug-row fix); it is not shipped because the committed
@@ -110,14 +118,16 @@ command could not reproduce it.
 | Own form, as generated (fixed path; before / after) | 450 | 447 / 447 (99.3%) | 0 / 0 (expired: 0 / 0) | 0 |
 | Own form, photo capture (light, folds, glare, compression) | 450 | 379 (84.2%) | 1 | 0 |
 | Own form, photographed on a table (perspective) | 450 | 353 (78.4%) | 3 | 0 |
-| Layouts set, all captures | 450 | 356 (79.1%) | 7 | 0 |
+| Layouts set, all captures (before the fonts / after) | 450 | 356 (79.1%) / 346 (76.9%) | 7 / 10 | 0 / 0 |
+| Training-font set, TRAIN fonts on unseen sheets | 450 | 186 (41.3%) | 4 | 0 |
+| External set in 5 held-out fonts ([eval-handwriting-fonts.md](eval-handwriting-fonts.md); before / after) | 1000 | 307 / 361, answered and right 10 / 104 | 0 / 6 | 0 / 0 |
 
 The own-form capture rows come from rendering the own-form test split and applying `layouts.capture` (a scratch
 script, not committed): with photo captures 328 stay on the fixed path and 122 go to the layout path; with
 perspective the page is found on 448 of 450 and 313 go to the layout path.
 
 Layouts set, by layout: discharge, own2, pad, table, tearoff; by capture: flat, photo, perspective; by handwriting:
-printed, jitter, pen; see [eval-layouts.md](eval-layouts.md). Printed values read best and pen and jitter
+printed, jitter, pen; see [eval-layouts.md](eval-layouts.md) (after the fonts). Printed values read best and pen and jitter
 handwriting worst; strength and quantity are the weakest fields. Every flagged form answered `valid` was sent to a
 pharmacist's review with the unsure fields named.
 
@@ -136,7 +146,8 @@ pharmacist's review with the unsure fields named.
 Before this change photo A answered with a confidence of 16% and a date of 2020-02-07, and photo B with 0%. Now
 neither shows a made-up value, but neither date is read: the network has only seen Pillow's one font drawn with
 jitter or as thinned pen strokes, not real cursive, so real handwriting is mostly read as scribble. The external
-set (below) is the way to measure and later fix that.
+set (below) is the way to measure and later fix that. After training on 12 handwriting fonts both photos read
+exactly as above, field for field ([eval-handwriting-fonts.md](eval-handwriting-fonts.md)).
 
 ## External held-out set (`python -m app.ml.rx.external --dir <folder>`)
 
@@ -145,13 +156,18 @@ format of the owner's portfolio-docs/rx-gpt/README.md), checks every key (requir
 problems, drugs and daily frequencies, real dates, a class that agrees with the problem and with the rules on the
 first medication line, `synthetic: true`) and that its image opens, and writes `<out>/external/manifest.jsonl`
 pointing at the images where they are. All 1000 keys of the current prompts.jsonl pass. `--score` scores the
-routed classifier on it per layout, capture and legibility, with each key's own reference date. The split is for
+routed classifier on it per layout, capture, legibility, number of medications, class, problem, font and path,
+with per-field "read" accuracy and the future-dated forms, using each key's own reference date (`--json` keeps
+every row). `python -m app.data.prescriptions.render_external --prompts <prompts.jsonl> --out <folder>` draws the
+keys in the 5 held-out TEST fonts, with the per-row plan in `external_fonts_manifest.jsonl`. The split is for
 evaluation only: nothing in `train_reader.py` reads it.
 
 ## Limits
 
-- Real handwriting: see the photos above. The generated handwriting is one font; real cursive needs real examples
-  (the external set) or a provider such as Nova.
+- Real handwriting: see the photos above. The generated handwriting is now 12 real fonts plus the default one; on
+  5 held-out fonts the reader answers 153 of 1000 forms (104 right) and the "read" status is too trusting for
+  allergies, quantity and date ([eval-handwriting-fonts.md](eval-handwriting-fonts.md)). Real cursive still needs
+  real examples or a provider such as Nova.
 - The reader scores the first medication line only; extra lines are not read.
 - The page finder needs a background clearly darker than the paper; a white sheet on a white desk is read as it
   is, without straightening.
