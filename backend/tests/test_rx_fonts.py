@@ -128,3 +128,39 @@ def test_the_committed_external_manifest_covers_every_row_once():
     assert len(rows) == 1000 and len({r["id"] for r in rows}) == 1000
     assert {r["font"] for r in rows} == set(LY.font_split()["test"])
     assert all(len(r["sha256"]) == 64 and r["drawn_as"] == RE.LAYOUT_MAP[r["layout"]] for r in rows)
+
+
+def test_the_external_validation_twin_has_new_keys_in_train_fonts_only():
+    from collections import Counter
+
+    from app.data.prescriptions import external_val as XV
+
+    keys = XV.build_keys()
+    assert len(keys) == 1000 and len({k["id"] for k in keys}) == 1000 and keys == XV.build_keys()
+    assert all(k["reference_date"] == "2026-11-30" and k["synthetic"] for k in keys)
+    classes = Counter(k["answer_key"]["class_label"] for k in keys)
+    assert set(classes) == {"valid", "needs_clarification", "unsafe_dose", "expired"} and classes["valid"] > 300
+    plans = XV.plans(keys[:60])
+    train = set(LY.font_split()["train"])
+    assert {p["font"] for p in plans} <= train and not {p["font"] for p in plans} & set(LY.font_split()["test"])
+    # drawing seeds clear of the own-form, layouts, font and external sets
+    owner = RE.plan([{**k, "id": f"gpt_{i:04d}"} for i, k in enumerate(keys[:3], 1)])
+    assert all(p["seed"] >= XV.RENDER_SEED for p in plans) and all(p["seed"] < XV.RENDER_SEED for p in owner)
+
+
+def test_the_committed_validation_twin_manifest_covers_every_row_once():
+    from app.data.prescriptions import external_val as XV
+
+    rows = [json.loads(line) for line in XV.MANIFEST.read_text().splitlines()]
+    assert len(rows) == 1000 and len({r["id"] for r in rows}) == 1000
+    assert {r["font"] for r in rows} == set(LY.font_split()["train"])
+    assert all(len(r["sha256"]) == 64 and r["drawn_as"] == RE.LAYOUT_MAP[r["layout"]] for r in rows)
+
+
+def test_a_validation_twin_key_renders_into_a_sidecar_external_accepts(tmp_path):
+    from app.data.prescriptions import external_val as XV
+    from app.ml.rx.external import ingest
+
+    rec = XV.build_keys(count=1)[0]
+    RE._job((rec, XV.plans([rec])[0], str(tmp_path)))
+    assert ingest(tmp_path, tmp_path / "out")["valid"] == 1

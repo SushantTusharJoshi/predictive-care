@@ -181,6 +181,8 @@ def test_other_layouts_are_read_by_their_labels():
     for lab in picked:
         result = clf.classify(LY.render_capture(lab))
         assert result.path == "layout" and set(result.field_status) >= {"drug_name", "date", "refills"}
+        reading = clf.read(LY.render_capture(lab))
+        assert reading.layout_model in ("base", "fonts") and reading.second_fields is not None
         right += result.fields["date"] == lab["fields"]["date"] and \
             result.fields["drug_name"] == lab["fields"]["drug_name"]
     assert right >= 5, right

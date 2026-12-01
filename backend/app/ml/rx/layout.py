@@ -28,7 +28,8 @@ from pathlib import Path
 
 from app.ml.rx import reader as R
 
-MODEL_PATH = Path(__file__).with_name("reader_layout.npz")
+MODEL_PATH = Path(__file__).with_name("reader_layout.npz")              # trained with the 12 TRAIN fonts
+BASE_MODEL_PATH = Path(__file__).with_name("reader_layout_base.npz")    # main's layouts-only network, unchanged
 CANONICAL_WIDTH = 1200
 INK_MIN = 0.35            # an ink pixel for segmentation
 RULE_H, RULE_V = 90, 70   # horizontal / vertical runs at least this long are rules, erased before segmentation
@@ -405,6 +406,19 @@ def layout_model() -> R.GlyphNet | None:
     return R.GlyphNet.load(MODEL_PATH) if MODEL_PATH.exists() else None
 
 
+@lru_cache(maxsize=1)
+def base_layout_model() -> R.GlyphNet | None:
+    return R.GlyphNet.load(BASE_MODEL_PATH) if BASE_MODEL_PATH.exists() else None
+
+
+def prepare_page(image):
+    """(ink map, skew angle, phrase boxes): the part of read_layout_free that does not depend on the network, so
+    two networks can read the same page without cutting it twice."""
+    rgb, _ = canonical(image)
+    ink, angle = ink_map(rgb)
+    return ink, angle, phrase_boxes(ink)
+
+
 def _strip_numbering(text: str) -> str:
     """"1) Metformin" and ") Metformin" (a line number whose digit was not read) -> "Metformin"."""
     return re.sub(r"^\s*[\(\[]?\d?[\)\].:]\s*", "", text)
@@ -434,15 +448,15 @@ def clean_drug(text: str) -> str:
     return " ".join(words)
 
 
-def read_layout_free(image, model: R.GlyphNet | None = None) -> R.Reading:
-    """Read a page by its printed labels; the Reading has the same rows and fields as reader.read_image."""
+def read_layout_free(image, model: R.GlyphNet | None = None, page=None) -> R.Reading:
+    """Read a page by its printed labels; the Reading has the same rows and fields as reader.read_image. `page` is
+    prepare_page(image) when it was already computed."""
     from app.data.prescriptions.spec import REFERENCE_DATE, TIMES_PER_DAY
     from app.ml.rx.extract import parse_fields
 
     model = model or layout_model() or R.default_model()
-    rgb, _ = canonical(image)
-    ink, angle = ink_map(rgb)
-    phrases = read_phrases(ink, model)
+    ink, angle, boxes = page if page is not None else prepare_page(image)
+    phrases = read_phrases(ink, model, boxes)
     values = find_values(phrases)
     texts = {"header": "", "allergies": "", "date": "", "drug": "", "sig": "", "disp": "", "refills": ""}
     conf = dict.fromkeys(texts, 0.0)

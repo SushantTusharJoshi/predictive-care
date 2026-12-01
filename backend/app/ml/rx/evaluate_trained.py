@@ -82,8 +82,8 @@ def fit_calibration(labels: list[dict], readings: dict, threshold: float | None 
         return np.log(p / (1 - p))
 
     raw = np.array([readings[lab["uid"]]["raw_confidence"] for lab in labels])
-    correct = np.array([classify_rules(readings[lab["uid"]]["fields"])[0] == lab["class_label"] for lab in labels],
-                       dtype=float)
+    correct = np.array([classify_rules(readings[lab["uid"]]["fields"], reference_date(lab))[0] == lab["class_label"]
+                        for lab in labels], dtype=float)
     platt = LogisticRegression(C=1e6, max_iter=10000).fit(logit(raw).reshape(-1, 1), correct)
     a, b = float(platt.coef_[0, 0]), float(platt.intercept_[0])
     grid = np.linspace(float(raw.min()), 1.0, CALIBRATION_POINTS)
@@ -101,12 +101,23 @@ def fit_calibration(labels: list[dict], readings: dict, threshold: float | None 
                         "a": a, "b": b, "selected_by": selected_by, "validation_sweep": sweep})
 
 
+def reference_date(lab: dict):
+    """The label's own reference date (the external keys and their validation twin use 2026-11-30), else the
+    generator's REFERENCE_DATE (the own-form and layouts labels carry that same date)."""
+    from datetime import date
+
+    from app.data.prescriptions.spec import REFERENCE_DATE
+
+    ref = lab.get("reference_date")
+    return date.fromisoformat(ref) if ref else REFERENCE_DATE
+
+
 def threshold_sweep(labels: list[dict], readings: dict, calibration: Calibration) -> list[dict]:
     rows = []
     for t in THRESHOLDS:
         cal = Calibration(calibration.x, calibration.y, t)
-        preds = [decide(readings[lab["uid"]]["fields"], readings[lab["uid"]]["raw_confidence"], cal)
-                 for lab in labels]
+        preds = [decide(readings[lab["uid"]]["fields"], readings[lab["uid"]]["raw_confidence"], cal,
+                        reference_date(lab)) for lab in labels]
         y_true = [lab["class_label"] for lab in labels]
         y_pred = [p[0] for p in preds]
         answered = [(t_, p[0]) for t_, p in zip(y_true, preds, strict=True) if not p[3]]

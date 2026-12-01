@@ -181,13 +181,13 @@ def _score_one(args) -> dict:
     reading = clf.read(path)
     return {"fields": reading.fields, "raw": reading.confidence, "path": reading.path,
             "field_confidence": reading.field_confidence, "rereads": list(reading.rereads),
-            "form_found": reading.form_found}
+            "form_found": reading.form_found, "layout_model": reading.layout_model, "second": reading.second_fields}
 
 
 _CLF: dict = {}
 
 
-SLICES = ("layout", "capture", "legibility", "n_meds", "true", "problem", "font", "path")
+SLICES = ("layout", "capture", "legibility", "n_meds", "true", "problem", "font", "path", "model")
 FIELDS = ("drug_name", "strength", "dose", "route", "frequency", "quantity", "refills", "prescriber", "date",
           "allergies")
 
@@ -200,7 +200,7 @@ def score(rows: list[dict], workers: int | None = None) -> dict:
     from concurrent.futures import ProcessPoolExecutor
 
     from app.ml.rx import evaluate as ev
-    from app.ml.rx.classifier import LocalRxClassifier, decide, field_status, status_review
+    from app.ml.rx.classifier import LocalRxClassifier, answer, status_review
     from app.ml.rx.rules import is_future
 
     with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -209,16 +209,17 @@ def score(rows: list[dict], workers: int | None = None) -> dict:
     out = []
     for r, rd in zip(rows, reads, strict=True):
         ref = date.fromisoformat(r["reference_date"])
-        cal = clf.calibration_for(rd["path"])
-        label, _, conf, abstained, _ = decide(rd["fields"], rd["raw"], cal, reference_date=ref)
-        status = field_status(rd["fields"], rd["field_confidence"], rd["rereads"], rd["path"])
-        review = conf < cal.threshold or bool(status_review(rd["fields"], status, ref)) or bool(rd["rereads"])
+        cal = clf.calibration_for(rd["path"], rd["layout_model"])
+        label, _, conf, abstained, _, status = answer(rd["fields"], rd["raw"], rd["field_confidence"], rd["rereads"],
+                                                      rd["path"], cal, ref, rd["layout_model"], rd["second"])
+        review = abstained or bool(status_review(rd["fields"], status, ref)) or bool(rd["rereads"])
         matches = ev.field_matches(rd["fields"], r["fields"])
         matches["allergies"] = ev.normalize(rd["fields"].get("allergies")) == ev.normalize(r["fields"].get("allergies"))
         out.append({"uid": r["uid"], "true": r["class_label"], "pred": label, "review": review,
-                    "abstained": conf < cal.threshold, "layout": r["layout"], "capture": r["capture"],
+                    "abstained": abstained, "layout": r["layout"], "capture": r["capture"],
                     "legibility": r["legibility"], "n_meds": str(r.get("n_meds", "?")), "problem": str(r["problem"]),
                     "font": r.get("font", "?"), "path": rd["path"], "form_found": rd["form_found"],
+                    "model": rd["layout_model"] or "-",
                     "fields": matches, "status": {f: status[f]["status"] for f in FIELDS if f in status},
                     "date_read": rd["fields"].get("date"), "future_read": is_future(rd["fields"], ref)})
 
@@ -226,6 +227,7 @@ def score(rows: list[dict], workers: int | None = None) -> dict:
         n = len(sub)
         return {"n": n, "accuracy": sum(x["true"] == x["pred"] for x in sub) / n if n else 0.0,
                 "flagged_valid": sum(x["pred"] == "valid" and x["true"] != "valid" for x in sub),
+                "expired_valid": sum(x["pred"] == "valid" and x["true"] == "expired" for x in sub),
                 "wrong_not_reviewed": sum(x["pred"] != x["true"] and not x["review"] for x in sub),
                 "review": sum(x["review"] for x in sub),
                 "date": sum(x["fields"]["date"] for x in sub) / n if n else 0.0,

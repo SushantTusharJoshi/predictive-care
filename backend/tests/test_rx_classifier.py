@@ -277,6 +277,68 @@ def test_field_status_says_read_unsure_or_unreadable():
     assert reasons == ["Could not read: drug. Check the paper.", "Not sure of: strength, date. Check against the paper."]
 
 
+def test_a_value_must_be_plausible_to_count_as_read():
+    conf = {f: 0.99 for f in VALID_FIELDS}
+    assert all(s["status"] == "read" for s in C.field_status(VALID_FIELDS, conf).values())
+    odd = {**VALID_FIELDS, "allergies": "740", "quantity": 26, "refills": 40, "strength": "600 mg"}
+    status = C.field_status(odd, conf)
+    assert {f: status[f]["status"] for f in ("allergies", "quantity", "refills", "strength")} == dict.fromkeys(
+        ("allergies", "quantity", "refills", "strength"), "unsure")
+    # the quantity is tablets x times a day x a common days supply: 1 x 2 x 14 = 28 fits, 1 x 2 x 13 does not
+    assert C.plausible("quantity", {**VALID_FIELDS, "quantity": 28}) and \
+        not C.plausible("quantity", {**VALID_FIELDS, "quantity": 26})
+    assert not C.plausible("quantity", VALID_FIELDS, rereads=("dose",))     # a re-read count proves nothing
+    for note in ("NKDA", "NKA", "penicillin", "sulfa", "ACE inhibitors", "ACE inhibitors (angioedema)",
+                 "penicillin, latex"):
+        assert C.plausible("allergies", {"allergies": note}), note
+    for note in ("tll", "NDh", "PcE inhib/tors"):
+        assert not C.plausible("allergies", {"allergies": note}), note
+
+
+def test_layout_floors_are_per_network_and_a_value_both_networks_read_counts_at_the_lower_floor(monkeypatch):
+    floors = {m: {f: (0.9, 0.5) for f in C.STATUS_FIELDS} for m in ("base", "fonts")}
+    monkeypatch.setattr(C, "LAYOUT_FLOORS", floors)
+    conf = {f: 0.7 for f in VALID_FIELDS}
+    alone = C.field_status(VALID_FIELDS, conf, path="layout", layout_model="fonts")
+    assert alone["drug_name"]["status"] == "unsure"
+    both = C.field_status(VALID_FIELDS, conf, path="layout", layout_model="fonts", second=dict(VALID_FIELDS))
+    assert both["drug_name"]["status"] == "read"
+    other = C.field_status(VALID_FIELDS, conf, path="layout", layout_model="fonts",
+                           second={**VALID_FIELDS, "drug_name": "losartan"})
+    assert other["drug_name"]["status"] == "unsure" and other["date"]["status"] == "read"
+
+
+def test_a_date_not_read_never_supports_valid_on_the_layout_path():
+    conf = {f: 0.99 for f in VALID_FIELDS}
+    status = C.field_status(VALID_FIELDS, conf, rereads=("date",))
+    label, reasons, abstained = C.date_gate("valid", ["all checks passed"], False, status, "layout")
+    assert (label, abstained) == ("needs_clarification", True) and reasons[0] == C.DATE_NOT_READ
+    assert C.date_gate("valid", ["all checks passed"], False, status, "fixed") == ("valid", ["all checks passed"],
+                                                                                 False)
+    read = C.field_status(VALID_FIELDS, conf)
+    assert C.date_gate("valid", ["all checks passed"], False, read, "layout")[0] == "valid"
+    assert C.date_gate("expired", ["old"], False, status, "layout") == ("expired", ["old"], False)
+
+
+def test_the_committed_layout_floors_cover_both_networks_and_every_field():
+    import json
+
+    data = json.loads(C.LAYOUT_FLOORS_PATH.read_text())
+    for model in ("base", "fonts"):
+        assert set(data["floors"][model]) == set(C.STATUS_FIELDS)
+        assert all(0.0 < g <= a <= 1.01 for a, g in data["floors"][model].values())
+    assert data["read_target"] == 0.995 and "validation" in data["fitted_on"]
+
+
+def test_the_base_layout_network_and_calibration_are_mains_unchanged():
+    import hashlib
+
+    from app.ml.rx.layout import BASE_MODEL_PATH
+
+    assert hashlib.sha1(BASE_MODEL_PATH.read_bytes()).hexdigest() == "173cf310160097ba496637ce8c85cc3e70531ff6"
+    assert C.Calibration.load(C.BASE_LAYOUT_CALIBRATION_PATH).threshold == 0.45
+
+
 def test_a_future_date_is_never_valid_and_goes_to_review():
     fields = {**VALID_FIELDS, "date": "2028-10-28"}
     label, reasons, *_ = decide(fields, 0.99, IDENTITY)

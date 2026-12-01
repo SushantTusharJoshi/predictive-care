@@ -46,21 +46,23 @@ PAPER_RGB = {"white": (252, 252, 250), "off-white": (250, 248, 240), "pale pink"
              "pale blue": (234, 241, 250), "pale yellow": (252, 246, 210), "pale green": (236, 246, 236)}
 
 
-def assign_fonts(n: int, seed: int = SEED) -> list[str]:
+def assign_fonts(n: int, seed: int = SEED, split: str = "test") -> list[str]:
+    """n fonts of fonts/split.json's `split` ("test" for the external set, "train" for its validation twin), each
+    used equally often, in a seeded shuffle."""
     from app.data.prescriptions.layouts import font_split
 
-    test = font_split()["test"]
-    fonts = [test[i % len(test)] for i in range(n)]
+    pool = font_split()[split]
+    fonts = [pool[i % len(pool)] for i in range(n)]
     random.Random(f"external-fonts-{seed}").shuffle(fonts)
     return fonts
 
 
-def plan(rows: list[dict], seed: int = SEED) -> list[dict]:
+def plan(rows: list[dict], seed: int = SEED, split: str = "test") -> list[dict]:
     """One drawing plan per key: seed, font, mapped layout, jitter, capture kind, paper, ink, rotation."""
     from app.data.prescriptions.render import JITTER
 
     out = []
-    for i, (rec, font) in enumerate(zip(rows, assign_fonts(len(rows), seed), strict=True)):
+    for i, (rec, font) in enumerate(zip(rows, assign_fonts(len(rows), seed, split), strict=True)):
         v = rec["variety"]
         rng = random.Random(f"external-plan-{seed + i}")
         out.append({"id": rec["id"], "seed": seed + i, "font": font, "layout": v["layout"],

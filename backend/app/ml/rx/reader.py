@@ -277,6 +277,10 @@ class Reading:
     path: str = "fixed"             # "fixed": this module's row positions; "layout": rows found by label (layout.py)
     labels_found: tuple[str, ...] = ()   # layout path: the fields whose printed label was found
     page_found: bool = False        # the paper was found in a photo and straightened (page.py)
+    # layout path: which network's reading this is ("base": reader_layout_base.npz, "fonts": reader_layout.npz) and
+    # the other network's fields on the same page, so a field both read the same way can count as read
+    layout_model: str = ""
+    second_fields: dict | None = None
 
     @property
     def form_found(self) -> bool:

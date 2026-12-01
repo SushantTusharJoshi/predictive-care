@@ -36,7 +36,9 @@ from app.ml.rx.rules import classify_rules
 logger = logging.getLogger(__name__)
 
 CALIBRATION_PATH = Path(__file__).with_name("reader_calibration.json")
-LAYOUT_CALIBRATION_PATH = Path(__file__).with_name("reader_layout_calibration.json")
+LAYOUT_CALIBRATION_PATH = Path(__file__).with_name("reader_layout_calibration.json")        # the fonts network
+BASE_LAYOUT_CALIBRATION_PATH = Path(__file__).with_name("reader_layout_base_calibration.json")  # main's, unchanged
+LAYOUT_FLOORS_PATH = Path(__file__).with_name("reader_layout_floors.json")
 LOW_CONFIDENCE = "low confidence"
 NOVA_MODEL_ENV = "RX_BEDROCK_MODEL_ID"
 NOVA_ENABLED_ENV = "RX_NOVA_ENABLED"
@@ -53,10 +55,26 @@ STATUS_FIELDS = ("drug_name", "strength", "dose", "route", "frequency", "quantit
 # Fields the rules decide on: one that is not "read" sends the result to review, and the chain cross-checks them
 DECISION_FIELDS = ("drug_name", "strength", "dose", "frequency", "date", "allergies")
 # Raw confidence (the weakest character on the field's row) at or above which a field counts as "read", per path.
-# The lowest floor (of 0.3 to 0.9) at which 99% of the fields marked read are right on validation: our form's
-# validation split for "fixed" (99.6% at 0.3), the layouts set's for "layout" (99.0% at 0.9; docs/rx/layouts.md).
-# Below it the field is "unsure".
+# "fixed": the lowest floor (of 0.3 to 0.9) at which 99% of the fields marked read are right on our form's
+# validation split (99.6% at 0.3). The layout path uses per-network, per-field floors fitted on validation
+# (reader_layout_floors.json, evaluate_layouts --fit-floors); 0.9 is used only when that file is missing.
+# Below the floor the field is "unsure".
 READ_MIN = {"fixed": 0.3, "layout": 0.9}
+
+# Plausibility checks a value must pass to count as "read" (domain rules, not fitted): an allergy note is
+# NKDA / NKA / none or a known drug, drug class or allergen; a strength is one of the drug's catalogue strengths;
+# a tablet count is 1 to MAX_TABLETS; the quantity is tablets x times a day x a common days supply (DAYS_SUPPLY:
+# the catalogue's 30, 60, 90 and the 7, 10, 14 day courses written on other clinics' forms), exactly, as the spec
+# computes it; refills are 0 to MAX_REFILLS (a year of monthly refills); the drug, frequency, route and prescriber
+# are catalogue values and the date a real calendar date.
+ALLERGY_WORDS = ("NKDA", "NKA", "no known allergies", "no known drug allergies", "none", "sulfa", "sulfonamides",
+                 "aspirin", "ibuprofen", "NSAIDs", "amoxicillin", "cephalosporins", "morphine", "iodine", "eggs",
+                 "peanuts", "ACE inhibitors", "statins", "SSRIs", "ARBs", "gabapentinoids")
+DAYS_SUPPLY = (7, 10, 14, 30, 60, 90)
+MAX_TABLETS = 12
+MAX_REFILLS = 11
+# A valid answer on the layout path needs a date marked "read" (date_gate); otherwise it abstains with this reason
+DATE_NOT_READ = "the date was not read clearly enough to call the prescription valid"
 
 
 @dataclass
@@ -188,22 +206,120 @@ FIELD_WORDS = {"drug_name": "drug", "strength": "strength", "dose": "dose", "rou
                "allergies": "allergies", "prescriber": "prescriber"}
 
 
-def field_status(fields: dict, field_confidence: dict, rereads=(), path: str = "fixed") -> dict:
-    """field -> {"status", "confidence"} for STATUS_FIELDS: "unreadable" when no value was read or the value holds
-    the reader's scribble mark "~", "unsure" when the row's confidence is under READ_MIN[path] or the value came
-    from a re-read, else "read"."""
-    out = {}
+@lru_cache(maxsize=1)
+def allergy_vocabulary() -> frozenset:
+    """Normalised allergy notes that may count as read: the generator's notes, every drug and drug-class word the
+    rules know, and ALLERGY_WORDS."""
+    from app.data.prescriptions.spec import ALLERGY_CONFLICTS, PLAUSIBILITY, SAFE_ALLERGIES
+    from app.ml.rx.rules import ALLERGY_TERMS
+
+    words = {*ALLERGY_CONFLICTS.values(), *SAFE_ALLERGIES, *PLAUSIBILITY, *ALLERGY_WORDS}
+    words |= {t for terms in ALLERGY_TERMS.values() for t in terms} | {f"{t}s" for terms in ALLERGY_TERMS.values()
+                                                                        for t in terms}
+    return frozenset(" ".join(w.lower().split()) for w in words)
+
+
+def plausible(f: str, fields: dict, rereads=()) -> bool:
+    """Whether a field's value passes its plausibility check (the comment above ALLERGY_WORDS); fields without a
+    check pass."""
+    import re
+    from datetime import date
+
+    from app.data.prescriptions.spec import PLAUSIBILITY, PRESCRIBERS, TIMES_PER_DAY
+    from app.ml.rx.rules import parse_mg, parse_tablets
+
+    v = fields.get(f)
+    if f == "allergies":
+        parts = [" ".join(p.lower().split()) for p in re.split(r"[,;/]| and ", str(v))]
+        return all(p in allergy_vocabulary() for p in parts if p) and any(parts)
+    if f == "strength":
+        drug = fields.get("drug_name")
+        return drug in PLAUSIBILITY and parse_mg(v) in PLAUSIBILITY[drug][0]
+    if f == "dose":
+        tablets = parse_tablets(v)
+        return tablets is not None and 1 <= tablets <= MAX_TABLETS
+    if f == "quantity":
+        tablets, times = parse_tablets(fields.get("dose")), TIMES_PER_DAY.get(fields.get("frequency") or "")
+        if not isinstance(v, int) or not tablets or not times or "dose" in rereads:
+            return False
+        return v % (tablets * times) == 0 and v // (tablets * times) in DAYS_SUPPLY
+    if f == "refills":
+        return isinstance(v, int) and 0 <= v <= MAX_REFILLS
+    if f == "drug_name":
+        return v in PLAUSIBILITY
+    if f == "frequency":
+        return v in TIMES_PER_DAY
+    if f == "route":
+        return v == "oral"
+    if f == "prescriber":
+        return v in {name for name, _ in PRESCRIBERS}
+    if f == "date":
+        try:
+            date.fromisoformat(str(v))
+        except ValueError:
+            return False
+    return True
+
+
+# network ("base", "fonts") -> field -> (floor alone, floor when the other network read the same value); loaded from
+# LAYOUT_FLOORS_PATH on first use (evaluate_layouts replaces it with floors it is fitting)
+LAYOUT_FLOORS: dict = {}
+
+
+def layout_floors() -> dict:
+    if not LAYOUT_FLOORS and LAYOUT_FLOORS_PATH.exists():
+        data = json.loads(LAYOUT_FLOORS_PATH.read_text())
+        LAYOUT_FLOORS.update({m: {f: tuple(v) for f, v in fl.items()} for m, fl in data["floors"].items()})
+    return LAYOUT_FLOORS
+
+
+def _floors(path: str, layout_model: str | None, f: str) -> tuple[float, float]:
+    if path == "layout" and layout_model in layout_floors():
+        return layout_floors()[layout_model][f]
     floor = READ_MIN.get(path, READ_MIN["fixed"])
+    return floor, floor
+
+
+def field_status(fields: dict, field_confidence: dict, rereads=(), path: str = "fixed",
+                 layout_model: str | None = None, second: dict | None = None) -> dict:
+    """field -> {"status", "confidence"} for STATUS_FIELDS: "unreadable" when no value was read or the value holds
+    the reader's scribble mark "~"; "read" when the value passes its plausibility check (plausible), did not come
+    from a re-read, and its row's confidence reaches the floor for this path and network (alone), or the lower
+    floor for a value the other layout network read the same way (`second`, agreed); else "unsure"."""
+    out = {}
     for f in STATUS_FIELDS:
         conf = float(field_confidence.get(f, 0.0) or 0.0)
-        if fields.get(f) is None or "~" in str(fields.get(f)):
+        alone, agreed = _floors(path, layout_model, f)
+        v = fields.get(f)
+        if v is None or "~" in str(v):
             status = "unreadable"
-        elif conf < floor or f in rereads:
+        elif f in rereads or not plausible(f, fields, rereads):
             status = "unsure"
-        else:
+        elif conf >= alone or (second is not None and conf >= agreed and _norm(second.get(f)) == _norm(v)):
             status = "read"
+        else:
+            status = "unsure"
         out[f] = {"status": status, "confidence": round(conf, 4)}
     return out
+
+
+def date_gate(label: str, reasons: list[str], abstained: bool, status: dict, path: str):
+    """On the layout path a `valid` answer needs the date marked read: otherwise the result abstains
+    (needs_clarification, DATE_NOT_READ). The fixed path keeps its validated date re-read (docs/rx/reader.md)."""
+    if path == "layout" and label == "valid" and status.get("date", {}).get("status") != "read":
+        return "needs_clarification", [DATE_NOT_READ, f"the reader suggested valid: {'; '.join(reasons)}"], True
+    return label, reasons, abstained
+
+
+def answer(fields: dict, raw_confidence: float, field_confidence: dict, rereads, path: str,
+           calibration: Calibration, reference_date=None, layout_model: str | None = None,
+           second: dict | None = None):
+    """(label, reasons, calibrated confidence, abstained, rules label, field status): decide, field_status and
+    date_gate, as the classifier and the evaluations use them."""
+    label, reasons, confidence, abstained, rules_label = decide(fields, raw_confidence, calibration, reference_date)
+    status = field_status(fields, field_confidence, rereads, path, layout_model, second)
+    label, reasons, abstained = date_gate(label, reasons, abstained, status, path)
+    return label, reasons, confidence, abstained, rules_label, status
 
 
 def status_review(fields: dict, status: dict, reference_date=None) -> list[str]:
@@ -233,6 +349,11 @@ def layout_calibration() -> Calibration | None:
     return Calibration.load(LAYOUT_CALIBRATION_PATH) if LAYOUT_CALIBRATION_PATH.exists() else None
 
 
+@lru_cache(maxsize=1)
+def base_layout_calibration() -> Calibration | None:
+    return Calibration.load(BASE_LAYOUT_CALIBRATION_PATH) if BASE_LAYOUT_CALIBRATION_PATH.exists() else None
+
+
 class LocalRxClassifier:
     """Trained sliding-window reader + rules. Loads its weights and calibration once, on first use."""
 
@@ -240,9 +361,10 @@ class LocalRxClassifier:
     available = True
 
     def __init__(self, model=None, calibration: Calibration | None = None, layout_model=None,
-                 layout_cal: Calibration | None = None):
+                 layout_cal: Calibration | None = None, base_model=None, base_cal: Calibration | None = None):
         self._model, self._calibration = model, calibration
         self._layout_model, self._layout_cal = layout_model, layout_cal
+        self._base_model, self._base_cal = base_model, base_cal
 
     @property
     def layout_model(self):
@@ -252,7 +374,20 @@ class LocalRxClassifier:
             self._layout_model = layout_model()
         return self._layout_model
 
-    def calibration_for(self, path: str) -> Calibration:
+    @property
+    def base_model(self):
+        if self._base_model is None:
+            from app.ml.rx.layout import base_layout_model
+
+            self._base_model = base_layout_model()
+        return self._base_model
+
+    def calibration_for(self, path: str, layout_model: str | None = None) -> Calibration:
+        if path == "layout" and layout_model == "base":
+            if self._base_cal is None:
+                self._base_cal = base_layout_calibration()
+            if self._base_cal is not None:
+                return self._base_cal
         if path == "layout":
             if self._layout_cal is None:
                 self._layout_cal = layout_calibration()
@@ -262,7 +397,8 @@ class LocalRxClassifier:
 
     def read(self, image):
         """read_routed with this classifier's models and calibrations."""
-        return read_routed(image, self.model, self.calibration, self.layout_model)
+        return read_routed(image, self.model, self.calibration, self.layout_model, self.base_model,
+                           self.calibration_for("layout", "base") if self.base_model is not None else None)
 
     @property
     def model(self):
@@ -280,9 +416,10 @@ class LocalRxClassifier:
 
     def classify(self, image) -> RxResult:
         reading = self.read(image)
-        calibration = self.calibration_for(reading.path)
-        label, reasons, confidence, abstained, rules_label = decide(reading.fields, reading.confidence, calibration)
-        status = field_status(reading.fields, reading.field_confidence, reading.rereads, reading.path)
+        calibration = self.calibration_for(reading.path, reading.layout_model)
+        label, reasons, confidence, abstained, rules_label, status = answer(
+            reading.fields, reading.confidence, reading.field_confidence, reading.rereads, reading.path, calibration,
+            layout_model=reading.layout_model, second=reading.second_fields)
         review = review_outcome(confidence, calibration.threshold, reading.rereads, reading.first_date,
                                 reading.fields.get("date"))
         review += [r for r in status_review(reading.fields, status) if r not in review]
@@ -293,7 +430,8 @@ class LocalRxClassifier:
                         field_status=status, path=reading.path, page_found=reading.page_found)
 
 
-def read_routed(image, model=None, calibration: Calibration | None = None, layout_model=None):
+def read_routed(image, model=None, calibration: Calibration | None = None, layout_model=None, base_model=None,
+                base_calibration: Calibration | None = None):
     """The reading the local classifier uses: fixed rows for our own form, label-found rows otherwise.
 
     1. page.find_page looks for the paper against a background. When it is found the page is straightened and its
@@ -301,12 +439,16 @@ def read_routed(image, model=None, calibration: Calibration | None = None, layou
     2. The fixed-layout reader (reader.read_image) reads it. If it finds the form's header and its calibrated
        confidence reaches the abstain threshold, that reading is the answer: on the generated test split this is
        every image, so the fixed path's results are unchanged.
-    3. Otherwise the layout-free reader (layout.read_layout_free) reads the light-flattened page. Its reading is the
-       answer when it finds the form's labels; when neither path finds a form the fixed reading is kept (it
-       abstains).
+    3. Otherwise the layout-free reader (layout.read_layout_free) reads the light-flattened page with both layout
+       networks: main's layouts-only network (reader_layout_base.npz) and the one trained with handwriting fonts
+       (reader_layout.npz). The base network's reading is used when it finds the form and its own calibration
+       (reader_layout_base_calibration.json, main's) reaches its abstain threshold, i.e. on the sheets main
+       answered; otherwise the fonts network's. Each reading carries the other network's fields (second_fields),
+       which field_status uses. Its reading is the answer when it finds the form's labels; when neither path
+       finds a form the fixed reading is kept (it abstains).
     """
+    from app.ml.rx.layout import base_layout_model, prepare_page, read_layout_free
     from app.ml.rx.layout import layout_model as default_layout_model
-    from app.ml.rx.layout import read_layout_free
     from app.ml.rx.page import dewarp, find_page, flatten_light
     from app.ml.rx.reader import default_model, load_rgb, read_image
 
@@ -323,7 +465,18 @@ def read_routed(image, model=None, calibration: Calibration | None = None, layou
     lay = layout_model if layout_model is not None else default_layout_model()
     if lay is None:
         return fixed
-    reading = read_layout_free(rgb if page is not None else flatten_light(rgb), lay)
+    base = base_model if base_model is not None else base_layout_model()
+    base_cal = base_calibration or (base_layout_calibration() if base is not None else None)
+    src = rgb if page is not None else flatten_light(rgb)
+    prepared = prepare_page(src)
+    reading = read_layout_free(src, lay, prepared)
+    reading.layout_model = "fonts"
+    if base is not None and base_cal is not None:
+        first = read_layout_free(src, base, prepared)
+        first.layout_model = "base"
+        if first.form_found and base_cal(first.confidence) >= base_cal.threshold:
+            reading, first = first, reading
+        reading.second_fields = dict(first.fields)
     reading.page_found = page is not None
     return reading if reading.form_found or not fixed.form_found else fixed
 

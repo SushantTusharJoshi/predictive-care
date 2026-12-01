@@ -20,10 +20,11 @@ Photos and other layouts (docs/rx/layouts.md):
 
     find_page / dewarp / flatten_light                 app.ml.rx.page          paper in a photo, straightened
     read_layout_free(image) -> Reading                 app.ml.rx.layout        rows found by their printed labels
-    read_routed(image) -> Reading                      app.ml.rx.classifier    fixed rows, else layout-free
-    python -m app.ml.rx.train_reader --layouts         rebuilds reader_layout.npz
-    python -m app.ml.rx.evaluate_layouts               scores it on the layouts test split
+    read_routed(image) -> Reading                      app.ml.rx.classifier    fixed rows, else layout-free (two networks)
+    python -m app.ml.rx.train_reader --layouts         rebuilds reader_layout.npz (reader_layout_base.npz is main's)
+    python -m app.ml.rx.evaluate_layouts               scores it on the layouts test split (--fit-floors: refits)
     python -m app.ml.rx.external --dir <folder>        held-out external set (evaluation only)
+    python -m app.data.prescriptions.external_val      its validation twin in TRAIN fonts (for fitting)
 
 extract_fields is imported lazily so the rules work without Pillow or Tesseract installed.
 """
