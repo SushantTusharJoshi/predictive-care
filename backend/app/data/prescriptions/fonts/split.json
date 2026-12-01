@@ -1,5 +1,26 @@
 {
- "note": "Held-out fonts are never used for training; they measure handwriting the reader has not seen. Chosen to span print, narrow, cursive, messy cursive and scrawl.",
- "test": ["Kalam-Regular.ttf", "JustAnotherHand-Regular.ttf", "Cedarville-Cursive.ttf", "HomemadeApple-Regular.ttf", "ReenieBeanie.ttf"],
- "train": ["ArchitectsDaughter-Regular.ttf", "Caveat-wght.ttf", "DawningofaNewDay.ttf", "GloriaHallelujah.ttf", "IndieFlower-Regular.ttf", "LaBelleAurore.ttf", "MrDafoe-Regular.ttf", "NothingYouCouldDo.ttf", "PatrickHand-Regular.ttf", "Sacramento-Regular.ttf", "ShadowsIntoLight.ttf", "Zeyada.ttf"]
+ "note": "Held-out fonts are never used for training; they measure handwriting the reader has not seen. TEST fonts (external set) span print, narrow, cursive, messy cursive and scrawl. VAL fonts are held out of training too and draw the external set's validation twin, where floors and calibration are fitted: one casual print (IndieFlower), one cursive (LaBelleAurore), one scrawl (NothingYouCouldDo).",
+ "test": [
+  "Kalam-Regular.ttf",
+  "JustAnotherHand-Regular.ttf",
+  "Cedarville-Cursive.ttf",
+  "HomemadeApple-Regular.ttf",
+  "ReenieBeanie.ttf"
+ ],
+ "val": [
+  "IndieFlower-Regular.ttf",
+  "LaBelleAurore.ttf",
+  "NothingYouCouldDo.ttf"
+ ],
+ "train": [
+  "ArchitectsDaughter-Regular.ttf",
+  "Caveat-wght.ttf",
+  "DawningofaNewDay.ttf",
+  "GloriaHallelujah.ttf",
+  "MrDafoe-Regular.ttf",
+  "PatrickHand-Regular.ttf",
+  "Sacramento-Regular.ttf",
+  "ShadowsIntoLight.ttf",
+  "Zeyada.ttf"
+ ]
 }

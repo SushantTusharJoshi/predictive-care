@@ -60,6 +60,9 @@ jobs:
         env:
           OMP_NUM_THREADS: "1"
           OPENBLAS_NUM_THREADS: "1"
+      - name: Safety gate (fails if a wrong answer skips review or more forms are wrongly called valid)
+        if: ${{ !cancelled() }}
+        run: python -m app.ml.rx.safety_gate --layouts "$RUNNER_TEMP/eval-layouts.json" --own "$RUNNER_TEMP/eval-trained.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

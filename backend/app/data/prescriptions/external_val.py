@@ -1,4 +1,4 @@
-"""A validation twin of the external set: new answer keys in the owner's generator style, drawn in the TRAIN fonts.
+"""A validation twin of the external set: new answer keys in the owner's generator style, drawn in the VAL fonts.
 
 The external set (render_external.py) is a test set: its 1000 owner keys are drawn in the 5 held-out TEST fonts and
 nothing may be chosen on it. Choices that depend on how the reader behaves on such sheets (which layout model reads
@@ -9,7 +9,8 @@ instead:
   legibility, outcomes, drug lines, allergies, date formats and weights, reference date 2026-11-30), run with a new
   seed (KEY_SEED), so no row repeats an owner key; ids are xval_0001 .. xval_1000;
 - drawing: render_external's mapping (layouts L0 to L5, captures, legibility jitter, papers, inks), every
-  handwritten value in one of the 12 TRAIN fonts of fonts/split.json, each used equally often, with drawing seeds
+  handwritten value in one of the 3 VAL fonts of fonts/split.json (held out of training, like the TEST fonts, so
+  the fitted floors see handwriting the network has not learned), each used equally often, with drawing seeds
   RENDER_SEED + i, disjoint from every other set (own form, layouts and font chunks, the external set).
 
 `external_val_manifest.jsonl` holds every row's plan and the SHA-256 of its PNG; --check re-renders and compares.
@@ -136,14 +137,14 @@ def build_keys(seed: int = KEY_SEED, count: int = COUNT) -> list[dict]:
 
 
 def plans(rows: list[dict]) -> list[dict]:
-    """render_external's drawing plans for these keys, in the TRAIN fonts, seeded from RENDER_SEED."""
+    """render_external's drawing plans for these keys, in the VAL fonts, seeded from RENDER_SEED."""
     from app.data.prescriptions.render_external import plan
 
-    return plan(rows, RENDER_SEED, split="train")
+    return plan(rows, RENDER_SEED, split="val")
 
 
 def main(argv: list[str] | None = None) -> None:
-    from app.data.prescriptions.render_external import _job
+    from app.data.prescriptions.render_external import _job, check_against, render_env
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
@@ -158,15 +159,14 @@ def main(argv: list[str] | None = None) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         hashes = list(pool.map(_job, [(r, p, str(args.out)) for r, p in zip(rows, ps, strict=True)], chunksize=4))
-    entries = [{**p, "sha256": h} for p, h in zip(ps, hashes, strict=True)]
+    env = render_env()
+    entries = [{**p, "sha256": h, "render_env": env} for p, h in zip(ps, hashes, strict=True)]
     print(f"{len(entries)} images in {args.out}")
     if args.write_manifest:
         MANIFEST.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in entries))
         print(f"wrote {MANIFEST}")
     if args.check:
-        committed = {e["id"]: e for e in map(json.loads, MANIFEST.read_text().splitlines())}
-        bad = [e["id"] for e in entries if committed.get(e["id"]) != e]
-        print(f"check: {len(entries) - len(bad)} of {len(entries)} match the committed manifest")
+        bad = check_against(entries, MANIFEST)
         if bad:
             raise SystemExit(f"differ: {bad[:20]}")
     digest = hashlib.sha256("".join(json.dumps(r, sort_keys=True) for r in rows).encode()).hexdigest()

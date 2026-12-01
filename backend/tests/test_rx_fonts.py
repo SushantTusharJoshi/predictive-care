@@ -20,9 +20,9 @@ from app.ml.rx import dataset  # noqa: E402
 
 def test_the_fonts_their_licences_and_the_split_are_in_the_repo():
     split = LY.font_split()
-    assert len(split["train"]) == 12 and len(split["test"]) == 5
-    assert not set(split["train"]) & set(split["test"])
-    for name in split["train"] + split["test"]:
+    assert len(split["train"]) == 9 and len(split["val"]) == 3 and len(split["test"]) == 5
+    assert len(set(split["train"]) | set(split["val"]) | set(split["test"])) == 17
+    for name in split["train"] + split["val"] + split["test"]:
         assert (R.FONT_DIR / name).stat().st_size > 10_000
     for name in ("OFL-sample.txt", "APACHE-LICENSE-2.0.txt", "SOURCE.txt", "README.md"):
         assert (R.FONT_DIR / name).exists()
@@ -53,12 +53,51 @@ def test_more_jitter_moves_the_glyphs_more():
     assert spread(3.0) > spread(0.5)
 
 
-def test_without_a_font_the_own_form_draws_as_before():
-    lab = dataset.build_split_labels(total=90)["test"][0]
-    assert R.hand_of(lab["render"]) is None
-    with_font = {**lab, "render": {**lab["render"], "font": "Caveat-wght.ttf"}}
-    assert R.render(lab).tobytes() == R.render(lab).tobytes()
-    assert R.render(with_font).tobytes() != R.render(lab).tobytes()
+# sha256 of the raw pixels main (9520649) draws for the first own-form and layouts test images
+MAIN_OWN = {
+    "c085_rx_001": "4121c4e2c15eab7d31cfc00d2dd29c3302d1a3847cffe22fd68e063fd1b34e00",
+    "c085_rx_002": "4caefa04bec4666d6ff213cdc7085489ed461c612d167a7e8cc8f4b0a7e9942d",
+    "c085_rx_003": "cb5fddb22a6229f0491a56447aed08ccc5d02b5491af183bf5cd6c55934ac618",
+    "c085_rx_004": "e28c9d5b22a48b47bda2f33265b2f69d4dd0968c88f1d4c1fad6b28c21ef2b45"
+}
+MAIN_LAYOUTS = {
+    "L085_rx_001": "4c1164458025655e8ef229077504d3d6f57bdab81194d6d958598e86c77504c6",
+    "L085_rx_002": "ded59f35412e90e1655232c290a9d6cb9fd3afb1b04bc1377699ca4193e1509a",
+    "L085_rx_003": "346027953a0e4dd3650b50f10a7152c5a2cbd9a93215f445d7fc1494db41b95c",
+    "L085_rx_004": "2bbe9616e3a7d66e4313cc92c7d1dce2b29199ec5009cb3375f6bd0bdb640f13"
+}
+
+
+def test_without_a_font_the_own_form_and_the_layouts_draw_as_on_main():
+    import hashlib
+
+    from app.data.prescriptions.layouts import render_layout
+
+    own = dataset.build_split_labels()["test"][:4]
+    assert all(R.hand_of(lab["render"]) is None for lab in own)
+    assert {lab["uid"]: hashlib.sha256(R.render(lab).tobytes()).hexdigest() for lab in own} == MAIN_OWN
+    lay = dataset.build_layout_split_labels()["test"][:4]
+    assert {lab["uid"]: hashlib.sha256(render_layout(lab)[0].tobytes()).hexdigest() for lab in lay} == MAIN_LAYOUTS
+    with_font = {**own[0], "render": {**own[0]["render"], "font": "Caveat-wght.ttf"}}
+    assert R.render(with_font).tobytes() != R.render(own[0]).tobytes()
+
+
+def test_handwriting_fonts_use_the_basic_layout_engine():
+    from PIL import ImageFont
+
+    assert R._ttf("Caveat-wght.ttf", 30).layout_engine == ImageFont.Layout.BASIC
+
+
+def test_a_sample_of_the_validation_twin_renders_to_its_committed_hashes(tmp_path):
+    """The fonts pipeline reproduces across machines: re-render a few rows of external_val_manifest.jsonl."""
+    from app.data.prescriptions import external_val as XV
+
+    keys = XV.build_keys()
+    plans = XV.plans(keys)
+    committed = {e["id"]: e for e in map(json.loads, XV.MANIFEST.read_text().splitlines())}
+    picked = [i for i in range(0, 1000, 167)]     # every layout and several fonts
+    for i in picked:
+        assert RE._job((keys[i], plans[i], str(tmp_path))) == committed[keys[i]["id"]]["sha256"], keys[i]["id"]
 
 
 def test_font_labels_use_train_fonts_only_and_keep_the_class_plan():
@@ -73,13 +112,15 @@ def test_font_labels_use_train_fonts_only_and_keep_the_class_plan():
     assert glyphs and img.size[0] >= 900
 
 
-def test_training_labels_never_hold_a_test_font():
+def test_training_labels_never_hold_a_test_or_val_font():
     from app.ml.rx.train_reader import layout_training_labels
 
     labels = layout_training_labels(total=90, fonts=True, font_extra=30)
-    test = set(LY.font_split()["test"])
+    split = LY.font_split()
     fonts = {lab["layout"].get("font") for lab in labels}
-    assert fonts - {None} and not fonts & test
+    assert fonts - {None} and not fonts & (set(split["test"]) | set(split["val"]))
+    assert len(split["train"]) == 9 and len(split["val"]) == 3 and len(split["test"]) == 5
+    assert not set(split["train"]) & set(split["val"]) and not set(split["val"]) & set(split["test"])
 
 
 @pytest.mark.parametrize("kind", ["crumpled", "lowlight"])
@@ -130,7 +171,7 @@ def test_the_committed_external_manifest_covers_every_row_once():
     assert all(len(r["sha256"]) == 64 and r["drawn_as"] == RE.LAYOUT_MAP[r["layout"]] for r in rows)
 
 
-def test_the_external_validation_twin_has_new_keys_in_train_fonts_only():
+def test_the_external_validation_twin_has_new_keys_in_val_fonts_only():
     from collections import Counter
 
     from app.data.prescriptions import external_val as XV
@@ -141,8 +182,8 @@ def test_the_external_validation_twin_has_new_keys_in_train_fonts_only():
     classes = Counter(k["answer_key"]["class_label"] for k in keys)
     assert set(classes) == {"valid", "needs_clarification", "unsafe_dose", "expired"} and classes["valid"] > 300
     plans = XV.plans(keys[:60])
-    train = set(LY.font_split()["train"])
-    assert {p["font"] for p in plans} <= train and not {p["font"] for p in plans} & set(LY.font_split()["test"])
+    val = set(LY.font_split()["val"])
+    assert {p["font"] for p in plans} <= val
     # drawing seeds clear of the own-form, layouts, font and external sets
     owner = RE.plan([{**k, "id": f"gpt_{i:04d}"} for i, k in enumerate(keys[:3], 1)])
     assert all(p["seed"] >= XV.RENDER_SEED for p in plans) and all(p["seed"] < XV.RENDER_SEED for p in owner)
@@ -153,8 +194,31 @@ def test_the_committed_validation_twin_manifest_covers_every_row_once():
 
     rows = [json.loads(line) for line in XV.MANIFEST.read_text().splitlines()]
     assert len(rows) == 1000 and len({r["id"] for r in rows}) == 1000
-    assert {r["font"] for r in rows} == set(LY.font_split()["train"])
+    assert {r["font"] for r in rows} == set(LY.font_split()["val"])
     assert all(len(r["sha256"]) == 64 and r["drawn_as"] == RE.LAYOUT_MAP[r["layout"]] for r in rows)
+    assert all(r["render_env"]["layout_engine"] == "basic" and r["render_env"]["pillow"] for r in rows)
+
+
+def test_a_fit_refuses_any_folder_but_the_validation_twin(tmp_path):
+    from app.data.prescriptions import external_val as XV
+    from app.ml.rx.evaluate_layouts import xval_labels
+
+    for d in ("ext", "twin", "ok"):
+        (tmp_path / d).mkdir()
+    # an external-set key (gpt_ id, TEST font) in the folder: refused
+    rec = _key("L1")
+    RE._job((rec, RE.plan([rec])[0], str(tmp_path / "ext")))
+    with pytest.raises(ValueError, match="refusing to fit"):
+        xval_labels(tmp_path / "ext", tmp_path / "out1")
+    # a twin row whose image is not the committed one: refused
+    keys = XV.build_keys()
+    twin, p = keys[0], XV.plans(keys)[0]
+    RE._job((twin, {**p, "rotation_deg": p["rotation_deg"] + 1.0}, str(tmp_path / "twin")))
+    with pytest.raises(ValueError, match="refusing to fit"):
+        xval_labels(tmp_path / "twin", tmp_path / "out2")
+    # the real row: accepted
+    RE._job((twin, p, str(tmp_path / "ok")))
+    assert [r["uid"] for r in xval_labels(tmp_path / "ok", tmp_path / "out3")] == ["xval_0001"]
 
 
 def test_a_validation_twin_key_renders_into_a_sidecar_external_accepts(tmp_path):

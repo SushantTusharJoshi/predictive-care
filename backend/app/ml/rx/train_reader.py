@@ -406,9 +406,9 @@ def layout_training_labels(seed: int = DEFAULT_SEED, total: int = dataset.DEFAUL
         for k in range((font_extra + dataset.CHUNK - 1) // dataset.CHUNK):
             for lab in build_font_labels(seed=seed + dataset.FONT_OFFSET + first + k, count=dataset.CHUNK):
                 labels.append({**lab, "uid": f"Fx{k:03d}_{lab['id']}", "split": "train-extra"})
-    test_fonts = set(font_split()["test"])
-    if any(lab["layout"].get("font") in test_fonts for lab in labels):
-        raise ValueError("a TEST font is in the training labels")
+    held_out = set(font_split()["test"]) | set(font_split().get("val", []))
+    if any(lab["layout"].get("font") in held_out for lab in labels):
+        raise ValueError("a TEST or VAL font is in the training labels")
     return labels
 
 

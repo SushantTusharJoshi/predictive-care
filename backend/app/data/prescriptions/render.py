@@ -50,7 +50,9 @@ class FontHand:
 
 @lru_cache(maxsize=512)
 def _ttf(name: str, size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(str(FONT_DIR / name), size)
+    """A handwriting font laid out with Pillow's BASIC engine, so the pixels do not depend on whether raqm is
+    installed (the image manifests record the Pillow and FreeType versions)."""
+    return ImageFont.truetype(str(FONT_DIR / name), size, layout_engine=ImageFont.Layout.BASIC)
 
 
 @lru_cache(maxsize=64)

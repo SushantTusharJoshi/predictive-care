@@ -57,7 +57,8 @@ DECISION_FIELDS = ("drug_name", "strength", "dose", "frequency", "date", "allerg
 # Raw confidence (the weakest character on the field's row) at or above which a field counts as "read", per path.
 # "fixed": the lowest floor (of 0.3 to 0.9) at which 99% of the fields marked read are right on our form's
 # validation split (99.6% at 0.3). The layout path uses per-network, per-field floors fitted on validation
-# (reader_layout_floors.json, evaluate_layouts --fit-floors); 0.9 is used only when that file is missing.
+# (reader_layout_floors.json, evaluate_layouts --fit-floors; the classifier refuses to read the layout path without
+# them); "layout" 0.9 is main's single layout floor, the lowest any floor may be on the base network's sheets.
 # Below the floor the field is "unsure".
 READ_MIN = {"fixed": 0.3, "layout": 0.9}
 
@@ -125,6 +126,25 @@ class NovaNotConfigured(RuntimeError):
     """Raised by NovaRxReader until the Bedrock integration exists."""
 
 
+class ArtifactError(RuntimeError):
+    """A calibration or floors file is missing, incomplete or was fitted for another model file: the classifier
+    refuses to answer rather than use numbers that do not belong to the network that reads."""
+
+
+def file_sha256(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def check_fitted_for(recorded: str | None, model_path: Path, what: str) -> None:
+    """Raise ArtifactError unless `recorded` is the sha256 of model_path."""
+    if not recorded:
+        raise ArtifactError(f"{what} does not record the sha256 of the model it was fitted for")
+    if recorded != file_sha256(model_path):
+        raise ArtifactError(f"{what} was fitted for another model file than {Path(model_path).name}")
+
+
 # ---------------------------------------------------------------- calibration
 
 @dataclass(frozen=True)
@@ -157,7 +177,11 @@ class Calibration:
 
 @lru_cache(maxsize=1)
 def default_calibration() -> Calibration:
-    return Calibration.load(CALIBRATION_PATH)
+    from app.ml.rx.reader import MODEL_PATH
+
+    cal = Calibration.load(CALIBRATION_PATH)
+    check_fitted_for(cal.meta.get("model_sha256"), MODEL_PATH, CALIBRATION_PATH.name)
+    return cal
 
 
 def decide(fields: dict, raw_confidence: float, calibration: Calibration,
@@ -264,18 +288,40 @@ def plausible(f: str, fields: dict, rereads=()) -> bool:
 # network ("base", "fonts") -> field -> (floor alone, floor when the other network read the same value); loaded from
 # LAYOUT_FLOORS_PATH on first use (evaluate_layouts replaces it with floors it is fitting)
 LAYOUT_FLOORS: dict = {}
+LAYOUT_NETWORKS = ("base", "fonts")
+
+
+def load_layout_floors(path: Path = LAYOUT_FLOORS_PATH, model_paths: dict | None = None) -> dict:
+    """The floors in `path`, checked: present, every field for both networks, and fitted for these model files
+    (network -> path; the committed reader_layout_base.npz and reader_layout.npz by default). Raises ArtifactError
+    otherwise."""
+    from app.ml.rx.layout import BASE_MODEL_PATH, MODEL_PATH
+
+    model_paths = model_paths or {"base": BASE_MODEL_PATH, "fonts": MODEL_PATH}
+    if not Path(path).exists():
+        raise ArtifactError(f"{Path(path).name} is missing: the layout path has no field-status floors")
+    data = json.loads(Path(path).read_text())
+    floors = data.get("floors", {})
+    for m in LAYOUT_NETWORKS:
+        missing = [f for f in STATUS_FIELDS if f not in floors.get(m, {})]
+        if missing:
+            raise ArtifactError(f"{Path(path).name} has no {m} floors for {', '.join(missing)}")
+        check_fitted_for(data.get("model_sha256", {}).get(m), model_paths[m], f"{Path(path).name} ({m})")
+    return {m: {f: tuple(floors[m][f]) for f in STATUS_FIELDS} for m in LAYOUT_NETWORKS}
 
 
 def layout_floors() -> dict:
-    if not LAYOUT_FLOORS and LAYOUT_FLOORS_PATH.exists():
-        data = json.loads(LAYOUT_FLOORS_PATH.read_text())
-        LAYOUT_FLOORS.update({m: {f: tuple(v) for f, v in fl.items()} for m, fl in data["floors"].items()})
+    if not LAYOUT_FLOORS:
+        LAYOUT_FLOORS.update(load_layout_floors())
     return LAYOUT_FLOORS
 
 
 def _floors(path: str, layout_model: str | None, f: str) -> tuple[float, float]:
-    if path == "layout" and layout_model in layout_floors():
-        return layout_floors()[layout_model][f]
+    if path == "layout":
+        floors = layout_floors()
+        if layout_model not in floors or f not in floors[layout_model]:
+            raise ArtifactError(f"no layout floors for network {layout_model!r}, field {f}")
+        return floors[layout_model][f]
     floor = READ_MIN.get(path, READ_MIN["fixed"])
     return floor, floor
 
@@ -315,7 +361,8 @@ def answer(fields: dict, raw_confidence: float, field_confidence: dict, rereads,
            calibration: Calibration, reference_date=None, layout_model: str | None = None,
            second: dict | None = None):
     """(label, reasons, calibrated confidence, abstained, rules label, field status): decide, field_status and
-    date_gate, as the classifier and the evaluations use them."""
+    date_gate, as the classifier, evaluate_layouts and external use them (evaluate_trained, our own form only, calls
+    decide: the gate never applies on the fixed path and field status does not change labels)."""
     label, reasons, confidence, abstained, rules_label = decide(fields, raw_confidence, calibration, reference_date)
     status = field_status(fields, field_confidence, rereads, path, layout_model, second)
     label, reasons, abstained = date_gate(label, reasons, abstained, status, path)
@@ -344,14 +391,28 @@ def status_review(fields: dict, status: dict, reference_date=None) -> list[str]:
 
 # ---------------------------------------------------------------- providers
 
-@lru_cache(maxsize=1)
-def layout_calibration() -> Calibration | None:
-    return Calibration.load(LAYOUT_CALIBRATION_PATH) if LAYOUT_CALIBRATION_PATH.exists() else None
+def _checked_calibration(path: Path, model_path: Path) -> Calibration:
+    if not path.exists():
+        raise ArtifactError(f"{path.name} is missing")
+    cal = Calibration.load(path)
+    check_fitted_for(cal.meta.get("model_sha256"), model_path, path.name)
+    return cal
 
 
 @lru_cache(maxsize=1)
-def base_layout_calibration() -> Calibration | None:
-    return Calibration.load(BASE_LAYOUT_CALIBRATION_PATH) if BASE_LAYOUT_CALIBRATION_PATH.exists() else None
+def layout_calibration() -> Calibration:
+    """The fonts network's calibration; raises ArtifactError when it is missing or fitted for another model file."""
+    from app.ml.rx.layout import MODEL_PATH
+
+    return _checked_calibration(LAYOUT_CALIBRATION_PATH, MODEL_PATH)
+
+
+@lru_cache(maxsize=1)
+def base_layout_calibration() -> Calibration:
+    """Main's calibration for the base network, checked the same way."""
+    from app.ml.rx.layout import BASE_MODEL_PATH
+
+    return _checked_calibration(BASE_LAYOUT_CALIBRATION_PATH, BASE_MODEL_PATH)
 
 
 class LocalRxClassifier:
@@ -383,22 +444,22 @@ class LocalRxClassifier:
         return self._base_model
 
     def calibration_for(self, path: str, layout_model: str | None = None) -> Calibration:
+        """The calibration for a reading: the base or fonts network's on the layout path (ArtifactError when it is
+        missing or fitted for another model, never a fallback to another network's), our form's otherwise."""
         if path == "layout" and layout_model == "base":
             if self._base_cal is None:
                 self._base_cal = base_layout_calibration()
-            if self._base_cal is not None:
-                return self._base_cal
+            return self._base_cal
         if path == "layout":
             if self._layout_cal is None:
                 self._layout_cal = layout_calibration()
-            if self._layout_cal is not None:
-                return self._layout_cal
+            return self._layout_cal
         return self.calibration
 
     def read(self, image):
         """read_routed with this classifier's models and calibrations."""
         return read_routed(image, self.model, self.calibration, self.layout_model, self.base_model,
-                           self.calibration_for("layout", "base") if self.base_model is not None else None)
+                           self.calibration_for("layout", "base"))
 
     @property
     def model(self):
@@ -466,19 +527,26 @@ def read_routed(image, model=None, calibration: Calibration | None = None, layou
     if lay is None:
         return fixed
     base = base_model if base_model is not None else base_layout_model()
-    base_cal = base_calibration or (base_layout_calibration() if base is not None else None)
+    if base is None:
+        raise ArtifactError("reader_layout_base.npz is missing: the layout path needs both networks")
+    base_cal = base_calibration or base_layout_calibration()
     src = rgb if page is not None else flatten_light(rgb)
     prepared = prepare_page(src)
     reading = read_layout_free(src, lay, prepared)
     reading.layout_model = "fonts"
-    if base is not None and base_cal is not None:
-        first = read_layout_free(src, base, prepared)
-        first.layout_model = "base"
-        if first.form_found and base_cal(first.confidence) >= base_cal.threshold:
-            reading, first = first, reading
-        reading.second_fields = dict(first.fields)
+    first = read_layout_free(src, base, prepared)
+    first.layout_model = "base"
+    if use_base(first, base_cal):
+        reading, first = first, reading
+    reading.second_fields = dict(first.fields)
     reading.page_found = page is not None
     return reading if reading.form_found or not fixed.form_found else fixed
+
+
+def use_base(base_reading, base_calibration: Calibration) -> bool:
+    """The routing rule: the base network's reading is used when it finds the form and main's calibration reaches
+    main's abstain threshold on it (the sheets main answered)."""
+    return bool(base_reading.form_found and base_calibration(base_reading.confidence) >= base_calibration.threshold)
 
 
 def aws_credentials_in_env(env=None) -> bool:

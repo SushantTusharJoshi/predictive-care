@@ -48,8 +48,9 @@ READ_TARGET = 0.995
 # valid 14, expired ones 3, docs/rx/eval-handwriting-fonts.md) and every validation set's wrong-but-read share at
 # or under half the 1% goal.
 DATE_LIMITS = {"flagged_valid": 14, "expired_valid": 3, "wrong_read": 0.005}
-# On the sheets main's network answers, every field but the date keeps at least main's floor (classifier.READ_MIN
-# "layout" on main, chosen on main's validation, where it sent every wrong answer to review)
+# On the sheets main's network answers, every field keeps at least main's floor, alone and when both networks agree
+# (classifier.READ_MIN "layout", chosen on main's validation, where it sent every wrong answer to review). Agreement
+# is weak evidence there: both networks read the same phrase boxes.
 MAIN_FLOOR = 0.9
 
 
@@ -78,11 +79,28 @@ def read_split(labels: list[dict], root: Path, layout_path: Path, workers: int |
 
 
 def xval_labels(folder: Path, out: Path) -> list[dict]:
-    """The external set's validation twin (external_val.py) as rows: ingested and checked by app.ml.rx.external."""
+    """The external set's validation twin (external_val.py) as rows: ingested and checked by app.ml.rx.external.
+
+    Refuses (ValueError) any folder that is not exactly that twin, so a fit can never run on a test set: every id
+    must start with "xval_", every font must be a VAL font of fonts/split.json, and every image's SHA-256 must match
+    external_val_manifest.jsonl."""
+    import hashlib
+
+    from app.data.prescriptions.external_val import MANIFEST
+    from app.data.prescriptions.layouts import font_split
     from app.ml.rx.external import ingest
 
     result = ingest(folder, out)
-    return [{**json.loads(line), "set": "xval"} for line in Path(result["manifest"]).read_text().splitlines()]
+    rows = [{**json.loads(line), "set": "xval"} for line in Path(result["manifest"]).read_text().splitlines()]
+    committed = {e["id"]: e for e in map(json.loads, MANIFEST.read_text().splitlines())}
+    val_fonts = set(font_split()["val"])
+    bad = [r["uid"] for r in rows if not r["uid"].startswith("xval_") or r["font"] not in val_fonts
+           or r["uid"] not in committed
+           or hashlib.sha256(Path(r["image"]).read_bytes()).hexdigest() != committed[r["uid"]]["sha256"]]
+    if not rows or bad:
+        raise ValueError(f"--xval {folder} is not the validation twin of external_val_manifest.jsonl "
+                         f"({len(bad)} of {len(rows)} rows fail: {bad[:5]}); refusing to fit on it")
+    return rows
 
 
 def _expected(lab: dict) -> dict:
@@ -176,14 +194,17 @@ def score(labels: list[dict], readings: dict, calibrations: dict) -> dict:
 
 # ---------------------------------------------------------------- fitting on validation
 
-def fit_layout_calibration(labels: list[dict], readings: dict) -> Calibration:
+def fit_layout_calibration(labels: list[dict], readings: dict, model_path: Path) -> Calibration:
     """The fonts network's calibration and abstain threshold (evaluate_trained.fit_calibration), on the validation
-    sheets it reads (layout path, not answered by the base network)."""
+    sheets it reads (layout path, not answered by the base network); it records the sha256 of model_path."""
+    from app.ml.rx.classifier import file_sha256
     from app.ml.rx.evaluate_trained import fit_calibration
 
     on_fonts = [lab for lab in labels if readings[lab["uid"]]["path"] == "layout"
                 and readings[lab["uid"]].get("layout_model") != "base"]
-    return fit_calibration(on_fonts, readings)
+    cal = fit_calibration(on_fonts, readings)
+    cal.meta["model_sha256"] = file_sha256(model_path)
+    return cal
 
 
 def _read_terms(r: dict, f: str) -> tuple[bool, float, bool]:
@@ -234,7 +255,7 @@ def fit_floors(sets: dict[str, list[dict]], readings: dict, calibrations: dict) 
                 return True
             alone = next((a for a in FLOOR_SWEEP if ok(a, 9.0)), FLOOR_SWEEP[-1])
             floors[model][f] = [alone, next((g for g in FLOOR_SWEEP if g <= alone and ok(alone, g)), alone)]
-            if model == "base" and f != "date":
+            if model == "base":
                 floors[model][f] = [max(x, MAIN_FLOOR) for x in floors[model][f]]
     # fixed answers before the date gate, and what every field but the date contributes to the read counts
     base_rows = []
@@ -258,7 +279,8 @@ def fit_floors(sets: dict[str, list[dict]], readings: dict, calibrations: dict) 
         base_rows.append((n, lab, r, m, label, abstained, model, _read_terms(r, "date")))
     best = None
     search = []
-    for (ba, bg), (fa, fg) in itertools.product(pairs, pairs):
+    base_pairs = [(a, g) for a, g in pairs if g >= MAIN_FLOOR]     # main's bound holds for the date too
+    for (ba, bg), (fa, fg) in itertools.product(base_pairs, pairs):
         date_floor = {"base": (ba, bg), "fonts": (fa, fg)}
         right = {name: 0 for name in names}
         counts = {name: list(other[name]) for name in names}
@@ -346,7 +368,9 @@ def run(out: Path, seed: int, total: int, layout_path: Path, use_committed: bool
         validation: bool = True):
     import app.ml.rx.classifier as C
     from app.ml.rx.classifier import default_calibration
+    from app.ml.rx.layout import BASE_MODEL_PATH
 
+    base_path = base_path or BASE_MODEL_PATH
     validation = validation or not use_committed      # fitting needs the validation readings
     labels = dataset.write_layout_split(out, seed, total, ("val", "test") if validation else ("test",), workers,
                                         fonts)
@@ -354,12 +378,14 @@ def run(out: Path, seed: int, total: int, layout_path: Path, use_committed: bool
     if xval is not None and validation:
         val_labels += xval_labels(xval, out / "xval")
     val = read_split(val_labels, out, layout_path, workers, base_path) if validation else {}
-    base_cal = Calibration.load(BASE_LAYOUT_CALIBRATION_PATH)
-    if use_committed:
-        layout_cal = Calibration.load(LAYOUT_CALIBRATION_PATH)
-        floors = {"floors": json.loads(LAYOUT_FLOORS_PATH.read_text())["floors"]}
+    from app.ml.rx.classifier import _checked_calibration, load_layout_floors
+
+    base_cal = _checked_calibration(BASE_LAYOUT_CALIBRATION_PATH, base_path)
+    if use_committed:     # refuses files fitted for other model files than the ones read with
+        layout_cal = _checked_calibration(LAYOUT_CALIBRATION_PATH, layout_path)
+        floors = {"floors": load_layout_floors(LAYOUT_FLOORS_PATH, {"base": base_path, "fonts": layout_path})}
     else:
-        layout_cal = fit_layout_calibration(val_labels, val)
+        layout_cal = fit_layout_calibration(val_labels, val, layout_path)
     cals = {"fixed": default_calibration(), "layout:fonts": layout_cal, "layout:base": base_cal}
     if not use_committed:
         sets: dict = {}
@@ -376,6 +402,9 @@ def run(out: Path, seed: int, total: int, layout_path: Path, use_committed: bool
         test = read_split(labels["test"], out, layout_path, workers, base_path)
         report.update(score(labels["test"], test, cals))
     report["floors"] = floors
+    from app.ml.rx.classifier import file_sha256
+
+    report["model_sha256"] = {"base": file_sha256(base_path), "fonts": file_sha256(layout_path)}
     report["calibration"] = {"threshold": layout_cal.threshold, "meta": {k: v for k, v in layout_cal.meta.items()
                                                                          if k != "validation_sweep"},
                              "base_threshold": base_cal.threshold}
@@ -479,6 +508,7 @@ def main(argv: list[str] | None = None) -> None:
 
             LAYOUT_FLOORS_PATH.write_text(re.sub(r"\[\s+([\d.]+),\s+([\d.]+)\s+\]", r"[\1, \2]", json.dumps({
                 "floors": floors["floors"], "read_target": READ_TARGET, "date_limits": DATE_LIMITS,
+                "main_floor": MAIN_FLOOR, "model_sha256": report["model_sha256"],
                 "fitted_on": "validation: layouts val split" + (" + external validation twin" if args.xval else ""),
                 "date_pairs": floors["date_pairs"], "date_pairs_meeting": floors["date_pairs_meeting"]},
                 indent=1, sort_keys=True)) + "\n")

@@ -132,6 +132,28 @@ def _job(args) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def render_env() -> dict:
+    """What the PNG bytes depend on besides the plan: Pillow's version, FreeType's, and the text layout engine
+    (handwriting fonts are always laid out with Pillow's BASIC engine, render._ttf, so raqm does not matter)."""
+    import PIL
+    from PIL import features
+
+    return {"pillow": PIL.__version__, "freetype": features.version("freetype2"), "layout_engine": "basic",
+            "raqm_installed": bool(features.check("raqm"))}
+
+
+def check_against(entries: list[dict], manifest: Path) -> list[str]:
+    """Ids whose plan or PNG SHA-256 differ from the committed manifest (the render_env record is reported, not
+    compared)."""
+    committed = {e["id"]: e for e in map(json.loads, manifest.read_text().splitlines())}
+    strip = lambda e: {k: v for k, v in e.items() if k != "render_env"}  # noqa: E731
+    bad = [e["id"] for e in entries if e["id"] not in committed or strip(committed[e["id"]]) != strip(e)]
+    envs = {json.dumps(e.get("render_env"), sort_keys=True) for e in committed.values()}
+    print(f"check: {len(entries) - len(bad)} of {len(entries)} match {manifest.name} "
+          f"(rendered with {render_env()}; manifest made with {sorted(envs)})")
+    return bad
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--prompts", type=Path, required=True)
@@ -148,15 +170,14 @@ def main(argv: list[str] | None = None) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         hashes = list(pool.map(_job, [(r, p, str(args.out)) for r, p in zip(rows, plans, strict=True)], chunksize=4))
-    entries = [{**p, "sha256": h} for p, h in zip(plans, hashes, strict=True)]
+    env = render_env()
+    entries = [{**p, "sha256": h, "render_env": env} for p, h in zip(plans, hashes, strict=True)]
     print(f"{len(entries)} images in {args.out} (prompts.jsonl sha256 {hashlib.sha256(raw).hexdigest()})")
     if args.write_manifest:
         MANIFEST.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in entries))
         print(f"wrote {MANIFEST}")
     if args.check:
-        committed = {e["id"]: e for e in map(json.loads, MANIFEST.read_text().splitlines())}
-        bad = [e["id"] for e in entries if committed.get(e["id"]) != e]
-        print(f"check: {len(entries) - len(bad)} of {len(entries)} match the committed manifest")
+        bad = check_against(entries, MANIFEST)
         if bad:
             raise SystemExit(f"differ: {bad[:20]}")
 

@@ -346,3 +346,114 @@ def test_a_future_date_is_never_valid_and_goes_to_review():
     status = C.field_status(fields, {f: 0.99 for f in fields})
     assert any("dated in the future (2028-10-28" in r for r in C.status_review(fields, status))
 
+
+
+# ---------- the base network keeps main's floors, and missing or mismatched files fail closed
+
+def test_a_date_both_networks_agree_on_at_low_confidence_never_makes_a_base_sheet_valid():
+    """Base network, every field the rules use at 0.95, the date at 0.45 and both networks reading the same date:
+    main sends this to review, so must we (agreement is weak evidence: both read the same phrase boxes)."""
+    floors = C.layout_floors()
+    assert all(a >= 0.9 and g >= 0.9 for a, g in floors["base"].values())
+    conf = {f: 0.95 for f in VALID_FIELDS} | {"date": 0.45}
+    label, reasons, _, abstained, _, status = C.answer(VALID_FIELDS, 0.95, conf, (), "layout", IDENTITY,
+                                                       layout_model="base", second=dict(VALID_FIELDS))
+    assert status["date"]["status"] == "unsure" and label != "valid" and abstained
+    assert C.status_review(VALID_FIELDS, status)
+
+
+def test_the_routing_rule_uses_the_base_network_only_where_mains_calibration_answers():
+    from types import SimpleNamespace
+
+    cal = Calibration((0.0, 1.0), (0.0, 1.0), 0.45)
+    assert C.use_base(SimpleNamespace(form_found=True, confidence=0.5), cal)
+    assert not C.use_base(SimpleNamespace(form_found=True, confidence=0.4), cal)
+    assert not C.use_base(SimpleNamespace(form_found=False, confidence=0.99), cal)
+
+
+def test_the_layout_path_refuses_to_run_without_the_base_network(monkeypatch):
+    from PIL import Image
+
+    import app.ml.rx.layout as L
+
+    monkeypatch.setattr(L, "base_layout_model", lambda: None)
+    with pytest.raises(C.ArtifactError, match="reader_layout_base.npz"):
+        C.read_routed(Image.new("RGB", (900, 1200), "white"))
+
+
+def test_a_missing_layout_calibration_fails_closed(monkeypatch, tmp_path):
+    for name, loader in (("BASE_LAYOUT_CALIBRATION_PATH", C.base_layout_calibration),
+                         ("LAYOUT_CALIBRATION_PATH", C.layout_calibration)):
+        monkeypatch.setattr(C, name, tmp_path / "missing.json")
+        loader.cache_clear()
+        clf = C.LocalRxClassifier()
+        with pytest.raises(C.ArtifactError, match="missing"):
+            clf.calibration_for("layout", "base" if name.startswith("BASE") else "fonts")
+        loader.cache_clear()
+
+
+def test_a_calibration_fitted_for_another_model_fails_closed(monkeypatch, tmp_path):
+    wrong = tmp_path / "cal.json"
+    Calibration((0.0, 1.0), (0.0, 1.0), 0.5, {"model_sha256": "0" * 64}).save(wrong)
+    monkeypatch.setattr(C, "LAYOUT_CALIBRATION_PATH", wrong)
+    C.layout_calibration.cache_clear()
+    with pytest.raises(C.ArtifactError, match="another model"):
+        C.layout_calibration()
+    Calibration((0.0, 1.0), (0.0, 1.0), 0.5).save(wrong)       # no model recorded at all
+    C.layout_calibration.cache_clear()
+    with pytest.raises(C.ArtifactError, match="does not record"):
+        C.layout_calibration()
+    C.layout_calibration.cache_clear()
+
+
+def test_the_committed_calibrations_and_floors_name_their_model_files():
+    from app.ml.rx.layout import BASE_MODEL_PATH, MODEL_PATH
+    from app.ml.rx.reader import MODEL_PATH as OWN_MODEL
+
+    for cal, model in ((C.CALIBRATION_PATH, OWN_MODEL), (C.LAYOUT_CALIBRATION_PATH, MODEL_PATH),
+                       (C.BASE_LAYOUT_CALIBRATION_PATH, BASE_MODEL_PATH)):
+        assert Calibration.load(cal).meta["model_sha256"] == C.file_sha256(model), cal.name
+    assert C.load_layout_floors()["base"] and C.load_layout_floors()["fonts"]
+
+
+def test_a_floors_file_missing_a_field_or_fitted_for_another_model_fails_closed(tmp_path):
+    import json
+
+    data = json.loads(C.LAYOUT_FLOORS_PATH.read_text())
+    with pytest.raises(C.ArtifactError, match="missing"):
+        C.load_layout_floors(tmp_path / "none.json")
+    short = json.loads(json.dumps(data))
+    del short["floors"]["fonts"]["refills"]
+    (tmp_path / "short.json").write_text(json.dumps(short))
+    with pytest.raises(C.ArtifactError, match="refills"):
+        C.load_layout_floors(tmp_path / "short.json")
+    other = {**data, "model_sha256": {**data["model_sha256"], "fonts": "0" * 64}}
+    (tmp_path / "other.json").write_text(json.dumps(other))
+    with pytest.raises(C.ArtifactError, match="another model"):
+        C.load_layout_floors(tmp_path / "other.json")
+
+
+def test_a_field_with_no_floor_fails_closed(monkeypatch):
+    monkeypatch.setattr(C, "LAYOUT_FLOORS", {"base": {}, "fonts": {}})
+    with pytest.raises(C.ArtifactError):
+        C.field_status(VALID_FIELDS, {f: 0.99 for f in VALID_FIELDS}, path="layout", layout_model="fonts")
+
+
+def test_the_safety_gate_fails_when_a_safety_number_rises():
+    from app.ml.rx.safety_gate import breaches, main
+
+    def lay(cw=0, fv=5, ev=0):
+        return {"confident_wrong": cw, "flagged_valid": fv, "confusion": {"expired": {"valid": ev}}}
+
+    own = {"confusion": {"expired": {"valid": 0}}}
+    assert breaches(lay(), own) == []
+    assert breaches(lay(cw=1), own) and breaches(lay(fv=8), own) and breaches(lay(ev=1), own)
+    assert breaches(lay(), {"confusion": {"expired": {"valid": 1}}})
+    with pytest.raises(SystemExit):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        p = Path(tempfile.mkdtemp()) / "l.json"
+        p.write_text(json.dumps(lay(cw=2)))
+        main(["--layouts", str(p)])
