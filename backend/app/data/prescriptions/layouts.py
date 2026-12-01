@@ -18,7 +18,10 @@ Extra drug lines are always within the plausibility table and never conflict wit
 the first drug's, as in spec.py. The reader is scored on the first drug only.
 
 Handwriting styles: "printed", "jitter" (render.py's glyph jitter) and "pen" (each glyph thinned to a one-pixel
-skeleton, warped, slanted and drawn with a 1 to 3 pixel pen, sometimes joined to the next one like cursive).
+skeleton, warped, slanted and drawn with a 1 to 3 pixel pen, sometimes joined to the next one like cursive), and
+"font": a real handwriting font from fonts/ (render.font_text, per-glyph jitter scaled by the label's "jitter").
+build_font_labels gives the training-font set: the same labels as build_layout_labels, every value in one of the
+12 TRAIN fonts of fonts/split.json (never a TEST font), with an ink, a jitter level and one of five captures.
 
 render_layout(label) returns (image, glyphs): glyphs are (x, y, char) centres of every character drawn in dark ink
 (printed labels and handwritten values alike, "~" for scribbles), in the image's pixels. The traces are what
@@ -32,6 +35,8 @@ import math
 import random
 from datetime import timedelta
 from functools import lru_cache
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from app.data.prescriptions.spec import (
     CLINIC,
@@ -40,6 +45,9 @@ from app.data.prescriptions.spec import (
     TIMES_PER_DAY,
     build_labels,
 )
+
+if TYPE_CHECKING:
+    from app.data.prescriptions.render import FontHand
 
 LAYOUTS = ("own2", "pad", "table", "tearoff", "discharge")
 CAPTURES = ("flat", "photo", "perspective")     # train on flat and photo; test on all three
@@ -58,6 +66,21 @@ CLINICS = {"own2": CLINIC,
            "tearoff": ("Cedar Fictive Health", "9 Placeholder Lane", "(555) 017-0177"),
            "discharge": ("Lakeside Synthetic Hospital", "1 Demo Drive, Testville", "(555) 018-0188")}
 SIG_ROUTES = ("by mouth", "orally", "PO")
+# Inks for the font hands: colour, stroke width, opacity (render.FontHand)
+INKS = {"blue ballpoint": ((20, 40, 140), 0, 1.0), "blue gel pen": ((25, 55, 165), 1, 1.0),
+        "pencil": ((85, 85, 92), 0, 0.8), "black felt pen": ((22, 22, 28), 1, 1.0),
+        "black ballpoint": ((30, 30, 38), 0, 1.0)}
+FONT_CAPTURES = ("flat", "photo", "perspective", "crumpled", "lowlight")
+FONT_DIR = Path(__file__).with_name("fonts")    # the same folder as render.FONT_DIR (render imports Pillow)
+JITTER_LEVELS = (0.5, 1.0, 1.8, 3.0)            # render.JITTER's values: clear, average, messy, illegible scrawl
+
+
+def font_split() -> dict:
+    import json
+
+    return json.loads((FONT_DIR / "split.json").read_text())
+
+
 SIG_FREQS = {"once_daily": ("once daily", "daily", "once a day"), "twice_daily": ("twice daily", "BID",
                                                                                   "two times a day")}
 
@@ -116,6 +139,21 @@ def build_layout_labels(seed: int, count: int = 30) -> list[dict]:
             "rotation_deg": round(rng.uniform(-2.5, 2.5), 2) if rng.random() < 0.5 else 0.0,
             "tint": [rng.randint(-6, 4) for _ in range(3)],
         }
+    return labels
+
+
+def build_font_labels(seed: int, count: int = 30) -> list[dict]:
+    """build_layout_labels(seed, count) with every value written in a TRAIN handwriting font: a font, a jitter
+    level (render.JITTER), an ink (INKS) and a capture (FONT_CAPTURES) per label, and on 15% of them the field
+    labels handwritten too (hand_labels). The class plan is unchanged."""
+    labels = build_layout_labels(seed, count)
+    fonts = font_split()["train"]
+    rng = random.Random(f"fonts-{seed}")
+    for lab in labels:
+        ink = rng.choice(sorted(INKS))
+        lab["layout"].update({"hand": "font", "font": rng.choice(fonts), "jitter": rng.choice(JITTER_LEVELS),
+                              "ink": ink, "pen": list(INKS[ink][0]), "capture": rng.choice(FONT_CAPTURES),
+                              "hand_labels": rng.random() < 0.15})
     return labels
 
 
@@ -196,7 +234,8 @@ def _pen_tile(ch: str, size: int, rng: random.Random, slant: float, width: int):
 class Sheet:
     """A canvas that records the centre of every dark-ink character it draws."""
 
-    def __init__(self, size, paper, rng: random.Random, hand: str, pen):
+    def __init__(self, size, paper, rng: random.Random, hand: str, pen, font: FontHand | None = None,
+                 hand_labels: bool = False):
         from PIL import Image, ImageDraw
 
         self.img = Image.new("RGB", size, paper)
@@ -205,6 +244,8 @@ class Sheet:
         self.glyphs: list[tuple[float, float, str]] = []
         # one writer per sheet: pen width, slant and letter spacing stay the same on every value
         self.pen_width, self.slant, self.squeeze = rng.choice([1, 2, 2, 3]), rng.uniform(-14, 4), rng.uniform(0.78, 0.95)
+        # hand "font": the handwriting font; hand_labels: field labels written by hand too (no printed labels)
+        self.font, self.hand_labels = font, hand_labels
 
     def _join(self, x, y, size, end=None, trace=True):
         """Record a space between the previous text and text starting at (x, y) when they share a line; then
@@ -232,7 +273,13 @@ class Sheet:
         if self.hand == "printed":
             return self.printed(xy, text, size, fill=self.pen if self.rng.random() < 0.5 else INK_PRINT)
         self._join(xy[0], xy[1], size)
-        end = self._jitter(xy, text, size) if self.hand == "jitter" else self._pen(xy, text, size)
+        if self.hand == "font":
+            from app.data.prescriptions.render import font_text
+
+            end, glyphs = font_text(self.img, xy, text, size, self.rng, self.font)
+            self.glyphs += glyphs
+        else:
+            end = self._jitter(xy, text, size) if self.hand == "jitter" else self._pen(xy, text, size)
         self._last = (end, xy[1])
         return end
 
@@ -305,6 +352,8 @@ class Sheet:
         return x + width
 
     def label(self, xy, text, size) -> int:
+        if self.hand_labels:
+            return self.value(xy, text, size + 4)
         return self.printed(xy, text, size, bold=self.rng.random() < 0.3)
 
     def field(self, label_xy, label, value, label_size, value_size, gap=None) -> int:
@@ -365,8 +414,14 @@ def render_layout(label: dict):
     rng = random.Random(f"{label['seed']}-{label['id']}-layout")
     name = lay["layout"]
     size = SIZE.get(name, (1200, 900))
-    paper = tuple(max(0, min(255, c + d)) for c, d in zip(PAPER[name], lay["tint"], strict=True))
-    sheet = Sheet(size, paper, rng, lay["hand"], lay["pen"])
+    paper = tuple(max(0, min(255, c + d)) for c, d in zip(lay.get("paper") or PAPER[name], lay["tint"], strict=True))
+    font = None
+    if lay["hand"] == "font":
+        from app.data.prescriptions.render import FontHand
+
+        color, stroke, alpha = INKS[lay["ink"]]
+        font = FontHand(lay["font"], float(lay["jitter"]), color, stroke, alpha)
+    sheet = Sheet(size, paper, rng, lay["hand"], lay["pen"], font, bool(lay.get("hand_labels")))
     {"own2": _own2, "pad": _pad, "table": _table, "tearoff": _tearoff, "discharge": _discharge}[name](sheet, label)
     img, glyphs = sheet.img, sheet.glyphs
     if lay["rotation_deg"]:
@@ -561,7 +616,10 @@ def _discharge(s: Sheet, lab: dict):
 
 def capture(img, label: dict, kind: str | None = None):
     """The sheet as a photo: uneven light, fold shading, glare, blur, noise and JPEG or WebP compression; with
-    kind "perspective" also warped onto a darker background, as a phone photo. "flat" is a clean scan."""
+    kind "perspective" also warped onto a darker background, as a phone photo. "flat" is a clean scan.
+    "crumpled" is a photo with 3 to 5 folds and finer crumple shading, "lowlight" a photo in dim light
+    (0.45 to 0.7) with a soft shadow across one side and a glare spot; both draw from a second random stream, so
+    the other kinds are exactly as before."""
     import numpy as np
     from PIL import Image, ImageFilter
 
@@ -586,6 +644,8 @@ def capture(img, label: dict, kind: str | None = None):
         dist = (xx / w - c) * math.cos(a) + (yy / h - 0.5) * math.sin(a)
         light *= 1.0 - rng.uniform(0.05, 0.18) * np.exp(-(dist / rng.uniform(0.004, 0.02)) ** 2) * (dist > 0)
     light *= rng.uniform(0.7, 1.0)
+    if kind in ("crumpled", "lowlight"):
+        light = _harder_light(light, xx / w, yy / h, kind, np.random.default_rng(abs(hash_seed(label) + 1) % (2 ** 32)))
     arr = arr * light[..., None]
     if rng.random() < 0.4:   # glare
         cx, cy, rad = rng.uniform(0.2, 0.8) * w, rng.uniform(0.2, 0.8) * h, rng.uniform(0.05, 0.15) * w
@@ -604,6 +664,30 @@ def capture(img, label: dict, kind: str | None = None):
     buf.seek(0)
     with Image.open(buf) as im:
         return im.convert("RGB")
+
+
+def _harder_light(light, u, v, kind, rng):
+    """Extra folds and crumple shading ("crumpled"), or dim light, a shadow and a glare spot ("lowlight"); u and v
+    are the pixel positions over the image size (0 to 1)."""
+    import numpy as np
+    from PIL import Image
+
+    h, w = light.shape
+    if kind == "crumpled":
+        coarse = np.asarray(Image.fromarray(rng.normal(0, 1, size=(9, 12)).astype(np.float32)).resize((w, h),
+                                                                                                    Image.BICUBIC))
+        light = light * (1.0 + rng.uniform(0.03, 0.06) * coarse)
+        for _ in range(rng.integers(3, 6)):
+            a, c = rng.uniform(0, math.pi), rng.uniform(0.15, 0.85)
+            dist = (u - c) * math.cos(a) + (v - 0.5) * math.sin(a)
+            light = light * (1.0 - rng.uniform(0.06, 0.14) * np.exp(-(dist / rng.uniform(0.004, 0.02)) ** 2) * (dist > 0))
+        return light
+    light = light * rng.uniform(0.45, 0.7)
+    a, c = rng.uniform(0, 2 * math.pi), rng.uniform(0.2, 0.8)
+    side = (u - c) * math.cos(a) + (v - 0.5) * math.sin(a)
+    light = light * (1.0 - rng.uniform(0.2, 0.4) / (1.0 + np.exp(-side / 0.05)))
+    cx, cy, rad = rng.uniform(0.2, 0.8), rng.uniform(0.2, 0.8), rng.uniform(0.05, 0.12)
+    return light + rng.uniform(0.3, 0.6) * np.exp(-((u - cx) ** 2 + (v - cy) ** 2) / (2 * rad ** 2))
 
 
 def _perspective(img, rng):

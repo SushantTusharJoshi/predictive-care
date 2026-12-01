@@ -160,7 +160,8 @@ def ingest(folder: Path, out: Path = DEFAULT_OUT) -> dict:
                      "class_label": key["class_label"], "problem": key["problem"], "fields": expected_fields(rec),
                      "reference_date": rec["reference_date"], "n_meds": len(key["medications"]),
                      "layout": variety.get("layout", "?"), "capture": variety.get("capture", "?"),
-                     "legibility": variety.get("legibility", "?"), "synthetic": True})
+                     "legibility": variety.get("legibility", "?"), "font": variety.get("font", "?"),
+                     "synthetic": True})
     missing = sorted(uid for uid in keys if uid not in {r["uid"] for r in rows} | set(invalid) | set(unreadable))
     no_key = sorted(set(images) - set(keys))
     (out / "external").mkdir(parents=True, exist_ok=True)
@@ -179,19 +180,28 @@ def _score_one(args) -> dict:
     clf = _CLF.setdefault("c", LocalRxClassifier())
     reading = clf.read(path)
     return {"fields": reading.fields, "raw": reading.confidence, "path": reading.path,
-            "field_confidence": reading.field_confidence, "rereads": list(reading.rereads)}
+            "field_confidence": reading.field_confidence, "rereads": list(reading.rereads),
+            "form_found": reading.form_found}
 
 
 _CLF: dict = {}
 
 
+SLICES = ("layout", "capture", "legibility", "n_meds", "true", "problem", "font", "path")
+FIELDS = ("drug_name", "strength", "dose", "route", "frequency", "quantity", "refills", "prescriber", "date",
+          "allergies")
+
+
 def score(rows: list[dict], workers: int | None = None) -> dict:
-    """The routed local classifier on the external split, overall and per layout, capture and legibility; the
-    rules use each key's own reference date."""
+    """The routed local classifier on the external split, overall and per layout, capture, legibility, number of
+    medications, true class, problem, font and reader path; per field, how often it is right, how often it is
+    marked "read" and how often a field marked read is wrong; and the future-dated forms. The rules use each
+    key's own reference date."""
     from concurrent.futures import ProcessPoolExecutor
 
     from app.ml.rx import evaluate as ev
     from app.ml.rx.classifier import LocalRxClassifier, decide, field_status, status_review
+    from app.ml.rx.rules import is_future
 
     with ProcessPoolExecutor(max_workers=workers) as pool:
         reads = list(pool.map(_score_one, [(r["image"], r["reference_date"]) for r in rows], chunksize=2))
@@ -203,9 +213,14 @@ def score(rows: list[dict], workers: int | None = None) -> dict:
         label, _, conf, abstained, _ = decide(rd["fields"], rd["raw"], cal, reference_date=ref)
         status = field_status(rd["fields"], rd["field_confidence"], rd["rereads"], rd["path"])
         review = conf < cal.threshold or bool(status_review(rd["fields"], status, ref)) or bool(rd["rereads"])
+        matches = ev.field_matches(rd["fields"], r["fields"])
+        matches["allergies"] = ev.normalize(rd["fields"].get("allergies")) == ev.normalize(r["fields"].get("allergies"))
         out.append({"uid": r["uid"], "true": r["class_label"], "pred": label, "review": review,
-                    "layout": r["layout"], "capture": r["capture"], "legibility": r["legibility"],
-                    "fields": ev.field_matches(rd["fields"], r["fields"])})
+                    "abstained": conf < cal.threshold, "layout": r["layout"], "capture": r["capture"],
+                    "legibility": r["legibility"], "n_meds": str(r.get("n_meds", "?")), "problem": str(r["problem"]),
+                    "font": r.get("font", "?"), "path": rd["path"], "form_found": rd["form_found"],
+                    "fields": matches, "status": {f: status[f]["status"] for f in FIELDS if f in status},
+                    "date_read": rd["fields"].get("date"), "future_read": is_future(rd["fields"], ref)})
 
     def summary(sub):
         n = len(sub)
@@ -213,25 +228,56 @@ def score(rows: list[dict], workers: int | None = None) -> dict:
                 "flagged_valid": sum(x["pred"] == "valid" and x["true"] != "valid" for x in sub),
                 "wrong_not_reviewed": sum(x["pred"] != x["true"] and not x["review"] for x in sub),
                 "review": sum(x["review"] for x in sub),
-                "date": sum(x["fields"]["date"] for x in sub) / n if n else 0.0}
+                "date": sum(x["fields"]["date"] for x in sub) / n if n else 0.0,
+                "abstained": sum(x["abstained"] for x in sub),
+                "answered_right": sum(x["true"] == x["pred"] and not x["abstained"] for x in sub),
+                "wrong_read": sum(1 for x in sub for f, st in x["status"].items() if st == "read" and not x["fields"][f]),
+                "read": sum(1 for x in sub for st in x["status"].values() if st == "read")}
 
-    return {"overall": summary(out),
+    fields = {}
+    for f in FIELDS:
+        read = [x for x in out if x["status"].get(f) == "read"]
+        wrong = [x for x in read if not x["fields"][f]]
+        fields[f] = {"exact": sum(x["fields"][f] for x in out) / len(out), "read": len(read),
+                     "read_right": len(read) - len(wrong), "read_wrong": len(wrong),
+                     "read_wrong_not_reviewed": sum(not x["review"] for x in wrong)}
+    fut = [x for x in out if x["problem"] == "future_date"]
+    future = {"n": len(fut), "needs_clarification": sum(x["pred"] == "needs_clarification" for x in fut),
+              "valid": sum(x["pred"] == "valid" for x in fut), "date_exact": sum(x["fields"]["date"] for x in fut),
+              "read_as_future": sum(x["future_read"] for x in fut), "review": sum(x["review"] for x in fut),
+              "others_read_as_future": sum(x["future_read"] for x in out if x["problem"] != "future_date")}
+    return {"overall": summary(out), "fields": fields, "future": future,
             **{k: {v: summary([x for x in out if x[k] == v]) for v in sorted({x[k] for x in out})}
-               for k in ("layout", "capture", "legibility")}, "rows": out}
+               for k in SLICES}, "rows": out}
 
 
 def to_markdown(report: dict) -> str:
     o = report["overall"]
     lines = ["# Prescription images: external held-out set", "",
              f"{o['n']} images. Accuracy {100 * o['accuracy']:.1f}%, flagged predicted valid {o['flagged_valid']}, "
-             f"wrong and not sent to review {o['wrong_not_reviewed']}, sent to review {o['review']}, date exact "
-             f"{100 * o['date']:.1f}%. The reader reads the first medication line only.", ""]
-    for k in ("layout", "capture", "legibility"):
-        lines += [f"| {k} | Images | Accuracy | Flagged predicted valid | Wrong, not reviewed | Date exact |",
-                  "|---|---:|---:|---:|---:|---:|"]
+             f"wrong and not sent to review {o['wrong_not_reviewed']}, sent to review {o['review']}, abstained "
+             f"{o['abstained']} (answered {o['n'] - o['abstained']}, right {o['answered_right']}), date exact {100 * o['date']:.1f}%. Fields marked read: {o['read']}, of them wrong: "
+             f"{o['wrong_read']}. The reader reads the first medication line only; an abstained form is "
+             "answered needs_clarification and sent to review, so accuracy counts it right on that class.", "",
+             "| Field | Exact | Marked read | Read and right | Read but wrong | Read but wrong, form not reviewed |",
+             "|---|---:|---:|---:|---:|---:|"]
+    for f, m in report["fields"].items():
+        lines.append(f"| `{f}` | {100 * m['exact']:.1f}% | {m['read']} | {m['read_right']} | {m['read_wrong']} | "
+                     f"{m['read_wrong_not_reviewed']} |")
+    fu = report["future"]
+    lines += ["", f"Future-dated forms: {fu['n']}; predicted needs_clarification {fu['needs_clarification']}, "
+              f"predicted valid {fu['valid']}, date read exactly {fu['date_exact']}, read as a future date "
+              f"{fu['read_as_future']}, sent to review {fu['review']}. Other forms read as future-dated: "
+              f"{fu['others_read_as_future']}.", ""]
+    for k in SLICES:
+        lines += [f"| {k} | Images | Accuracy | Flagged predicted valid | Wrong, not reviewed | Abstained | "
+                  "Answered and right | Date exact | Read but wrong / marked read |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
         for v, m in report[k].items():
             lines.append(f"| {v} | {m['n']} | {100 * m['accuracy']:.1f}% | {m['flagged_valid']} | "
-                         f"{m['wrong_not_reviewed']} | {100 * m['date']:.1f}% |")
+                         f"{m['wrong_not_reviewed']} | {m['abstained']} | {m['answered_right']} | "
+                         f"{100 * m['date']:.1f}% | "
+                         f"{m['wrong_read']} / {m['read']} |")
         lines.append("")
     return "\n".join(lines)
 
@@ -243,6 +289,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--score", action="store_true", help="also score the routed local classifier on it")
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--report", type=Path, default=None)
+    parser.add_argument("--json", type=Path, default=None, help="also write the full report (rows included)")
     args = parser.parse_args(argv)
     result = ingest(args.dir, args.out)
     print(f"{result['valid']} valid of {result['keys']} keys ({result['images']} images) -> {result['manifest']}")
@@ -253,7 +300,10 @@ def main(argv: list[str] | None = None) -> None:
             print(f"{name}: {len(items)}", *(f"  {x}" for x in shown), sep="\n")
     if args.score and result["valid"]:
         rows = [json.loads(line) for line in Path(result["manifest"]).read_text().splitlines()]
-        md = to_markdown(score(rows, args.workers))
+        report = score(rows, args.workers)
+        md = to_markdown(report)
+        if args.json:
+            args.json.write_text(json.dumps(report, indent=1, sort_keys=True, default=str))
         if args.report:
             args.report.write_text(md)
         print(md)

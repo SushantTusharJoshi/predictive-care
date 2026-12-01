@@ -191,7 +191,7 @@ VALID PRESCRIPTION". The generator
 ([backend/app/data/prescriptions/](backend/app/data/prescriptions/), Pillow) draws drugs, doses and patient pseudonyms from the
 app's synthetic catalogue and writes a ground-truth JSON per image plus `manifest.jsonl`, with four classes: `valid`,
 `needs_clarification`, `unsafe_dose`, `expired`. The full set is 60 images; 15 are committed to stay under 25 MB, and
-the fixed seed regenerates the rest.
+the fixed seed regenerates the rest. Handwritten values can also be drawn in 17 real handwriting fonts (OFL and Apache 2.0, licences beside them in [fonts/](backend/app/data/prescriptions/fonts/README.md)), 12 for training and 5 held out for evaluation.
 
 `POST /prescriptions/classify` (pharmacist and physician, permission `classify_prescriptions`, 20/minute) takes one
 PNG, JPEG or WebP of at most 5 MB, classifies it with a local trained reader plus deterministic rules

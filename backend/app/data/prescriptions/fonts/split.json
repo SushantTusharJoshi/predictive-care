@@ -1,0 +1,5 @@
+{
+ "note": "Held-out fonts are never used for training; they measure handwriting the reader has not seen. Chosen to span print, narrow, cursive, messy cursive and scrawl.",
+ "test": ["Kalam-Regular.ttf", "JustAnotherHand-Regular.ttf", "Cedarville-Cursive.ttf", "HomemadeApple-Regular.ttf", "ReenieBeanie.ttf"],
+ "train": ["ArchitectsDaughter-Regular.ttf", "Caveat-wght.ttf", "DawningofaNewDay.ttf", "GloriaHallelujah.ttf", "IndieFlower-Regular.ttf", "LaBelleAurore.ttf", "MrDafoe-Regular.ttf", "NothingYouCouldDo.ttf", "PatrickHand-Regular.ttf", "Sacramento-Regular.ttf", "ShadowsIntoLight.ttf", "Zeyada.ttf"]
+}

@@ -97,6 +97,7 @@ def score(labels: list[dict], readings: dict, calibrations: dict) -> dict:
                      "abstained": abstained, "review": bool(review), "path": r["path"], "page": r["page_found"],
                      "layout": lab["layout"]["layout"], "capture": lab["layout"]["capture"],
                      "hand": lab["layout"]["hand"], "confidence": conf,
+                     "set": "fonts" if lab["uid"].startswith("F") else "layouts",
                      "fields": ev.field_matches(r["fields"], lab["fields"]),
                      "status": {f: s["status"] for f, s in status.items()}})
     y_true, y_pred = [r["true"] for r in rows], [r["pred"] for r in rows]
@@ -115,16 +116,18 @@ def score(labels: list[dict], readings: dict, calibrations: dict) -> dict:
         "read_fields_right": (read_right, read_total),
         "fields": {f: sum(r["fields"][f] for r in rows) / len(rows) for f in ev.SCORED_FIELDS},
         "slices": {"layout": _slice(rows, lambda r: r["layout"]), "capture": _slice(rows, lambda r: r["capture"]),
-                   "hand": _slice(rows, lambda r: r["hand"]), "path": _slice(rows, lambda r: r["path"])},
+                   "hand": _slice(rows, lambda r: r["hand"]), "path": _slice(rows, lambda r: r["path"]),
+                   "set": _slice(rows, lambda r: r["set"])},
         "rows": rows,
     }
 
 
-def run(out: Path, seed: int, total: int, layout_path: Path, use_committed: bool, workers: int | None = None):
+def run(out: Path, seed: int, total: int, layout_path: Path, use_committed: bool, workers: int | None = None,
+        fonts: bool = False):
     from app.ml.rx.classifier import default_calibration
     from app.ml.rx.evaluate_trained import fit_calibration
 
-    labels = dataset.write_layout_split(out, seed, total, ("val", "test"), workers)
+    labels = dataset.write_layout_split(out, seed, total, ("val", "test"), workers, fonts)
     val = read_split(labels["val"], out, layout_path, workers)
     if use_committed:
         layout_cal = Calibration.load(LAYOUT_CALIBRATION_PATH)
@@ -176,7 +179,7 @@ def to_markdown(report: dict) -> str:
         + ", ".join(f"{p} {f['chosen']:.1f}" for p, f in report["status_floors"].items()) + ").",
         "",
     ]
-    for name in ("layout", "capture", "hand", "path"):
+    for name in ("layout", "capture", "hand", "path", "set"):
         lines += [f"## By {name}", "", f"| {name} | Images | Accuracy | Flagged predicted valid | Abstained | "
                   "Sent to review | Date exact | Drug exact |", "|---|---:|---:|---:|---:|---:|---:|---:|"]
         for value, m in report["slices"][name].items():
@@ -205,11 +208,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--layout-model", type=Path, default=MODEL_PATH)
     parser.add_argument("--use-committed", action="store_true")
     parser.add_argument("--fit-calibration", action="store_true")
+    parser.add_argument("--fonts", action="store_true",
+                        help="add the training-font set's val and test splits (TRAIN fonts, chunks never trained on)")
     parser.add_argument("--workers", type=int, default=None)
     parser.add_argument("--report", type=Path, default=None)
     parser.add_argument("--json", type=Path, default=None)
     args = parser.parse_args(argv)
-    report, cal = run(args.out, args.seed, args.total, args.layout_model, args.use_committed, args.workers)
+    report, cal = run(args.out, args.seed, args.total, args.layout_model, args.use_committed, args.workers,
+                      args.fonts)
     if args.fit_calibration and not args.use_committed:
         cal.save(LAYOUT_CALIBRATION_PATH)
     md = to_markdown(report)
