@@ -82,21 +82,31 @@ def xval_labels(folder: Path, out: Path) -> list[dict]:
     """The external set's validation twin (external_val.py) as rows: ingested and checked by app.ml.rx.external.
 
     Refuses (ValueError) any folder that is not exactly that twin, so a fit can never run on a test set: every id
-    must start with "xval_", every font must be a VAL font of fonts/split.json, and every image's SHA-256 must match
-    external_val_manifest.jsonl."""
+    must start with "xval_", every font must be a VAL font of fonts/split.json, and every image's plan hash (in its
+    sidecar) must match external_val_manifest.jsonl. On the platform the manifest was rendered on, every image's
+    SHA-256 must match too (elsewhere the bytes differ by rounding and are not compared)."""
     import hashlib
 
     from app.data.prescriptions.external_val import MANIFEST
     from app.data.prescriptions.layouts import font_split
+    from app.data.prescriptions.render_external import same_render_env
     from app.ml.rx.external import ingest
 
     result = ingest(folder, out)
     rows = [{**json.loads(line), "set": "xval"} for line in Path(result["manifest"]).read_text().splitlines()]
     committed = {e["id"]: e for e in map(json.loads, MANIFEST.read_text().splitlines())}
     val_fonts = set(font_split()["val"])
-    bad = [r["uid"] for r in rows if not r["uid"].startswith("xval_") or r["font"] not in val_fonts
-           or r["uid"] not in committed
-           or hashlib.sha256(Path(r["image"]).read_bytes()).hexdigest() != committed[r["uid"]]["sha256"]]
+    same_bytes = same_render_env(next(iter(committed.values())).get("render_env"))
+
+    def ok(r: dict) -> bool:
+        side = Path(r["image"]).with_suffix(".json")
+        plan = json.loads(side.read_text()).get("variety", {}).get("plan_sha256") if side.exists() else None
+        return (r["uid"].startswith("xval_") and r["font"] in val_fonts and r["uid"] in committed
+                and plan == committed[r["uid"]]["plan_sha256"]
+                and (not same_bytes
+                     or hashlib.sha256(Path(r["image"]).read_bytes()).hexdigest() == committed[r["uid"]]["sha256"]))
+
+    bad = [r["uid"] for r in rows if not ok(r)]
     if not rows or bad:
         raise ValueError(f"--xval {folder} is not the validation twin of external_val_manifest.jsonl "
                          f"({len(bad)} of {len(rows)} rows fail: {bad[:5]}); refusing to fit on it")

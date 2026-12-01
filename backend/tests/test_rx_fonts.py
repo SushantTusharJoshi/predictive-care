@@ -53,7 +53,9 @@ def test_more_jitter_moves_the_glyphs_more():
     assert spread(3.0) > spread(0.5)
 
 
-# sha256 of the raw pixels main (9520649) draws for the first own-form and layouts test images
+# sha256 of the raw pixels main (9520649) drew for the first own-form and layouts test images, and where: pixel bytes
+# reproduce only on the same platform (resampling and blur round differently elsewhere)
+MAIN_ENV = {"system": "darwin", "machine": "arm64", "pillow": "13.0.0", "freetype": "2.14.3", "layout_engine": "basic"}
 MAIN_OWN = {
     "c085_rx_001": "4121c4e2c15eab7d31cfc00d2dd29c3302d1a3847cffe22fd68e063fd1b34e00",
     "c085_rx_002": "4caefa04bec4666d6ff213cdc7085489ed461c612d167a7e8cc8f4b0a7e9942d",
@@ -75,11 +77,13 @@ def test_without_a_font_the_own_form_and_the_layouts_draw_as_on_main():
 
     own = dataset.build_split_labels()["test"][:4]
     assert all(R.hand_of(lab["render"]) is None for lab in own)
+    with_font = {**own[0], "render": {**own[0]["render"], "font": "Caveat-wght.ttf"}}
+    assert R.render(with_font).tobytes() != R.render(own[0]).tobytes()
+    if not RE.same_render_env(MAIN_ENV):
+        pytest.skip(f"main's pixel hashes were made on {MAIN_ENV}; this machine is {RE.render_env()}")
     assert {lab["uid"]: hashlib.sha256(R.render(lab).tobytes()).hexdigest() for lab in own} == MAIN_OWN
     lay = dataset.build_layout_split_labels()["test"][:4]
     assert {lab["uid"]: hashlib.sha256(render_layout(lab)[0].tobytes()).hexdigest() for lab in lay} == MAIN_LAYOUTS
-    with_font = {**own[0], "render": {**own[0]["render"], "font": "Caveat-wght.ttf"}}
-    assert R.render(with_font).tobytes() != R.render(own[0]).tobytes()
 
 
 def test_handwriting_fonts_use_the_basic_layout_engine():
@@ -88,15 +92,28 @@ def test_handwriting_fonts_use_the_basic_layout_engine():
     assert R._ttf("Caveat-wght.ttf", 30).layout_engine == ImageFont.Layout.BASIC
 
 
-def test_a_sample_of_the_validation_twin_renders_to_its_committed_hashes(tmp_path):
-    """The fonts pipeline reproduces across machines: re-render a few rows of external_val_manifest.jsonl."""
+def test_every_validation_twin_plan_matches_its_committed_plan_hash():
+    """Plans reproduce on every machine: all 1000 rows of external_val_manifest.jsonl."""
     from app.data.prescriptions import external_val as XV
 
+    committed = {e["id"]: e for e in map(json.loads, XV.MANIFEST.read_text().splitlines())}
+    plans = XV.plans(XV.build_keys())
+    assert len(plans) == len(committed) == 1000
+    assert all(RE.plan_sha256(p) == committed[p["id"]]["plan_sha256"] for p in plans)
+    assert all(RE.plan_sha256(e) == e["plan_sha256"] for e in committed.values())
+
+
+def test_a_sample_of_the_validation_twin_renders_to_its_committed_bytes(tmp_path):
+    """Image bytes reproduce on the platform the manifest was rendered on: re-render a few rows."""
+    from app.data.prescriptions import external_val as XV
+
+    committed = {e["id"]: e for e in map(json.loads, XV.MANIFEST.read_text().splitlines())}
+    recorded = next(iter(committed.values()))["render_env"]
+    if not RE.same_render_env(recorded):
+        pytest.skip(f"image bytes were recorded on {recorded}; this machine is {RE.render_env()}")
     keys = XV.build_keys()
     plans = XV.plans(keys)
-    committed = {e["id"]: e for e in map(json.loads, XV.MANIFEST.read_text().splitlines())}
-    picked = [i for i in range(0, 1000, 167)]     # every layout and several fonts
-    for i in picked:
+    for i in range(0, 1000, 167):     # every layout and several fonts
         assert RE._job((keys[i], plans[i], str(tmp_path))) == committed[keys[i]["id"]]["sha256"], keys[i]["id"]
 
 
@@ -196,7 +213,8 @@ def test_the_committed_validation_twin_manifest_covers_every_row_once():
     assert len(rows) == 1000 and len({r["id"] for r in rows}) == 1000
     assert {r["font"] for r in rows} == set(LY.font_split()["val"])
     assert all(len(r["sha256"]) == 64 and r["drawn_as"] == RE.LAYOUT_MAP[r["layout"]] for r in rows)
-    assert all(r["render_env"]["layout_engine"] == "basic" and r["render_env"]["pillow"] for r in rows)
+    assert all(r["render_env"]["layout_engine"] == "basic" and r["render_env"]["pillow"] and r["render_env"]["system"]
+               and r["render_env"]["machine"] for r in rows)
 
 
 def test_a_fit_refuses_any_folder_but_the_validation_twin(tmp_path):
@@ -210,13 +228,13 @@ def test_a_fit_refuses_any_folder_but_the_validation_twin(tmp_path):
     RE._job((rec, RE.plan([rec])[0], str(tmp_path / "ext")))
     with pytest.raises(ValueError, match="refusing to fit"):
         xval_labels(tmp_path / "ext", tmp_path / "out1")
-    # a twin row whose image is not the committed one: refused
+    # a twin row drawn from another plan (its plan hash differs from the manifest's): refused
     keys = XV.build_keys()
     twin, p = keys[0], XV.plans(keys)[0]
     RE._job((twin, {**p, "rotation_deg": p["rotation_deg"] + 1.0}, str(tmp_path / "twin")))
     with pytest.raises(ValueError, match="refusing to fit"):
         xval_labels(tmp_path / "twin", tmp_path / "out2")
-    # the real row: accepted
+    # the real row: accepted (id, font and plan hash checked everywhere; image bytes on the recorded platform)
     RE._job((twin, p, str(tmp_path / "ok")))
     assert [r["uid"] for r in xval_labels(tmp_path / "ok", tmp_path / "out3")] == ["xval_0001"]
 

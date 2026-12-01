@@ -144,12 +144,13 @@ def plans(rows: list[dict]) -> list[dict]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    from app.data.prescriptions.render_external import _job, check_against, render_env
+    from app.data.prescriptions.render_external import _job, check_against, plan_sha256, render_env
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=None, help="only the first N rows")
-    parser.add_argument("--check", action="store_true", help="compare every image hash with the committed manifest")
+    parser.add_argument("--check", action="store_true",
+                        help="compare plans (and, on the recorded platform, image hashes) with the committed manifest")
     parser.add_argument("--write-manifest", action="store_true", help="rewrite external_val_manifest.jsonl")
     parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args(argv)
@@ -160,7 +161,8 @@ def main(argv: list[str] | None = None) -> None:
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         hashes = list(pool.map(_job, [(r, p, str(args.out)) for r, p in zip(rows, ps, strict=True)], chunksize=4))
     env = render_env()
-    entries = [{**p, "sha256": h, "render_env": env} for p, h in zip(ps, hashes, strict=True)]
+    entries = [{**p, "plan_sha256": plan_sha256(p), "sha256": h, "render_env": env}
+               for p, h in zip(ps, hashes, strict=True)]
     print(f"{len(entries)} images in {args.out}")
     if args.write_manifest:
         MANIFEST.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in entries))

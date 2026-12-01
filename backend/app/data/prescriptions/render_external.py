@@ -120,6 +120,16 @@ def render_row(rec: dict, p: dict):
     return capture(img, label, p["capture_kind"])
 
 
+PLAN_EXCLUDE = ("sha256", "plan_sha256", "render_env")
+
+
+def plan_sha256(p: dict) -> str:
+    """sha256 of a row's drawing plan (seed, font, layout, capture, ink, jitter, paper, rotation, ...): the same on
+    every machine, unlike the PNG bytes."""
+    return hashlib.sha256(json.dumps({k: v for k, v in p.items() if k not in PLAN_EXCLUDE},
+                                     sort_keys=True).encode()).hexdigest()
+
+
 def _job(args) -> str:
     rec, p, out = args
     path = Path(out) / f"{rec['id']}.png"
@@ -127,30 +137,48 @@ def _job(args) -> str:
     sidecar = {k: rec[k] for k in ("id", "answer_key", "reference_date", "synthetic")}
     sidecar["image_file"] = path.name
     sidecar["variety"] = {**rec["variety"], "font": p["font"], "drawn_as": p["drawn_as"], "jitter": p["jitter"],
-                          "capture_kind": p["capture_kind"], "seed": p["seed"]}
+                          "capture_kind": p["capture_kind"], "seed": p["seed"], "plan_sha256": plan_sha256(p)}
     (Path(out) / f"{rec['id']}.json").write_text(json.dumps(sidecar, indent=1, sort_keys=True))
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def render_env() -> dict:
-    """What the PNG bytes depend on besides the plan: Pillow's version, FreeType's, and the text layout engine
-    (handwriting fonts are always laid out with Pillow's BASIC engine, render._ttf, so raqm does not matter)."""
+    """What the PNG bytes depend on besides the plan: OS and machine, Pillow and FreeType versions, and the layout
+    engine (handwriting fonts always use Pillow's BASIC engine, render._ttf). Resampling and blur round differently
+    across machines and wheel builds, so image bytes reproduce only where all of these match; plans reproduce
+    everywhere."""
+    import platform
+
     import PIL
     from PIL import features
 
     return {"pillow": PIL.__version__, "freetype": features.version("freetype2"), "layout_engine": "basic",
-            "raqm_installed": bool(features.check("raqm"))}
+            "raqm_installed": bool(features.check("raqm")), "system": platform.system().lower(),
+            "machine": platform.machine()}
+
+
+BYTES_ENV_KEYS = ("system", "machine", "pillow", "freetype", "layout_engine")
+
+
+def same_render_env(recorded: dict | None) -> bool:
+    """Whether image bytes recorded under `recorded` can be compared on this machine."""
+    here = render_env()
+    return bool(recorded) and all(recorded.get(k) == here[k] for k in BYTES_ENV_KEYS)
 
 
 def check_against(entries: list[dict], manifest: Path) -> list[str]:
-    """Ids whose plan or PNG SHA-256 differ from the committed manifest (the render_env record is reported, not
-    compared)."""
+    """Ids whose plan hash differs from the committed manifest and, when this machine matches the manifest's
+    render environment, whose PNG SHA-256 differs: plans are compared everywhere, image bytes on the same platform
+    only (the reason is printed)."""
     committed = {e["id"]: e for e in map(json.loads, manifest.read_text().splitlines())}
-    strip = lambda e: {k: v for k, v in e.items() if k != "render_env"}  # noqa: E731
-    bad = [e["id"] for e in entries if e["id"] not in committed or strip(committed[e["id"]]) != strip(e)]
-    envs = {json.dumps(e.get("render_env"), sort_keys=True) for e in committed.values()}
-    print(f"check: {len(entries) - len(bad)} of {len(entries)} match {manifest.name} "
-          f"(rendered with {render_env()}; manifest made with {sorted(envs)})")
+    bad = [e["id"] for e in entries if e["id"] not in committed or committed[e["id"]]["plan_sha256"] != e["plan_sha256"]]
+    recorded = next(iter(committed.values())).get("render_env")
+    if same_render_env(recorded):
+        bad += [e["id"] for e in entries if e["id"] not in bad and committed[e["id"]]["sha256"] != e["sha256"]]
+        how = "plans and image bytes"
+    else:
+        how = f"plans only; image bytes not compared: recorded on {recorded}, this machine is {render_env()}"
+    print(f"check: {len(entries) - len(bad)} of {len(entries)} match {manifest.name} ({how})")
     return bad
 
 
@@ -159,7 +187,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--prompts", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--limit", type=int, default=None, help="only the first N rows")
-    parser.add_argument("--check", action="store_true", help="compare every image hash with the committed manifest")
+    parser.add_argument("--check", action="store_true",
+                        help="compare plans (and, on the recorded platform, image hashes) with the committed manifest")
     parser.add_argument("--write-manifest", action="store_true", help="rewrite external_fonts_manifest.jsonl")
     parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args(argv)
@@ -171,7 +200,8 @@ def main(argv: list[str] | None = None) -> None:
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         hashes = list(pool.map(_job, [(r, p, str(args.out)) for r, p in zip(rows, plans, strict=True)], chunksize=4))
     env = render_env()
-    entries = [{**p, "sha256": h, "render_env": env} for p, h in zip(plans, hashes, strict=True)]
+    entries = [{**p, "plan_sha256": plan_sha256(p), "sha256": h, "render_env": env}
+               for p, h in zip(plans, hashes, strict=True)]
     print(f"{len(entries)} images in {args.out} (prompts.jsonl sha256 {hashlib.sha256(raw).hexdigest()})")
     if args.write_manifest:
         MANIFEST.write_text("".join(json.dumps(e, sort_keys=True) + "\n" for e in entries))
