@@ -372,7 +372,7 @@ def test_the_routing_rule_uses_the_base_network_only_where_mains_calibration_ans
 
 
 def test_the_layout_path_refuses_to_run_without_the_base_network(monkeypatch):
-    from PIL import Image
+    Image = pytest.importorskip("PIL.Image")
 
     import app.ml.rx.layout as L
 
