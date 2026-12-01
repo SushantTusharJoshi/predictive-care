@@ -93,6 +93,23 @@ def build_layout_split_labels(seed: int = DEFAULT_SEED, total: int = DEFAULT_TOT
     return out
 
 
+FONT_OFFSET = 900_000     # font chunk k is build_font_labels(seed + FONT_OFFSET + k): never a layouts or own-form chunk
+
+
+def build_font_split_labels(seed: int = DEFAULT_SEED, total: int = DEFAULT_TOTAL) -> dict[str, list[dict]]:
+    """The same 70 / 15 / 15 chunk split for the training-font set (layouts.build_font_labels: TRAIN fonts only)."""
+    from app.data.prescriptions.layouts import build_font_labels
+
+    n_chunks = max(3, total // CHUNK)
+    out: dict[str, list[dict]] = {s: [] for s in SPLITS}
+    for k in range(n_chunks):
+        split = split_of_chunk(k, n_chunks)
+        for lab in build_font_labels(seed=seed + FONT_OFFSET + k, count=CHUNK):
+            uid = f"F{k:03d}_{lab['id']}"
+            out[split].append({**lab, "uid": uid, "chunk": k, "split": split, "image": f"{split}/{uid}.png"})
+    return out
+
+
 def _render_layout_one(args: tuple[dict, str]) -> str:
     from app.data.prescriptions.layouts import render_capture
 
@@ -103,9 +120,14 @@ def _render_layout_one(args: tuple[dict, str]) -> str:
 
 
 def write_layout_split(out: Path = DEFAULT_LAYOUT_OUT, seed: int = DEFAULT_SEED, total: int = DEFAULT_TOTAL,
-                       splits: tuple[str, ...] = ("val", "test"), workers: int | None = None) -> dict[str, list[dict]]:
-    """Render the layouts set's splits (with their photo captures) and write <split>/manifest.jsonl."""
+                       splits: tuple[str, ...] = ("val", "test"), workers: int | None = None,
+                       fonts: bool = False) -> dict[str, list[dict]]:
+    """Render the layouts set's splits (with their photo captures) and write <split>/manifest.jsonl; with fonts,
+    each split also holds the training-font set's split (build_font_split_labels)."""
     labels = build_layout_split_labels(seed, total)
+    if fonts:
+        extra = build_font_split_labels(seed, total)
+        labels = {s: labels[s] + extra[s] for s in labels}
     jobs = []
     for split in splits:
         (out / split).mkdir(parents=True, exist_ok=True)

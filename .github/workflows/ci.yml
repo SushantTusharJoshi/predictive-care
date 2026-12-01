@@ -20,7 +20,7 @@ jobs:
 
   # Prescription images (app/ml/rx): Tesseract OCR, extraction and rule tests, the trained reader, the classifier
   # chain, the upload route and the reader's accuracy gate (tests/test_rx_reader.py, fixed 60-image test subset),
-  # photos and other layouts (tests/test_rx_layout.py), then the rules-only, the trained and the layouts evals on
+  # photos and other layouts (tests/test_rx_layout.py), handwriting fonts (tests/test_rx_fonts.py), then the rules-only, the trained and the layouts evals on
   # their held-out test splits. Its own job so the OCR install stays out
   # of the main test job.
   test-rx:
@@ -40,7 +40,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr && tesseract --version
       - run: pip install -r requirements.txt -r app/ml/rx/requirements.txt pytest pytest-asyncio httpx
       - name: Rx tests (OCR tests must run here, not skip)
-        run: python -m pytest tests/test_rx_dataset.py tests/test_rx_extract.py tests/test_rx_rules.py tests/test_rx_evaluate.py tests/test_prescription_images.py tests/test_rx_reader.py tests/test_rx_classifier.py tests/test_prescriptions_api.py tests/test_patient_prescriptions.py tests/test_rx_layout.py -v -rs
+        run: python -m pytest tests/test_rx_dataset.py tests/test_rx_extract.py tests/test_rx_rules.py tests/test_rx_evaluate.py tests/test_prescription_images.py tests/test_rx_reader.py tests/test_rx_classifier.py tests/test_prescriptions_api.py tests/test_patient_prescriptions.py tests/test_rx_layout.py tests/test_rx_fonts.py -v -rs
         env:
           RX_REQUIRE_TESSERACT: "1"
           DATABASE_URL: "postgresql+asyncpg://ci@localhost:5432/ci"
@@ -55,7 +55,14 @@ jobs:
         run: python -m app.ml.rx.evaluate_trained --use-committed --total 3000 --out "$RUNNER_TEMP/rx" --baseline "$RUNNER_TEMP/eval-rules-only.json" --report "$RUNNER_TEMP/eval-trained.md" --json "$RUNNER_TEMP/eval-trained.json" > /dev/null && cat "$RUNNER_TEMP/eval-trained.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Other layouts and photo captures eval (committed layout weights and calibration)
         if: ${{ !cancelled() }}
-        run: python -m app.ml.rx.evaluate_layouts --use-committed --total 3000 --out "$RUNNER_TEMP/rx-layouts" --report "$RUNNER_TEMP/eval-layouts.md" --json "$RUNNER_TEMP/eval-layouts.json" > /dev/null && cat "$RUNNER_TEMP/eval-layouts.md" >> "$GITHUB_STEP_SUMMARY"
+        # test split only (the committed floors need no validation reads); one BLAS thread per worker process
+        run: python -m app.ml.rx.evaluate_layouts --use-committed --no-validation --total 3000 --out "$RUNNER_TEMP/rx-layouts" --report "$RUNNER_TEMP/eval-layouts.md" --json "$RUNNER_TEMP/eval-layouts.json" > /dev/null && cat "$RUNNER_TEMP/eval-layouts.md" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          OMP_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+      - name: Safety gate (fails if a wrong answer skips review or more forms are wrongly called valid)
+        if: ${{ !cancelled() }}
+        run: python -m app.ml.rx.safety_gate --layouts "$RUNNER_TEMP/eval-layouts.json" --own "$RUNNER_TEMP/eval-trained.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

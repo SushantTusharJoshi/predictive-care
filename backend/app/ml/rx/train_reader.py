@@ -235,7 +235,7 @@ def layout_samples(label: dict, seed: int):
     """(features uint8, labels) for one layouts-set image, cut the way layout.py reads a page.
 
     The sheet is drawn with its traces (layouts.render_layout) and captured (a "perspective" capture is trained as
-    "photo": the page finder undoes the geometry at read time), the light is flattened (page.flatten_light) and the
+    "photo": the page finder undoes the geometry at read time; "crumpled" and "lowlight" are trained as they are), the light is flattened (page.flatten_light) and the
     page is segmented into phrases (layout.phrase_boxes). Each phrase strip's windows are labelled with the traced
     characters inside the phrase box (spaces are traced by the renderer too).
     """
@@ -247,7 +247,8 @@ def layout_samples(label: dict, seed: int):
     from app.ml.rx.reader import windows
 
     img, glyphs = render_layout(label)
-    kind = "flat" if label["layout"]["capture"] == "flat" else "photo"
+    capture_kind = label["layout"]["capture"]
+    kind = capture_kind if capture_kind in ("flat", "crumpled", "lowlight") else "photo"
     rgb, k = L.canonical(flatten_light(capture(img, label, kind)))
     ink, angle = L.ink_map(rgb)
     cx, cy = rgb.width / 2, rgb.height / 2
@@ -365,6 +366,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--layouts", action="store_true",
                         help="train the layout-free reader (reader_layout.npz) on the layouts set's train split")
     parser.add_argument("--layout-extra", type=int, default=0, help="--layouts: images from chunks past the split")
+    parser.add_argument("--fonts", action="store_true",
+                        help="--layouts: add the training-font set's train split (TRAIN fonts only)")
+    parser.add_argument("--font-extra", type=int, default=0, help="--fonts: font images from chunks past the split")
     parser.add_argument("--images", type=int, default=None, help="use only the first N training images")
     parser.add_argument("--hidden", type=int, nargs="+", default=[512])   # the committed reader_model.npz
     parser.add_argument("--epochs", type=int, default=12)
@@ -385,29 +389,40 @@ def main(argv: list[str] | None = None) -> None:
     print(f"saved {args.out} ({args.out.stat().st_size / 1e6:.2f} MB) {model.meta} ({time.time() - t0:.0f}s)")
 
 
-def layout_training_labels(seed: int = DEFAULT_SEED, total: int = dataset.DEFAULT_TOTAL, extra: int = 0) -> list[dict]:
+def layout_training_labels(seed: int = DEFAULT_SEED, total: int = dataset.DEFAULT_TOTAL, extra: int = 0,
+                           fonts: bool = False, font_extra: int = 0) -> list[dict]:
     """The layouts set's train split, plus `extra` images from layout chunks past the whole split (never val or
-    test)."""
-    from app.data.prescriptions.layouts import build_layout_labels
+    test); with fonts also the training-font set's train split and `font_extra` images from font chunks past it.
+    The font set uses the TRAIN fonts of fonts/split.json only; the TEST fonts are never drawn here."""
+    from app.data.prescriptions.layouts import build_font_labels, build_layout_labels, font_split
 
     labels = dataset.build_layout_split_labels(seed, total)["train"]
     first = max(3, total // dataset.CHUNK)
     for k in range((extra + dataset.CHUNK - 1) // dataset.CHUNK):
         for lab in build_layout_labels(seed=seed + dataset.LAYOUT_OFFSET + first + k, count=dataset.CHUNK):
             labels.append({**lab, "uid": f"Lx{k:03d}_{lab['id']}", "split": "train-extra"})
+    if fonts:
+        labels += dataset.build_font_split_labels(seed, total)["train"]
+        for k in range((font_extra + dataset.CHUNK - 1) // dataset.CHUNK):
+            for lab in build_font_labels(seed=seed + dataset.FONT_OFFSET + first + k, count=dataset.CHUNK):
+                labels.append({**lab, "uid": f"Fx{k:03d}_{lab['id']}", "split": "train-extra"})
+    held_out = set(font_split()["test"]) | set(font_split().get("val", []))
+    if any(lab["layout"].get("font") in held_out for lab in labels):
+        raise ValueError("a TEST or VAL font is in the training labels")
     return labels
 
 
 def main_layouts(args) -> None:
     out = args.out if args.out != MODEL_PATH else LAYOUT_MODEL_PATH
-    labels = layout_training_labels(args.seed, args.total, args.layout_extra)[:args.images]
+    labels = layout_training_labels(args.seed, args.total, args.layout_extra, args.fonts, args.font_extra)[:args.images]
     t0 = time.time()
     x, y = build_layout_samples(labels, args.workers)
     print(f"{len(labels)} layout training images -> {len(y)} windows, {len(set(y))} classes "
           f"({time.time() - t0:.0f}s)", flush=True)
     model = train(x, y, tuple(args.hidden), args.epochs)
     model.meta.update({"train_images": len(labels), "windows": len(y), "seed": args.seed, "total": args.total,
-                       "layouts": True, "layout_extra": args.layout_extra})
+                       "layouts": True, "layout_extra": args.layout_extra, "fonts": args.fonts,
+                       "font_extra": args.font_extra})
     model.save(out)
     print(f"saved {out} ({out.stat().st_size / 1e6:.2f} MB) {model.meta} ({time.time() - t0:.0f}s)")
 

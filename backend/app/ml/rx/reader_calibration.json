@@ -4,6 +4,7 @@
   "b": 5.461259529061615,
   "fitted_on": "validation",
   "method": "logistic on logit(raw)",
+  "model_sha256": "42358dae03178ee3b4f9b8d41ff606cc3e6a22bbba880fa297dca387aa4912cf",
   "n": 450,
   "selected_by": "kept at 0.55 (validation macro F1 would pick 0.95)",
   "validation_sweep": [

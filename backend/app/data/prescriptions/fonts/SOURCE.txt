@@ -1,0 +1,20 @@
+google/fonts @ 3be84ecb1cb6f259e6766badc72d86fcb28f5232
+ofl/reeniebeanie/ReenieBeanie.ttf
+ofl/nothingyoucoulddo/NothingYouCouldDo.ttf
+ofl/labelleaurore/LaBelleAurore.ttf
+ofl/dawningofanewday/DawningofaNewDay.ttf
+ofl/indieflower/IndieFlower-Regular.ttf
+ofl/shadowsintolight/ShadowsIntoLight.ttf
+ofl/gloriahallelujah/GloriaHallelujah.ttf
+ofl/kalam/Kalam-Regular.ttf
+ofl/patrickhand/PatrickHand-Regular.ttf
+ofl/architectsdaughter/ArchitectsDaughter-Regular.ttf
+ofl/cedarvillecursive/Cedarville-Cursive.ttf
+ofl/zeyada/Zeyada.ttf
+ofl/mrdafoe/MrDafoe-Regular.ttf
+ofl/sacramento/Sacramento-Regular.ttf
+apache/homemadeapple/HomemadeApple-Regular.ttf
+apache/justanotherhand/JustAnotherHand-Regular.ttf
+ofl/caveat/OFL.txt
+apache/homemadeapple/LICENSE.txt
+ofl/caveat/Caveat[wght].ttf

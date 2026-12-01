@@ -22,8 +22,11 @@ Synthetic data only; the dose table is illustrative, not clinical ([rules.md](ru
 4. Otherwise the layout-free reader (`layout.read_layout_free`) reads the light-flattened page:
    - ink map (red channel, deskewed), straight rules erased (runs of 90 px across or 70 px down, looked for on two
      rows at a time so an antialiased line is caught), connected ink joined across gaps under 18 px into phrases;
-   - each phrase cut into a 32 px strip and read with `reader_layout.npz` (the same GlyphNet, trained on the
-     layouts set, below) and the same decoder;
+   - each phrase cut into a 32 px strip and read by two networks (the same GlyphNet and decoder): main's
+     layouts-only `reader_layout_base.npz` and `reader_layout.npz`, trained with 9 handwriting fonts (below). The
+     page is cut into phrases once for both. The base network's reading is used when it finds the form and main's
+     own calibration (`reader_layout_base_calibration.json`, threshold 0.45) would answer it; otherwise the fonts
+     network's, with its own calibration. Each reading keeps the other network's fields, for the field status;
    - a phrase whose first word is a printed label (Date, Pt / Patient / Name, DOB, All / Allergies, Rx /
      Medication, Sig / Directions, Disp / Qty / Quantity, Ref / Refills; Ht, Wt, F/U end a value) starts that
      field; words of four letters or more may be a near miss (similarity 0.75), a split label ("D irections") is
@@ -56,11 +59,21 @@ it exactly (`test_a_future_date_on_our_form_is_read_and_flagged` checks a printe
 ## Field status (`classifier.field_status`) and the page
 
 Every answer carries, per field, `read`, `unsure` or `unreadable` with the reader's raw confidence: unreadable
-when nothing was read or the value holds the scribble mark "~"; unsure when the row's confidence is under the
-path's floor or the value came from a re-read; read otherwise. The floor is the lowest of 0.3 to 0.9 at which 99%
-of the fields marked read are right on validation: 0.3 on our form (99.6%), 0.9 on the layouts set (99.0%). On the
-layouts test split 1831 of the 1844 fields marked read are right (99.3%). A field the rules use that is not read
-adds a review reason ("Could not read: drug. Check the paper."). The prescriptions page shows a sentence such as
+when nothing was read or the value holds the scribble mark "~"; unsure when the value fails its plausibility check,
+came from a re-read or its row's confidence is under the floor; read otherwise. Plausibility (`classifier.plausible`,
+domain rules, not fitted): an allergy note is NKDA / NKA / none or a known drug, drug class or allergen; a strength
+is one of the drug's catalogue strengths; a tablet count is 1 to 12; the quantity is exactly tablets x times a day x
+a common days supply (7, 10, 14, 30, 60 or 90); refills are 0 to 11; drug, frequency, route and prescriber are
+catalogue values and the date a real date. Floors: 0.3 on our form (the lowest of 0.3 to 0.9 at which 99% of the
+fields marked read are right on its validation split: 99.6%); on the layout path one pair per network and field in
+`reader_layout_floors.json`: a floor alone and a lower one for a value both networks read the same way, never under
+main's 0.9 on the base network's sheets (`python -m app.ml.rx.evaluate_layouts --xval <folder> --fit-floors`, fitted
+on validation in 3 fonts held out of training, rule in [eval-handwriting-fonts.md](eval-handwriting-fonts.md)). On
+the layout path a `valid` answer needs its date marked read (`classifier.date_gate`), otherwise it abstains and goes
+to review; our form keeps its validated date re-read. A missing or mismatched calibration or floors file stops the
+layout path (`classifier.ArtifactError`). On the layouts test split 2220 of the 2226 fields marked read are right
+(99.7%). A field the rules use that is not
+read adds a review reason ("Could not read: drug. Check the paper."). The prescriptions page shows a sentence such as
 "Prescriber: read. Refills 0: read. Drug: unreadable, check the paper." and a Status column with words and an icon
 per field (never colour alone; covered by an axe check in `frontend/__tests__/prescriptions.test.tsx`). The route
 also accepts WebP, since phone photos often are.
@@ -91,13 +104,22 @@ photo (uneven light, vignette, fold shading, glare, blur, noise, JPEG or WebP at
 (the photo warped onto a dark table). Chunks are seeded at seed + 300000 + k and split 70 / 15 / 15 by chunk, so no
 image is in two splits and none is an own-form image (`test_no_layout_image_is_in_two_splits`).
 
-Training (`python -m app.ml.rx.train_reader --layouts --layout-extra 2900`, about 9 minutes on a laptop): the
-2100-image train split plus 2900 images from chunks past the split, perspective captures trained as photos (the
-page finder undoes the geometry), windows cut exactly as `layout.py` reads (phrase boxes on the light-flattened
-page) and labelled with the renderer's traces of every printed and handwritten character (spaces included).
-5017071 windows, MLP 512, 12 epochs, 0.83 MB. Calibration (`reader_layout_calibration.json`): the same logistic fit
-on the layouts validation split, threshold 0.45 by validation macro F1. The own-form reader, its year model and
-its calibration are unchanged.
+A training-font set (`build_font_labels`, chunks at seed + 900000 + k, the same 70 / 15 / 15 split) draws the same
+labels with every value in one of 9 real handwriting fonts (the TRAIN fonts of `fonts/split.json`; 3 VAL fonts
+draw the validation twin of the external set and the 5 TEST fonts the external set), with per-glyph jitter, five inks, five captures (adding crumpled and low
+light) and, on 15%, handwritten field labels. Details and results: [eval-handwriting-fonts.md](eval-handwriting-fonts.md).
+
+Training (`python -m app.ml.rx.train_reader --layouts --layout-extra 2900 --fonts --font-extra 900 --hidden 1024`,
+about 30 minutes on a laptop): the 2100-image layouts train split plus 2900 images from chunks past it, the
+2100-image font train split plus 900 font images past it, perspective captures trained as photos (the page finder
+undoes the geometry), windows cut exactly as `layout.py` reads (phrase boxes on the light-flattened page) and
+labelled with the renderer's traces of every printed and handwritten character (spaces included). 8128500
+windows, MLP 1024, 12 epochs, 1.65 MB. Calibration (`reader_layout_calibration.json`, `python -m
+app.ml.rx.evaluate_layouts --xval <twin> --fit-calibration --fit-floors --fit-only`): the same logistic fit on the
+validation sheets the fonts network reads (layouts val split and the VAL-font twin), threshold 0.40 by validation
+macro F1 ([eval-handwriting-fonts.md](eval-handwriting-fonts.md)). The own-form reader, its year model and its calibration are
+unchanged. The earlier model (layouts only, MLP 512, 5017071 windows) is kept as `reader_layout_base.npz` with its
+calibration and reads the sheets it is sure of.
 
 A model trained on the same data with the earlier rule eraser (one row at a time) scored 82.0% on validation
 against 79.1% for this one when both were read with the same code (before the last drug-row fix); it is not shipped because the committed
@@ -110,14 +132,16 @@ command could not reproduce it.
 | Own form, as generated (fixed path; before / after) | 450 | 447 / 447 (99.3%) | 0 / 0 (expired: 0 / 0) | 0 |
 | Own form, photo capture (light, folds, glare, compression) | 450 | 379 (84.2%) | 1 | 0 |
 | Own form, photographed on a table (perspective) | 450 | 353 (78.4%) | 3 | 0 |
-| Layouts set, all captures | 450 | 356 (79.1%) | 7 | 0 |
+| Layouts set, all captures (main / first version / c633ea1 / now) | 450 | 356 (79.1%) / 346 (76.9%) / 351 (78.0%) / 326 (72.4%) | 7 / 10 / 5 / 0 (expired 1 / 6 / 0 / 0) | 0 / 0 / 0 / 0 |
+| Training-font set, TRAIN fonts on unseen sheets (now: 9 fonts) | 450 | 145 (32.2%) | 2 | 0 |
+| External set in 5 held-out fonts ([eval-handwriting-fonts.md](eval-handwriting-fonts.md); main / first version / c633ea1 / now) | 1000 | 307 / 361 / 328 / 325, answered and right 10 / 104 / 69 / 55 | 0 / 6 / 0 / 2 | 0 / 0 / 0 / 0 |
 
 The own-form capture rows come from rendering the own-form test split and applying `layouts.capture` (a scratch
 script, not committed): with photo captures 328 stay on the fixed path and 122 go to the layout path; with
 perspective the page is found on 448 of 450 and 313 go to the layout path.
 
 Layouts set, by layout: discharge, own2, pad, table, tearoff; by capture: flat, photo, perspective; by handwriting:
-printed, jitter, pen; see [eval-layouts.md](eval-layouts.md). Printed values read best and pen and jitter
+printed, jitter, pen; see [eval-layouts.md](eval-layouts.md) (after the fonts). Printed values read best and pen and jitter
 handwriting worst; strength and quantity are the weakest fields. Every flagged form answered `valid` was sent to a
 pharmacist's review with the unsure fields named.
 
@@ -136,7 +160,9 @@ pharmacist's review with the unsure fields named.
 Before this change photo A answered with a confidence of 16% and a date of 2020-02-07, and photo B with 0%. Now
 neither shows a made-up value, but neither date is read: the network has only seen Pillow's one font drawn with
 jitter or as thinned pen strokes, not real cursive, so real handwriting is mostly read as scribble. The external
-set (below) is the way to measure and later fix that.
+set (below) is the way to measure and later fix that. After training on the handwriting fonts both photos read
+exactly as above, field for field, and still do with the two networks, the plausibility checks and the date gate
+([eval-handwriting-fonts.md](eval-handwriting-fonts.md)).
 
 ## External held-out set (`python -m app.ml.rx.external --dir <folder>`)
 
@@ -145,13 +171,18 @@ format of the owner's portfolio-docs/rx-gpt/README.md), checks every key (requir
 problems, drugs and daily frequencies, real dates, a class that agrees with the problem and with the rules on the
 first medication line, `synthetic: true`) and that its image opens, and writes `<out>/external/manifest.jsonl`
 pointing at the images where they are. All 1000 keys of the current prompts.jsonl pass. `--score` scores the
-routed classifier on it per layout, capture and legibility, with each key's own reference date. The split is for
+routed classifier on it per layout, capture, legibility, number of medications, class, problem, font and path,
+with per-field "read" accuracy and the future-dated forms, using each key's own reference date (`--json` keeps
+every row). `python -m app.data.prescriptions.render_external --prompts <prompts.jsonl> --out <folder>` draws the
+keys in the 5 held-out TEST fonts, with the per-row plan in `external_fonts_manifest.jsonl`. The split is for
 evaluation only: nothing in `train_reader.py` reads it.
 
 ## Limits
 
-- Real handwriting: see the photos above. The generated handwriting is one font; real cursive needs real examples
-  (the external set) or a provider such as Nova.
+- Real handwriting: see the photos above. The generated handwriting is now 9 real training fonts plus the default
+  one; on 5 held-out fonts the reader answers 129 of 1000 forms (55 right) and a field marked read is wrong 16 of
+  1741 times (0.9%) ([eval-handwriting-fonts.md](eval-handwriting-fonts.md)). Real cursive still needs
+  real examples or a provider such as Nova.
 - The reader scores the first medication line only; extra lines are not read.
 - The page finder needs a background clearly darker than the paper; a white sheet on a white desk is read as it
   is, without straightening.
