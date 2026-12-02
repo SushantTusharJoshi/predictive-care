@@ -14,7 +14,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from slowapi.errors import RateLimitExceeded
 
 from app.config import get_settings
@@ -46,6 +46,7 @@ from app.data.database_pg import (
 )
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
+from app.ml.drift import LABEL_WINDOW_DAYS
 from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
@@ -71,6 +72,7 @@ from app.services.claim_reliability import get_claim_reliability
 from app.services.claim_reliability import record_event as record_claim_event
 from app.services.create_patient import create_patient
 from app.services.narratives import longitudinal_narrative_result, risk_label, shap_narrative_result
+from app.services.oversight import MIN_REASON_CHARS
 from app.services.rate_limit import RATE_LIMITED_BODY, READ, client_ip, ip_key, limiter, rate_limited
 from app.services.reminders import (
     check_missed_doses,
@@ -717,11 +719,31 @@ class FeedbackRequest(BaseModel):
     rating: str
     reason: str = ""
 
+# FR-3.4.2 and FR-3.4.3: the model targets a clinician can override or rate (app.ml.train.TARGETS)
+PREDICTION_TARGETS = tuple(sorted(LABEL_WINDOW_DAYS))
+
+
+def _known_target(value: str) -> str:
+    if value not in PREDICTION_TARGETS:
+        raise ValueError(f"prediction_type must be one of {', '.join(PREDICTION_TARGETS)}")
+    return value
+
+
 class OverrideRequest(BaseModel):
     prediction_type: str
-    original_value: float
-    overridden_value: float
+    original_value: float = Field(ge=0, le=1)
+    overridden_value: float = Field(ge=0, le=1)
     reason: str
+
+    _target = field_validator("prediction_type")(_known_target)
+
+    @field_validator("reason")
+    @classmethod
+    def _documented(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < MIN_REASON_CHARS:
+            raise ValueError(f"a reason of at least {MIN_REASON_CHARS} characters is required to override a prediction")
+        return value
 
 
 @app.post("/patients/{patient_id}/schedule-recommendation")
