@@ -265,6 +265,23 @@ class TestOnlyWinsOnOverrides:
         assert {n: (tmp_path / n).read_bytes() for n in before} == before
         assert artifacts.read_manifest(tmp_path)["version"] == "v1" and (tmp_path / "models-v2.pkl").exists()
 
+    def test_main_gates_against_the_model_current_json_names(self, cohort, current, tmp_path):
+        """main() at 200+ overrides with a current model on disk: the gate must compare with it (not promote blind)."""
+        df, info, risk = cohort
+        model_dir, _ = current
+        _copy(model_dir, tmp_path)
+        before = (tmp_path / "current.json").read_bytes()
+        ov = _overrides(df, risk, 900, sign=-1.0)
+        with (patch.object(tr, "load_postgres", return_value=(df, {**info, "source": "postgres"})),
+              patch.object(drift, "load_live", return_value=df),
+              patch.object(feedback, "load_overrides", return_value=ov),
+              patch.object(feedback, "load_override_labels", return_value=_labels(ov, df))):
+            metrics = tr.main(["--source", "postgres", "--model-dir", str(tmp_path), "--no-knn"])
+        gate = metrics["promotion"]
+        assert gate["reasons"] != ["no current model to compare with"]
+        assert set(gate["targets"]) == set(tr.TARGETS) and all("current_roc_auc" in v for v in gate["targets"].values())
+        assert gate["promote"] is False and (tmp_path / "current.json").read_bytes() == before
+
     def test_the_retrainer_keeps_the_current_model_and_says_why(self, cohort, current, tmp_path):
         df, info, risk = cohort
         model_dir, served = current
