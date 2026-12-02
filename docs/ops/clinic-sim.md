@@ -8,10 +8,10 @@ never gets a label.
 ```bash
 cd backend
 python -m app.sim.clinic status                     # ledger: first and last simulated day, rows per table
-python -m app.sim.clinic catchup --dry-run          # simulate from the data's end through today, write nothing
+python -m app.sim.clinic catchup --dry-run          # simulate from the data's end through yesterday, write nothing
 python -m app.sim.clinic catchup                    # the same, written
-python -m app.sim.clinic catchup --to 2026-10-01    # through a given day (never after today)
-python -m app.sim.clinic daily                      # the cron job: catch up through today, usually one day
+python -m app.sim.clinic catchup --to 2026-10-01    # through a given day (never today or later)
+python -m app.sim.clinic daily                      # the cron job: catch up through yesterday, usually one day
 python -m app.sim.clinic catchup --drift-scale 0    # first run only: no drift (a control)
 ```
 
@@ -146,10 +146,10 @@ windows to close (2027-01-01 for the 30-day targets).
 |---|---|
 | Service | `clinic-sim`, same repo, root directory `backend`, the API's `backend/Dockerfile` |
 | Start command | `python -m app.sim.clinic daily` |
-| Cron schedule | `40 5 * * *` (05:40 UTC, before the 06:17 UTC drift check) |
+| Cron schedule | `40 5 * * *` (05:40 UTC, before the 06:17 UTC drift check). It writes the day before, never the day in progress (dates are the container's, UTC) |
 | Variables | `DATABASE_URL_SYNC` and `DATABASE_URL` as references to the same Postgres the API uses, `ENVIRONMENT=production`, `CLINIC_SIM_ENABLED=true` |
 
-With `ENVIRONMENT=production` the simulator refuses to write unless `CLINIC_SIM_ENABLED=true`. It opens two
+The simulator refuses to write unless `CLINIC_SIM_ENABLED=true` when `ENVIRONMENT` is production or prod (any case), when `RAILWAY_ENVIRONMENT_NAME` is production, or when the database host is not this machine (localhost, 127.0.0.1, ::1). It opens two
 connections (the lock and the work), inside the `DB_CONNECTION_RESERVE` of 10. Before the first scheduled run, run
 `python -m app.sim.clinic catchup --dry-run` and then `python -m app.sim.clinic catchup` once from that service.
 Sizes scale with the cohort: for production's 10,000 patients expect about 1.3 million dose reports and roughly

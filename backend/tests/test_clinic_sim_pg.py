@@ -201,8 +201,9 @@ def test_refuses_the_future_and_another_seed(small):
     from app.sim import clinic
 
     with _copy(small) as engine:
-        with pytest.raises(SystemExit, match="after today"):
-            clinic.advance(engine, to=date.today() + timedelta(days=1))
+        for day in (date.today() + timedelta(days=1), date.today()):    # a day is simulated only once it is over
+            with pytest.raises(SystemExit, match="only days before today"):
+                clinic.advance(engine, to=day)
         clinic.advance(engine, to=SMALL_END + timedelta(days=3))
         with pytest.raises(SystemExit, match="seed"):
             clinic.advance(engine, to=SMALL_END + timedelta(days=5), seed=clinic.DEFAULT_SEED + 1)
@@ -224,9 +225,9 @@ def test_drift_scale_zero_adds_no_sdoh_shift(small):
         assert (cfg if isinstance(cfg, dict) else json.loads(cfg))["drift"]["scale"] == 0
 
 
-# ━━━ End to end: the production calendar (data end 2026-08-21, catch-up through 2026-12-02) ━━━
+# ━━━ End to end: the production calendar (data end 2026-08-21, catch-up through 2026-12-01) ━━━
 
-E2E_END, E2E_TO = date(2026, 8, 21), date(2026, 12, 2)
+E2E_END, E2E_TO = date(2026, 8, 21), date(2026, 12, 1)
 
 
 @pytest.fixture(scope="module")

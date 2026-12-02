@@ -197,3 +197,11 @@ def test_the_command_line_runs_the_guard_before_writing(monkeypatch):
     with (patch.object(clinic, "advance") as advance, pytest.raises(SystemExit, match="not this machine")):
         clinic.main(["daily"], engine=_Engine(REMOTE_DB))
     advance.assert_not_called()
+
+
+def test_the_default_end_is_yesterday_and_today_is_refused():
+    with pytest.raises(SystemExit, match="only days before today"):
+        clinic.advance(object(), to=date(2026, 12, 2), today=date(2026, 12, 2))
+    with patch.object(clinic, "ensure_schema", side_effect=RuntimeError("reached the database")), \
+            pytest.raises(RuntimeError):
+        clinic.advance(object(), today=date(2026, 12, 2))    # the default end (yesterday) is accepted

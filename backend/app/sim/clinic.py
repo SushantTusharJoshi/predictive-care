@@ -2,9 +2,9 @@
 
     cd backend
     python -m app.sim.clinic status                       # ledger: first and last simulated day, rows written
-    python -m app.sim.clinic catchup                      # every day from the data's end through today
-    python -m app.sim.clinic catchup --to 2026-10-01      # or through a given day (never after today)
-    python -m app.sim.clinic daily                        # the cron job: catch up through today (usually one day)
+    python -m app.sim.clinic catchup                      # every day from the data's end through yesterday
+    python -m app.sim.clinic catchup --to 2026-10-01      # or through a given day (never today or later)
+    python -m app.sim.clinic daily                        # the cron job: catch up through yesterday (one day)
     python -m app.sim.clinic catchup --dry-run            # simulate and print the counts, write nothing
 
 Why: the demo database stops at the day it was generated, so the drift check compares a population with itself
@@ -520,12 +520,14 @@ def resolve_config(conn, seed: int | None = None, drift_scale: float | None = No
 
 def advance(engine, to: date | None = None, seed: int | None = None, drift_scale: float | None = None,
             dry_run: bool = False, today: date | None = None) -> dict:
-    """Simulate every day after the ledger's last (or from origin) through `to` (default today). Never a day after
-    today. Returns a summary: the days written, the days already there, and the rows per table."""
+    """Simulate every day after the ledger's last (or from origin) through `to` (default yesterday). Never today or
+    later: a day is simulated only once it is over. Returns a summary: the days written, the days already there,
+    and the rows per table."""
     today = today or date.today()
-    to = to or today
-    if to > today:
-        raise SystemExit(f"refusing to simulate {to}: it is after today ({today})")
+    yesterday = today - timedelta(days=1)
+    to = to or yesterday
+    if to > yesterday:
+        raise SystemExit(f"refusing to simulate {to}: only days before today ({today}) are simulated")
     if not dry_run:
         ensure_schema(engine)
     with engine.connect() as lock_conn:
@@ -639,7 +641,7 @@ def main(argv=None, engine=None) -> dict:
                        help="multiplies every drift term; 0 turns drift off (default: the ledger's, else 1)")
         c.add_argument("--dry-run", action="store_true", help="simulate and print the counts, write nothing")
         if name == "catchup":
-            c.add_argument("--to", type=date.fromisoformat, default=None, help="last day (default today)")
+            c.add_argument("--to", type=date.fromisoformat, default=None, help="last day (default yesterday)")
     args = ap.parse_args(argv)
     if engine is None:
         from app.data.database_pg import get_sync_engine
