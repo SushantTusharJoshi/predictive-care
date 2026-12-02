@@ -566,7 +566,8 @@ def _git_sha() -> str:
 def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, version: str | None = None,
         label: str = "demo", knn: dict | None = None, overrides: pd.DataFrame | None = None,
         override_features: pd.DataFrame | None = None, reference: pd.DataFrame | None = None,
-        override_labels: tuple[pd.DataFrame, dict] | None = None, incumbent: dict | None = None) -> dict:
+        override_labels: tuple[pd.DataFrame, dict] | None = None, incumbent: dict | None = None,
+        gate_skipped: str | None = None) -> dict:
     """Train every target, and (when model_dir is given) write the versioned artifact.
 
     metrics.json also gets the drift baseline (decile histograms for /ops/drift) and the
@@ -626,6 +627,9 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
                                                                       bool(override_targets))}
     # DECISION: the promotion gate runs on every retrain that has a current model to compare with
     promotion = retrain.promotion_gate(models, incumbent, test, override_targets) if incumbent else None
+    if promotion is None and gate_skipped:
+        promotion = {"applied": False, "promote": True, "gate_skipped": gate_skipped, "reasons": [gate_skipped],
+                     "override_targets": sorted(override_targets), "targets": {}}
     if promotion is not None:
         metrics["promotion"] = promotion
         logger.info("Promotion gate: %s (%s)", "promote" if promotion["promote"] else "keep the current model",
@@ -688,14 +692,20 @@ def main(argv=None):
                 raise feedback.OverrideLabelError(
                     f"override labels could not be built from {len(overrides)} overrides ({type(e).__name__}: "
                     f"{str(e)[:200]}); the retrain stops rather than train without them") from e
-    # the model to gate against, on every retrain: the one current.json names; one that exists but fails its hash
-    # check stops the run (ArtifactError), it never counts as "no current model"
+    # the model to gate against, on every retrain: the one current.json names. If it is named but cannot be loaded
+    # (file missing, hash mismatch), the API cannot serve it either, so the run trains without the gate, the
+    # documented recovery, and records why in metrics.json and the retrain status
+    gate_skipped = None
     if artifacts.read_manifest(Path(args.model_dir)) is not None:
-        incumbent = artifacts.load_bundle(Path(args.model_dir))[0].get("models")
+        try:
+            incumbent = artifacts.load_bundle(Path(args.model_dir))[0].get("models")
+        except artifacts.ArtifactError as e:
+            gate_skipped = f"the current model could not be loaded ({e}); trained without the promotion gate"
+            logger.warning("Promotion gate skipped: %s", gate_skipped)
     logger.info("Loaded %d patients from %s", len(df), info["source"])
     metrics = run(df, info, Path(args.model_dir), label=args.label, knn=knn, overrides=overrides,
                   override_features=override_features, reference=reference, override_labels=override_labels,
-                  incumbent=incumbent)
+                  incumbent=incumbent, gate_skipped=gate_skipped)
     logger.info("Saved %s (sha256 %s)", metrics["artifact"]["file"], metrics["artifact"]["sha256"][:12])
     if args.upload:
         artifacts.upload(Path(args.model_dir), artifacts.read_manifest(Path(args.model_dir)))

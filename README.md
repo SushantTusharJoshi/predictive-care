@@ -643,12 +643,15 @@ clinician's judgment, not an outcome:
   untouched estimate. Otherwise the candidate is written
   only under its version (`current.json` and `metrics.json` are never written for it), nothing is swapped, and `GET /ops/retrain`
   says why in `note` and `promotion`. The hash check and the `MODEL_VERSION` pin still apply. Only a first model,
-  with no current one, is promoted without the comparison.
+  with no current one, is promoted without the comparison; when `current.json` names a model that cannot be loaded
+  (missing file, hash mismatch), the retrain trains without the gate so it can recover, and records why in
+  `promotion.gate_skipped` (`metrics.json` and `GET /ops/retrain`).
 
 [scripts/sim_overrides.py](scripts/sim_overrides.py) adds simulated clinician overrides for local and staging demos
 (never production; it refuses unless `ENVIRONMENT` is development, test, local or staging, and unless the database
-host equals the required `--target-host` and is localhost, 127.0.0.1, ::1 or the host named with `--staging-host`;
-a host containing "production" is always refused). Each simulated clinician
+host equals the required `--target-host` and is localhost, 127.0.0.1 or ::1; any other host is refused unless you
+name it with both `--target-host` and `--staging-host`, and a host containing "production" or matching the
+production Railway host pattern is refused even then). Each simulated clinician
 sees a noisy version of the patient's planted true risk and overrides where it disagrees with the model; rows are
 marked `sim-clinician-NN` with a `[simulated]` reason, insert only, and a repeated run adds nothing.
 

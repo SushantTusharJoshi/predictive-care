@@ -393,6 +393,27 @@ class TestOnlyWinsOnOverrides:
         assert set(gate["targets"]) == set(tr.TARGETS) and all("current_roc_auc" in v for v in gate["targets"].values())
         assert gate["promote"] is False and (tmp_path / "current.json").read_bytes() == before
 
+    def test_a_dangling_current_json_trains_without_the_gate_and_says_why(self, cohort, current, tmp_path):
+        """current.json names a model file that is not on disk: the documented recovery retrain must still work."""
+        df, info, _ = cohort
+        model_dir, _ = current
+        _copy(model_dir, tmp_path)
+        (tmp_path / "models-v1.pkl").unlink()
+        apply = MagicMock()
+        with (patch.object(tr, "load_postgres", return_value=(df, {**info, "source": "postgres"})),
+              patch.object(drift, "load_live", return_value=df),
+              patch.object(feedback, "load_overrides", return_value=pd.DataFrame(columns=feedback.COLUMNS))):
+            r = Retrainer(tmp_path, lambda: tr.main(["--source", "postgres", "--model-dir", str(tmp_path), "--no-knn"]),
+                          apply, lambda: "v1")
+            r.start()
+            r.thread.join(timeout=300)
+        status = r.status()
+        assert status["state"] == "succeeded" and status["swapped"] is True, status
+        assert "could not be loaded" in status["promotion"]["gate_skipped"] and status["promotion"]["applied"] is False
+        on_disk = json.loads((tmp_path / "metrics.json").read_text())
+        assert "model file missing" in on_disk["promotion"]["gate_skipped"]
+        assert artifacts.read_manifest(tmp_path)["version"] == status["new_version"]
+
     def test_the_retrainer_keeps_the_current_model_and_says_why(self, cohort, current, tmp_path):
         df, info, risk = cohort
         model_dir, served = current
