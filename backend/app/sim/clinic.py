@@ -604,11 +604,28 @@ def status_section(engine=None) -> dict:
         return {"simulation": None, "simulation_reason": f"status query failed ({type(e).__name__})"}
 
 
-def _production_guard() -> None:
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1", "")   # "" is a Unix socket
+
+
+def _production_guard(engine) -> None:
+    """Refuse to write unless CLINIC_SIM_ENABLED=true when this could be production: ENVIRONMENT production or prod
+    (any case, also as inferred from Railway), RAILWAY_ENVIRONMENT_NAME production, or a database that is not on
+    this machine. A local database in a non-production environment needs nothing."""
     from app.config import get_settings
 
-    if get_settings().environment == "production" and os.environ.get("CLINIC_SIM_ENABLED", "").lower() != "true":
-        raise SystemExit("ENVIRONMENT is production: set CLINIC_SIM_ENABLED=true on the cron service to run it")
+    if os.environ.get("CLINIC_SIM_ENABLED", "").strip().lower() == "true":
+        return
+    reasons = []
+    envs = {os.environ.get("ENVIRONMENT", "").strip().lower(), str(get_settings().environment).strip().lower()}
+    if envs & {"production", "prod"}:
+        reasons.append("ENVIRONMENT is production")
+    if os.environ.get("RAILWAY_ENVIRONMENT_NAME", "").strip().lower() == "production":
+        reasons.append("RAILWAY_ENVIRONMENT_NAME is production")
+    host = (engine.url.host or "").strip().lower()
+    if host not in LOCAL_HOSTS:
+        reasons.append(f"the database host {host!r} is not this machine")
+    if reasons:
+        raise SystemExit("; ".join(reasons) + ": set CLINIC_SIM_ENABLED=true (the cron service does) to write")
 
 
 def main(argv=None, engine=None) -> dict:
@@ -631,7 +648,7 @@ def main(argv=None, engine=None) -> dict:
         out = status(engine) or {"active": False, "days": 0}
     else:
         if not args.dry_run:
-            _production_guard()
+            _production_guard(engine)
         out = advance(engine, to=getattr(args, "to", None), seed=args.seed, drift_scale=args.drift_scale,
                       dry_run=args.dry_run)
     print(json.dumps(out, indent=2, default=str))

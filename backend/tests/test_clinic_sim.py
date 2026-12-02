@@ -154,12 +154,46 @@ class TestReported:
         assert "Simulated clinic" not in (tmp_path / "summary.md").read_text()
 
 
-def test_production_needs_the_explicit_switch(monkeypatch):
+class _Engine:
+    def __init__(self, url):
+        from sqlalchemy import make_url
+        self.url = make_url(url)
+
+
+LOCAL_DB, REMOTE_DB = "postgresql://ci@localhost:5432/ci", "postgresql://u@db.example.test:5432/pc"
+
+
+@pytest.mark.parametrize("env,railway,url", [
+    ("production", "", LOCAL_DB), ("Production", "", LOCAL_DB), ("prod", "", LOCAL_DB), ("PROD", "", LOCAL_DB),
+    ("test", "production", LOCAL_DB), ("test", "Production", LOCAL_DB), ("", "", REMOTE_DB),
+    ("development", "", REMOTE_DB)])
+def test_production_or_a_remote_database_needs_the_explicit_switch(monkeypatch, env, railway, url):
     from app.config import get_settings
 
-    monkeypatch.setattr(get_settings(), "environment", "production")
+    monkeypatch.setattr(get_settings(), "environment", env or "development")
+    monkeypatch.setenv("ENVIRONMENT", env) if env else monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", railway)
     monkeypatch.delenv("CLINIC_SIM_ENABLED", raising=False)
-    with pytest.raises(SystemExit, match="CLINIC_SIM_ENABLED"):
-        clinic._production_guard()
+    with pytest.raises(SystemExit, match="CLINIC_SIM_ENABLED=true"):
+        clinic._production_guard(_Engine(url))
     monkeypatch.setenv("CLINIC_SIM_ENABLED", "true")
-    clinic._production_guard()
+    clinic._production_guard(_Engine(url))
+
+
+@pytest.mark.parametrize("url", [LOCAL_DB, "postgresql://ci@127.0.0.1/ci", "postgresql://ci@[::1]/ci",
+                                 "postgresql:///ci"])
+def test_a_local_database_outside_production_needs_nothing(monkeypatch, url):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "environment", "test")
+    monkeypatch.setenv("ENVIRONMENT", "test")
+    monkeypatch.delenv("RAILWAY_ENVIRONMENT_NAME", raising=False)
+    monkeypatch.delenv("CLINIC_SIM_ENABLED", raising=False)
+    clinic._production_guard(_Engine(url))
+
+
+def test_the_command_line_runs_the_guard_before_writing(monkeypatch):
+    monkeypatch.delenv("CLINIC_SIM_ENABLED", raising=False)
+    with (patch.object(clinic, "advance") as advance, pytest.raises(SystemExit, match="not this machine")):
+        clinic.main(["daily"], engine=_Engine(REMOTE_DB))
+    advance.assert_not_called()
