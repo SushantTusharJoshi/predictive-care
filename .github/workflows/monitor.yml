@@ -1,4 +1,7 @@
-# Nightly drift check against the live API (GET /ops/drift with the machine token).
+# Nightly drift check against the live API (GET /ops/drift with the machine token): PSI and a KS test per item, and
+# the AUC check (live ROC-AUC on outcomes the model never saw against its test ROC-AUC; "not enough labels" until
+# they exist). Any flag (PSI drift, a KS flag, an AUC drop) sets `alert` and opens or updates the drift issue; only
+# PSI drift (`status` drift) starts the retrain.
 #
 #   needs: secrets.OPS_TOKEN (same value as the API's OPS_TOKEN), vars.API_BASE (https://... no trailing path)
 #   on drift: opens or updates the one open issue labelled `drift`, then runs retrain.yml,
@@ -30,6 +33,7 @@ jobs:
       issues: write
     outputs:
       status: ${{ steps.report.outputs.status }}
+      alert: ${{ steps.report.outputs.alert }}
     env:
       OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
       API_BASE: ${{ vars.API_BASE }}
@@ -55,14 +59,35 @@ jobs:
           rows = [(f, v) for f, v in r.get("features", {}).items()]
           rows += [(f"score: {t}", v) for t, v in r.get("scores", {}).items()]
           rows.sort(key=lambda x: -x[1]["psi"])
-          lines = [f"## Drift: `{status}`", "",
+          lines = [f"## Drift: `{status}` (PSI){' with flags to review' if r.get('alert') else ''}", "",
                    f"Model `{r.get('model_version')}`, {r.get('n_live', 0)} live patients, "
-                   f"generated {r.get('generated_at')}. Bands: ok < 0.1, watch 0.1 to 0.25, drift > 0.25.", ""]
+                   f"generated {r.get('generated_at')}. PSI bands: ok < 0.1, watch 0.1 to 0.25, drift > 0.25.", ""]
           if r.get("reason"):
               lines += [f"Reason: {r['reason']}", ""]
+          if r.get("flags"):
+              lines += [f"Flags: {', '.join(r['flags'])}", ""]
           if rows:
-              lines += ["| Item | PSI | Status |", "|---|---|---|"]
-              lines += [f"| {name} | {v['psi']:.4f} | {v['status']} |" for name, v in rows]
+              def ks(v):
+                  k = v.get("ks")
+                  return f"{k['statistic']:.4f} | {k['p_value']:.2g} | {k['status']}" if k else "n/a | n/a | binary"
+              lines += ["| Item | PSI | PSI status | KS D | KS p | KS status |", "|---|---|---|---|---|---|"]
+              lines += [f"| {name} | {v['psi']:.4f} | {v['status']} | {ks(v)} |" for name, v in rows]
+              k = r.get("ks", {})
+              lines += ["", f"KS flags an item at p < {k.get('alpha')} and D >= {k.get('min_statistic')} ({k.get('method')}). "
+                        "A KS flag opens the issue; only PSI drift starts a retrain."]
+          a = r.get("auc_check") or {}
+          lines += ["", f"### AUC check: `{a.get('status', 'unknown')}`", "",
+                    f"Model data end {a.get('model_as_of')}, data runs to {a.get('data_latest')}; "
+                    f"a drop of more than {a.get('drop_threshold')} from the test ROC-AUC, with a bootstrap 95% "
+                    "interval of live minus test entirely below 0, is flagged. It opens the issue; it never starts a retrain."]
+          if a.get("reason"):
+              lines += ["", f"Reason: {a['reason']}"]
+          if a.get("targets"):
+              lines += ["", "| Target | Status | Live AUC | Test AUC | Drop | Live minus test, 95% | Labelled | Positives |",
+                        "|---|---|---|---|---|---|---|---|"]
+              lines += [f"| {t} | {v['status']} | {v.get('live_auc', 'n/a')} | {v.get('test_auc', 'n/a')} | "
+                        f"{v.get('drop', 'n/a')} | {v.get('live_minus_test_95ci', 'n/a')} | {v['n_labelled']} | "
+                        f"{v['n_positive']} |" for t, v in a["targets"].items()]
           o = r.get("overrides", {})
           lines += ["", f"Clinician overrides: {o.get('n', 0)} total, {o.get('n_last_30d', 0)} in the last 30 days, "
                     f"agreement with the model {o.get('agreement')}."]
@@ -70,7 +95,8 @@ jobs:
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(body + "\n")
           open("issue.md", "w").write(body + f"\n\nRun: {os.environ['GITHUB_SERVER_URL']}/"
                                       f"{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}\n")
-          open(os.environ["GITHUB_OUTPUT"], "a").write(f"status={status}\n")
+          alert = "true" if r.get("alert") or status == "drift" else "false"
+          open(os.environ["GITHUB_OUTPUT"], "a").write(f"status={status}\nalert={alert}\n")
 
           s = r.get("storage")
           if s:
@@ -92,8 +118,9 @@ jobs:
           open(os.environ["GITHUB_OUTPUT"], "a").write(f"storage_status={storage_status}\n")
           PY
 
+      # PSI drift, a KS flag or an AUC drop: a person reviews it. Only PSI drift also starts the retrain job below.
       - name: Open or update the drift issue
-        if: steps.report.outputs.status == 'drift'
+        if: steps.report.outputs.alert == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

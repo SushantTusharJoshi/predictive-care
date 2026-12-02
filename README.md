@@ -47,7 +47,7 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
 - A clinician gate: the system recommends, a physician or nurse on the patient's care team approves on the Approvals
   page. The admin never approves or overrides; demo caregivers act with their full role unless `DEMO_READ_ONLY=true`.
 - Every access to patient data, allowed or refused, is counted in audit_log (patient, search, stats, prediction,
-  schedule, approvals, oversight, prescriptions and `/audit` routes), with an `outcome` field; refusals under a
+  schedule, approvals, oversight, prescriptions, care-team alerts and `/audit` routes), with an `outcome` field; refusals under a
   flood share aggregated rows with a count. Enforced by tests.
 
 ---
@@ -123,6 +123,16 @@ test ROC-AUC 0.689 / 0.691 / 0.695 for the three targets, with sigmoid calibrati
 Fairness: each run reports error rates per adherence archetype on the test slice (admin page, Bias Audit tab). The
 planted rule makes poor adherence a risk factor, so that group is flagged more often by design.
 
+Bias audit (NFR-4.1.5, `bias_audit` in [ml/train.py](backend/app/ml/train.py)): each run also reports the same rates
+and ROC-AUC by age band (under 45, 45 to 64, 65 to 79, 80 and over), gender (from the model's `gender_m`: M, or not M
+for female or not recorded) and insurance type (medicaid, medicare, private, uninsured, or employer, other or not
+recorded), on the test slice (`targets.<target>.bias_audit` in metrics.json, shown on the Bias Audit tab). Every pair
+of groups in one dimension whose AUC differs by more than 0.05 is flagged for a bias review; a group needs 20
+positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is reporting only: it runs
+after the model, calibration and threshold are chosen and nothing reads it back (a test trains with and without it
+and gets the same choices). The live model was trained before it existed, so its metrics have no `bias_audit` until
+the next training run, and the tab says so. Race and ethnicity are not in the audit yet.
+
 ### Real-data benchmark (UCI Diabetes 130-US Hospitals, de-identified)
 
 A separate track runs the same machinery (four candidates, model, calibration and threshold chosen on the
@@ -148,8 +158,9 @@ mapping and sources: [docs/benchmark/uci-diabetes.md](docs/benchmark/uci-diabete
 
 - Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes
   on a push to `main` (see [Deploy](#deploy)).
-- Drift: nightly check, PSI on every feature and every target's score, against a baseline built from the same
-  population the live check scores; results go to the Monitor workflow's job summary.
+- Drift: nightly check, PSI and a KS test on every feature and every target's score, against a baseline built from
+  the same population the live check scores, plus an AUC-drop check once labelled outcomes exist; results go to the
+  Monitor workflow's job summary. Any flag opens the drift issue; only PSI drift starts a retrain.
 - Retrain: weekly, and also when the drift check reports `drift`.
 - Clinician overrides: an evaluation feedback set only, never training labels; at 200 they are only marked eligible
   (see [Retraining](#retraining)).
@@ -247,10 +258,10 @@ assessment and written policies.
 
   | Role | Which patients | Sees | Can do (permissions) |
   |---|---|---|---|
-  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions`, `check_interactions` |
-  | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses` |
+  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions`, `check_interactions`, `acknowledge_alerts` |
+  | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses`, `acknowledge_alerts` |
   | pharmacist | all (pharmacy is shared) | MRN, name, date of birth, age, gender, insurance, archetype, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact or predictions | `flag_refills`, `classify_prescriptions`, `check_interactions` |
-  | coordinator | care team | MRN, name, date of birth, age, gender, insurance, contact (address, phone, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits` |
+  | coordinator | care team | MRN, name, date of birth, age, gender, insurance, contact (address, phone, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits`, `acknowledge_alerts` |
   | admin | all, de-identified | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities; `/stats`, `/audit`, `/oversight`, `/models/metrics`, `/staff/invites`, and `GET /schedule/pending` de-identified (MRN and risk only) | `flag_decisions`, `view_audit`, `invite_staff`; never approves, rejects or overrides |
   | patient | own record only | own MRN, name, date of birth, contact, age, gender, insurance, medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
 
@@ -350,6 +361,123 @@ page can show it on screen. SMTP, SES and the other providers email it instead. 
 
 ---
 
+## Adherence patterns
+
+FR-3.2.5. `GET /patients/{id}/trust-scores` (physician) now carries, next to each medication's trust score, its
+adherence pattern (`archetype`: key, label, the rule that decided it and a suggested next step), shown on the patient
+page's "Trust and adherence pattern" tab. Deterministic, from the trust score and its stored components only
+(`adherence_archetype` in [services/trust_score.py](backend/app/services/trust_score.py)); the score is computed
+exactly as before. Checked in order:
+
+| Pattern | Rule |
+|---|---|
+| Unreliable Reporter | either signal: the trust score's own latency rule (a score from 0.6 to 0.85 with very even response times, which `classification` already calls `unreliable_reporter`), or reports of at least 85% of doses taken in 90 days (`historical_rate_90d`) while refills come on average 25% or more later than the supply lasts (`refill_ratio` at least 1.25) |
+| Consistent Adherer | trust score 0.85 or above |
+| Occasional Skipper | trust score from 0.6 up to 0.85 |
+| Chronic Non-Adherer | trust score below 0.6 |
+
+The bands are the same as the older `classification` field (unchanged), so the two agree: the pattern equals the
+classification except that the refill rule can also name an Unreliable Reporter in a score band, because
+`classification` does not read refills. The trust score has no clinical-outcome component (its module header lists
+one, the computation does not), so refills are the only clinical cross-check; without refills in the last 180 days
+the ratio is the neutral 1.0 and the refill rule does not fire.
+
+The tab may be empty on the static synthetic demo data: the trust score reads the 90 days before today
+(`CURRENT_DATE`), and that computation is unchanged, so a record whose doses all lie further in the past has no trust
+score to name.
+
+---
+
+## Care-team alerts
+
+FR-3.3.4, in-app only: nothing is emailed or pushed, and an alert never schedules, approves or changes anything.
+Rules in [services/care_alerts.py](backend/app/services/care_alerts.py), routes in
+[routers/care_alerts.py](backend/app/routers/care_alerts.py), page `/care-alerts` ("Care-team alerts" in the nav).
+
+| Event | Severity | Goes to |
+|---|---|---|
+| The patient's level drops to low from moderate or high | low | the coordinator on the care team |
+| The level changes to moderate: any calibrated score above 0.4, or the er_visit_30d score at or above that model's own decision threshold (metrics.json; 0.061 on the live model) | moderate | the nurse on the care team |
+| The level changes to high: any calibrated score above 0.7 (the requirement's "ER probability above 0.7") | high, marked immediate | the physician on the care team |
+| 3 or more consecutive missed doses of a high-risk medication (furosemide, lisinopril, losartan, amlodipine, metformin: a demo list for clinical review), the latest within 7 days of the data's date anchor | outreach work item | the nurse on the care team |
+
+Alerts are about changes: the first time the sweep sees a patient it only stores the level, and a run of missed
+doses that already needs outreach is recorded as seen without an alert (`care_alert_seen`, with the patient in
+`care_alert_baseline`), so the first run over the whole population raises nothing. After that each real level change
+raises one alert, and each new run of misses that reaches outreach raises one item.
+
+- `POST /ops/alerts/evaluate` (machine token) scores the live population the way `/ops/drift` does (newest
+  `DRIFT_MAX_PATIENTS`, loaded models and thresholds) and stores new alerts; [notify.yml](.github/workflows/notify.yml)
+  calls it after `/ops/notify` every 15 minutes, also when that step fails. Only patients with a care team are
+  considered.
+- Idempotent: the last level per patient is kept in `patient_alert_state`, so an unchanged level adds nothing, and
+  each alert has a unique `dedupe_key` (the patient and its count of level changes; for outreach, the patient, the
+  medication and the date the current run of misses started, read from the whole history, so a run growing from 3
+  to 30 misses stays one item). A conditional update on the stored level lets one of two overlapping runs win. The
+  date anchor is the day after the data's latest encounter, the same one the scores use.
+- `GET /care-alerts`: physician, nurse and coordinator see open alerts routed to their role for patients on their
+  own care team; the nurse and physician see the scores behind a risk alert and the medication of an outreach item,
+  the coordinator sees the level change only. The admin sees every alert by MRN, with the level change and scores,
+  never a name or a medication. Pharmacist and patient get 403.
+- `POST /care-alerts/{id}/acknowledge` (`acknowledge_alerts`: physician, nurse, coordinator; never the admin, and
+  never a shared demo login, which gets a 403 and no button) marks an alert seen, once, by the routed role on the
+  care team, and stores who did; anything else is a 404.
+- Audit: `view_care_alerts`, `acknowledge_care_alert`, and one `evaluate_care_alerts` row per run with the counts
+  (patients per level, first sightings, level changes, alerts created by kind); refused `/care-alerts` requests go
+  through the audit middleware like other patient-data paths.
+- Limits: the sweep uses the training feature SQL (as drift does), so sign-up patients are not in it yet, and a
+  patient the patient page would call "Not enough data yet" is scored on the training defaults. New tables only
+  (`care_alerts`, `patient_alert_state`, `care_alert_baseline`, `care_alert_seen`).
+
+---
+
+## Two-factor sign-in (staff)
+
+NFR-4.3.2. Real staff accounts (physician, nurse, coordinator, pharmacist and admin: `AUTH_USERS` logins and invited
+staff) can turn on TOTP two-factor sign-in at `/account/two-factor` (linked in the nav for those accounts). Demo
+accounts never use it: they keep signing in through the demo email form, unchanged, and the staff routes answer 403
+for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/mfa.py),
+[routers/mfa.py](backend/app/routers/mfa.py), [data/models_mfa.py](backend/app/data/models_mfa.py).
+
+1. Enrol: `POST /auth/mfa/enroll/start {password}` asks for the current password again (a wrong one counts toward
+   the same per-username failure limit as `/auth/login`: 5 in 5 minutes block both), then returns a new secret as
+   text and as an `otpauth://` link for an authenticator app (no QR image: the page shows the setup key) and an
+   `enrolment_id`. `POST /auth/mfa/enroll/confirm {enrolment_id, code}` checks one code against the latest start
+   only; then two-factor is on, the answer carries 10 one-time recovery codes, shown once, and a new session token:
+   the account's session version goes up, so every older session of that account ends.
+2. Sign in: `/auth/login` with the right password answers `{"mfa_required": true, "mfa_token": ...}` for an
+   enrolled account instead of a session token. The `mfa_token` is a 5-minute JWT with `typ: "mfa"` that every route
+   refuses as a session, and it works once (its `jti` is stored when used). `/sign-in/code` sends it with a 6-digit
+   code or a recovery code to `POST /auth/mfa/verify`, which answers exactly as `/auth/login` does. If the enrolment
+   cannot be read, the sign-in answers 503: an enrolled account is never let in on its password alone.
+3. Turn off: `POST /auth/mfa/disable {password, code}` needs the password and a valid code (or a recovery code); the
+   session version goes up and the answer carries a new token.
+4. Admin reset: `POST /auth/mfa/reset {username, password}`, a configured `AUTH_USERS` admin only (the demo admin
+   and every other role get 403), with the admin's own password again (counted like enrolment's). It turns that
+   account's two-factor off, clears its attempts and lockout, ends its sessions and marks it for set-up: its next
+   sign-in answers `mfa_enrolment_required` and the sign-in page opens `/account/two-factor`. Account management
+   only: it shows no patient data. Audited as `mfa_admin_reset`, and the audit view shows whose (`target`).
+5. `GET /auth/mfa/status` says whether two-factor applies to the caller and is on; staff roles also see whether the
+   key is set.
+
+| Rule | How |
+|---|---|
+| Secret at rest | Fernet (AES-128-CBC with HMAC-SHA256) under `MFA_ENCRYPTION_KEY`, in `staff_mfa.secret_enc`; never stored in the clear |
+| No key | Enrolment answers 503 and stores nothing; a TOTP code cannot be checked, so an enrolled account gets in only with a recovery code (hashed, needs no key), never on its password alone |
+| Codes | 6 digits, 30-second steps, one step of drift either way (pyotp); each step is accepted once (`last_step`), so a code cannot be replayed |
+| Recovery codes | 10 codes of 80 random bits, stored as sha256 digests in `staff_mfa_recovery_codes`; a conditional update spends each once |
+| Sessions | A session token carries the account's two-factor session version (`mv`); enrolment, disable and an admin reset move it on, and every request by a real staff account checks it, so older sessions end |
+| Attempt limit | Counted in the database (`staff_mfa_attempts`, so a deploy does not reset it) before the code is checked, by one atomic update, so concurrent guesses cannot get past it: 5 attempts per account per 5 minutes, then 429. 20 failures in 24 hours lock that account's code step for 24 hours or until an admin reset (audited as `mfa_locked`). On top, 10/minute per address on verify and 5/minute per account on enrolment and disable |
+| Audit | `mfa_enrol_start`, `mfa_enrol`, `mfa_disable`, `mfa_admin_reset`, `mfa_verify_ok`, `mfa_verify_fail` (`details.outcome`: `wrong_code`, `wrong_password`, `rate_limited`, `locked`, `key_missing`, `challenge_used`, `code_used`), `mfa_recovery_used` and `mfa_locked`; never a code or a secret |
+
+Set `MFA_ENCRYPTION_KEY` on the API service (generate one with
+`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`). Changing it makes
+every stored secret unreadable, so enrolled staff can sign in only with a recovery code until an admin resets them;
+keep it with the other secrets. The four tables are new (created at startup); no existing table changes. Not done
+yet: enrolment is opt-in, not forced.
+
+---
+
 ## Rate limits
 
 Every route except `/health` has a per-minute limit, set in one place:
@@ -364,15 +492,19 @@ the route's auth, so a bad token gets its 401 without using anyone's budget.
 | `GET /health` | none | | Platform health checks call it; it reads nothing |
 | `POST /auth/login` | 10/minute | address | Password guessing. On top, 5 failed sign-ins per username in 5 minutes, from any address, refuse that name until the oldest ages out (any name, known or not; not demo logins, whose passwords are public; in-process) |
 | `POST /auth/demo-login` | 10/minute | address | Each one stores an email. On top, 20 per email per hour, from any address, in the same limiter storage |
+| `POST /auth/mfa/verify` | 10/minute | address | Checks a second-factor code. On top, 5 attempts per account per 5 minutes and a 24-hour lock after 20 failures, counted in the database |
+| `POST /auth/mfa/enroll/start`, `POST /auth/mfa/enroll/confirm`, `POST /auth/mfa/disable` | 5/minute | account | Check a password or a code; confirm and disable share the database attempt limit above |
+| `POST /auth/mfa/reset` | 20/minute | admin | An admin resetting staff accounts one by one |
 | `POST /onboarding/start`, `POST /auth/password-reset/request` | 5/minute | address | Each can send an email. The services also allow 3 per email per 15 minutes and 10 per address per hour. The 429 here depends only on the caller's address, so it says nothing about whether an email has an account |
 | `POST /onboarding/verify`, `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
 | `POST /notifications/unsubscribe` | 20/minute | address | A one-click write from a signed link; the signature is the guard, the limit only caps volume |
 | `POST /staff/invites` | 5/minute | admin | Sends an email; the service also allows 20 per admin per hour |
 | `POST /ops/notify` | 5/minute | ops token | Sends the due reminder emails; notify.yml calls it every 15 minutes |
-| `GET /auth/me`, `/models/metrics`, `/hipaa/data-flow`, `/approvals/queue`, `/oversight`, `/schedule/care-team`, `GET /notifications/preferences`, `GET /staff/invites`, `GET /admin/demo-leads` | 60/minute | account | Reads behind page loads and refreshes; the same as `RATE_LIMIT_PER_MINUTE` |
+| `GET /auth/me`, `GET /auth/mfa/status`, `/models/metrics`, `/hipaa/data-flow`, `/approvals/queue`, `/oversight`, `/schedule/care-team`, `GET /notifications/preferences`, `GET /staff/invites`, `GET /admin/demo-leads` | 60/minute | account | Reads behind page loads and refreshes; the same as `RATE_LIMIT_PER_MINUTE` |
 | `POST /approvals/{id}/decision`, `/approvals/flags/{id}/resolve`, `/oversight/{id}/flag`, `/patients/{id}/refill-flags`, `/schedule/{id}/visit-date`, `/prescriptions/classify`, `PUT /notifications/preferences`, `POST /staff/invites/{id}/revoke` | 20/minute | account | One person working record by record stays well below; a script changing records in bulk does not |
 | Patient, prediction, schedule, `/stats`, `/audit` and `/pharmacy/inventory` routes in `main.py` | 20, 30 or `RATE_LIMIT_PER_MINUTE` (60)/minute | account | Values unchanged; they used to count per address |
 | `GET /ops/drift` 10, `POST /ops/retrain` 5, `GET /ops/retrain` 30 per minute | as listed | ops token | Values unchanged |
+| `GET /care-alerts` 60, `POST /care-alerts/{id}/acknowledge` 20, `POST /ops/alerts/evaluate` 5 per minute | as listed | account, or ops token | A page read, a one-click write, and the 15-minute sweep |
 
 [tests/test_rate_limits.py](backend/tests/test_rate_limits.py) sends each route one request past its budget, and
 fails if a route is added without a limit.
@@ -436,7 +568,23 @@ rebuilds the features with the training SQL, anchored on the day after the data'
 
 - `features` and `scores`: PSI per item, `PSI = sum((live - base) * ln(live / base))` over the same bins, each with a
   status: `ok` under 0.1, `watch` 0.1 to 0.25, `drift` above 0.25. `top` lists the five largest.
-- `status`: the worst item (`unknown` with a `reason` when the loaded metrics have no baseline; retrain once to add it).
+- `ks` per numeric item (NFR-4.1.4): a two-sample Kolmogorov-Smirnov test next to PSI, on every feature that is not
+  a 0/1 column and on every score. The baseline keeps decile histograms, not raw values, so the statistic `D` is read
+  at the baseline's bin edges, where both cumulative shares are exact; that can only understate the full statistic,
+  so the test errs toward not flagging. Flagged `drift` when p < 0.01 and D >= 0.1 (the size floor stops a large
+  sample from flagging a shift too small to matter). The top-level `ks` lists the flagged items. A KS flag opens the
+  drift issue for review; it never starts a retrain.
+- `auc_check` (NFR-4.1.4): live ROC-AUC on outcomes the loaded model never saw (features before its data end
+  `as_of`, outcomes in the 30 or 90 days after it) against its test ROC-AUC in metrics.json, per target. It is `drop`
+  only when the drop is more than 0.03 and a bootstrap 95% interval of live minus test AUC (200 resamples of the
+  labelled patients, seeded; `live_minus_test_95ci`) lies entirely below 0. Until the label window has closed in the
+  data and there are at least 200 labelled patients with 50 positives and 50 negatives, a target is
+  `not_enough_labels` with `n_labelled`, `n_positive` and `n_negative`, and no AUC. An AUC drop opens the drift
+  issue; it never starts a retrain. On an unchanged demo database the data ends at the model's `as_of`, so every target
+  reads `not_enough_labels` with 0 labelled. A model not trained on the database reports `unknown`.
+- `status`: the worst PSI band, as before (`unknown` with a `reason` when the loaded metrics have no baseline;
+  retrain once to add it). `flags` names which of `psi` (PSI drift), `ks` and `auc_drop` fired, and `alert` is true
+  when any did.
 - `overrides`: clinician overrides from `hitl_actions` (total, last 30 days) and how often the recorded model score
   and the clinician's score sit on the same side of the model's threshold, per target.
 - `model_version`, `n_live`, `generated_at`. Each call writes an audit-log row (`view_drift`).
@@ -447,8 +595,9 @@ rebuilds the features with the training SQL, anchored on the day after the data'
   usage; the Railway volume page is the authoritative number. If the size query fails, `storage` is `null` with a
   `storage_reason` and the drift report is returned as usual.
 
-[monitor.yml](.github/workflows/monitor.yml) calls it nightly (and by hand), writes the table to the job summary,
-opens or updates the one open issue labelled `drift` when the status is `drift`, and then runs the retrain workflow.
+[monitor.yml](.github/workflows/monitor.yml) calls it nightly (and by hand), writes the PSI and KS table, the flags
+and the AUC check to the job summary, and opens or updates the one open issue labelled `drift` when `alert` is true
+(a PSI drift, a KS flag or an AUC drop). Only PSI drift (`status` drift) then runs the retrain workflow.
 Every run also writes the storage numbers to the job summary; at `alert` it opens or updates the one open issue
 labelled `storage` ("Database volume above 90%"). A storage alert never starts a retrain.
 
@@ -521,7 +670,7 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
   `OPS_TOKEN` for `/ops`, and the pools from [Database connections](#database-connections): `DB_POOL_SIZE=40`,
   `DB_MAX_OVERFLOW=20`, `DB_SYNC_POOL_SIZE=5`, `DB_SYNC_MAX_OVERFLOW=5`. The models volume is mounted at
   `/app/data/models`, the default `MODEL_DIR`.
-  Optional: `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
+  Optional: `MFA_ENCRYPTION_KEY` (staff two-factor sign-in; without it enrolment is refused), `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
   `BEDROCK_DAILY_CAP`, `GUARDRAIL_DAILY_CAP`, `MODEL_S3_URI`, `MODEL_VERSION`, `DRIFT_MAX_PATIENTS`. AWS policy:
   [infra/aws/](infra/aws/README.md).
 - Deploys are automatic: [deploy.yml](.github/workflows/deploy.yml) runs when the CI workflow (lint, test,
@@ -637,10 +786,10 @@ Each function below has a `# What it does` / `# Catch it` / `# Card` header and 
 |---|---|
 | Synthetic data; the feature-outcome link is planted by a documented rule | Metrics show the pipeline recovers a known signal; nothing here says how the model would do on real patients |
 | Demo cohort of 10,000 synthetic patients | Test ROC-AUC 0.62 to 0.66 on a planted signal; no external validation |
-| Fairness reported by archetype only, on too few cases | No group comparison can be trusted yet; race and sex not reported |
+| Bias audit by archetype, age band, gender and insurance only, and not yet in the live model's metrics | Race and ethnicity not reported; the live numbers appear after the next training run |
 | Narrative cache and daily caps are in-process; rate limits are too unless `RATE_LIMIT_STORAGE_URI` points at Redis | Each worker counts separately; restarts reset them |
 | Live Bedrock and Guardrails calls unverified; the app's Groq client is stub-tested | Groq prompts were run live only through the CI eval |
-| JWT in `localStorage`, no MFA or SSO | See [SECURITY.md](SECURITY.md) |
+| JWT in `localStorage`, no SSO; two-factor sign-in is opt-in per staff account, not forced | See [SECURITY.md](SECURITY.md) |
 | Ingest uses ORM inserts | Large cohorts (100K patients) take hours to load |
 | Retraining runs inside the API process | Requests slow down while it trains; one worker only, or two runs could overlap |
 | Drift is anchored on the data's latest encounter | On an unchanged synthetic database the check compares a population with itself, so here it mostly tests the plumbing |

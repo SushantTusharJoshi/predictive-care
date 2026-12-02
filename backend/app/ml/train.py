@@ -307,7 +307,7 @@ FAIRNESS_GROUP = "adherence_archetype"
 MIN_GROUP_POSITIVES = 5
 
 
-def fairness_by_group(groups, y, p, threshold) -> dict:
+def fairness_by_group(groups, y, p, threshold, by: str = FAIRNESS_GROUP) -> dict:
     """PC-F7: test-slice rates per group at the chosen threshold. Small groups are marked, not hidden."""
     df = pd.DataFrame({"g": np.asarray(groups), "y": np.asarray(y), "p": np.asarray(p)})
     df["flag"] = (df.p >= threshold).astype(int)
@@ -323,8 +323,75 @@ def fairness_by_group(groups, y, p, threshold) -> dict:
             "roc_auc": _safe_auc(d.y, d.p, roc_auc_score),
             "enough_data": pos >= MIN_GROUP_POSITIVES and neg >= MIN_GROUP_POSITIVES,
         })
-    return {"by": FAIRNESS_GROUP, "slice": "test", "threshold": round(float(threshold), 4),
+    return {"by": by, "slice": "test", "threshold": round(float(threshold), 4),
             "min_positives_for_rates": MIN_GROUP_POSITIVES, "groups": rows}
+
+
+# NFR-4.1.5 bias audit: reporting only. It reads the test slice after the model, its calibration and its threshold
+# are fixed, and nothing in training reads it back, so it cannot change selection, thresholds or the model.
+BIAS_AUC_GAP = 0.05              # an AUC gap above this between two groups calls for a bias review
+MIN_GROUP_FOR_AUC = 20           # positives and negatives each before a group's AUC counts as stable
+AGE_BANDS = ((0, 45, "under 45"), (45, 65, "45 to 64"), (65, 80, "65 to 79"), (80, 200, "80 and over"))
+INSURANCE_COLS = ("insurance_medicaid", "insurance_medicare", "insurance_private", "insurance_uninsured")
+
+
+def demographic_groups(df: pd.DataFrame) -> dict[str, pd.Series]:
+    """The audit's groupings, from columns the frame already has: archetype, age band, gender, insurance type.
+
+    Gender comes from the model's gender_m column, so the groups are "M" and "not M" (female or not recorded).
+    Insurance comes from the one-hot columns; a row with none of them is "employer, other or not recorded".
+    """
+    out = {}
+    if FAIRNESS_GROUP in df.columns:
+        out[FAIRNESS_GROUP] = df[FAIRNESS_GROUP].astype(str)
+    if "age" in df.columns:
+        age = pd.to_numeric(df["age"], errors="coerce")
+        band = pd.Series("age unknown", index=df.index)
+        for lo, hi, label in AGE_BANDS:
+            band[(age >= lo) & (age < hi)] = label
+        out["age_band"] = band
+    if "gender_m" in df.columns:
+        out["gender"] = np.where(pd.to_numeric(df["gender_m"], errors="coerce") == 1, "M",
+                                 "not M (female or not recorded)")
+        out["gender"] = pd.Series(out["gender"], index=df.index)
+    if all(c in df.columns for c in INSURANCE_COLS):
+        ins = pd.Series("employer, other or not recorded", index=df.index)
+        for c in INSURANCE_COLS:
+            ins[pd.to_numeric(df[c], errors="coerce") == 1] = c.removeprefix("insurance_")
+        out["insurance_type"] = ins
+    return out
+
+
+def auc_disparities(groups: list[dict], max_gap: float = BIAS_AUC_GAP,
+                    min_cases: int = MIN_GROUP_FOR_AUC) -> dict:
+    """Every pair of groups with a stable AUC, its gap and whether it is above `max_gap`; small groups named."""
+    stable = [g for g in groups if g["roc_auc"] is not None and g["positives"] >= min_cases
+              and g["n"] - g["positives"] >= min_cases]
+    pairs = []
+    for i, a in enumerate(stable):
+        for b in stable[i + 1:]:
+            gap = round(abs(a["roc_auc"] - b["roc_auc"]), 4)
+            pairs.append({"groups": [a["group"], b["group"]], "auc": [a["roc_auc"], b["roc_auc"]], "gap": gap,
+                          "flagged": gap > max_gap})
+    pairs.sort(key=lambda x: -x["gap"])
+    return {"pairs": pairs, "flagged": [p for p in pairs if p["flagged"]],
+            "too_small": sorted(g["group"] for g in groups if g not in stable)}
+
+
+def bias_audit(test: pd.DataFrame, y, p, threshold) -> dict:
+    """NFR-4.1.5: per-group rates and AUC by archetype, age band, gender and insurance type on the test slice,
+    with every pair of stable groups whose AUC differs by more than BIAS_AUC_GAP flagged for review."""
+    dims = {}
+    for name, groups in demographic_groups(test).items():
+        report = fairness_by_group(groups, y, p, threshold, by=name)
+        for g in report["groups"]:
+            g["auc_stable"] = (g["roc_auc"] is not None and g["positives"] >= MIN_GROUP_FOR_AUC
+                               and g["n"] - g["positives"] >= MIN_GROUP_FOR_AUC)
+        dims[name] = {**report, **auc_disparities(report["groups"])}
+    return {"slice": "test", "threshold": round(float(threshold), 4), "max_auc_gap": BIAS_AUC_GAP,
+            "min_cases_for_stable_auc": MIN_GROUP_FOR_AUC, "dimensions": dims,
+            "review_needed": any(d["flagged"] for d in dims.values()),
+            "note": "Reporting only: computed after the model, calibration and threshold were chosen."}
 
 
 def _fit_calibrator(method, raw, y):
@@ -456,6 +523,7 @@ def train_target(target, train, cal, test) -> tuple[RiskModel | None, dict]:
     model.score_quantiles = np.quantile(model.predict_proba(Xtr)[:, 1], np.linspace(0, 1, 101)).round(6)
     if FAIRNESS_GROUP in test.columns:
         info["fairness"] = fairness_by_group(test[FAIRNESS_GROUP], yte, p_te, model.threshold)
+    info["bias_audit"] = bias_audit(test, yte, p_te, model.threshold)
 
     shap_abs = np.abs(model.shap_values(Xte)).mean(axis=0) if len(Xte) else np.zeros(len(FEATURE_COLS))
     order = np.argsort(-shap_abs)

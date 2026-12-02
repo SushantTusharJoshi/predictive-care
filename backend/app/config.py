@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     model_version: str = ""
     # Machine token for /ops/drift and /ops/retrain (Authorization: Bearer). Unset = those routes return 503.
     ops_token: str = ""
+    # Fernet key that encrypts staff TOTP secrets at rest (app/services/mfa.py). Unset = MFA enrolment is refused.
+    mfa_encryption_key: str = Field("", repr=False)
     # Newest N patients in the live drift sample
     drift_max_patients: int = 20000
     # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it

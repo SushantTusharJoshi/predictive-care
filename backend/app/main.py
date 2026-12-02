@@ -49,6 +49,7 @@ from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_re
 from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
+from app.routers.mfa import login_state as mfa_login_state
 from app.routers.onboarding import router as onboarding_router
 from app.routers.portal import router as portal_router
 from app.services import visibility as vis
@@ -76,7 +77,7 @@ from app.services.reminders import (
     get_patient_reminder_schedule,
     record_patient_response,
 )
-from app.services.trust_score import compute_all_trust_scores, compute_trust_score
+from app.services.trust_score import compute_all_trust_scores, compute_trust_score, with_archetype
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -85,7 +86,7 @@ MODELS = {}
 FEATURE_COLS = []
 METRICS = {}
 KNN_INDEX = None
-MODEL_INFO = {"version": None, "sha256": None}
+MODEL_INFO = {"version": None, "sha256": None, "as_of": None, "source": None}
 DRIFT_BASELINE = {}
 RETRAINER = None
 
@@ -110,6 +111,7 @@ def metrics_view(metrics: dict) -> dict:
             "baseline_auc": info["candidates"]["logreg"]["test"]["roc_auc"],
             "version": metrics.get("version"), "label": metrics.get("label"),
             "fairness": info.get("fairness"),
+            "bias_audit": info.get("bias_audit"),
             "feature_importances": [{"feature": f["feature"], "importance": f["mean_abs_shap"]}
                                     for f in info.get("feature_importances", [])],
         }
@@ -133,7 +135,9 @@ def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     DRIFT_BASELINE.clear()
     DRIFT_BASELINE.update(metrics.get("drift_baseline") or {})
     KNN_INDEX = bundle.get("knn")
-    MODEL_INFO.update(version=manifest["version"], sha256=manifest["sha256"])
+    data = metrics.get("data") or {}
+    MODEL_INFO.update(version=manifest["version"], sha256=manifest["sha256"], as_of=data.get("as_of"),
+                      source=data.get("source"))
     logger.info("Loaded models %s (%s)", manifest["version"], ", ".join(MODELS))
 
 
@@ -298,10 +302,17 @@ async def login(request: Request):
         login_failures.record(username)
         raise HTTPException(401, "Invalid credentials")
     login_failures.clear(username)
-    token = create_token(user)
+    # Real staff with two-factor on get a short challenge token, not a session (POST /auth/mfa/verify; NFR-4.3.2)
+    mfa_state = await mfa_login_state(user)
+    if "challenge" in mfa_state:
+        return mfa_state["challenge"]
+    token = create_token({**user, "mfa_version": mfa_state["mfa_version"]})
     await log_audit(user["username"], user["role"], "login", "auth")
-    return {"token": token, "role": user["role"], "name": user["name"], "username": user["username"],
-            "demo": user["demo"]}
+    out = {"token": token, "role": user["role"], "name": user["name"], "username": user["username"],
+           "demo": user["demo"]}
+    if mfa_state["enrolment_required"]:  # an admin reset this account's two-factor: set it up again now
+        out["mfa_enrolment_required"] = True
+    return out
 
 
 @app.get("/auth/me")
@@ -574,7 +585,7 @@ async def trust_scores(request: Request, patient_id: str,
     user=Depends(require_role(roles_with("view_trust_scores")))):
     """Compute live trust scores for all active medications."""
     patient_id = await vis.authorize_patient(user, patient_id)
-    scores = await compute_all_trust_scores(patient_id)
+    scores = [with_archetype(s) for s in await compute_all_trust_scores(patient_id)]
     await log_audit(user["username"], user["role"], "view_trust_scores", patient_id, patient_id=patient_id)
     return {"patient_id": patient_id, "trust_scores": scores}
 
@@ -585,7 +596,7 @@ async def trust_score_single(request: Request, patient_id: str, medication_name:
     user=Depends(require_role(roles_with("view_trust_scores")))):
     """Compute trust score for a specific medication."""
     patient_id = await vis.authorize_patient(user, patient_id)
-    result = await compute_trust_score(patient_id, medication_name)
+    result = with_archetype(await compute_trust_score(patient_id, medication_name))
     result["medication_name"] = medication_name
     await log_audit(user["username"], user["role"], "view_trust_score", patient_id, patient_id=patient_id)
     return result
@@ -837,6 +848,36 @@ async def hipaa_data_flow(request: Request, user=Depends(require_role(roles_with
 
 
 # ━━━ Ops: drift and retraining (machine token only) ━━━
+def _auc_section(models: dict, cols: list[str]) -> dict:
+    """NFR-4.1.4: live ROC-AUC on outcomes the loaded model never saw, against its test ROC-AUC (app/ml/drift.py).
+    Never raises: a failure is reported as status unknown with the reason."""
+    from app.ml import drift
+
+    as_of = MODEL_INFO.get("as_of")
+    test_auc = {t: (METRICS.get(t) or {}).get("auc") for t in models}
+    base = {"drop_threshold": drift.AUC_DROP, "model_as_of": as_of}
+    if MODEL_INFO.get("source") != "postgres" or not as_of:
+        return {**base, "status": "unknown",
+                "reason": "the loaded model was not trained on the database (metrics.json has no Postgres as_of)"}
+    try:
+        as_of_date = date.fromisoformat(as_of)
+        df, latest = drift.load_labelled(as_of_date)
+        closed = {t: drift.label_window_closed(t, as_of_date, latest) for t in test_auc}
+        labels, scores = {}, {}
+        if not df.empty:
+            X = df[cols]
+            for t, m in models.items():
+                if closed.get(t) and t in df.columns:
+                    labels[t], scores[t] = df[t].to_numpy(), m.predict_proba(X)[:, 1]
+        targets = drift.auc_check(test_auc, labels, scores, closed)
+    except Exception as e:
+        logger.warning("AUC check failed: %s", e)
+        return {**base, "status": "unknown", "reason": f"labelled outcomes could not be loaded ({type(e).__name__})"}
+    statuses = {v["status"] for v in targets.values()}
+    status = "drop" if "drop" in statuses else ("ok" if statuses == {"ok"} else "not_enough_labels")
+    return {**base, "data_latest": str(latest) if latest else None, "status": status, "targets": targets}
+
+
 def _drift_report() -> dict:
     """Runs in a worker thread: live features and overrides come from the sync engine."""
     from app.ml import drift, feedback
@@ -844,18 +885,26 @@ def _drift_report() -> dict:
     models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
     cols, baseline = list(FEATURE_COLS), dict(DRIFT_BASELINE)
     thresholds = {t: float(getattr(m, "threshold", 0.5)) for t, m in models.items()}
+    auc = _auc_section(models, cols)
     out = {"model_version": MODEL_INFO["version"], "generated_at": datetime.now(UTC).isoformat(),
            "bands": {"ok": "< 0.1", "watch": "0.1 to 0.25", "drift": "> 0.25"},
            "overrides": feedback.live_agreement(feedback.load_overrides(), thresholds),
-           **drift.storage_section(settings.db_volume_limit_mb)}
+           "auc_check": auc, **drift.storage_section(settings.db_volume_limit_mb)}
+    auc_flag = ["auc_drop"] if auc["status"] == "drop" else []
+    # `status` stays the PSI answer: only PSI drift starts a retrain (monitor.yml). `alert` is any flag (PSI drift,
+    # a KS flag or an AUC drop): it opens or updates the drift issue for a person to review.
     if not baseline:
-        return {**out, "status": "unknown", "reason": "metrics.json has no drift baseline; retrain to add one"}
+        return {**out, "status": "unknown", "flags": auc_flag, "alert": bool(auc_flag),
+                "reason": "metrics.json has no drift baseline; retrain to add one"}
     live = drift.load_live(limit=settings.drift_max_patients)
     if live.empty:
-        return {**out, "status": "unknown", "reason": "no live patients"}
+        return {**out, "status": "unknown", "flags": auc_flag, "alert": bool(auc_flag), "reason": "no live patients"}
     X = live[cols]
     scores = {t: m.predict_proba(X)[:, 1] for t, m in models.items()}
-    return {**out, **drift.drift_report(baseline, X, scores), "n_live": len(live)}
+    report = drift.drift_report(baseline, X, scores)
+    flags = (["psi"] if report["status"] == "drift" else []) + (["ks"] if report["ks"]["flagged"] else []) \
+        + auc_flag
+    return {**out, **report, "flags": flags, "alert": bool(flags), "n_live": len(live)}
 
 
 @app.get("/ops/drift")
@@ -891,6 +940,36 @@ async def ops_retrain_status(request: Request, ops=Depends(require_ops_token)):
     await log_audit(ops["username"], ops["role"], "view_retrain_status", "ops/retrain",
                     details={"run_id": status.get("run_id"), "state": status["state"]})
     return status
+
+
+def _alert_assessments() -> dict:
+    """Runs in a worker thread: every live patient's severity (app/services/care_alerts.py), scored as /ops/drift
+    scores them (drift.load_live, the loaded models and each model's own threshold)."""
+    from app.ml import drift
+    from app.services.care_alerts import assess
+
+    models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
+    thresholds = {t: float(getattr(m, "threshold", 0.5)) for t, m in models.items()}
+    calibrated = {t: bool(getattr(m, "calibrator", None)) for t, m in models.items()}
+    live = drift.load_live(limit=settings.drift_max_patients)
+    if live.empty:
+        return {}
+    X = live[list(FEATURE_COLS)]
+    scores = {t: m.predict_proba(X)[:, 1] for t, m in models.items()}
+    return {str(pid): assess({t: float(scores[t][i]) for t in scores}, calibrated, thresholds)
+            for i, pid in enumerate(live["patient_id"])}
+
+
+@app.post("/ops/alerts/evaluate")
+@limiter.limit("5/minute")
+async def ops_evaluate_alerts(request: Request, ops=Depends(require_ops_token)):
+    """FR-3.3.4: store new care-team alerts for level changes and missed-dose runs; a repeat call adds nothing."""
+    if not MODELS or not FEATURE_COLS:
+        raise HTTPException(503, "Models not loaded")
+    from app.routers.care_alerts import evaluate
+
+    assessments = await asyncio.to_thread(_alert_assessments)
+    return await evaluate(assessments, MODEL_INFO["version"], ops)
 
 
 # ━━━ ML helpers ━━━
@@ -995,3 +1074,13 @@ app.include_router(interactions_router)
 from app.routers.demo_leads import router as demo_leads_router  # noqa: E402
 
 app.include_router(demo_leads_router)
+
+# FR-3.3.4: care-team alerts by severity (in-app)
+from app.routers.care_alerts import router as care_alerts_router  # noqa: E402
+
+app.include_router(care_alerts_router)
+
+# NFR-4.3.2: two-factor sign-in (TOTP) for real staff accounts
+from app.routers.mfa import router as mfa_router  # noqa: E402
+
+app.include_router(mfa_router)

@@ -149,12 +149,16 @@ not stated by it), and neither track uses every column.
 
 Each run reports, per archetype, the observed and mean predicted rate, the share flagged at the chosen threshold, recall, false positive rate and ROC-AUC (`targets.<target>.fairness` in the json; shown on the admin page). A group needs 5 positives and 5 negatives before its rates are compared. On the 1,000-patient run only care_need_90d had enough cases per group, and its gaps were within noise.
 
-The planted rule makes poor adherence a risk factor, so the poor-adherence group is flagged more often by design. Archetype is not a model input (it is excluded as leaky) and the planted rule does not read it; it is only the grouping. Race and sex groups are not reported yet.
+The planted rule makes poor adherence a risk factor, so the poor-adherence group is flagged more often by design. Archetype is not a model input (it is excluded as leaky) and the planted rule does not read it; it is only the grouping.
+
+## Bias audit by demographic group (test slice)
+
+Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64, 65 to 79, 80 and over), gender (from `gender_m`: M, or not M for female or not recorded) and insurance type (`targets.<target>.bias_audit`). Every pair of groups in one dimension whose AUC differs by more than 0.05 is flagged for a bias review; a group needs 20 positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is computed after the model, calibration and threshold are chosen and nothing reads it back, so it changes none of them. The live model above was trained before this report existed, so its numbers come with the next training run. Race and ethnicity are not reported yet.
 
 ## Lifecycle
 
 - Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes on a push to `main`; also by hand.
-- Drift: nightly check, PSI on every feature and every target's score, against a baseline built from the same population the live check scores. Results go to the Monitor workflow's job summary.
+- Drift: nightly check, PSI and a two-sample KS test (read at the baseline's decile edges) on every feature and every target's score, against a baseline built from the same population the live check scores, plus an AUC-drop check: live ROC-AUC on outcomes after the model's data end against its test ROC-AUC, flagged when the drop is above 0.03 and a bootstrap 95% interval of the difference lies below 0, and "not enough labels" with the count until 200 labelled patients (50 positives, 50 negatives) exist. Any flag opens the drift issue; only PSI drift starts a retrain. Results go to the Monitor workflow's job summary.
 - Retrain: weekly, and also when the drift check reports `drift`.
 - Clinician overrides: an evaluation feedback set only, never training labels. At 200 or more they are marked eligible as labels; using them would be a separate, reviewed change (`app/ml/feedback.py`).
 
@@ -169,6 +173,6 @@ The planted rule makes poor adherence a risk factor, so the poor-adherence group
 - Synthetic data only; no external or prospective validation; not clinically validated.
 - The feature-outcome link is planted by the documented rule above; recovering it checks the code, not clinical validity.
 - 10,000 synthetic patients with a planted signal; test ROC-AUC 0.62 to 0.66 in the live run (Railway volume file), and no external validation.
-- Fairness is reported by archetype only; race and sex are not reported.
+- Fairness is reported by archetype, age band, gender and insurance type (the last three from the next training run on); race and ethnicity are not reported.
 - Attribution is not causation: a feature with a large SHAP value is not a treatment target.
 - Scores from a target without calibration should not be read as calibrated risks; the app shows them as a rank, not a percent.

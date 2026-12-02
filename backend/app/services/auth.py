@@ -4,8 +4,9 @@ import hashlib
 import hmac
 import json
 import logging
+import secrets
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Header, HTTPException
@@ -119,17 +120,18 @@ ROLE_PERMISSIONS = {
                   "view_adherence", "view_reminders", "view_scheduling", "view_hitl", "view_ml_metrics",
                   "override_predictions", "create_patients", "record_responses", "create_recommendations",
                   "classify_prescriptions", "confirm_care_team", "review_patient_prescriptions",
-                  "record_encounters", "record_allergies", "correct_allergies", "check_interactions"],
+                  "record_encounters", "record_allergies", "correct_allergies", "check_interactions",
+                  "acknowledge_alerts"],
     "nurse": ["view_patients", "search_patients", "view_clinical", "view_alerts", "view_adherence",
               "view_reminders", "view_scheduling", "view_hitl", "approve_recommendations", "record_responses",
-              "record_encounters", "record_allergies", "correct_allergies"],
+              "record_encounters", "record_allergies", "correct_allergies", "acknowledge_alerts"],
     # Pharmacy is shared: every patient's medications, refills and adherence, nothing clinical.
     "pharmacist": ["view_patients", "search_patients", "view_medications", "view_adherence", "view_reminders",
                    "view_refills", "view_inventory", "flag_refills", "classify_prescriptions",
                    "review_patient_prescriptions", "record_refills", "record_allergies", "correct_allergies", "check_interactions"],
     # Names, contact and scheduling for care-team patients; no clinical details.
     "coordinator": ["view_patients", "search_patients", "view_contact", "view_alerts", "view_scheduling",
-                    "create_recommendations", "schedule_visits"],
+                    "create_recommendations", "schedule_visits", "acknowledge_alerts"],
     "patient": ["view_own_record", "view_own_visits", "view_reminders", "view_adherence", "record_responses",
                 "submit_prescriptions", "record_allergies"],
 }
@@ -148,7 +150,7 @@ def roles_with(permission: str) -> list[str]:
 DEMO_DENIED = {"approve_recommendations", "override_predictions", "create_patients",
                "view_audit", "manage_users", "record_responses", "create_recommendations",
                "flag_decisions", "flag_refills", "schedule_visits", "invite_staff", "confirm_care_team",
-               "review_patient_prescriptions", "record_refills", "record_encounters"}
+               "review_patient_prescriptions", "record_refills", "record_encounters", "acknowledge_alerts"}
 
 USERS = build_users()
 
@@ -333,6 +335,7 @@ def create_token(user: dict) -> str:
     """Create a JWT token from user info dict.
 
     tv: the account's token version (invited staff and sign-up accounts; a password reset increments it).
+    mv: the account's two-factor session version (staff; enrolment, disable and an admin reset increment it).
     demo_account: issued to a demo login, so it stops working once demo logins are turned off.
     """
     payload = {
@@ -341,12 +344,35 @@ def create_token(user: dict) -> str:
         "name": user["name"],
         "demo": _restricted(user.get("demo", False), user["username"]),
         "tv": int(user.get("token_version") or 0),
+        "mv": int(user.get("mfa_version") or 0),
         "exp": datetime.now(UTC) + timedelta(hours=JWT_EXPIRE_HOURS),
         "iat": datetime.now(UTC),
     }
     if USERS.get(user["username"], {}).get("demo"):
         payload["demo_account"] = True
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+# A sign-in that still needs its second factor (app/services/mfa.py) gets this short-lived token instead of a session.
+# It carries typ "mfa"; _payload refuses any token with a typ, so it never opens a route.
+MFA_TOKEN_TYPE = "mfa"
+
+
+def create_mfa_token(user: dict, minutes: int = 5) -> str:
+    """jti: a random id, stored once the challenge is used, so it works only once (app/routers/mfa.py)."""
+    now = datetime.now(UTC)
+    payload = {"sub": user["username"], "role": user["role"], "name": user["name"], "typ": MFA_TOKEN_TYPE,
+               "tv": int(user.get("token_version") or 0), "mv": int(user.get("mfa_version") or 0),
+               "jti": secrets.token_hex(16), "exp": now + timedelta(minutes=minutes), "iat": now}
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def verify_mfa_token(token: str) -> dict | None:
+    """The payload of a valid, unexpired two-factor challenge token; None for anything else, a session token included."""
+    payload = verify_token(token) if isinstance(token, str) and token else None
+    if not payload or payload.get("typ") != MFA_TOKEN_TYPE:
+        return None
+    return payload
 
 
 def verify_token(token: str) -> dict | None:
@@ -367,7 +393,8 @@ def _payload(authorization: str | None) -> dict:
         raise HTTPException(401, "Missing or invalid Authorization header")
     token = authorization.replace("Bearer ", "")
     payload = verify_token(token)
-    if not payload:
+    # a two-factor challenge token (typ "mfa") is not a session: only POST /auth/mfa/verify reads it
+    if not payload or "typ" in payload:
         raise HTTPException(401, "Invalid or expired token")
     return payload
 
@@ -399,6 +426,17 @@ def current_token_version(username: str) -> int | None:
     return None
 
 
+# Staff two-factor session versions (app/routers/mfa.py sets this at import): name -> current version, or None when
+# it cannot be read. Enrolment, disable and an admin reset move it on, so older sessions of that account end.
+MFA_ROLES = ("physician", "nurse", "coordinator", "pharmacist", "admin")
+_mfa_version_lookup: Callable[[str], Awaitable[int | None]] | None = None
+
+
+def set_mfa_version_lookup(lookup: Callable[[str], Awaitable[int | None]] | None) -> None:
+    global _mfa_version_lookup
+    _mfa_version_lookup = lookup
+
+
 async def check_token_current(payload: dict) -> None:
     """401 for a token its account no longer honours.
 
@@ -412,6 +450,14 @@ async def check_token_current(payload: dict) -> None:
     if "@" in username and username not in USERS:
         current = await asyncio.to_thread(current_token_version, username)
         if current is None or current != payload.get("tv", 0):
+            raise HTTPException(401, "Invalid or expired token")
+    # a real staff account: its two-factor session version must match (demo logins never use two-factor)
+    if (_mfa_version_lookup and payload.get("role") in MFA_ROLES and not payload.get("demo_account")
+            and not USERS.get(username, {}).get("demo")):
+        current = await _mfa_version_lookup(username)
+        if current is None:
+            raise HTTPException(503, "Sign-in check unavailable. Try again in a moment.")
+        if current != int(payload.get("mv", 0) or 0):
             raise HTTPException(401, "Invalid or expired token")
 
 

@@ -6,7 +6,7 @@ import { Alert, Badge, Button, ButtonLink, Cluster, PageContainer, PageHeader, S
 import { IdentityStrip } from '../../../components/clinical/IdentityStrip';
 import {
   AdherenceSection, LabsSection, LongitudinalSection, OverviewSection, PredictionsSection, RemindersSection,
-  SimilarSection, type Lazy,
+  SimilarSection, TrustSection, type Lazy,
 } from '../../../components/clinical/PatientSections';
 import { formatTime } from '../../../components/clinical/format';
 import { RecordVisitDialog } from '../../../components/clinical/RecordDialogs';
@@ -47,6 +47,7 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const similar = useLazy(`/patients/${id}/similar`);
   const reminders = useLazy(`/patients/${id}/reminders`);
   const longitudinal = useLazy(`/patients/${id}/longitudinal`);
+  const trust = useLazy(`/patients/${id}/trust-scores`);
 
   function loadPatient() {
     setLoading(true);
@@ -119,6 +120,7 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const canViewLongitudinal = can(me, 'view_longitudinal');
   const canViewSimilar = can(me, 'view_shap');
   const canViewReminders = can(me, 'view_reminders');
+  const canViewTrust = can(me, 'view_trust_scores');
   const clinical = can(me, 'view_clinical');
   const hasAdherence = 'adherence_summary' in patient || 'recent_adherence' in patient;
 
@@ -141,6 +143,8 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
         canExplain={can(me, 'view_shap')} canSuggest={can(me, 'create_recommendations')} onRetry={loadPatient} />
     ) }] : []),
     ...(hasAdherence ? [{ id: 'adherence', label: 'Adherence', content: <AdherenceSection patient={patient} /> }] : []),
+    ...(canViewTrust ? [{ id: 'trust', label: 'Trust and adherence pattern', onSelect: () => trust.load(),
+      content: <TrustSection lazy={trust.state} onRetry={trust.retry} /> }] : []),
     ...(canViewReminders ? [{ id: 'reminders', label: 'Medication reminders', onSelect: () => reminders.load(),
       content: <RemindersSection lazy={reminders.state} onRetry={reminders.retry} /> }] : []),
     ...(canViewLongitudinal ? [{ id: 'longitudinal', label: '5-year analysis', onSelect: () => longitudinal.load(),

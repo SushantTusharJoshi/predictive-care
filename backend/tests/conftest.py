@@ -198,6 +198,24 @@ def demo_leads(request):
     routes.set_demo_lead_store(None)
 
 
+@pytest.fixture(autouse=True)
+def mfa_store(request):
+    """Two-factor enrolments (app/routers/mfa.py): on the mocked database an empty in-memory store, so staff logins
+    see no enrolment unless a test adds one; tests read and fill it. Postgres tests keep the real tables (None)."""
+    from app.routers import mfa as routes
+
+    if request.node.get_closest_marker("postgres"):
+        routes.set_mfa_store(None)
+        yield None
+        return
+    from tests.mfa_fakes import FakeMfaStore
+
+    store = FakeMfaStore()
+    routes.set_mfa_store(store)
+    yield store
+    routes.set_mfa_store(None)
+
+
 DEMO_EMAIL = "demo.visitor@example.test"
 
 

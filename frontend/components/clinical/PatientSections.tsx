@@ -372,6 +372,42 @@ export function RemindersSection({ lazy, onRetry }: { lazy: Lazy; onRetry: () =>
   );
 }
 
+// ---- Trust scores and adherence patterns (FR-3.2.3, FR-3.2.5) ----
+
+const ARCHETYPE_TONE: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
+  consistent_adherer: 'success', occasional_skipper: 'info', chronic_non_adherer: 'danger', unreliable_reporter: 'warning',
+};
+
+// One row per medication: the trust score and, next to it, the adherence pattern the server named from that score
+// and its components (backend/app/services/trust_score.py adherence_archetype). The pattern informs; it decides nothing.
+export function TrustSection({ lazy, onRetry }: { lazy: Lazy; onRetry: () => void }) {
+  return (
+    <LazyState lazy={lazy} what="trust scores" onRetry={onRetry}>
+      {data => (
+        <Stack gap={4}>
+          <p className="ui-text-secondary">
+            Trust in the patient&apos;s own dose reports, per medication. 0.85 and above is a Consistent Adherer, 0.6 up to
+            0.85 an Occasional Skipper, below 0.6 a Chronic Non-Adherer. An Unreliable Reporter answers with very even
+            response times, or reports most doses taken while refills come 25% or more late.
+          </p>
+          <DataTable caption="Trust score and adherence pattern per medication"
+            rows={data.trust_scores || []} rowKey={(t: any) => t.medication_name} maxHeight={null}
+            emptyTitle="No medications with doses in the last 90 days."
+            emptyDescription="Trust scores look at the last 90 days before today, so a record whose doses all lie further back shows none." columns={[
+              { key: 'medication_name', header: 'Medication', rowHeader: true, render: (t: any) => sentence(t.medication_name) },
+              { key: 'score', header: 'Trust score', numeric: true,
+                render: (t: any) => (typeof t.score === 'number' ? t.score.toFixed(2) : '-') },
+              { key: 'archetype', header: 'Adherence pattern', minWidth: 170, render: (t: any) => (t.archetype
+                ? <Badge tone={ARCHETYPE_TONE[t.archetype.key] || 'neutral'}>{t.archetype.label}</Badge> : '-') },
+              { key: 'why', header: 'Why', minWidth: 220, render: (t: any) => t.archetype?.rule || '-' },
+              { key: 'next', header: 'Suggested next step', minWidth: 200, render: (t: any) => t.archetype?.action || '-' },
+            ]} />
+        </Stack>
+      )}
+    </LazyState>
+  );
+}
+
 // ---- 5-year analysis ----
 
 export function LongitudinalSection({ lazy, onRetry }: { lazy: Lazy; onRetry: () => void }) {

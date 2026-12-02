@@ -4,7 +4,8 @@ import { useState, useEffect, useLayoutEffect, type KeyboardEvent, type MouseEve
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { logout } from '../lib/api';
-import { homeFor, navItems, roleLabel, type Me } from '../lib/roles';
+import { homeFor, isDemoUsername, navItems, roleLabel, type Me } from '../lib/roles';
+import { MFA_ROLES } from '../lib/mfa';
 import { loadMe } from '../lib/session';
 import { DEID_ATTR, DEID_INIT_SCRIPT } from '../lib/deidentified';
 import { Badge, Button, Icon, ThemeToggle } from './ui';
@@ -13,6 +14,11 @@ import { Badge, Button, Icon, ThemeToggle } from './ui';
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 type Who = { name: string; role: string; deidentified: boolean };
+
+// Real staff accounts get the two-factor page (backend/app/services/mfa.py); demo accounts and patients do not.
+function usesTwoFactor(me: Me): boolean {
+  return MFA_ROLES.includes(me.role) && !isDemoUsername(me.username);
+}
 
 // The head script that marks <html> for the de-identified role before first paint lives in lib/deidentified.ts,
 // so app/layout.tsx can import it without going through this client module.
@@ -103,6 +109,12 @@ export default function Nav() {
             </ul>
             <div className="ui-nav__user">
               <ThemeToggle compact />
+              {me && usesTwoFactor(me) && (
+                <Link href="/account/two-factor" className="ui-nav__link" onClick={() => setOpen(false)}
+                  aria-current={path === '/account/two-factor' ? 'page' : undefined}>
+                  Two-factor sign-in
+                </Link>
+              )}
               {who && <Button variant="secondary" icon="log-out" onClick={logout}>Log out</Button>}
             </div>
           </div>

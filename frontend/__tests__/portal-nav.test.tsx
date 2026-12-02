@@ -10,11 +10,11 @@ import { meFor, signIn, stubFetch } from './helpers/portal';
 
 const EXPECTED: Record<string, string[]> = {
   patient: ['My health'],
-  nurse: ['My patients', 'Patient search', 'Alerts', 'Approvals'],
-  physician: ['My patients', 'Patient search', 'Alerts', 'Approvals', 'Prescriptions'],
+  nurse: ['My patients', 'Patient search', 'Alerts', 'Care-team alerts', 'Approvals'],
+  physician: ['My patients', 'Patient search', 'Alerts', 'Care-team alerts', 'Approvals', 'Prescriptions'],
   pharmacist: ['Pharmacy', 'Prescriptions'],
-  coordinator: ['Scheduling', 'Approvals'],
-  admin: ['Overview', 'Oversight', 'Audit log', 'Models'],
+  coordinator: ['Scheduling', 'Care-team alerts', 'Approvals'],
+  admin: ['Overview', 'Care-team alerts', 'Oversight', 'Audit log', 'Models'],
 };
 
 const HOMES: Record<string, string> = {
