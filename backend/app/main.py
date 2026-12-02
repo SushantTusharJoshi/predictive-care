@@ -1084,3 +1084,8 @@ app.include_router(care_alerts_router)
 from app.routers.mfa import router as mfa_router  # noqa: E402
 
 app.include_router(mfa_router)
+
+# FR-3.2.4: low-trust "Yes" answers that a clinician confirms or rejects
+from app.routers.dose_verifications import router as dose_verifications_router  # noqa: E402
+
+app.include_router(dose_verifications_router)

@@ -11,6 +11,7 @@ import { api, isForbidden } from '../../lib/api';
 import { isDemoUsername } from '../../lib/roles';
 import { loadMe } from '../../lib/session';
 import { describe, type CareAlert } from '../../lib/careAlerts';
+import UnverifiedDoses from '../../components/clinical/UnverifiedDoses';
 
 // Care-team alerts (backend/app/routers/care_alerts.py): each role sees the alerts routed to it for patients on its
 // care team (low risk changes to the coordinator, moderate and ER risk at the model's threshold to the nurse, high
@@ -116,6 +117,7 @@ export default function CareAlertsPage() {
         <PageHeader title={TITLE}
           description={`${LEAD[data?.role || ''] || 'Alerts routed to you by severity.'} Alerts inform; you decide what to do.`} />
         {body}
+        {!admin && <UnverifiedDoses />}
       </PageContainer>
     </>
   );

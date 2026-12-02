@@ -258,8 +258,8 @@ assessment and written policies.
 
   | Role | Which patients | Sees | Can do (permissions) |
   |---|---|---|---|
-  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions`, `check_interactions`, `acknowledge_alerts` |
-  | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses`, `acknowledge_alerts` |
+  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions`, `check_interactions`, `acknowledge_alerts`, `verify_doses` |
+  | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses`, `acknowledge_alerts`, `verify_doses` |
   | pharmacist | all (pharmacy is shared) | MRN, name, date of birth, age, gender, insurance, archetype, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact or predictions | `flag_refills`, `classify_prescriptions`, `check_interactions` |
   | coordinator | care team | MRN, name, date of birth, age, gender, insurance, contact (address, phone, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits`, `acknowledge_alerts` |
   | admin | all, de-identified | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities; `/stats`, `/audit`, `/oversight`, `/models/metrics`, `/staff/invites`, and `GET /schedule/pending` de-identified (MRN and risk only) | `flag_decisions`, `view_audit`, `invite_staff`; never approves, rejects or overrides |
@@ -385,6 +385,26 @@ the ratio is the neutral 1.0 and the refill rule does not fire.
 The tab may be empty on the static synthetic demo data: the trust score reads the 90 days before today
 (`CURRENT_DATE`), and that computation is unchanged, so a record whose doses all lie further in the past has no trust
 score to name.
+
+### Unverified dose answers
+
+FR-3.2.4. A "Yes" from a patient whose trust score for that medication is below `TRUST_UNVERIFIED_THRESHOLD`
+(default 0.6; a medication with no stored score counts as 0.5) is saved as reported but not taken: the
+`adherence_events` row has `patient_response` YES and `taken` false, so every adherence rate and the next trust score
+count it as not taken, and a `dose_verifications` row (new table) stores the flag `unverified_low_confidence`, the
+trust score and the threshold. The answer to the patient is unchanged ("Recorded"); the response body says
+`"taken": false` with the flag. Code: [services/reminders.py](backend/app/services/reminders.py),
+[routers/dose_verifications.py](backend/app/routers/dose_verifications.py),
+[data/models_adherence.py](backend/app/data/models_adherence.py).
+
+- `GET /care-alerts/unverified-doses` and `GET /patients/{id}/unverified-doses` (`verify_doses`: physician and
+  nurse, care team only): the answers with status pending (or `?status=confirmed|rejected|all`), each with its
+  evidence (trust score and threshold). Shown on the Care-team alerts page as "Dose answers to review".
+- `POST /patients/{id}/unverified-doses/{verification_id}/decision` with `{"decision": "confirm" | "reject", "note"}`:
+  confirm sets the dose to taken, reject keeps it not taken; both set `clinician_verified` and store who and when.
+  Once only (a second decision is a 409), an audit row `review_unverified_dose` each time. A restricted demo login
+  gets 403.
+- Not built: automated corroboration (a matching refill or a smart bottle) does not confirm an answer on its own yet.
 
 ---
 
@@ -671,7 +691,7 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
   `DB_MAX_OVERFLOW=20`, `DB_SYNC_POOL_SIZE=5`, `DB_SYNC_MAX_OVERFLOW=5`. The models volume is mounted at
   `/app/data/models`, the default `MODEL_DIR`.
   Optional: `MFA_ENCRYPTION_KEY` (staff two-factor sign-in; without it enrolment is refused), `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
-  `BEDROCK_DAILY_CAP`, `GUARDRAIL_DAILY_CAP`, `MODEL_S3_URI`, `MODEL_VERSION`, `DRIFT_MAX_PATIENTS`. AWS policy:
+  `BEDROCK_DAILY_CAP`, `GUARDRAIL_DAILY_CAP`, `MODEL_S3_URI`, `MODEL_VERSION`, `DRIFT_MAX_PATIENTS`, `TRUST_UNVERIFIED_THRESHOLD` (default 0.6). AWS policy:
   [infra/aws/](infra/aws/README.md).
 - Deploys are automatic: [deploy.yml](.github/workflows/deploy.yml) runs when the CI workflow (lint, test,
   narrative-eval) succeeds for a push to `main`, or by hand from `main`. It checks out the commit CI passed, installs

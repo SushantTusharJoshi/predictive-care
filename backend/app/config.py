@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     ops_token: str = ""
     # Fernet key that encrypts staff TOTP secrets at rest (app/services/mfa.py). Unset = MFA enrolment is refused.
     mfa_encryption_key: str = Field("", repr=False)
+    # FR-3.2.4: a patient "Yes" below this adherence trust score is stored as unverified (not taken) until a
+    # clinician confirms it (app/services/reminders.py)
+    trust_unverified_threshold: float = Field(0.6, ge=0, le=1)
     # Newest N patients in the live drift sample
     drift_max_patients: int = 20000
     # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it

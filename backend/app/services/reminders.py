@@ -6,11 +6,14 @@ via Twilio (SMS) + FCM/APNs (push). For the demo, it computes the schedule and
 logs dispatches to the reminder_logs table.
 """
 import logging
+import uuid
 from datetime import date, datetime, time, timedelta
 
 from sqlalchemy import text
 
+from app.config import get_settings
 from app.data.database_pg import get_session
+from app.data.models_adherence import UNVERIFIED_FLAG, DoseVerification
 from app.data.models_pg import AdherenceEvent, ReminderLog
 
 logger = logging.getLogger(__name__)
@@ -73,6 +76,9 @@ async def get_patient_reminder_schedule(patient_id: str) -> list[dict]:
                 if today_event:
                     if today_event.taken:
                         status = "taken"
+                    elif today_event.patient_response == "YES":
+                        # FR-3.2.4: a low-trust Yes waits for a clinician; it is not taken yet
+                        status = "reported_unverified"
                     elif today_event.patient_response == "SNOOZE":
                         status = "snoozed"
                     elif today_event.patient_response in ("NO", "NO_RESPONSE"):
@@ -124,8 +130,11 @@ async def record_patient_response(patient_id: str, medication_name: str,
     """Record a patient's response to a medication reminder.
     response: YES / NO / SNOOZE / NO_RESPONSE
 
-    FR-3.2.4: If trust score < 0.6 and response is YES, flag as Unverified.
+    FR-3.2.4: a "Yes" from a patient whose trust score is below TRUST_UNVERIFIED_THRESHOLD (default 0.6) is
+    stored as reported but not taken (taken = false, patient_response = YES) with a pending dose_verifications
+    row carrying the flag, until a clinician confirms or rejects it (app/routers/dose_verifications.py).
     """
+    threshold = get_settings().trust_unverified_threshold
     async with get_session() as session:
         # Get current trust score
         trust = await session.execute(
@@ -139,18 +148,20 @@ async def record_patient_response(patient_id: str, medication_name: str,
         trust_row = trust.first()
         trust_score = trust_row.score if trust_row else 0.5
 
-        taken = response == "YES"
-        confidence = trust_score if taken else None
+        reported_yes = response == "YES"
+        unverified = reported_yes and trust_score < threshold
+        taken = reported_yes and not unverified
+        confidence = trust_score if reported_yes else None
 
-        # FR-3.2.4: Low trust + YES = Unverified
+        # FR-3.2.4: Low trust + YES = Unverified, not taken
         verified = False
-        flag = None
-        if taken and trust_score < 0.6:
-            flag = "unverified_low_confidence"
-        elif taken and trust_score >= 0.85:
+        flag = UNVERIFIED_FLAG if unverified else None
+        if taken and trust_score >= 0.85:
             verified = True
 
+        event_id = uuid.uuid4()
         event = AdherenceEvent(
+            event_id=event_id,
             patient_id=patient_id,
             medication_name=medication_name,
             event_date=date.today(),
@@ -161,10 +172,17 @@ async def record_patient_response(patient_id: str, medication_name: str,
             clinician_verified=verified,
             reminder_15min_sent=True,
             reminder_5min_sent=True,
-            missed_alert_sent=not taken,
+            missed_alert_sent=not reported_yes,
             source="app_confirm",
         )
         session.add(event)
+        review = None
+        if unverified:
+            await session.flush()  # the adherence row first: the review references it
+            review = DoseVerification(event_id=event_id, patient_id=patient_id, medication_name=medication_name,
+                                      event_date=event.event_date, flag=UNVERIFIED_FLAG,
+                                      trust_score=round(trust_score, 3), trust_threshold=threshold)
+            session.add(review)
 
         # Acknowledge the reminder
         await session.execute(
@@ -175,6 +193,9 @@ async def record_patient_response(patient_id: str, medication_name: str,
             """),
             {"pid": patient_id, "med": medication_name}
         )
+        if review is not None:
+            await session.flush()
+            review_id = review.id
 
     result = {
         "status": "recorded",
@@ -185,6 +206,8 @@ async def record_patient_response(patient_id: str, medication_name: str,
     }
     if flag:
         result["flag"] = flag
+        result["verification"] = "unverified"
+        result["verification_id"] = review_id
         result["note"] = "Patient-Reported: Yes | System Confidence: Low. Requires clinician review or corroboration."
     return result
 
