@@ -323,6 +323,9 @@ def test_psi_drift_starts_a_verified_retrain_the_way_the_monitor_does(clinic_db,
     token = "test-ops-token"
     model_dir = tmp_path / "models"
     model_dir.mkdir()
+    # apply_bundle sets every served global; all of them go back afterwards, or later tests see this model
+    saved = (dict(m.MODELS), list(m.FEATURE_COLS), dict(m.MODEL_INFO), dict(m.METRICS), dict(m.DRIFT_BASELINE),
+             m.KNN_INDEX)
     with _copy(name) as engine:
         clinic.advance(engine, to=E2E_TO)
         m.apply_bundle(bundle, loaded, manifest)
@@ -348,8 +351,12 @@ def test_psi_drift_starts_a_verified_retrain_the_way_the_monitor_does(clinic_db,
                 assert status["swapped"] is True and m.MODEL_INFO["version"] == status["new_version"], status
                 assert m.MODEL_INFO["as_of"] == str(E2E_TO)    # the new model learned from the simulated days
         finally:
-            m.MODELS.clear()
-            m.DRIFT_BASELINE.clear()
+            for live, before in ((m.MODELS, saved[0]), (m.MODEL_INFO, saved[2]), (m.METRICS, saved[3]),
+                                 (m.DRIFT_BASELINE, saved[4])):
+                live.clear()
+                live.update(before)
+            m.FEATURE_COLS[:] = saved[1]
+            m.KNN_INDEX = saved[5]
 
 
 def test_init_db_creates_the_simulator_tables_and_status_reads_them(pg_db):
