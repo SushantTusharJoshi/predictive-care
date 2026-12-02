@@ -162,8 +162,9 @@ mapping and sources: [docs/benchmark/uci-diabetes.md](docs/benchmark/uci-diabete
   the same population the live check scores, plus an AUC-drop check once labelled outcomes exist; results go to the
   Monitor workflow's job summary. Any flag opens the drift issue; only PSI drift starts a retrain.
 - Retrain: weekly, and also when the drift check reports `drift`.
-- Clinician overrides: an evaluation feedback set only, never training labels; at 200 they are only marked eligible
-  (see [Retraining](#retraining)).
+- Clinician overrides: evaluation feedback below 200; from 200, down-weighted training labels only where no observed
+  outcome exists yet, and such a model is promoted only if it beats the current one on held-out outcomes (see
+  [Retraining](#retraining)).
 
 Details, limits and the reliability numbers: [model card](docs/model-card.md).
 
@@ -612,11 +613,34 @@ the hash check, and its hash must equal the one training computed. Only then are
 `retrain-status.json` on the volume, and a run cut off by a restart reads as failed. With `MODEL_VERSION` pinned the
 new model is verified but not swapped. One run per process: keep the API at one worker (the Dockerfile runs one).
 
-PC-F6, clinician overrides: they are an evaluation feedback set, never training labels, until there are at least 200
-(`MIN_OVERRIDES_FOR_LABELS` in [ml/feedback.py](backend/app/ml/feedback.py)). Each training run scores the patients
+PC-F6, clinician overrides ([ml/feedback.py](backend/app/ml/feedback.py)). Each training run scores the patients
 behind the overrides with the new model and records the agreement in `metrics.json` (`override_feedback`, with the
-rule and the count). Reaching 200 only marks them eligible; turning them into labels is a separate, reviewed change,
-because an override is a clinician's risk estimate, not an observed outcome.
+rule and the count). Below 200 overrides (`MIN_OVERRIDES_FOR_LABELS`) that is all they do: training reads none of
+them and behaves as before. From 200 on, an override is a label only where no outcome exists yet, because it is a
+clinician's judgment, not an outcome:
+
+- One case per patient and target, the clinician's latest override. Its anchor is the override's date, or the
+  serving anchor (the day after the data's latest encounter) when the data ends earlier.
+- When that target's label window after the anchor has closed in the data, the observed outcome is the label at full
+  weight and the override is not used. Otherwise the clinician's score is a soft label at weight 0.5: the row
+  (features from before the anchor) enters as label 1 with weight 0.5 x score and as label 0 with weight
+  0.5 x (1 - score).
+- The rows join the train slice only, and only for patients outside the calibration and test slices. Model
+  selection, calibration, the threshold and every reported metric stay on observed outcomes. `metrics.json` gets
+  `override_labels` (counts per target, outcome rows, cases left out because they are held out) and
+  `targets.<target>.override_labels`.
+- Promotion gate ([ml/retrain.py](backend/app/ml/retrain.py) `promotion_gate`): a model trained with override labels
+  replaces the current one only if, on its held-out test slice (observed outcomes), every target trained with
+  override labels has a higher ROC-AUC than the current model's, no other target's is lower, and no pair of groups
+  in the bias audit has an AUC gap more than 0.01 wider than the current model's. Agreement with overrides plays no
+  part. Otherwise the candidate stays on disk under its version, `current.json` and `metrics.json` are put back,
+  nothing is swapped, and `GET /ops/retrain` says why in `note` and `promotion`. The hash check and the
+  `MODEL_VERSION` pin still apply. A model trained on outcomes only is not gated, as before.
+
+[scripts/sim_overrides.py](scripts/sim_overrides.py) adds simulated clinician overrides for local and staging demos
+(never production; it refuses unless `ENVIRONMENT` is development, test, local or staging). Each simulated clinician
+sees a noisy version of the patient's planted true risk and overrides where it disagrees with the model; rows are
+marked `sim-clinician-NN` with a `[simulated]` reason, insert only, and a repeated run adds nothing.
 
 [retrain.yml](.github/workflows/retrain.yml) runs weekly (and by hand, and from the monitor on drift): it starts a
 run, polls until it ends, and fails the job if the run failed or the new model did not verify.
