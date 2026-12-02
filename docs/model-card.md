@@ -159,8 +159,8 @@ Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64
 
 - Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes on a push to `main`; also by hand.
 - Drift: nightly check, PSI and a two-sample KS test (read at the baseline's decile edges) on every feature and every target's score, against a baseline built from the same population the live check scores, plus an AUC-drop check: live ROC-AUC on outcomes after the model's data end against its test ROC-AUC, flagged when the drop is above 0.03 and a bootstrap 95% interval of the difference lies below 0, and "not enough labels" with the count until 200 labelled patients (50 positives, 50 negatives) exist. Any flag opens the drift issue; only PSI drift starts a retrain. Results go to the Monitor workflow's job summary.
-- Retrain: weekly, and also when the drift check reports `drift`.
 - Simulated clinic (`app/sim`, [ops/clinic-sim.md](ops/clinic-sim.md)): after the data's end the synthetic patients move forward one day at a time, add-only and seeded, with outcomes drawn from the planted rule above (re-scored daily, plus a weight for new social risk factors), never from the model's scores, and a documented drift. Live AUC on those outcomes is a check that the pipeline notices change; it says nothing about real patients.
+- Retrain: weekly, and also when the drift check reports `drift`.
 - Clinician overrides: an evaluation feedback set only, never training labels. At 200 or more they are marked eligible as labels; using them would be a separate, reviewed change (`app/ml/feedback.py`).
 
 ## Explanations
