@@ -340,7 +340,8 @@ def er_reason_text(er: dict | None) -> str | None:
 # ---------- the database side ----------
 
 CLAIMS_SQL = """
-SELECT patient_id::text AS pid, event_date AS d, medication_name AS med, taken
+SELECT patient_id::text AS pid, event_date AS d, medication_name AS med,
+       COALESCE(patient_response = 'YES', taken) AS taken   -- the claim: a low-trust Yes is still a Yes claim
 FROM adherence_events
 WHERE patient_id::text = ANY(:ids) AND medication_name IS NOT NULL
   AND (patient_response IS NULL OR patient_response IN ('YES', 'NO'))

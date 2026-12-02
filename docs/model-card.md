@@ -15,7 +15,7 @@ Intended use: a portfolio demo of a time-honest training pipeline, calibration, 
 
 ## Data
 
-- Live demo model: version `20261128T015035Z-nogit`, trained on 10,000 synthetic patients copied from a local synthetic 100K cohort, sampled only from patients that have visits. History length is blended: 5,000 patients with 2 years of events, 3,000 with 5 years, 2,000 with 1 year. Visit types were rearranged by the planted-risk rule below (`rearrange_outcomes.py`). Source Postgres, `as_of` 2026-08-21, index date 2026-05-23. These facts are recorded in the run's metrics file on the Railway models volume, which is not committed to the repo.
+- Demo model in the results below: version `20261128T015035Z-nogit` (live until the retrain of 2026-11-30; see the note under Results for the versions live now), trained on 10,000 synthetic patients copied from a local synthetic 100K cohort, sampled only from patients that have visits. History length is blended: 5,000 patients with 2 years of events, 3,000 with 5 years, 2,000 with 1 year. Visit types were rearranged by the planted-risk rule below (`rearrange_outcomes.py`). Source Postgres, `as_of` 2026-08-21, index date 2026-05-23. These facts are recorded in the run's metrics file on the Railway models volume, which is not committed to the repo.
 - Source: Postgres seeded with `python -m app.data.ingest_synthea --fallback` (synthetic patients, no real person). The fallback run ends with `app.data.rearrange_outcomes`, which plants the outcome signal described below; on an existing database it can be run on its own.
 - Index date = latest encounter in the database minus 90 days (`as_of` and `index_date` are in metrics.json). Every feature uses events strictly before the index date; labels use only the window after it.
 - 17 features: age, sex, BMI, smoker, SDOH risk count, insurance type (one-hot), diagnosis and active-medication counts, adherence rate over the last 90 days and a year earlier, adherence trend, response latency, average systolic BP and heart rate. Archetype labels and prior ER counts are excluded as leaky (the script asserts this).
@@ -52,6 +52,11 @@ demo scale, not taken from any study. The model does not see the kind of diagnos
 the planted risk is noise to it. The numbers below therefore show that the pipeline recovers a known, planted
 signal, not that it would work on real patients.
 
+Ceiling: the planted risk itself, scored on the test patients with no training, shows how well the planted rule
+ranks the outcome. It is not a strict upper bound, because the label also depends on how many visits each patient
+has. The ceiling and the FR-3.1.4 candidate inputs (prior ER and acute visits, a Charlson-style severity index; not
+in the live model) are reported in [metrics/fr-3-1-4-features.md](metrics/fr-3-1-4-features.md).
+
 ## Training (one script: `python -m app.ml.train`)
 
 1. Cohort split by enrolment date (the test set is the most recently enrolled patients over the same label window): patients sorted by enrolment date (first recorded encounter), cut 70/10/20 into train, calibration and test. No patient is in two slices.
@@ -60,7 +65,9 @@ signal, not that it would work on real patients.
 4. Report once on the untouched test slice: ROC-AUC, PR-AUC, Brier, precision, recall and F1 at the chosen threshold, reliability bins and ECE before and after calibration. Calibrated metrics are only claimed when test ECE did not get worse.
 5. Save `models-<version>.pkl`, its `.sha256`, `metrics.json` and a `current.json` manifest. The API refuses a file whose hash does not match.
 
-## Results: live demo model (10,000 synthetic patients)
+## Results: demo model `20261128T015035Z-nogit` (10,000 synthetic patients)
+
+Newer models are live now: on 2026-12-02 `GET /health` reported `20261130T203047Z-nogit` on production (from the retrain workflow run of 2026-11-30 20:30 UTC; its metrics file is not copied here yet) and `20261129T024855Z-a230e92` on staging, whose `/models/metrics` gave test ROC-AUC 0.652 (er_visit_30d, LightGBM), 0.656 (care_need_30d, logistic regression) and 0.659 (care_need_90d, logistic regression). `/health` and `/models/metrics` are the source for the live version and its numbers.
 
 Version `20261128T015035Z-nogit`, read from `metrics-20261128T015035Z-nogit.json` on the Railway models volume (not committed; the table below is copied from that file and cannot be reproduced from the repo). Source Postgres, `as_of` 2026-08-21, index date 2026-05-23; every feature uses events strictly before the index date. Serving and the drift check anchor features the same way as each other. The calibration slice chose the model, the calibration and the decision threshold (max F1); the test slice was read once. F1 is at that threshold, not at 0.5.
 
@@ -161,7 +168,7 @@ Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64
 - Drift: nightly check, PSI and a two-sample KS test (read at the baseline's decile edges) on every feature and every target's score, against a baseline built from the same population the live check scores, plus an AUC-drop check: live ROC-AUC on outcomes after the model's data end against its test ROC-AUC, flagged when the drop is above 0.03 and a bootstrap 95% interval of the difference lies below 0, and "not enough labels" with the count until 200 labelled patients (50 positives, 50 negatives) exist. Any flag opens the drift issue; only PSI drift starts a retrain. Results go to the Monitor workflow's job summary.
 - Simulated clinic (`app/sim`, [ops/clinic-sim.md](ops/clinic-sim.md)): after the data's end the synthetic patients move forward one day at a time, add-only and seeded, with outcomes drawn from the planted rule above (re-scored daily, plus a weight for new social risk factors), never from the model's scores, and a documented drift. Live AUC on those outcomes is a check that the pipeline notices change; it says nothing about real patients.
 - Retrain: weekly, and also when the drift check reports `drift`.
-- Clinician overrides: an evaluation feedback set only, never training labels. At 200 or more they are marked eligible as labels; using them would be a separate, reviewed change (`app/ml/feedback.py`).
+- Clinician overrides: evaluation feedback only below 200. From 200 on, the latest override per patient and target is a soft training label at weight 0.5 where no observed outcome exists yet (an observed outcome in the closed label window always wins), on the train slice only and never for held-out patients. Every retrain (with or without overrides) replaces the current model only if it passes the gate on held-out outcomes: ROC-AUC per target higher where override labels were used and not lower elsewhere, and no bias-audit group pair's AUC gap wider by more than 0.01 (`app/ml/feedback.py`, `app/ml/retrain.py`). The live model was trained before this rule and on no overrides.
 
 ## Explanations
 

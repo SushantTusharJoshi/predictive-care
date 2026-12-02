@@ -4,7 +4,7 @@ import { api, isForbidden } from '../../lib/api';
 import { AllergiesCard } from '../clinical/Allergies';
 import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
 import PatientPrescriptions from './PatientPrescriptions';
-import { Alert, Badge, Button, ButtonLink, Card, EmptyState, Icon, Skeleton, Stack, type Tone } from '../ui';
+import { Alert, Badge, Button, ButtonLink, Card, EmptyState, Field, Icon, Input, Skeleton, Stack, type Tone } from '../ui';
 
 // A patient's own record. Reads only GET /patients/me: the server maps the login to one patient, so no other
 // patient is reachable from here. Dose answers go to the respond route for that same patient.
@@ -93,6 +93,8 @@ export default function PatientHome() {
   const [record, setRecord] = useState<any>(null);
   const [error, setError] = useState<'forbidden' | 'failed' | ''>('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  // FR-3.2.2: the optional free-text reason sent with a "Not taken" answer
+  const [reasons, setReasons] = useState<Record<string, string>>({});
 
   const load = useCallback(() => {
     setError('');
@@ -120,10 +122,14 @@ export default function PatientHome() {
   async function respond(medication: string, response: string, label: string) {
     setAnswers(a => ({ ...a, [medication]: 'Saving...' }));
     try {
-      await api(`/patients/${encodeURIComponent(record.patient_id)}/respond`, {
-        method: 'POST', body: JSON.stringify({ medication_name: medication, response }),
+      const reason = response === 'NO' ? (reasons[medication] || '').trim() : '';
+      const res = await api(`/patients/${encodeURIComponent(record.patient_id)}/respond`, {
+        method: 'POST', body: JSON.stringify({ medication_name: medication, response, ...(reason ? { reason } : {}) }),
       });
-      setAnswers(a => ({ ...a, [medication]: `Recorded: ${label}` }));
+      setAnswers(a => ({ ...a, [medication]: res?.status === 'snoozed'
+        ? `Recorded: ${label}. We will remind you again in ${res.remind_in_minutes || 10} minutes.`
+        : `Recorded: ${label}` }));
+      if (reason) setReasons(r => ({ ...r, [medication]: '' }));
       // goal 2: the taken and missed counts below update right after the answer (no loading flash)
       api('/patients/me').then(setRecord).catch(() => {});
     } catch (err) {
@@ -199,6 +205,10 @@ export default function PatientHome() {
                           {a.label}
                         </Button>
                       ))}
+                      <Field label={`If you did not take ${pretty(m.medication_name)}, why?`} optional>
+                        <Input type="text" maxLength={500} value={reasons[m.medication_name] || ''}
+                          onChange={e => setReasons(r => ({ ...r, [m.medication_name]: e.target.value }))} />
+                      </Field>
                     </div>
                   </li>
                 );

@@ -65,11 +65,17 @@ def _thresholds() -> dict[str, float]:
     return oversight.model_thresholds(dict(main.MODELS))
 
 
-def _present(row: dict, role: str, thresholds, flag: dict | None) -> dict:
+def _calibration() -> dict[str, bool | None]:
+    """{target: calibrated} for the served models; None when the bundle does not say (treated as calibrated)."""
+    from app import main
+    return {name: main._is_calibrated(data) for name, data in dict(main.MODELS).items()}
+
+
+def _present(row: dict, role: str, thresholds, flag: dict | None, calibrated=None) -> dict:
     if not vis.sees(role, "predictions"):
         return vis.redact_recommendation({k: row.get(k) for k in COORDINATOR_FIELDS}, role)
     out = dict(row)
-    out["risk_band"] = svc.risk_band(row.get("prediction_type"), row.get("predicted_probability"), thresholds)
+    out["risk_band"] = svc.risk_band(row.get("prediction_type"), row.get("predicted_probability"), calibrated)
     out["threshold"] = oversight._threshold(row.get("prediction_type"), thresholds)
     if role == FLAG_REVIEWER:
         out["flag"] = flag
@@ -101,7 +107,8 @@ async def approval_queue(
                                 prediction_type=prediction_type)
     thresholds = _thresholds()
     flags = await svc.open_flags_for([r["recommendation_id"] for r in rows]) if role == FLAG_REVIEWER else {}
-    items = [_present(r, role, thresholds, flags.get(r["recommendation_id"])) for r in rows]
+    calibrated = _calibration()
+    items = [_present(r, role, thresholds, flags.get(r["recommendation_id"]), calibrated) for r in rows]
     if risk_band:
         items = [i for i in items if i.get("risk_band") == risk_band]
     if flagged:

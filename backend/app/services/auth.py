@@ -121,10 +121,10 @@ ROLE_PERMISSIONS = {
                   "override_predictions", "create_patients", "record_responses", "create_recommendations",
                   "classify_prescriptions", "confirm_care_team", "review_patient_prescriptions",
                   "record_encounters", "record_allergies", "correct_allergies", "check_interactions",
-                  "acknowledge_alerts"],
+                  "acknowledge_alerts", "verify_doses"],
     "nurse": ["view_patients", "search_patients", "view_clinical", "view_alerts", "view_adherence",
               "view_reminders", "view_scheduling", "view_hitl", "approve_recommendations", "record_responses",
-              "record_encounters", "record_allergies", "correct_allergies", "acknowledge_alerts"],
+              "record_encounters", "record_allergies", "correct_allergies", "acknowledge_alerts", "verify_doses"],
     # Pharmacy is shared: every patient's medications, refills and adherence, nothing clinical.
     "pharmacist": ["view_patients", "search_patients", "view_medications", "view_adherence", "view_reminders",
                    "view_refills", "view_inventory", "flag_refills", "classify_prescriptions",
@@ -150,7 +150,8 @@ def roles_with(permission: str) -> list[str]:
 DEMO_DENIED = {"approve_recommendations", "override_predictions", "create_patients",
                "view_audit", "manage_users", "record_responses", "create_recommendations",
                "flag_decisions", "flag_refills", "schedule_visits", "invite_staff", "confirm_care_team",
-               "review_patient_prescriptions", "record_refills", "record_encounters", "acknowledge_alerts"}
+               "review_patient_prescriptions", "record_refills", "record_encounters", "acknowledge_alerts",
+               "verify_doses"}
 
 USERS = build_users()
 

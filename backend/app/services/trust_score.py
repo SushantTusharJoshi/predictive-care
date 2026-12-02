@@ -120,21 +120,23 @@ async def compute_trust_score(patient_id: str, medication_name: str) -> dict:
     async with get_session() as session:
         row = await session.execute(
             text("""
+                -- the rates, latencies and streak read the patient's claim (a Yes), so a low-trust Yes that waits
+                -- for review (taken false, FR-3.2.4) still counts as reported; on every other row claim = taken
                 WITH adh AS (
                     SELECT
                         -- 30-day rate
                         COALESCE(AVG(CASE WHEN event_date >= CURRENT_DATE - 30
-                            THEN (CASE WHEN taken THEN 1.0 ELSE 0.0 END) END), 0.5) as rate_30d,
+                            THEN (CASE WHEN COALESCE(patient_response = 'YES', taken) THEN 1.0 ELSE 0.0 END) END), 0.5) as rate_30d,
                         -- 60-day rate
                         COALESCE(AVG(CASE WHEN event_date >= CURRENT_DATE - 60
-                            THEN (CASE WHEN taken THEN 1.0 ELSE 0.0 END) END), 0.5) as rate_60d,
+                            THEN (CASE WHEN COALESCE(patient_response = 'YES', taken) THEN 1.0 ELSE 0.0 END) END), 0.5) as rate_60d,
                         -- 90-day rate
                         COALESCE(AVG(CASE WHEN event_date >= CURRENT_DATE - 90
-                            THEN (CASE WHEN taken THEN 1.0 ELSE 0.0 END) END), 0.5) as rate_90d,
+                            THEN (CASE WHEN COALESCE(patient_response = 'YES', taken) THEN 1.0 ELSE 0.0 END) END), 0.5) as rate_90d,
                         -- Response latency stats (sub-3-second = suspicious)
-                        COALESCE(AVG(CASE WHEN taken AND response_latency_min IS NOT NULL
+                        COALESCE(AVG(CASE WHEN COALESCE(patient_response = 'YES', taken) AND response_latency_min IS NOT NULL
                             THEN response_latency_min END), 15) as avg_latency,
-                        COALESCE(STDDEV(CASE WHEN taken AND response_latency_min IS NOT NULL
+                        COALESCE(STDDEV(CASE WHEN COALESCE(patient_response = 'YES', taken) AND response_latency_min IS NOT NULL
                             THEN response_latency_min END), 5) as latency_stddev,
                         COUNT(*) as total_events
                     FROM adherence_events
@@ -159,7 +161,7 @@ async def compute_trust_score(patient_id: str, medication_name: str) -> dict:
 
         recent = await session.execute(
             text("""
-                SELECT taken FROM adherence_events
+                SELECT COALESCE(patient_response = 'YES', taken) FROM adherence_events
                 WHERE patient_id = CAST(:pid AS uuid) AND medication_name = :med
                 ORDER BY event_date DESC, event_id DESC
                 LIMIT :n

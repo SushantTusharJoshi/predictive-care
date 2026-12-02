@@ -22,6 +22,7 @@ from app.middleware.hipaa import de_identify_for_llm
 from app.services import guardrails
 from app.services.llm_providers import ProviderError, build_provider
 from app.services.narrative_checks import check_narrative
+from app.services.risk_bands import band_for
 
 logger = logging.getLogger(__name__)
 
@@ -195,7 +196,7 @@ def risk_label(probability: float, calibrated: bool = True, percentile: float | 
     """risk_level plus a plain label. Calibrated scores use probability bands; uncalibrated
     scores are not probabilities, so they are described by rank against the training cohort."""
     if calibrated:
-        level = "high" if probability > 0.7 else ("moderate" if probability > 0.4 else "low")
+        level = band_for(probability)
         return {"risk_level": level, "risk_label": f"{level} risk"}
     if percentile is None:
         return {"risk_level": "unranked", "risk_label": "not ranked (uncalibrated score)"}

@@ -27,6 +27,7 @@ from app.data.models_pg import Patient, SchedulingRecommendation
 
 DECISIONS = ("approved", "rejected", "modified")
 REASON_REQUIRED = frozenset({"rejected", "modified"})
+VERB = {"approved": "approve", "rejected": "reject", "modified": "modify"}   # for the 422 messages
 MIN_REASON_CHARS = 5
 # Every reject or modify names one of these with its free text. The admin sees only the category.
 REASON_CATEGORIES = ("clinical_judgement", "patient_preference", "already_scheduled", "other")
@@ -84,7 +85,7 @@ def validate_decision(action: str, actor: str, reason: str | None = "") -> str:
         raise DecisionError("a decision must record who made it")
     reason = (reason or "").strip()
     if action in REASON_REQUIRED and len(reason) < MIN_REASON_CHARS:
-        raise DecisionError(f"a reason of at least {MIN_REASON_CHARS} characters is required to {action[:-1]}")
+        raise DecisionError(f"a reason of at least {MIN_REASON_CHARS} characters is required to {VERB[action]}")
     return reason
 
 
@@ -94,7 +95,7 @@ def validate_category(action: str, reason_category: str | None) -> str | None:
         return None
     category = (reason_category or "").strip()
     if category not in REASON_CATEGORIES:
-        raise DecisionError(f"reason_category must be one of {', '.join(REASON_CATEGORIES)} to {action[:-1]}")
+        raise DecisionError(f"reason_category must be one of {', '.join(REASON_CATEGORIES)} to {VERB[action]}")
     return category
 
 

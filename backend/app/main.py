@@ -14,7 +14,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from slowapi.errors import RateLimitExceeded
 
 from app.config import get_settings
@@ -41,11 +41,14 @@ from app.data.database_pg import (
     log_audit,
     log_hitl_action,
     patient_mrn,
+    patients_by_ids,
     search_mode,
+    search_patient_ids,
     search_patients,
 )
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
+from app.ml.drift import LABEL_WINDOW_DAYS
 from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
@@ -71,6 +74,7 @@ from app.services.claim_reliability import get_claim_reliability
 from app.services.claim_reliability import record_event as record_claim_event
 from app.services.create_patient import create_patient
 from app.services.narratives import longitudinal_narrative_result, risk_label, shap_narrative_result
+from app.services.oversight import MIN_REASON_CHARS
 from app.services.rate_limit import RATE_LIMITED_BODY, READ, client_ip, ip_key, limiter, rate_limited
 from app.services.reminders import (
     check_missed_doses,
@@ -366,8 +370,11 @@ async def list_patients(
     sort_by: str = "last_name", sort_dir: str = "asc",
     user=Depends(require_role(roles_with("view_patients"))),
 ):
-    if sort_by not in SORTABLE_COLUMNS or sort_dir not in SORT_DIRECTIONS:
+    by_risk = sort_by in LABEL_WINDOW_DAYS   # FR-3.3.1: a model target
+    if (sort_by not in SORTABLE_COLUMNS and not by_risk) or sort_dir not in SORT_DIRECTIONS:
         raise HTTPException(400, "Unsupported sort_by or sort_dir")
+    if by_risk and user["role"] not in roles_with("view_predictions"):
+        raise HTTPException(403, "Your role cannot sort patients by model risk")
     scope = vis.scope_filter(user)
     if not vis.sees(user["role"], "identity"):
         # PC-R1: de-identified roles search by MRN only and cannot order by name
@@ -375,7 +382,12 @@ async def list_patients(
             raise HTTPException(403, "Your role can search patients by MRN only")
         if sort_by in ("first_name", "last_name"):
             sort_by = "age"
-    result = await search_patients(q, archetype, page, page_size, sort_by, sort_dir, **scope)
+    if by_risk:
+        if not (MODELS.get(sort_by) or {}).get("model") or not FEATURE_COLS:
+            raise HTTPException(503, "Models not loaded")
+        result = await _risk_sorted_page(q, archetype, page, page_size, sort_by, sort_dir, scope)
+    else:
+        result = await search_patients(q, archetype, page, page_size, sort_by, sort_dir, **scope)
     # DECISION: model risk on the list is shown to admins only
     if user["role"] == "admin":
         await _attach_list_risk(result["patients"])
@@ -388,6 +400,54 @@ async def list_patients(
 
 
 LIST_FEATURE_CONCURRENCY = 5  # feature queries in flight per list request
+
+# FR-3.3.1: sorting the list by a model target needs every matching patient's score, not just this page's. Scores
+# come from the same features and models as the alert sweep (drift.load_live, newest DRIFT_MAX_PATIENTS), computed
+# once per model version and kept for RISK_CACHE_TTL (risk does not change minute to minute; the data anchor is the
+# data's latest encounter). Patients without a score (sign-up patients, or beyond the sample) sort last.
+RISK_CACHE_TTL = timedelta(hours=4)
+_RISK_CACHE: dict = {"key": None, "at": None, "scores": {}}
+_RISK_LOCK = asyncio.Lock()
+
+
+def _population_scores() -> dict[str, dict[str, float]]:
+    """Runs in a worker thread: {patient_id: {target: score}} for the live sample."""
+    from app.ml import drift
+
+    models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
+    live = drift.load_live(limit=settings.drift_max_patients)
+    if live.empty:
+        return {}
+    X = live[list(FEATURE_COLS)]
+    scores = {t: m.predict_proba(X)[:, 1] for t, m in models.items()}
+    return {str(pid): {t: float(scores[t][i]) for t in scores} for i, pid in enumerate(live["patient_id"])}
+
+
+async def _risk_scores() -> dict[str, dict[str, float]]:
+    now = datetime.now(UTC)
+    async with _RISK_LOCK:
+        c = _RISK_CACHE
+        if c["key"] != MODEL_INFO["version"] or c["at"] is None or now - c["at"] > RISK_CACHE_TTL:
+            c["scores"] = await asyncio.to_thread(_population_scores)
+            c["key"], c["at"] = MODEL_INFO["version"], now
+        return c["scores"]
+
+
+async def _risk_sorted_page(q: str, archetype: str, page: int, page_size: int, target: str, sort_dir: str,
+                            scope: dict) -> dict:
+    """One page of the caller's patients ordered by one target's score; ties and unscored patients by id."""
+    ids = await search_patient_ids(q, archetype, **scope)
+    scores = await _risk_scores()
+    scored = [i for i in ids if target in scores.get(i, {})]
+    have = set(scored)
+    sign = -1 if sort_dir == "desc" else 1
+    scored.sort(key=lambda i: (sign * scores[i][target], i))
+    ordered = scored + sorted(i for i in ids if i not in have)
+    start = (page - 1) * page_size
+    total = len(ids)
+    return {"patients": await patients_by_ids(ordered[start:start + page_size]), "total": total, "page": page,
+            "page_size": page_size, "total_pages": max(1, (total + page_size - 1) // page_size),
+            "sort": {"target": target, "unscored": total - len(scored)}}
 
 
 def _is_calibrated(data: dict) -> bool | None:
@@ -541,8 +601,10 @@ async def reminder_schedule(request: Request, patient_id: str,
 
 class PatientResponseRequest(BaseModel):
     medication_name: str
-    response: str  # YES / NO / SNOOZE
+    response: Literal["YES", "NO", "SNOOZE"]
     taken_time: str = ""
+    # FR-3.2.2: optional free text for a "No"
+    reason: str = Field("", max_length=500)
 
 
 @app.post("/patients/{patient_id}/respond")
@@ -553,8 +615,11 @@ async def patient_respond(request: Request, patient_id: str, body: PatientRespon
     If trust < 0.6 and response is YES → flagged as Unverified (FR-3.2.4).
     """
     patient_id = await vis.authorize_patient(user, patient_id)
+    reason = body.reason.strip()
+    if reason and body.response != "NO":
+        raise HTTPException(422, "A reason is recorded only with a No answer")
     result = await record_patient_response(
-        patient_id, body.medication_name, body.response, body.taken_time or None)
+        patient_id, body.medication_name, body.response, body.taken_time or None, reason or None)
     if body.response in ("YES", "NO"):
         # goal 4 and 5: the claim updates the clinician-facing reliability in this same request
         try:
@@ -712,16 +777,39 @@ class ScheduleActionRequest(BaseModel):
     reason: str = ""
     reason_category: str | None = None
 
+# FR-3.4.2 and FR-3.4.3: the model targets a clinician can override or rate (app.ml.train.TARGETS)
+PREDICTION_TARGETS = tuple(sorted(LABEL_WINDOW_DAYS))
+
+
+def _known_target(value: str) -> str:
+    if value not in PREDICTION_TARGETS:
+        raise ValueError(f"prediction_type must be one of {', '.join(PREDICTION_TARGETS)}")
+    return value
+
+
 class FeedbackRequest(BaseModel):
     prediction_type: str
-    rating: str
+    rating: Literal["correct", "partially_correct", "incorrect"]   # FR-3.4.3
     reason: str = ""
+
+    _target = field_validator("prediction_type")(_known_target)
+
 
 class OverrideRequest(BaseModel):
     prediction_type: str
-    original_value: float
-    overridden_value: float
+    original_value: float = Field(ge=0, le=1)
+    overridden_value: float = Field(ge=0, le=1)
     reason: str
+
+    _target = field_validator("prediction_type")(_known_target)
+
+    @field_validator("reason")
+    @classmethod
+    def _documented(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < MIN_REASON_CHARS:
+            raise ValueError(f"a reason of at least {MIN_REASON_CHARS} characters is required to override a prediction")
+        return value
 
 
 @app.post("/patients/{patient_id}/schedule-recommendation")
@@ -1088,4 +1176,8 @@ from app.routers.mfa import router as mfa_router  # noqa: E402
 app.include_router(mfa_router)
 
 # Simulated clinic (app/sim/clinic.py): its tables are created at init_db; /ops/drift reports its ledger
+# FR-3.2.4: low-trust "Yes" answers that a clinician confirms or rejects
+from app.routers.dose_verifications import router as dose_verifications_router  # noqa: E402
 from app.sim import models as sim_models  # noqa: E402, F401
+
+app.include_router(dose_verifications_router)

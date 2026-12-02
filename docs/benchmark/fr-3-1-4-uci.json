@@ -1,0 +1,535 @@
+{
+  "mode": "uci",
+  "data": {
+    "rows_raw": 101766,
+    "dropped_expired_or_hospice": 2423,
+    "dropped_unknown_gender": 3,
+    "rows_used": 99340,
+    "patients": 69987,
+    "positives": 11314,
+    "positive_rate": 0.1139,
+    "archive_sha256": "f82ac129da2ddd2299391ff6fbae3a6a58b3edcf59ac9d7bd480c00fe453112a"
+  },
+  "split": {
+    "method": "patient-grouped random split, seed 42 (benchmark.pipeline.patient_split)",
+    "test_rows": 19886,
+    "test_patients": 13997,
+    "test_positives": 2199
+  },
+  "new_features": [
+    "charlson_index"
+  ],
+  "already_in_both_tracks": [
+    "n_outpatient_prior_year",
+    "n_emergency_prior_year",
+    "n_inpatient_prior_year"
+  ],
+  "full_track_hyperparameters": "the published full track's tuned settings (docs/benchmark/uci-diabetes.json)",
+  "targets": {
+    "pipeline_compatible": {
+      "before": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "race_african_american",
+          "race_asian",
+          "race_caucasian",
+          "race_hispanic",
+          "race_other",
+          "race_missing",
+          "admission_emergency",
+          "admission_urgent",
+          "admission_elective",
+          "admission_other_or_unknown",
+          "n_diagnoses",
+          "n_active_meds",
+          "n_outpatient_prior_year",
+          "n_emergency_prior_year",
+          "n_inpatient_prior_year",
+          "n_lab_procedures",
+          "a1c_norm",
+          "a1c_gt7",
+          "a1c_gt8",
+          "insulin_prescribed",
+          "insulin_up",
+          "insulin_down",
+          "diabetes_med_change",
+          "diabetes_med"
+        ],
+        "positives": {
+          "train": 8003,
+          "calibration": 1112,
+          "test": 2199
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.6398,
+            "calibration_roc_auc_95": [
+              0.6158,
+              0.6613
+            ],
+            "test_roc_auc": 0.6352,
+            "test_roc_auc_95": [
+              0.6225,
+              0.6491
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.6468,
+            "calibration_roc_auc_95": [
+              0.6262,
+              0.6661
+            ],
+            "test_roc_auc": 0.6409,
+            "test_roc_auc_95": [
+              0.6256,
+              0.6549
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.6465,
+            "calibration_roc_auc_95": [
+              0.6249,
+              0.6678
+            ],
+            "test_roc_auc": 0.6409,
+            "test_roc_auc_95": [
+              0.626,
+              0.6549
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.647,
+            "calibration_roc_auc_95": [
+              0.6264,
+              0.6675
+            ],
+            "test_roc_auc": 0.6413,
+            "test_roc_auc_95": [
+              0.6262,
+              0.6556
+            ]
+          }
+        },
+        "selected": "ensemble",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "sigmoid",
+        "selected_test_roc_auc_raw": 0.6413,
+        "selected_test_roc_auc": 0.6413,
+        "selected_test_roc_auc_95": [
+          0.6262,
+          0.6556
+        ],
+        "distinct_test_scores_after_calibration": 19818
+      },
+      "after": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "race_african_american",
+          "race_asian",
+          "race_caucasian",
+          "race_hispanic",
+          "race_other",
+          "race_missing",
+          "admission_emergency",
+          "admission_urgent",
+          "admission_elective",
+          "admission_other_or_unknown",
+          "n_diagnoses",
+          "n_active_meds",
+          "n_outpatient_prior_year",
+          "n_emergency_prior_year",
+          "n_inpatient_prior_year",
+          "n_lab_procedures",
+          "a1c_norm",
+          "a1c_gt7",
+          "a1c_gt8",
+          "insulin_prescribed",
+          "insulin_up",
+          "insulin_down",
+          "diabetes_med_change",
+          "diabetes_med",
+          "charlson_index"
+        ],
+        "positives": {
+          "train": 8003,
+          "calibration": 1112,
+          "test": 2199
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.6437,
+            "calibration_roc_auc_95": [
+              0.6213,
+              0.6643
+            ],
+            "test_roc_auc": 0.638,
+            "test_roc_auc_95": [
+              0.6241,
+              0.6523
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.6486,
+            "calibration_roc_auc_95": [
+              0.6274,
+              0.6691
+            ],
+            "test_roc_auc": 0.6436,
+            "test_roc_auc_95": [
+              0.6303,
+              0.6574
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.6495,
+            "calibration_roc_auc_95": [
+              0.6281,
+              0.6691
+            ],
+            "test_roc_auc": 0.6437,
+            "test_roc_auc_95": [
+              0.6299,
+              0.6574
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.6495,
+            "calibration_roc_auc_95": [
+              0.628,
+              0.6697
+            ],
+            "test_roc_auc": 0.6441,
+            "test_roc_auc_95": [
+              0.6301,
+              0.6579
+            ]
+          }
+        },
+        "selected": "lightgbm",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "sigmoid",
+        "selected_test_roc_auc_raw": 0.6437,
+        "selected_test_roc_auc": 0.6437,
+        "selected_test_roc_auc_95": [
+          0.6299,
+          0.6574
+        ],
+        "distinct_test_scores_after_calibration": 19828
+      },
+      "after_minus_before_roc_auc_95": {
+        "logreg": [
+          -0.001,
+          0.0072
+        ],
+        "xgboost": [
+          -0.0012,
+          0.0068
+        ],
+        "lightgbm": [
+          -0.0016,
+          0.0067
+        ],
+        "ensemble": [
+          -0.0012,
+          0.0067
+        ],
+        "selected": [
+          -0.0017,
+          0.0062
+        ]
+      }
+    },
+    "full_feature": {
+      "before": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "race_african_american",
+          "race_asian",
+          "race_caucasian",
+          "race_hispanic",
+          "race_other",
+          "race_missing",
+          "admission_emergency",
+          "admission_urgent",
+          "admission_elective",
+          "admission_other_or_unknown",
+          "n_diagnoses",
+          "n_active_meds",
+          "n_outpatient_prior_year",
+          "n_emergency_prior_year",
+          "n_inpatient_prior_year",
+          "n_lab_procedures",
+          "a1c_norm",
+          "a1c_gt7",
+          "a1c_gt8",
+          "insulin_prescribed",
+          "insulin_up",
+          "insulin_down",
+          "diabetes_med_change",
+          "diabetes_med",
+          "discharge_home",
+          "discharge_home_health",
+          "discharge_snf_or_icf",
+          "discharge_rehab",
+          "discharge_other_inpatient_care",
+          "discharge_left_ama",
+          "discharge_other_or_unknown",
+          "source_emergency_room",
+          "source_referral",
+          "source_transfer",
+          "source_other_or_unknown",
+          "time_in_hospital",
+          "dx1_circulatory",
+          "dx1_respiratory",
+          "dx1_digestive",
+          "dx1_diabetes",
+          "dx1_injury",
+          "dx1_musculoskeletal",
+          "dx1_genitourinary",
+          "dx1_neoplasms",
+          "dx1_other",
+          "dx_secondary_circulatory",
+          "dx_secondary_respiratory",
+          "dx_secondary_digestive",
+          "dx_secondary_diabetes",
+          "dx_secondary_injury",
+          "dx_secondary_musculoskeletal",
+          "dx_secondary_genitourinary",
+          "dx_secondary_neoplasms",
+          "dx_secondary_other",
+          "prior_encounters",
+          "prior_readmit_30d",
+          "prior_days_in_hospital",
+          "n_meds_changed",
+          "glu_norm",
+          "glu_gt200",
+          "glu_gt300"
+        ],
+        "positives": {
+          "train": 8003,
+          "calibration": 1112,
+          "test": 2199
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.6615,
+            "calibration_roc_auc_95": [
+              0.6394,
+              0.6825
+            ],
+            "test_roc_auc": 0.6574,
+            "test_roc_auc_95": [
+              0.6441,
+              0.6707
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.6841,
+            "calibration_roc_auc_95": [
+              0.6657,
+              0.7033
+            ],
+            "test_roc_auc": 0.6748,
+            "test_roc_auc_95": [
+              0.6617,
+              0.6882
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.6833,
+            "calibration_roc_auc_95": [
+              0.6657,
+              0.7015
+            ],
+            "test_roc_auc": 0.6751,
+            "test_roc_auc_95": [
+              0.6634,
+              0.6887
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.6844,
+            "calibration_roc_auc_95": [
+              0.6661,
+              0.7034
+            ],
+            "test_roc_auc": 0.6756,
+            "test_roc_auc_95": [
+              0.6634,
+              0.689
+            ]
+          }
+        },
+        "selected": "ensemble",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "isotonic",
+        "selected_test_roc_auc_raw": 0.6756,
+        "selected_test_roc_auc": 0.6733,
+        "selected_test_roc_auc_95": [
+          0.6607,
+          0.6869
+        ],
+        "distinct_test_scores_after_calibration": 75
+      },
+      "after": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "race_african_american",
+          "race_asian",
+          "race_caucasian",
+          "race_hispanic",
+          "race_other",
+          "race_missing",
+          "admission_emergency",
+          "admission_urgent",
+          "admission_elective",
+          "admission_other_or_unknown",
+          "n_diagnoses",
+          "n_active_meds",
+          "n_outpatient_prior_year",
+          "n_emergency_prior_year",
+          "n_inpatient_prior_year",
+          "n_lab_procedures",
+          "a1c_norm",
+          "a1c_gt7",
+          "a1c_gt8",
+          "insulin_prescribed",
+          "insulin_up",
+          "insulin_down",
+          "diabetes_med_change",
+          "diabetes_med",
+          "discharge_home",
+          "discharge_home_health",
+          "discharge_snf_or_icf",
+          "discharge_rehab",
+          "discharge_other_inpatient_care",
+          "discharge_left_ama",
+          "discharge_other_or_unknown",
+          "source_emergency_room",
+          "source_referral",
+          "source_transfer",
+          "source_other_or_unknown",
+          "time_in_hospital",
+          "dx1_circulatory",
+          "dx1_respiratory",
+          "dx1_digestive",
+          "dx1_diabetes",
+          "dx1_injury",
+          "dx1_musculoskeletal",
+          "dx1_genitourinary",
+          "dx1_neoplasms",
+          "dx1_other",
+          "dx_secondary_circulatory",
+          "dx_secondary_respiratory",
+          "dx_secondary_digestive",
+          "dx_secondary_diabetes",
+          "dx_secondary_injury",
+          "dx_secondary_musculoskeletal",
+          "dx_secondary_genitourinary",
+          "dx_secondary_neoplasms",
+          "dx_secondary_other",
+          "prior_encounters",
+          "prior_readmit_30d",
+          "prior_days_in_hospital",
+          "n_meds_changed",
+          "glu_norm",
+          "glu_gt200",
+          "glu_gt300",
+          "charlson_index"
+        ],
+        "positives": {
+          "train": 8003,
+          "calibration": 1112,
+          "test": 2199
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.6643,
+            "calibration_roc_auc_95": [
+              0.6429,
+              0.6857
+            ],
+            "test_roc_auc": 0.6579,
+            "test_roc_auc_95": [
+              0.6447,
+              0.6712
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.683,
+            "calibration_roc_auc_95": [
+              0.6648,
+              0.7028
+            ],
+            "test_roc_auc": 0.6757,
+            "test_roc_auc_95": [
+              0.6627,
+              0.6897
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.6842,
+            "calibration_roc_auc_95": [
+              0.6663,
+              0.7036
+            ],
+            "test_roc_auc": 0.6752,
+            "test_roc_auc_95": [
+              0.662,
+              0.6893
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.6844,
+            "calibration_roc_auc_95": [
+              0.6666,
+              0.7044
+            ],
+            "test_roc_auc": 0.6761,
+            "test_roc_auc_95": [
+              0.6632,
+              0.6902
+            ]
+          }
+        },
+        "selected": "ensemble",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "sigmoid",
+        "selected_test_roc_auc_raw": 0.6761,
+        "selected_test_roc_auc": 0.6761,
+        "selected_test_roc_auc_95": [
+          0.6632,
+          0.6902
+        ],
+        "distinct_test_scores_after_calibration": 19874
+      },
+      "after_minus_before_roc_auc_95": {
+        "logreg": [
+          -0.0012,
+          0.0019
+        ],
+        "xgboost": [
+          -0.0013,
+          0.0029
+        ],
+        "lightgbm": [
+          -0.0017,
+          0.0022
+        ],
+        "ensemble": [
+          -0.0013,
+          0.0024
+        ],
+        "selected": [
+          0.0008,
+          0.0047
+        ]
+      }
+    }
+  },
+  "created_at": "2026-12-02T17:33:45+00:00"
+}
