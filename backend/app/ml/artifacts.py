@@ -40,8 +40,9 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def save_bundle(model_dir: Path, version: str, bundle: dict, metrics: dict) -> dict:
-    """Write models-<version>.pkl, its .sha256, metrics.json and the manifest."""
+def save_bundle(model_dir: Path, version: str, bundle: dict, metrics: dict, make_current: bool = True) -> dict:
+    """Write models-<version>.pkl, its .sha256, metrics-<version>.json and, with make_current, metrics.json and
+    the manifest. make_current=False (a candidate the promotion gate kept out) never touches the current files."""
     model_dir = Path(model_dir)
     model_dir.mkdir(parents=True, exist_ok=True)
     data = pickle.dumps(bundle)
@@ -50,10 +51,12 @@ def save_bundle(model_dir: Path, version: str, bundle: dict, metrics: dict) -> d
     (model_dir / name).write_bytes(data)
     (model_dir / f"{name}.sha256").write_text(f"{digest}  {name}\n")
     metrics = {**metrics, "artifact": {"file": name, "sha256": digest, "version": version}}
-    (model_dir / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str))
+    if make_current:
+        (model_dir / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str))
     (model_dir / f"metrics-{version}.json").write_text(json.dumps(metrics, indent=2, default=str))
     manifest = {"version": version, "file": name, "sha256": digest, "metrics": f"metrics-{version}.json"}
-    (model_dir / MANIFEST).write_text(json.dumps(manifest, indent=2))
+    if make_current:
+        (model_dir / MANIFEST).write_text(json.dumps(manifest, indent=2))
     return manifest
 
 

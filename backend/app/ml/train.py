@@ -575,7 +575,7 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
     Postgres); without one, the whole training population (all three slices) is used.
     `override_labels` (feedback.override_labels, from 200 overrides) adds label rows to the
     train-slice fit. Whenever `incumbent` (the current bundle's models) is given, the new model
-    must pass retrain.promotion_gate against it, or current.json and metrics.json are put back.
+    must pass retrain.promotion_gate against it, or only its versioned files are written.
     """
     df = df.copy()
     df[FEATURE_COLS] = df[FEATURE_COLS].astype(float).fillna(0)
@@ -632,11 +632,11 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
                     "; ".join(promotion["reasons"]) or "every check passed")
     if model_dir is not None:
         bundle = {"version": version, "models": models, "feature_cols": FEATURE_COLS, "knn": knn}
-        saved = retrain.snapshot(model_dir) if promotion is not None else None
-        manifest = artifacts.save_bundle(Path(model_dir), version, bundle, metrics)
+        # DECISION: promote is decided before anything is written; a rejected candidate gets only its versioned
+        # files, so current.json and metrics.json never name it, not even for a moment
+        promote = promotion is None or promotion["promote"]
+        manifest = artifacts.save_bundle(Path(model_dir), version, bundle, metrics, make_current=promote)
         metrics["artifact"] = {k: manifest[k] for k in ("file", "sha256", "version")}
-        if promotion is not None and not promotion["promote"]:
-            retrain.restore(model_dir, saved)  # the candidate stays on disk as models-<version>.pkl only
     return metrics
 
 

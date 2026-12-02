@@ -22,9 +22,10 @@ override row came from (app/ml/feedback.py). Both models are scored on those row
   in any dimension has an AUC gap more than BIAS_GAP_WIDENING wider than the
   current model's gap for that pair.
 
-Agreement with overrides plays no part. Otherwise the candidate's files stay on
-disk under its version, the previous current.json and metrics.json are put back,
-nothing is swapped, and the status says why. The existing checks (hash
+Agreement with overrides plays no part. The decision is made before anything is
+written: a rejected candidate gets only its versioned files (models-<version>.pkl,
+its .sha256, metrics-<version>.json); current.json and metrics.json are never
+written for it, nothing is swapped, and the status says why. The existing checks (hash
 verification, MODEL_VERSION pin) still apply on top. Only a first model, with no
 current one to compare with, is promoted without the comparison.
 """
@@ -59,11 +60,13 @@ def snapshot(model_dir: Path | str) -> dict[str, bytes]:
 
 
 def restore(model_dir: Path | str, saved: dict[str, bytes]):
+    """Put the saved files back; a file that already holds the saved bytes is not rewritten."""
     model_dir = Path(model_dir)
     for name in RESTORE:
         path = model_dir / name
         if name in saved:
-            path.write_bytes(saved[name])
+            if not path.exists() or path.read_bytes() != saved[name]:
+                path.write_bytes(saved[name])
         elif path.exists():
             path.unlink()
 
@@ -197,7 +200,7 @@ class Retrainer:
             result["new_version"] = (metrics.get("artifact") or {}).get("version")
             promotion = metrics.get("promotion")
             rejected = bool(promotion) and promotion.get("promote") is False
-            if rejected:  # PC-F6 gate: keep the current model; its manifest and metrics.json go back
+            if rejected:  # the gate kept the current model; train_fn left the current files alone, this re-checks
                 self._restore(saved)
             try:
                 bundle, loaded_metrics, manifest = self._verify(metrics, result["new_version"] if rejected else None)

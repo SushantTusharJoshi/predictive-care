@@ -633,8 +633,8 @@ clinician's judgment, not an outcome:
   model exists (owner decision, 2026-12-02), with or without overrides: the new model replaces the current one only
   if, on its held-out test slice (observed outcomes), every target trained with override labels has a higher ROC-AUC
   than the current model's, no other target's is lower, and no pair of groups in the bias audit has an AUC gap more
-  than 0.01 wider than the current model's. Agreement with overrides plays no part. Otherwise the candidate stays on
-  disk under its version, `current.json` and `metrics.json` are put back, nothing is swapped, and `GET /ops/retrain`
+  than 0.01 wider than the current model's. Agreement with overrides plays no part. Otherwise the candidate is written
+  only under its version (`current.json` and `metrics.json` are never written for it), nothing is swapped, and `GET /ops/retrain`
   says why in `note` and `promotion`. The hash check and the `MODEL_VERSION` pin still apply. Only a first model,
   with no current one, is promoted without the comparison.
 

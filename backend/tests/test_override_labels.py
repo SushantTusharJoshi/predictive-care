@@ -265,6 +265,35 @@ class TestOnlyWinsOnOverrides:
         assert {n: (tmp_path / n).read_bytes() for n in before} == before
         assert artifacts.read_manifest(tmp_path)["version"] == "v1" and (tmp_path / "models-v2.pkl").exists()
 
+    def test_a_rejected_candidate_never_writes_the_current_files(self, cohort, current, tmp_path, monkeypatch):
+        """Promote is decided before writing: any write to current.json or metrics.json would raise here."""
+        df, info, risk = cohort
+        model_dir, served = current
+        _copy(model_dir, tmp_path)
+        ov = _overrides(df, risk, 900, sign=-1.0)
+        labels = _labels(ov, df)
+        real_text, real_bytes = Path.write_text, Path.write_bytes
+
+        def guard(real):
+            def write(self, *a, **k):
+                if self.parent == tmp_path and self.name in ("current.json", "metrics.json"):
+                    raise AssertionError(f"{self.name} written for a rejected candidate")
+                return real(self, *a, **k)
+            return write
+
+        monkeypatch.setattr(Path, "write_text", guard(real_text))
+        monkeypatch.setattr(Path, "write_bytes", guard(real_bytes))
+        metrics = tr.run(df, info, tmp_path, version="v2", overrides=ov, override_labels=labels, incumbent=served)
+        assert metrics["promotion"]["promote"] is False
+        assert (tmp_path / "models-v2.pkl").exists() and (tmp_path / "metrics-v2.json").exists()
+        # the Retrainer path: the same candidate, and still no write to the current files
+        r = Retrainer(tmp_path, lambda: tr.run(df, info, tmp_path, version="v3", overrides=ov,
+                                               override_labels=labels, incumbent=served), MagicMock(), lambda: "v1")
+        r.start()
+        r.thread.join(timeout=300)
+        assert r.status()["state"] == "succeeded" and r.status()["swapped"] is False, r.status()
+        assert artifacts.read_manifest(tmp_path)["version"] == "v1"
+
     def test_main_gates_against_the_model_current_json_names(self, cohort, current, tmp_path):
         """main() at 200+ overrides with a current model on disk: the gate must compare with it (not promote blind)."""
         df, info, risk = cohort
