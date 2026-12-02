@@ -361,6 +361,28 @@ page can show it on screen. SMTP, SES and the other providers email it instead. 
 
 ---
 
+## Adherence patterns
+
+FR-3.2.5. `GET /patients/{id}/trust-scores` (physician) now carries, next to each medication's trust score, its
+adherence pattern (`archetype`: key, label, the rule that decided it and a suggested next step), shown on the patient
+page's "Trust and adherence pattern" tab. Deterministic, from the trust score and its stored components only
+(`adherence_archetype` in [services/trust_score.py](backend/app/services/trust_score.py)); the score is computed
+exactly as before. Checked in order:
+
+| Pattern | Rule |
+|---|---|
+| Unreliable Reporter | reports at least 85% of doses taken in 90 days (`historical_rate_90d`) while refills come on average 25% or more later than the supply lasts (`refill_ratio` at least 1.25) |
+| Consistent Adherer | trust score above 0.85 |
+| Occasional Skipper | trust score 0.6 to 0.85 |
+| Chronic Non-Adherer | trust score below 0.6 |
+
+The trust score has no clinical-outcome component (its module header lists one, the computation does not), so
+refills are the only clinical cross-check the Unreliable Reporter rule uses; without refills in the last 180 days the
+ratio is the neutral 1.0 and the rule does not fire. The older `classification` field is unchanged (it calls a 0.6 to
+0.85 score with very even response times an Unreliable Reporter) and the pattern is a separate field.
+
+---
+
 ## Care-team alerts
 
 FR-3.3.4, in-app only: nothing is emailed or pushed, and an alert never schedules, approves or changes anything.

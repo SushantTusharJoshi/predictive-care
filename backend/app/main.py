@@ -77,7 +77,7 @@ from app.services.reminders import (
     get_patient_reminder_schedule,
     record_patient_response,
 )
-from app.services.trust_score import compute_all_trust_scores, compute_trust_score
+from app.services.trust_score import compute_all_trust_scores, compute_trust_score, with_archetype
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -582,7 +582,7 @@ async def trust_scores(request: Request, patient_id: str,
     user=Depends(require_role(roles_with("view_trust_scores")))):
     """Compute live trust scores for all active medications."""
     patient_id = await vis.authorize_patient(user, patient_id)
-    scores = await compute_all_trust_scores(patient_id)
+    scores = [with_archetype(s) for s in await compute_all_trust_scores(patient_id)]
     await log_audit(user["username"], user["role"], "view_trust_scores", patient_id, patient_id=patient_id)
     return {"patient_id": patient_id, "trust_scores": scores}
 
@@ -593,7 +593,7 @@ async def trust_score_single(request: Request, patient_id: str, medication_name:
     user=Depends(require_role(roles_with("view_trust_scores")))):
     """Compute trust score for a specific medication."""
     patient_id = await vis.authorize_patient(user, patient_id)
-    result = await compute_trust_score(patient_id, medication_name)
+    result = with_archetype(await compute_trust_score(patient_id, medication_name))
     result["medication_name"] = medication_name
     await log_audit(user["username"], user["role"], "view_trust_score", patient_id, patient_id=patient_id)
     return result
