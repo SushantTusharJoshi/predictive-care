@@ -891,20 +891,20 @@ def _drift_report() -> dict:
            "overrides": feedback.live_agreement(feedback.load_overrides(), thresholds),
            "auc_check": auc, **drift.storage_section(settings.db_volume_limit_mb)}
     auc_flag = ["auc_drop"] if auc["status"] == "drop" else []
-    # an AUC drop goes down the same path as PSI and KS drift: status drift, so monitor.yml opens the issue
+    # `status` stays the PSI answer: only PSI drift starts a retrain (monitor.yml). `alert` is any flag (PSI drift,
+    # a KS flag or an AUC drop): it opens or updates the drift issue for a person to review.
     if not baseline:
-        return {**out, "status": "drift" if auc_flag else "unknown", "flags": auc_flag,
+        return {**out, "status": "unknown", "flags": auc_flag, "alert": bool(auc_flag),
                 "reason": "metrics.json has no drift baseline; retrain to add one"}
     live = drift.load_live(limit=settings.drift_max_patients)
     if live.empty:
-        return {**out, "status": "drift" if auc_flag else "unknown", "flags": auc_flag, "reason": "no live patients"}
+        return {**out, "status": "unknown", "flags": auc_flag, "alert": bool(auc_flag), "reason": "no live patients"}
     X = live[cols]
     scores = {t: m.predict_proba(X)[:, 1] for t, m in models.items()}
     report = drift.drift_report(baseline, X, scores)
-    flags = (["psi"] if report["psi_status"] == "drift" else []) + (["ks"] if report["ks"]["flagged"] else []) \
+    flags = (["psi"] if report["status"] == "drift" else []) + (["ks"] if report["ks"]["flagged"] else []) \
         + auc_flag
-    return {**out, **report, "status": "drift" if flags else report["status"], "flags": flags,
-            "n_live": len(live)}
+    return {**out, **report, "flags": flags, "alert": bool(flags), "n_live": len(live)}
 
 
 @app.get("/ops/drift")

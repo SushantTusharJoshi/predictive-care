@@ -21,13 +21,16 @@ histograms, not raw values, so the statistic is read at the baseline's own bin e
 are exact: D = max over the edges of |F_baseline(e) - F_live(e)|. That is the exact two-sample statistic restricted
 to those points, so it can only be smaller than the full one, and its p-value (the asymptotic Kolmogorov
 distribution with the effective size n*m/(n+m)) can only be larger: the test errs toward not flagging. An item is
-flagged `drift` when p < 0.01 and D >= 0.1 (with tens of thousands of rows a tiny shift is already significant, so
-the size floor keeps the flag to shifts that matter).
+flagged when p < 0.01 and D >= 0.1 (with tens of thousands of rows a tiny shift is already significant, so the size
+floor keeps the flag to shifts that matter). A KS flag opens the drift issue for a person to look at; it does not
+change `status`, which stays the PSI answer, and it never starts a retrain.
 
 `auc_check` compares live discrimination with the model's own test ROC-AUC (metrics.json) once outcomes the model
-never saw exist: features from before the model's data end (`as_of`), outcomes in the label window after it. A drop
-of more than 0.03 is flagged. Until the window has closed in the data and there are at least 200 labelled patients
-with 10 positives and 10 negatives, a target reports `not_enough_labels` with its counts, never a number.
+never saw exist: features from before the model's data end (`as_of`), outcomes in the label window after it. Until
+the window has closed in the data and there are at least 200 labelled patients with 50 positives and 50 negatives,
+a target reports `not_enough_labels` with its counts, never a number. A drop is flagged only when it is more than
+0.03 and a bootstrap 95% interval of live minus test AUC (200 resamples of the labelled patients, seeded) lies
+entirely below 0. Like KS, an AUC drop opens the issue and never starts a retrain.
 
 `storage_report` adds an estimate of the database volume in use: pg_database_size plus
 the WAL directory (pg_ls_waldir), against DB_VOLUME_LIMIT_MB. It leaves out the other
@@ -44,7 +47,8 @@ import pandas as pd
 BINS = 10
 KS_ALPHA, KS_MIN_STATISTIC = 0.01, 0.1
 AUC_DROP = 0.03
-MIN_LABELLED, MIN_CLASS = 200, 10
+MIN_LABELLED, MIN_CLASS = 200, 50
+AUC_BOOTSTRAP, AUC_BOOTSTRAP_SEED = 200, 20261201
 LABEL_WINDOW_DAYS = {"er_visit_30d": 30, "care_need_30d": 30, "care_need_90d": 90}
 EPS = 1e-4  # floor for an empty bin, so ln() stays finite
 WATCH, DRIFT = 0.1, 0.25
@@ -144,7 +148,7 @@ def compare(baseline: dict, live, numeric: bool = True) -> dict:
 
 
 def drift_report(baseline: dict, live_features: pd.DataFrame, live_scores: dict[str, np.ndarray]) -> dict:
-    """Per-item PSI and KS, and the worst status across features and scores (PSI bands, or drift on a KS flag)."""
+    """Per-item PSI and KS; `status` is the worst PSI band across features and scores, `ks.flagged` the KS flags."""
     features = {c: compare(h, live_features[c]) for c, h in baseline.get("features", {}).items()
                 if c in live_features.columns}
     scores = {t: compare(h, live_scores[t]) for t, h in baseline.get("scores", {}).items() if t in live_scores}
@@ -152,9 +156,9 @@ def drift_report(baseline: dict, live_features: pd.DataFrame, live_scores: dict[
     named = {**features, **{f"score:{t}": s for t, s in scores.items()}}
     psi_worst = max((i["status"] for i in items), key=STATUS_ORDER.index, default="ok")
     ks_flagged = sorted(n for n, i in named.items() if i.get("ks", {}).get("status") == "drift")
-    status = "drift" if ks_flagged else psi_worst
     worst = sorted(((n, i["psi"]) for n, i in named.items()), key=lambda x: -x[1])[:5]
-    return {"status": status, "psi_status": psi_worst, "features": features, "scores": scores,
+    # status stays the PSI answer (what starts a retrain); KS flags are listed for the issue only
+    return {"status": psi_worst, "features": features, "scores": scores,
             "top": [{"item": n, "psi": p} for n, p in worst],
             "ks": {"flagged": ks_flagged, "alpha": KS_ALPHA, "min_statistic": KS_MIN_STATISTIC,
                    "method": "two-sample KS read at the baseline decile edges (a lower bound on the full "
@@ -187,11 +191,34 @@ def auc_check(test_auc: dict, labels: dict, scores: dict, closed: dict) -> dict:
             out[target] = {"status": "not_enough_labels", **counts,
                            "reason": "too few labelled outcomes" if base is not None else "no test ROC-AUC"}
         else:
-            live = float(roc_auc_score(y, np.asarray(scores[target], dtype=float)))
+            p = np.asarray(scores[target], dtype=float)
+            live = float(roc_auc_score(y, p))
             drop = round(float(base) - live, 4)
-            out[target] = {"status": "drop" if drop > AUC_DROP else "ok", "live_auc": round(live, 4),
-                           "test_auc": round(float(base), 4), "drop": drop, **counts}
+            lo, hi = auc_difference_interval(y, p, float(base))
+            flagged = drop > AUC_DROP and hi < 0
+            out[target] = {"status": "drop" if flagged else "ok", "live_auc": round(live, 4),
+                           "test_auc": round(float(base), 4), "drop": drop,
+                           "live_minus_test_95ci": [lo, hi], **counts}
     return out
+
+
+def auc_difference_interval(y, p, test_auc: float, n_boot: int = AUC_BOOTSTRAP,
+                            seed: int = AUC_BOOTSTRAP_SEED) -> tuple[float, float]:
+    """Bootstrap 95% interval of live AUC minus the test AUC: labelled patients resampled with replacement
+    (seeded, so a rerun gives the same interval); a resample with one class only is skipped."""
+    from sklearn.metrics import roc_auc_score
+
+    rng = np.random.default_rng(seed)
+    y, p = np.asarray(y, dtype=int), np.asarray(p, dtype=float)
+    diffs = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, len(y), len(y))
+        if y[idx].min() == y[idx].max():
+            continue
+        diffs.append(roc_auc_score(y[idx], p[idx]) - test_auc)
+    if not diffs:
+        return (float("nan"), float("nan"))
+    return (round(float(np.percentile(diffs, 2.5)), 4), round(float(np.percentile(diffs, 97.5)), 4))
 
 
 def load_labelled(model_as_of: date, engine=None) -> tuple[pd.DataFrame, date | None]:

@@ -45,14 +45,14 @@ class TestKs:
     def test_a_binary_column_has_no_ks(self):
         assert drift.ks_binned(drift._histogram([0] * 70 + [1] * 30), [0] * 50 + [1] * 50) is None
 
-    def test_ks_flag_sets_drift_where_psi_alone_would_not(self):
+    def test_a_ks_flag_is_listed_but_status_stays_the_psi_answer(self):
         rng = np.random.default_rng(5)
         base = drift.build_baseline(pd.DataFrame({"x": rng.normal(0, 1, 20000)}), {"t": rng.uniform(0, 1, 20000)})
         report = drift.drift_report(base, pd.DataFrame({"x": rng.normal(0.3, 1, 20000)}),
                                     {"t": rng.uniform(0, 1, 20000)})
-        assert report["psi_status"] != "drift" and report["features"]["x"]["status"] != "drift"
+        assert report["features"]["x"]["status"] != "drift" and report["status"] != "drift"
         assert report["features"]["x"]["ks"]["status"] == "drift"
-        assert report["ks"]["flagged"] == ["x"] and report["status"] == "drift"
+        assert report["ks"]["flagged"] == ["x"]
         assert report["scores"]["t"]["ks"]["status"] == "ok"
 
 
@@ -77,14 +77,14 @@ class TestAucCheck:
         r = drift.auc_check({"er_visit_30d": 0.66}, {"er_visit_30d": y}, {"er_visit_30d": p},
                             {"er_visit_30d": True})["er_visit_30d"]
         assert r["status"] == "not_enough_labels" and r["n_labelled"] == 150 and "live_auc" not in r
-        assert r["required"] == {"labelled": 200, "positive": 10, "negative": 10}
+        assert r["required"] == {"labelled": 200, "positive": 50, "negative": 50}
 
     def test_too_few_positives_report_the_count(self):
         y = np.zeros(500, dtype=int)
-        y[:5] = 1
+        y[:49] = 1
         r = drift.auc_check({"care_need_90d": 0.66}, {"care_need_90d": y}, {"care_need_90d": np.random.rand(500)},
                             {"care_need_90d": True})["care_need_90d"]
-        assert r["status"] == "not_enough_labels" and r["n_positive"] == 5
+        assert r["status"] == "not_enough_labels" and r["n_positive"] == 49
 
     def test_holding_up_is_ok_and_a_drop_above_003_is_flagged(self):
         y, good = _labelled(2000, True, seed=1)
@@ -93,6 +93,19 @@ class TestAucCheck:
         assert ok["status"] == "ok" and ok["live_auc"] > 0.7 and ok["drop"] < 0
         drop = drift.auc_check({"t": 0.70}, {"t": y}, {"t": bad}, {"t": True})["t"]
         assert drop["status"] == "drop" and drop["drop"] > 0.03 and drop["test_auc"] == 0.7
+        assert drop["live_minus_test_95ci"][1] < 0
+
+    def test_a_drop_whose_interval_includes_zero_is_not_flagged(self):
+        y, p = _labelled(260, True, seed=4)
+        y[:60] = 1                                      # enough of each class, but a small, noisy sample
+        from sklearn.metrics import roc_auc_score
+        live = float(roc_auc_score(y, p))
+        r = drift.auc_check({"t": live + 0.04}, {"t": y}, {"t": p}, {"t": True})["t"]
+        assert r["drop"] > 0.03 and r["live_minus_test_95ci"][1] >= 0 and r["status"] == "ok"
+
+    def test_the_interval_is_seeded(self):
+        y, p = _labelled(2000, True, seed=5)
+        assert drift.auc_difference_interval(y, p, 0.7) == drift.auc_difference_interval(y, p, 0.7)
 
     def test_a_drop_of_exactly_003_is_not_flagged(self):
         y, p = _labelled(2000, True, seed=2)
@@ -152,9 +165,9 @@ class TestDriftEndpoint:
         auc = body["auc_check"]
         assert auc["status"] == "not_enough_labels"
         assert all(t["n_labelled"] == 0 and "live_auc" not in t for t in auc["targets"].values())
-        assert "auc_drop" not in body["flags"]
+        assert "auc_drop" not in body["flags"] and body["alert"] is False
 
-    def test_auc_drop_goes_down_the_drift_alert_path(self, client, served):
+    def test_auc_drop_opens_the_issue_but_never_starts_a_retrain(self, client, served):
         m, df = served
         m.MODEL_INFO.update(as_of="2026-08-21", source="postgres")
         bad = df.copy()
@@ -164,7 +177,8 @@ class TestDriftEndpoint:
         auc = body["auc_check"]
         dropped = [t for t, v in auc["targets"].items() if v["status"] == "drop"]
         assert dropped and auc["status"] == "drop"
-        assert body["status"] == "drift" and "auc_drop" in body["flags"]
+        assert body["alert"] is True and "auc_drop" in body["flags"]
+        assert body["status"] != "drift"             # status (what starts a retrain) stays the PSI answer
 
 
 @pytest.mark.postgres
