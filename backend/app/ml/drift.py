@@ -15,6 +15,20 @@ the same edges and computes the population stability index per item:
 
 Status bands: ok below 0.1, watch from 0.1 to 0.25, drift above 0.25.
 
+Next to PSI, every numeric item (a feature whose baseline has 3 or more distinct bin edges, so not a 0/1 column,
+and every predicted score) gets a two-sample Kolmogorov-Smirnov test (NFR-4.1.4). The baseline keeps decile
+histograms, not raw values, so the statistic is read at the baseline's own bin edges, where both cumulative shares
+are exact: D = max over the edges of |F_baseline(e) - F_live(e)|. That is the exact two-sample statistic restricted
+to those points, so it can only be smaller than the full one, and its p-value (the asymptotic Kolmogorov
+distribution with the effective size n*m/(n+m)) can only be larger: the test errs toward not flagging. An item is
+flagged `drift` when p < 0.01 and D >= 0.1 (with tens of thousands of rows a tiny shift is already significant, so
+the size floor keeps the flag to shifts that matter).
+
+`auc_check` compares live discrimination with the model's own test ROC-AUC (metrics.json) once outcomes the model
+never saw exist: features from before the model's data end (`as_of`), outcomes in the label window after it. A drop
+of more than 0.03 is flagged. Until the window has closed in the data and there are at least 200 labelled patients
+with 10 positives and 10 negatives, a target reports `not_enough_labels` with its counts, never a number.
+
 `storage_report` adds an estimate of the database volume in use: pg_database_size plus
 the WAL directory (pg_ls_waldir), against DB_VOLUME_LIMIT_MB. It leaves out the other
 files Postgres keeps on the volume, so the host's volume page stays the authoritative number.
@@ -28,6 +42,10 @@ import numpy as np
 import pandas as pd
 
 BINS = 10
+KS_ALPHA, KS_MIN_STATISTIC = 0.01, 0.1
+AUC_DROP = 0.03
+MIN_LABELLED, MIN_CLASS = 200, 10
+LABEL_WINDOW_DAYS = {"er_visit_30d": 30, "care_need_30d": 30, "care_need_90d": 90}
 EPS = 1e-4  # floor for an empty bin, so ln() stays finite
 WATCH, DRIFT = 0.1, 0.25
 STATUS_ORDER = ("ok", "watch", "drift")
@@ -95,24 +113,104 @@ def build_baseline(features: pd.DataFrame, scores: dict[str, np.ndarray],
     }
 
 
-def compare(baseline: dict, live) -> dict:
+def ks_binned(baseline: dict, live) -> dict | None:
+    """Two-sample KS statistic at the baseline's bin edges and its asymptotic p-value; None for a 0/1 column."""
+    from scipy.special import kolmogorov
+
+    edges = baseline.get("edges") or []
+    if len(edges) < 3:
+        return None
+    live = np.asarray(live, dtype=float)
+    n, m = int(baseline.get("n") or 0), int(np.isfinite(live).sum())
+    if not n or not m:
+        return None
+    base_cdf = np.cumsum(np.asarray(baseline["shares"], dtype=float))[:-1]
+    live_cdf = np.cumsum(np.asarray(bin_shares(live, edges), dtype=float))[:-1]
+    d = float(np.max(np.abs(base_cdf - live_cdf)))
+    p = float(kolmogorov(np.sqrt(n * m / (n + m)) * d)) if d > 0 else 1.0
+    return {"statistic": round(d, 4), "p_value": round(min(max(p, 0.0), 1.0), 6),
+            "status": "drift" if p < KS_ALPHA and d >= KS_MIN_STATISTIC else "ok"}
+
+
+def compare(baseline: dict, live, numeric: bool = True) -> dict:
     live = np.asarray(live, dtype=float)
     value = psi(baseline["shares"], bin_shares(live, baseline["edges"]))
-    return {"psi": value, "status": psi_status(value), "n_live": int(np.isfinite(live).sum()),
-            "n_baseline": baseline.get("n")}
+    out = {"psi": value, "status": psi_status(value), "n_live": int(np.isfinite(live).sum()),
+           "n_baseline": baseline.get("n")}
+    ks = ks_binned(baseline, live) if numeric else None
+    if ks:
+        out["ks"] = ks
+    return out
 
 
 def drift_report(baseline: dict, live_features: pd.DataFrame, live_scores: dict[str, np.ndarray]) -> dict:
-    """Per-item PSI and the worst status across features and scores."""
+    """Per-item PSI and KS, and the worst status across features and scores (PSI bands, or drift on a KS flag)."""
     features = {c: compare(h, live_features[c]) for c, h in baseline.get("features", {}).items()
                 if c in live_features.columns}
     scores = {t: compare(h, live_scores[t]) for t, h in baseline.get("scores", {}).items() if t in live_scores}
     items = list(features.values()) + list(scores.values())
-    status = max((i["status"] for i in items), key=STATUS_ORDER.index, default="ok")
-    worst = sorted(((n, i["psi"]) for n, i in {**features, **{f"score:{t}": s for t, s in scores.items()}}.items()),
-                   key=lambda x: -x[1])[:5]
-    return {"status": status, "features": features, "scores": scores,
-            "top": [{"item": n, "psi": p} for n, p in worst]}
+    named = {**features, **{f"score:{t}": s for t, s in scores.items()}}
+    psi_worst = max((i["status"] for i in items), key=STATUS_ORDER.index, default="ok")
+    ks_flagged = sorted(n for n, i in named.items() if i.get("ks", {}).get("status") == "drift")
+    status = "drift" if ks_flagged else psi_worst
+    worst = sorted(((n, i["psi"]) for n, i in named.items()), key=lambda x: -x[1])[:5]
+    return {"status": status, "psi_status": psi_worst, "features": features, "scores": scores,
+            "top": [{"item": n, "psi": p} for n, p in worst],
+            "ks": {"flagged": ks_flagged, "alpha": KS_ALPHA, "min_statistic": KS_MIN_STATISTIC,
+                   "method": "two-sample KS read at the baseline decile edges (a lower bound on the full "
+                             "statistic); numeric items only"}}
+
+
+def label_window_closed(target: str, model_as_of: date, data_latest: date | None) -> bool:
+    """The outcome window after the model's data end is fully inside the data."""
+    return data_latest is not None and data_latest >= model_as_of + timedelta(days=LABEL_WINDOW_DAYS[target])
+
+
+def auc_check(test_auc: dict, labels: dict, scores: dict, closed: dict) -> dict:
+    """Live ROC-AUC against the model's test ROC-AUC per target; `not_enough_labels` (with counts) otherwise.
+
+    labels / scores: per target, the observed outcome and the model's score for each labelled patient.
+    closed: per target, whether its label window has closed in the data.
+    """
+    from sklearn.metrics import roc_auc_score
+
+    out = {}
+    for target, base in test_auc.items():
+        y = np.asarray(labels.get(target, []), dtype=int) if closed.get(target) else np.asarray([], dtype=int)
+        n, pos = int(len(y)), int(y.sum())
+        counts = {"n_labelled": n, "n_positive": pos, "n_negative": n - pos,
+                  "required": {"labelled": MIN_LABELLED, "positive": MIN_CLASS, "negative": MIN_CLASS}}
+        if not closed.get(target):
+            out[target] = {"status": "not_enough_labels", **counts,
+                           "reason": "the outcome window after the model's data end has not closed yet"}
+        elif base is None or n < MIN_LABELLED or pos < MIN_CLASS or n - pos < MIN_CLASS:
+            out[target] = {"status": "not_enough_labels", **counts,
+                           "reason": "too few labelled outcomes" if base is not None else "no test ROC-AUC"}
+        else:
+            live = float(roc_auc_score(y, np.asarray(scores[target], dtype=float)))
+            drop = round(float(base) - live, 4)
+            out[target] = {"status": "drop" if drop > AUC_DROP else "ok", "live_auc": round(live, 4),
+                           "test_auc": round(float(base), 4), "drop": drop, **counts}
+    return out
+
+
+def load_labelled(model_as_of: date, engine=None) -> tuple[pd.DataFrame, date | None]:
+    """Patients with features from before the model's data end and outcomes in the windows after it, and the
+    data's latest encounter date (which decides whether each window has closed)."""
+    from sqlalchemy import text
+
+    from app.data.database_pg import get_sync_engine
+    from app.ml.train import FEATURE_COLS, load_postgres
+
+    engine = engine or get_sync_engine()
+    with engine.connect() as conn:
+        latest = conn.execute(text("SELECT MAX(encounter_date) FROM encounters")).scalar()
+    if latest is None or latest < model_as_of + timedelta(days=min(LABEL_WINDOW_DAYS.values())):
+        return pd.DataFrame(), latest
+    # load_postgres puts the index date at as_of - 90 days, so this index date is the model's data end
+    df, _ = load_postgres(engine, as_of=model_as_of + timedelta(days=90))
+    df[FEATURE_COLS] = df[FEATURE_COLS].astype(float).fillna(0)
+    return df, latest
 
 
 def load_live(engine=None, limit: int | None = None) -> pd.DataFrame:

@@ -154,7 +154,7 @@ The planted rule makes poor adherence a risk factor, so the poor-adherence group
 ## Lifecycle
 
 - Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes on a push to `main`; also by hand.
-- Drift: nightly check, PSI on every feature and every target's score, against a baseline built from the same population the live check scores. Results go to the Monitor workflow's job summary.
+- Drift: nightly check, PSI and a two-sample KS test (read at the baseline's decile edges) on every feature and every target's score, against a baseline built from the same population the live check scores, plus an AUC-drop check: live ROC-AUC on outcomes after the model's data end against its test ROC-AUC, flagged above a 0.03 drop, and "not enough labels" with the count until 200 labelled patients (10 positives, 10 negatives) exist. Any flag opens the drift issue. Results go to the Monitor workflow's job summary.
 - Retrain: weekly, and also when the drift check reports `drift`.
 - Clinician overrides: an evaluation feedback set only, never training labels. At 200 or more they are marked eligible as labels; using them would be a separate, reviewed change (`app/ml/feedback.py`).
 

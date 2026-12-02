@@ -86,7 +86,7 @@ MODELS = {}
 FEATURE_COLS = []
 METRICS = {}
 KNN_INDEX = None
-MODEL_INFO = {"version": None, "sha256": None}
+MODEL_INFO = {"version": None, "sha256": None, "as_of": None, "source": None}
 DRIFT_BASELINE = {}
 RETRAINER = None
 
@@ -134,7 +134,9 @@ def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     DRIFT_BASELINE.clear()
     DRIFT_BASELINE.update(metrics.get("drift_baseline") or {})
     KNN_INDEX = bundle.get("knn")
-    MODEL_INFO.update(version=manifest["version"], sha256=manifest["sha256"])
+    data = metrics.get("data") or {}
+    MODEL_INFO.update(version=manifest["version"], sha256=manifest["sha256"], as_of=data.get("as_of"),
+                      source=data.get("source"))
     logger.info("Loaded models %s (%s)", manifest["version"], ", ".join(MODELS))
 
 
@@ -842,6 +844,36 @@ async def hipaa_data_flow(request: Request, user=Depends(require_role(roles_with
 
 
 # ━━━ Ops: drift and retraining (machine token only) ━━━
+def _auc_section(models: dict, cols: list[str]) -> dict:
+    """NFR-4.1.4: live ROC-AUC on outcomes the loaded model never saw, against its test ROC-AUC (app/ml/drift.py).
+    Never raises: a failure is reported as status unknown with the reason."""
+    from app.ml import drift
+
+    as_of = MODEL_INFO.get("as_of")
+    test_auc = {t: (METRICS.get(t) or {}).get("auc") for t in models}
+    base = {"drop_threshold": drift.AUC_DROP, "model_as_of": as_of}
+    if MODEL_INFO.get("source") != "postgres" or not as_of:
+        return {**base, "status": "unknown",
+                "reason": "the loaded model was not trained on the database (metrics.json has no Postgres as_of)"}
+    try:
+        as_of_date = date.fromisoformat(as_of)
+        df, latest = drift.load_labelled(as_of_date)
+        closed = {t: drift.label_window_closed(t, as_of_date, latest) for t in test_auc}
+        labels, scores = {}, {}
+        if not df.empty:
+            X = df[cols]
+            for t, m in models.items():
+                if closed.get(t) and t in df.columns:
+                    labels[t], scores[t] = df[t].to_numpy(), m.predict_proba(X)[:, 1]
+        targets = drift.auc_check(test_auc, labels, scores, closed)
+    except Exception as e:
+        logger.warning("AUC check failed: %s", e)
+        return {**base, "status": "unknown", "reason": f"labelled outcomes could not be loaded ({type(e).__name__})"}
+    statuses = {v["status"] for v in targets.values()}
+    status = "drop" if "drop" in statuses else ("ok" if statuses == {"ok"} else "not_enough_labels")
+    return {**base, "data_latest": str(latest) if latest else None, "status": status, "targets": targets}
+
+
 def _drift_report() -> dict:
     """Runs in a worker thread: live features and overrides come from the sync engine."""
     from app.ml import drift, feedback
@@ -849,18 +881,26 @@ def _drift_report() -> dict:
     models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
     cols, baseline = list(FEATURE_COLS), dict(DRIFT_BASELINE)
     thresholds = {t: float(getattr(m, "threshold", 0.5)) for t, m in models.items()}
+    auc = _auc_section(models, cols)
     out = {"model_version": MODEL_INFO["version"], "generated_at": datetime.now(UTC).isoformat(),
            "bands": {"ok": "< 0.1", "watch": "0.1 to 0.25", "drift": "> 0.25"},
            "overrides": feedback.live_agreement(feedback.load_overrides(), thresholds),
-           **drift.storage_section(settings.db_volume_limit_mb)}
+           "auc_check": auc, **drift.storage_section(settings.db_volume_limit_mb)}
+    auc_flag = ["auc_drop"] if auc["status"] == "drop" else []
+    # an AUC drop goes down the same path as PSI and KS drift: status drift, so monitor.yml opens the issue
     if not baseline:
-        return {**out, "status": "unknown", "reason": "metrics.json has no drift baseline; retrain to add one"}
+        return {**out, "status": "drift" if auc_flag else "unknown", "flags": auc_flag,
+                "reason": "metrics.json has no drift baseline; retrain to add one"}
     live = drift.load_live(limit=settings.drift_max_patients)
     if live.empty:
-        return {**out, "status": "unknown", "reason": "no live patients"}
+        return {**out, "status": "drift" if auc_flag else "unknown", "flags": auc_flag, "reason": "no live patients"}
     X = live[cols]
     scores = {t: m.predict_proba(X)[:, 1] for t, m in models.items()}
-    return {**out, **drift.drift_report(baseline, X, scores), "n_live": len(live)}
+    report = drift.drift_report(baseline, X, scores)
+    flags = (["psi"] if report["psi_status"] == "drift" else []) + (["ks"] if report["ks"]["flagged"] else []) \
+        + auc_flag
+    return {**out, **report, "status": "drift" if flags else report["status"], "flags": flags,
+            "n_live": len(live)}
 
 
 @app.get("/ops/drift")

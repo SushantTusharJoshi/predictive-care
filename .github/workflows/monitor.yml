@@ -1,4 +1,6 @@
-# Nightly drift check against the live API (GET /ops/drift with the machine token).
+# Nightly drift check against the live API (GET /ops/drift with the machine token): PSI and a KS test per item, and
+# the AUC check (live ROC-AUC on outcomes the model never saw against its test ROC-AUC; "not enough labels" until
+# they exist). A PSI drift, a KS flag or an AUC drop of more than 0.03 all set status `drift`.
 #
 #   needs: secrets.OPS_TOKEN (same value as the API's OPS_TOKEN), vars.API_BASE (https://... no trailing path)
 #   on drift: opens or updates the one open issue labelled `drift`, then runs retrain.yml,
@@ -57,12 +59,29 @@ jobs:
           rows.sort(key=lambda x: -x[1]["psi"])
           lines = [f"## Drift: `{status}`", "",
                    f"Model `{r.get('model_version')}`, {r.get('n_live', 0)} live patients, "
-                   f"generated {r.get('generated_at')}. Bands: ok < 0.1, watch 0.1 to 0.25, drift > 0.25.", ""]
+                   f"generated {r.get('generated_at')}. PSI bands: ok < 0.1, watch 0.1 to 0.25, drift > 0.25.", ""]
           if r.get("reason"):
               lines += [f"Reason: {r['reason']}", ""]
+          if r.get("flags"):
+              lines += [f"Flags: {', '.join(r['flags'])}", ""]
           if rows:
-              lines += ["| Item | PSI | Status |", "|---|---|---|"]
-              lines += [f"| {name} | {v['psi']:.4f} | {v['status']} |" for name, v in rows]
+              def ks(v):
+                  k = v.get("ks")
+                  return f"{k['statistic']:.4f} | {k['p_value']:.2g} | {k['status']}" if k else "n/a | n/a | binary"
+              lines += ["| Item | PSI | PSI status | KS D | KS p | KS status |", "|---|---|---|---|---|---|"]
+              lines += [f"| {name} | {v['psi']:.4f} | {v['status']} | {ks(v)} |" for name, v in rows]
+              k = r.get("ks", {})
+              lines += ["", f"KS flags drift at p < {k.get('alpha')} and D >= {k.get('min_statistic')} ({k.get('method')})."]
+          a = r.get("auc_check") or {}
+          lines += ["", f"### AUC check: `{a.get('status', 'unknown')}`", "",
+                    f"Model data end {a.get('model_as_of')}, data runs to {a.get('data_latest')}; "
+                    f"a drop of more than {a.get('drop_threshold')} from the test ROC-AUC is flagged."]
+          if a.get("reason"):
+              lines += ["", f"Reason: {a['reason']}"]
+          if a.get("targets"):
+              lines += ["", "| Target | Status | Live AUC | Test AUC | Drop | Labelled | Positives |", "|---|---|---|---|---|---|---|"]
+              lines += [f"| {t} | {v['status']} | {v.get('live_auc', 'n/a')} | {v.get('test_auc', 'n/a')} | "
+                        f"{v.get('drop', 'n/a')} | {v['n_labelled']} | {v['n_positive']} |" for t, v in a["targets"].items()]
           o = r.get("overrides", {})
           lines += ["", f"Clinician overrides: {o.get('n', 0)} total, {o.get('n_last_30d', 0)} in the last 30 days, "
                     f"agreement with the model {o.get('agreement')}."]

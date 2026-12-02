@@ -148,8 +148,9 @@ mapping and sources: [docs/benchmark/uci-diabetes.md](docs/benchmark/uci-diabete
 
 - Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes
   on a push to `main` (see [Deploy](#deploy)).
-- Drift: nightly check, PSI on every feature and every target's score, against a baseline built from the same
-  population the live check scores; results go to the Monitor workflow's job summary.
+- Drift: nightly check, PSI and a KS test on every feature and every target's score, against a baseline built from
+  the same population the live check scores, plus an AUC-drop check once labelled outcomes exist; results go to the
+  Monitor workflow's job summary.
 - Retrain: weekly, and also when the drift check reports `drift`.
 - Clinician overrides: an evaluation feedback set only, never training labels; at 200 they are only marked eligible
   (see [Retraining](#retraining)).
@@ -509,7 +510,20 @@ rebuilds the features with the training SQL, anchored on the day after the data'
 
 - `features` and `scores`: PSI per item, `PSI = sum((live - base) * ln(live / base))` over the same bins, each with a
   status: `ok` under 0.1, `watch` 0.1 to 0.25, `drift` above 0.25. `top` lists the five largest.
-- `status`: the worst item (`unknown` with a `reason` when the loaded metrics have no baseline; retrain once to add it).
+- `ks` per numeric item (NFR-4.1.4): a two-sample Kolmogorov-Smirnov test next to PSI, on every feature that is not
+  a 0/1 column and on every score. The baseline keeps decile histograms, not raw values, so the statistic `D` is read
+  at the baseline's bin edges, where both cumulative shares are exact; that can only understate the full statistic,
+  so the test errs toward not flagging. Flagged `drift` when p < 0.01 and D >= 0.1 (the size floor stops a large
+  sample from flagging a shift too small to matter). The top-level `ks` lists the flagged items.
+- `auc_check` (NFR-4.1.4): live ROC-AUC on outcomes the loaded model never saw (features before its data end
+  `as_of`, outcomes in the 30 or 90 days after it) against its test ROC-AUC in metrics.json, per target. A drop of
+  more than 0.03 is `drop`. Until the label window has closed in the data and there are at least 200 labelled
+  patients with 10 positives and 10 negatives, a target is `not_enough_labels` with `n_labelled`, `n_positive` and
+  `n_negative`, and no AUC. On an unchanged demo database the data ends at the model's `as_of`, so every target
+  reads `not_enough_labels` with 0 labelled. A model not trained on the database reports `unknown`.
+- `status`: the worst PSI band, or `drift` when any item has a KS flag or `auc_check` is `drop`; `flags` names which
+  of `psi`, `ks` and `auc_drop` fired and `psi_status` keeps the PSI-only answer (`unknown` with a `reason` when the
+  loaded metrics have no baseline; retrain once to add it).
 - `overrides`: clinician overrides from `hitl_actions` (total, last 30 days) and how often the recorded model score
   and the clinician's score sit on the same side of the model's threshold, per target.
 - `model_version`, `n_live`, `generated_at`. Each call writes an audit-log row (`view_drift`).
@@ -520,8 +534,9 @@ rebuilds the features with the training SQL, anchored on the day after the data'
   usage; the Railway volume page is the authoritative number. If the size query fails, `storage` is `null` with a
   `storage_reason` and the drift report is returned as usual.
 
-[monitor.yml](.github/workflows/monitor.yml) calls it nightly (and by hand), writes the table to the job summary,
-opens or updates the one open issue labelled `drift` when the status is `drift`, and then runs the retrain workflow.
+[monitor.yml](.github/workflows/monitor.yml) calls it nightly (and by hand), writes the PSI and KS table, the flags
+and the AUC check to the job summary, opens or updates the one open issue labelled `drift` when the status is
+`drift` (a PSI drift, a KS flag or an AUC drop), and then runs the retrain workflow.
 Every run also writes the storage numbers to the job summary; at `alert` it opens or updates the one open issue
 labelled `storage` ("Database volume above 90%"). A storage alert never starts a retrain.
 
