@@ -12,7 +12,7 @@ clinician confirms it, the answer counts as not taken in every adherence rate. N
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, Field
 
 from app.data import models_adherence as store
@@ -68,7 +68,8 @@ async def unverified_for_patient(request: Request, patient_id: str, status: Stat
 
 @router.post("/patients/{patient_id}/unverified-doses/{verification_id}/decision")
 @limiter.limit(WRITE)
-async def decide(request: Request, patient_id: str, verification_id: int, body: DoseDecision,
+async def decide(request: Request, patient_id: str, body: DoseDecision,
+                 verification_id: int = Path(ge=1, le=2**31 - 1),
                  user=Depends(require_role(roles_with("verify_doses"), permission="verify_doses"))):
     patient_id = await vis.authorize_patient(user, patient_id)
     # an id that belongs to another patient gets the same answer as an unknown one

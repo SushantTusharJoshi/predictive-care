@@ -400,9 +400,10 @@ score to name.
 
 FR-3.2.4. A "Yes" from a patient whose trust score for that medication is below `TRUST_UNVERIFIED_THRESHOLD`
 (default 0.6; a medication with no stored score counts as 0.5) is saved as reported but not taken: the
-`adherence_events` row has `patient_response` YES and `taken` false, so every adherence rate and the next trust score
-count it as not taken, and a `dose_verifications` row (new table) stores the flag `unverified_low_confidence`, the
-trust score and the threshold. The answer to the patient is unchanged ("Recorded"); the response body says
+`adherence_events` row has `patient_response` YES and `taken` false, so every adherence rate counts it as not taken
+(the missed-dose outreach rule too), and a `dose_verifications` row (new table) stores the flag
+`unverified_low_confidence`, the trust score and the threshold. The trust score and the claim-reliability replay read
+what the patient reported, so they still see it as a Yes claim (on every other row the claim equals `taken`). The answer to the patient is unchanged ("Recorded"); the response body says
 `"taken": false` with the flag. Code: [services/reminders.py](backend/app/services/reminders.py),
 [routers/dose_verifications.py](backend/app/routers/dose_verifications.py),
 [data/models_adherence.py](backend/app/data/models_adherence.py).
@@ -424,7 +425,8 @@ added at startup when missing) and shown with the dose in the record. SNOOZE wri
 counted as missed: it stores a `dose_snoozes` row (new table) whose re-reminder is due 10 minutes later. The
 reminder schedule shows the dose as `snoozed` with a `snooze_10min` reminder at that time, and a patient who opted
 in to dose emails gets the dose email once more, on the first `/ops/notify` run from that time until 45 minutes
-after it (so the email can come up to one scheduler interval late).
+after it (so the email can come up to one scheduler interval late), unless the dose was answered that day or the
+medication is no longer active.
 
 ---
 

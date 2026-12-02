@@ -208,3 +208,40 @@ def test_unverified_yes_then_confirm_and_reject_on_postgres(pg_db):
     assert taken == {"metformin": True, "lisinopril": False}
     assert tuple(reviewed) == ("nurse", "refill matches")
     assert pg_db.run(store.list_verifications("pending")) == []
+
+
+def test_a_huge_verification_id_is_refused_before_the_database(client, reviews):
+    resp = client.post(f"/patients/{PID}/unverified-doses/{2**31}/decision",
+                       headers=auth_header(_token(client, "physician")), json={"decision": "confirm"})
+    assert resp.status_code == 422
+    store.verification_patient_id.assert_not_awaited()
+
+
+@pytest.mark.postgres
+def test_an_unverified_yes_is_still_a_yes_claim_for_the_trust_score_and_claim_replay(pg_db):
+    """The trust score and the claim-reliability replay read what the patient reported, so a low-trust patient's
+    unverified answers do not push the score further down (and the auto-tap streak can still see them)."""
+    import uuid
+    from datetime import date, timedelta
+
+    from sqlalchemy import text
+
+    from app.services import claim_reliability, trust_score
+
+    pid = uuid.uuid4()
+    with pg_db.sync.begin() as conn:
+        conn.execute(text("INSERT INTO patients (patient_id, first_name, last_name, age) VALUES (:p, 'A', 'B', 70)"),
+                     {"p": pid})
+        for d in range(10):   # ten answered Yes, all waiting for review
+            conn.execute(text("INSERT INTO adherence_events (event_id, patient_id, medication_name, event_date, taken, "
+                              "patient_response) VALUES (:e, :p, 'metformin', :d, false, 'YES')"),
+                         {"e": uuid.uuid4(), "p": pid, "d": date.today() - timedelta(days=d)})
+    result = pg_db.run(trust_score.compute_trust_score(str(pid), "metformin"))
+    assert result["components"]["historical_rate_90d"] == 1.0 and result["components"]["rate_30d"] == 1.0
+    assert result["components"]["yes_streak"] == 10
+
+    async def claims():
+        from app.data.database_pg import get_session
+        async with get_session() as session:
+            return [r.taken for r in await session.execute(text(claim_reliability.CLAIMS_SQL), {"ids": [str(pid)]})]
+    assert pg_db.run(claims()) == [True] * 10

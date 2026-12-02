@@ -88,6 +88,8 @@ ORDER BY m.medication_id
 """)
 
 
+# Only for a medication still active, and only while the dose has no answer yet: a Yes or No for that medication on
+# the snooze's day (adherence_events) ends the snooze, so no re-reminder follows it.
 _SNOOZES = text("""
 SELECT s.id, s.patient_id, s.medication_name, s.remind_at, a.email,
        (SELECT m.dosage FROM medications m WHERE m.patient_id = s.patient_id
@@ -95,6 +97,10 @@ SELECT s.id, s.patient_id, s.medication_name, s.remind_at, a.email,
 FROM dose_snoozes s
 JOIN patient_accounts a ON a.patient_id = s.patient_id
 WHERE a.email IS NOT NULL AND a.email_verified_at IS NOT NULL AND s.remind_at >= :since
+  AND EXISTS (SELECT 1 FROM medications m WHERE m.patient_id = s.patient_id
+              AND m.medication_name = s.medication_name AND m.active IS TRUE)
+  AND NOT EXISTS (SELECT 1 FROM adherence_events e WHERE e.patient_id = s.patient_id
+                  AND e.medication_name = s.medication_name AND e.event_date = CAST(s.snoozed_at AS date))
 ORDER BY s.remind_at, s.id
 """)
 

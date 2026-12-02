@@ -151,6 +151,8 @@ def test_snooze_and_reason_on_postgres(pg_db):
     assert [(d.medication_name, d.dosage) for d in due] == [("metformin", "500 mg")]
 
     pg_db.run(reminders.record_patient_response(str(pid), "metformin", "NO", reason="Felt dizzy"))
+    # the answer ends the snooze: no re-reminder email after it
+    assert pg_db.run(SqlNotificationSource().snoozed_doses(datetime.now(UTC))) == []
     with pg_db.sync.connect() as conn:
         rows = conn.execute(text("SELECT patient_response, taken, reason_if_no, event_date FROM adherence_events")).all()
     assert [tuple(r) for r in rows] == [("NO", False, "Felt dizzy", date.today())]   # the snooze is not a dose answer

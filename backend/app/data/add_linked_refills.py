@@ -15,7 +15,8 @@ inserts new rows tagged SOURCE; it never updates or deletes a row. To remove eve
 Not derived from the answers. A patient's answers (taken, patient_response) are never read. The timing comes from the
 simulation's own ground truth: the adherence archetype stored on the patient when the data was generated, whose
 (rate, spread) in app.data.ingest_synthea.ARCHETYPE_RATES is what the generator drew the doses from. The data has no
-"truly taken" flag apart from the answer (adherence_events.taken equals patient_response = 'YES' on every row), so
+"truly taken" flag apart from the answer (adherence_events.taken equals patient_response = 'YES' on every synthetic
+row; only a low-trust app Yes waiting for review differs, FR-3.2.4), so
 the archetype is the only ground truth there is. What is read: the archetype, the active medicines (id, name, start
 and end), and only the dates of the patient's stored activity (dose answers of any response, the original refills,
 ER visits) to find their history window.
