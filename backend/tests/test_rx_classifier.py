@@ -442,13 +442,18 @@ def test_a_field_with_no_floor_fails_closed(monkeypatch):
 def test_the_safety_gate_fails_when_a_safety_number_rises():
     from app.ml.rx.safety_gate import breaches, main
 
-    def lay(cw=0, fv=5, ev=0):
+    def lay(cw=0, fv=0, ev=0):
         return {"confident_wrong": cw, "flagged_valid": fv, "confusion": {"expired": {"valid": ev}}}
 
-    own = {"confusion": {"expired": {"valid": 0}}}
+    def own_form(expired_valid=0, unsafe_valid=0):
+        return {"confusion": {"valid": {"valid": 239}, "expired": {"valid": expired_valid},
+                              "unsafe_dose": {"valid": unsafe_valid}, "needs_clarification": {"valid": 0}}}
+
+    own = own_form()
     assert breaches(lay(), own) == []
-    assert breaches(lay(cw=1), own) and breaches(lay(fv=8), own) and breaches(lay(ev=1), own)
-    assert breaches(lay(), {"confusion": {"expired": {"valid": 1}}})
+    assert breaches(lay(cw=1), own) and breaches(lay(fv=1), own) and breaches(lay(ev=1), own)
+    assert breaches(lay(), own_form(expired_valid=1))
+    assert breaches(lay(), own_form(unsafe_valid=1)) == ["own form test: flagged_valid 1 > 0"]
     with pytest.raises(SystemExit):
         import json
         import tempfile
