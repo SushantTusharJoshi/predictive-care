@@ -20,8 +20,10 @@ Routing (only the patient's care team sees an alert, and only the routed role; t
                                           within 7 days of the data's date anchor: an outreach work item (the nurse
                                           sees medications; the coordinator does not)
 
-Alerts are about changes. The first time the sweep sees a patient it only stores the level, so the first run over
-the whole population raises nothing; from then on each real level change raises one alert.
+Alerts are about changes. The first time the sweep sees a patient it only stores the level, and a run of missed doses
+that already needs outreach is recorded as seen (its key stored, no alert), so the first run over the whole
+population raises nothing. From then on each real level change raises one alert, and so does each new run of misses
+that reaches outreach (a run that started before the first sweep but only reaches 3 misses after it counts as new).
 
 Idempotent: a risk alert is keyed by the patient and the number of level changes so far (patient_alert_state.seq),
 so a second sweep over an unchanged level writes nothing; an outreach item is keyed by the patient, the medication
@@ -151,13 +153,21 @@ def sweep(store, assessments: Mapping[str, Assessment], model_version: str | Non
             if alert:
                 created.append({"patient_id": pid, **alert})
     anchor = store.data_anchor()
+    baselined = store.outreach_baselined()
+    silent = 0
     if anchor is not None:
         for run in store.missed_runs(sorted(team)):
-            if run["patient_id"] not in team or not is_high_risk_medication(run["medication_name"]):
+            pid = run["patient_id"]
+            if pid not in team or not is_high_risk_medication(run["medication_name"]):
                 continue
             if outreach_due(run, anchor):
-                alert = outreach_alert(run["patient_id"], run)
-                if store.add_alert(run["patient_id"], alert):
-                    created.append({"patient_id": run["patient_id"], **alert})
+                alert = outreach_alert(pid, run)
+                if pid not in baselined:
+                    # the patient's first sweep: a run that already needs outreach is recorded as seen, not raised
+                    store.mark_seen(pid, alert["dedupe_key"])
+                    silent += 1
+                elif store.add_alert(pid, alert):
+                    created.append({"patient_id": pid, **alert})
+    store.mark_baselined(sorted(team - baselined))
     return {"assessed": sum(levels.values()), "levels": levels, "level_changes": changed,
-            "first_seen": first_seen, "created": created}
+            "first_seen": first_seen, "outreach_recorded_silently": silent, "created": created}

@@ -6,6 +6,8 @@
                           of misses), model_version, created_at, and acknowledged_at / acknowledged_by
     patient_alert_state   the last severity level seen per patient and seq, the number of level changes so far,
                           which keys the next risk alert; a conditional update on seq lets one sweep win
+    care_alert_baseline   patients whose first sweep is done (outreach runs found then were not raised)
+    care_alert_seen       the keys of the outreach runs recorded silently at a patient's first sweep
 
 New tables only (create_all at init_db). The sweep (POST /ops/alerts/evaluate) runs in a worker thread on the sync
 engine; the page reads and the acknowledgement use the async engine.
@@ -39,6 +41,21 @@ class CareAlert(Base):
 
     __table_args__ = (Index("ix_care_alerts_patient", "patient_id"),
                       Index("ix_care_alerts_role_created", "route_role", "created_at"))
+
+
+class CareAlertBaseline(Base):
+    """Patients whose first sweep is done: from then on a new outreach run raises an item."""
+    __tablename__ = "care_alert_baseline"
+    patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"), primary_key=True)
+    baselined_at = Column(DateTime(timezone=True), nullable=False)
+
+
+class CareAlertSeen(Base):
+    """Outreach runs that already existed at a patient's first sweep: recorded, never raised."""
+    __tablename__ = "care_alert_seen"
+    dedupe_key = Column(String(64), primary_key=True)
+    patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"), nullable=False)
+    seen_at = Column(DateTime(timezone=True), nullable=False)
 
 
 class PatientAlertState(Base):
@@ -132,9 +149,31 @@ class SqlAlertStore:
         return [{"patient_id": str(r[0]), "medication_name": r[1], "missed": int(r[2]), "run_start": r[3],
                  "last_miss": r[4]} for r in rows]
 
-    def add_alert(self, patient_id: str, alert: dict) -> bool:
-        """Store one alert; False when its dedupe_key is already there."""
+    def outreach_baselined(self) -> set[str]:
+        with _sync_session() as session:
+            return {str(p) for p in session.execute(select(CareAlertBaseline.patient_id)).scalars()}
+
+    def mark_baselined(self, patient_ids: list[str]) -> None:
+        if not patient_ids:
+            return
+        now = datetime.now(UTC)
         with _sync_session() as session, session.begin():
+            session.execute(pg_insert(CareAlertBaseline).values(
+                [{"patient_id": uuid.UUID(p), "baselined_at": now} for p in patient_ids])
+                .on_conflict_do_nothing(index_elements=["patient_id"]))
+
+    def mark_seen(self, patient_id: str, dedupe_key: str) -> None:
+        with _sync_session() as session, session.begin():
+            session.execute(pg_insert(CareAlertSeen).values(
+                dedupe_key=dedupe_key, patient_id=uuid.UUID(patient_id), seen_at=datetime.now(UTC))
+                .on_conflict_do_nothing(index_elements=["dedupe_key"]))
+
+    def add_alert(self, patient_id: str, alert: dict) -> bool:
+        """Store one alert; False when its dedupe_key is already there or was recorded as seen."""
+        with _sync_session() as session, session.begin():
+            if session.execute(select(CareAlertSeen.dedupe_key)
+                               .where(CareAlertSeen.dedupe_key == alert["dedupe_key"])).first():
+                return False
             done = session.execute(pg_insert(CareAlert).values(
                 patient_id=uuid.UUID(patient_id), created_at=datetime.now(UTC), **alert)
                 .on_conflict_do_nothing(index_elements=["dedupe_key"]).returning(CareAlert.id)).first()

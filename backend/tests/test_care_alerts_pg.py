@@ -56,10 +56,25 @@ def test_sweep_baseline_changes_and_outreach(pg_db):
     assert runs[(P2, "lisinopril")]["last_miss"] == date(2026, 3, 5)
 
     first = rules.sweep(store, {P1: _assess(0.9), P2: _assess(0.01), P3: _assess(0.9)}, "v1")
-    # first sight raises no risk alert; P3 has no care team; P1's recent run is one outreach item, P2's old run none
-    assert [(a["kind"], a["route_role"]) for a in first["created"]] == [("missed_doses", "nurse")]
-    assert first["first_seen"] == 2
+    # first sight raises nothing: no risk alert, and P1's run that already needs outreach is recorded, not raised
+    # (P3 has no care team; P2's run is old)
+    assert first["created"] == [] and first["first_seen"] == 2 and first["outreach_recorded_silently"] == 1
+    assert store.outreach_baselined() == {P1, P2}
     assert rules.sweep(store, {P1: _assess(0.9), P2: _assess(0.01), P3: _assess(0.9)}, "v1")["created"] == []
+
+    # a new run after the first sweep: a dose taken ends the old run, then 3 misses, with newer data
+    med = None
+    with pg_db.sync.begin() as conn:
+        med = conn.execute(text("SELECT medication_id FROM medications WHERE patient_id = :p"), {"p": P1}).scalar()
+        conn.execute(text("INSERT INTO encounters (encounter_id, patient_id, encounter_date, encounter_type) "
+                          "VALUES (gen_random_uuid(), :p, '2026-05-29', 'office')"), {"p": P1})
+        for day, taken in (("2026-05-20", True), ("2026-05-21", False), ("2026-05-22", False),
+                           ("2026-05-23", False)):
+            conn.execute(text("INSERT INTO adherence_events (event_id, patient_id, medication_id, medication_name, "
+                              "event_date, taken) VALUES (gen_random_uuid(), :p, :m, 'furosemide', :d, :t)"),
+                         {"p": P1, "m": med, "d": day, "t": taken})
+    new_run = rules.sweep(store, {P1: _assess(0.9), P2: _assess(0.01)}, "v1")
+    assert [(a["kind"], a["details"]["first_missed"]) for a in new_run["created"]] == [("missed_doses", "2026-05-21")]
 
     # a real change raises exactly one alert
     changed = rules.sweep(store, {P1: _assess(0.9), P2: _assess(0.5)}, "v1")
@@ -73,9 +88,8 @@ def test_sweep_baseline_changes_and_outreach(pg_db):
 
     # the run grows by more misses: still one outreach item
     with pg_db.sync.begin() as conn:
-        med = conn.execute(text("SELECT medication_id FROM medications WHERE patient_id = :p"), {"p": P1}).scalar()
         conn.execute(text("INSERT INTO adherence_events (event_id, patient_id, medication_id, medication_name, "
-                          "event_date, taken) VALUES (gen_random_uuid(), :p, :m, 'furosemide', '2026-05-19', false)"),
+                          "event_date, taken) VALUES (gen_random_uuid(), :p, :m, 'furosemide', '2026-05-24', false)"),
                      {"p": P1, "m": med})
     assert rules.sweep(store, {P1: _assess(0.9), P2: _assess(0.5)}, "v1")["created"] == []
 

@@ -29,6 +29,8 @@ class FakeAlertStore:
         self.alerts: list[dict] = []
         self.doses = list(doses)
         self.anchor = anchor
+        self.baselined: set[str] = set()
+        self.seen: set[str] = set()
         self.listed: list[dict] = []
         self.ack_result = None
 
@@ -70,7 +72,18 @@ class FakeAlertStore:
         return list(runs.values())
 
     def add_alert(self, pid, alert):
+        if alert["dedupe_key"] in self.seen:
+            return False
         return self._insert(pid, alert)
+
+    def outreach_baselined(self):
+        return set(self.baselined)
+
+    def mark_baselined(self, patient_ids):
+        self.baselined |= set(patient_ids)
+
+    def mark_seen(self, pid, key):
+        self.seen.add(key)
 
     async def list_for(self, **kwargs):
         self.list_args = kwargs
@@ -204,33 +217,56 @@ class TestSweep:
         out = rules.sweep(store, {P1: _assess(er_visit_30d=0.9)}, "v1")
         assert out["created"] == [] and store.alerts == []
 
-    def test_three_recent_missed_doses_of_a_high_risk_medicine_make_one_outreach_item(self):
+    def test_a_run_that_already_needs_outreach_at_the_first_sweep_is_recorded_not_raised(self):
+        """Changed on purpose (review): the first sweep raises no outreach either, like risk levels."""
         store = FakeAlertStore(doses=_doses(P1, "furosemide", [1, 1, 0, 0, 0], start=date(2026, 5, 15)))
         first = rules.sweep(store, {}, "v1")
-        assert [(a["kind"], a["route_role"]) for a in first["created"]] == [("missed_doses", "nurse")]
-        assert first["created"][0]["details"] == {"medication": "furosemide", "missed_in_a_row": 3,
-                                                  "first_missed": "2026-05-17", "last_missed": "2026-05-19"}
+        assert first["created"] == [] and store.alerts == [] and first["outreach_recorded_silently"] == 1
+        assert P1 in store.baselined and len(store.seen) == 1
+        assert rules.sweep(store, {}, "v1")["created"] == []        # the same run stays silent
+
+    def test_a_new_run_after_the_first_sweep_raises_exactly_one_item(self):
+        store = FakeAlertStore(doses=_doses(P1, "furosemide", [1, 1, 1], start=date(2026, 5, 10)))
+        assert rules.sweep(store, {}, "v1")["created"] == []
+        store.doses += _doses(P1, "furosemide", [0, 0, 0], start=date(2026, 5, 15))
+        created = rules.sweep(store, {}, "v1")["created"]
+        assert [(a["kind"], a["route_role"]) for a in created] == [("missed_doses", "nurse")]
+        assert created[0]["details"] == {"medication": "furosemide", "missed_in_a_row": 3,
+                                         "first_missed": "2026-05-15", "last_missed": "2026-05-17"}
+        assert rules.sweep(store, {}, "v1")["created"] == []
+
+    def test_a_silent_run_ended_by_a_dose_then_a_new_run_raises_one(self):
+        store = FakeAlertStore(doses=_doses(P1, "lisinopril", [1, 0, 0, 0], start=date(2026, 5, 10)))
+        rules.sweep(store, {}, "v1")
+        store.doses += _doses(P1, "lisinopril", [1, 0, 0, 0], start=date(2026, 5, 14))
+        assert len(rules.sweep(store, {}, "v1")["created"]) == 1
 
     def test_a_run_of_eleven_or_more_misses_stays_one_item(self):
-        doses = _doses(P1, "lisinopril", [1] + [0] * 11, start=date(2026, 5, 8))   # taken 5/8, missed 5/9 to 5/19
+        doses = _doses(P1, "lisinopril", [1], start=date(2026, 5, 8))
         store = FakeAlertStore(doses=doses)
+        rules.sweep(store, {}, "v1")                                    # first sweep: the baseline
+        store.doses = doses + _doses(P1, "lisinopril", [0] * 11, start=date(2026, 5, 9))   # missed 5/9 to 5/19
         first = rules.sweep(store, {}, "v1")["created"]
         assert len(first) == 1 and first[0]["details"]["missed_in_a_row"] == 11
         # the run grows by 15 more misses, past any fixed window: same start, same item
-        store.doses = doses + [{"patient_id": P1, "medication_name": "lisinopril", "taken": False,
-                                "event_date": date(2026, 5, 20) + timedelta(days=i)} for i in range(15)]
+        store.doses = store.doses + [{"patient_id": P1, "medication_name": "lisinopril", "taken": False,
+                                      "event_date": date(2026, 5, 20) + timedelta(days=i)} for i in range(15)]
         store.anchor = date(2026, 6, 5)
         assert rules.sweep(store, {}, "v1")["created"] == []
         assert len(store.alerts) == 1 and store.alerts[0]["details"]["first_missed"] == "2026-05-09"
 
     def test_old_misses_make_no_item(self):
-        store = FakeAlertStore(doses=_doses(P1, "furosemide", [1, 0, 0, 0, 0], start=date(2026, 3, 1)))
-        assert rules.sweep(store, {}, "v1")["created"] == []
+        store = FakeAlertStore(doses=_doses(P1, "furosemide", [1], start=date(2026, 2, 28)))
+        rules.sweep(store, {}, "v1")
+        store.doses += _doses(P1, "furosemide", [0, 0, 0, 0], start=date(2026, 3, 1))
+        assert rules.sweep(store, {}, "v1")["created"] == [] and not store.seen
 
     def test_two_misses_or_a_low_risk_medicine_make_none(self):
-        store = FakeAlertStore(doses=_doses(P1, "furosemide", [1, 0, 0], start=date(2026, 5, 16))
-                               + _doses(P1, "omeprazole", [0, 0, 0, 0], start=date(2026, 5, 15))
-                               + _doses(P3, "lisinopril", [0, 0, 0], start=date(2026, 5, 16)))
+        store = FakeAlertStore()
+        rules.sweep(store, {}, "v1")                                    # first sweep: the baseline
+        store.doses = (_doses(P1, "furosemide", [1, 0, 0], start=date(2026, 5, 16))
+                       + _doses(P1, "omeprazole", [0, 0, 0, 0], start=date(2026, 5, 15))
+                       + _doses(P3, "lisinopril", [0, 0, 0], start=date(2026, 5, 16)))
         assert rules.sweep(store, {}, "v1")["created"] == []
 
 
