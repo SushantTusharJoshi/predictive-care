@@ -190,10 +190,12 @@ SELECT patient_id::text AS patient_id, COUNT(*) AS n,
 FROM encounters WHERE encounter_date < CAST(:origin AS date) GROUP BY patient_id
 """
 
+# Every dose report already in the window, also any dated on or after the run's first day (original rows past the
+# origin): a later run reads them from the table, so this run must count them too, or split runs would differ
 _COUNTS_SQL = """
 SELECT patient_id::text AS patient_id, event_date, COUNT(*) FILTER (WHERE taken) AS taken, COUNT(*) AS total
 FROM adherence_events
-WHERE event_date >= CAST(:start AS date) AND event_date < CAST(:first AS date)
+WHERE event_date >= CAST(:start AS date) AND event_date <= CAST(:end AS date)
 GROUP BY patient_id, event_date
 """
 
@@ -317,7 +319,7 @@ def load_state(conn, origin: date, first_day: date, end: date, config: Config) -
     n_days = (end - window_start).days + 1
     taken = np.zeros((len(p), n_days), dtype=np.int32)
     total = np.zeros((len(p), n_days), dtype=np.int32)
-    counts = pd.read_sql(text(_COUNTS_SQL), conn, params={"start": window_start, "first": first_day})
+    counts = pd.read_sql(text(_COUNTS_SQL), conn, params={"start": window_start, "end": end})
     pos = pd.Series(np.arange(len(p)), index=p["patient_id"])
     counts = counts[counts["patient_id"].isin(pos.index)]
     if len(counts):

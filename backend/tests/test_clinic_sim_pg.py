@@ -185,10 +185,21 @@ def test_split_runs_write_the_same_rows_as_one_run(small):
     from app.sim import clinic
 
     end = SMALL_END + timedelta(days=45)
+
+    def late_doses(engine):   # original reports dated after the start (the generator's last day, or the app)
+        with engine.begin() as conn:
+            conn.execute(text(
+                "INSERT INTO adherence_events (event_id, patient_id, medication_name, event_date, taken) "
+                "SELECT md5(patient_id::text || d::text)::uuid, patient_id, 'metformin', d, false FROM patients, "
+                "generate_series(CAST(:a AS date), CAST(:b AS date), interval '1 day') AS d"),
+                {"a": SMALL_END + timedelta(days=2), "b": SMALL_END + timedelta(days=20)})
+
     with _copy(small) as engine:
+        late_doses(engine)
         clinic.advance(engine, to=end)
         one_run = _simulated(engine)
     with _copy(small) as engine:
+        late_doses(engine)
         for stop in (SMALL_END + timedelta(days=7), SMALL_END + timedelta(days=8), SMALL_END + timedelta(days=30), end):
             clinic.advance(engine, to=stop)
         assert _simulated(engine) == one_run
