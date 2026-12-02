@@ -1175,9 +1175,10 @@ from app.routers.mfa import router as mfa_router  # noqa: E402
 
 app.include_router(mfa_router)
 
-# Simulated clinic (app/sim/clinic.py): its tables are created at init_db; /ops/drift reports its ledger
 # FR-3.2.4: low-trust "Yes" answers that a clinician confirms or rejects
 from app.routers.dose_verifications import router as dose_verifications_router  # noqa: E402
-from app.sim import models as sim_models  # noqa: E402, F401
 
 app.include_router(dose_verifications_router)
+
+# Simulated clinic (app/sim/clinic.py): its tables are created at init_db; /ops/drift reports its ledger
+from app.sim import models as sim_models  # noqa: E402, F401
