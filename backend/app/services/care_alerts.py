@@ -37,7 +37,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-HIGH_BAND, MODERATE_BAND = 0.7, 0.4   # the app's risk bands (services/narratives.risk_label)
+from app.services.risk_bands import HIGH_BAND, MODERATE_BAND  # the app's risk bands
+
 ER_TARGET = "er_visit_30d"
 LEVELS = ("low", "moderate", "high")
 ROUTE = {"low": "coordinator", "moderate": "nurse", "high": "physician"}

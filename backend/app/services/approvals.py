@@ -17,12 +17,13 @@ import app.data.database_pg as db
 from app.data.models_approvals import ApprovalFlag
 from app.data.models_pg import Patient, SchedulingRecommendation
 from app.data.models_portal import ScheduledVisit
-from app.data.seed_recommendations import risk_band as _band
+from app.services.risk_bands import band_for
 
 STATUSES = ("pending", "approved", "modified", "rejected")
 STATUS_FILTERS = {"pending": ("pending",), "approved": ("approved",), "modified": ("modified",),
                   "rejected": ("rejected",), "decided": ("approved", "modified", "rejected"), "all": STATUSES}
 RISK_BANDS = ("high", "medium", "low")
+QUEUE_BAND = {"high": "high", "moderate": "medium", "low": "low"}
 QUEUE_LIMIT = 500
 
 
@@ -37,11 +38,16 @@ def _uuid(value) -> uuid.UUID | None:
         return None
 
 
-def risk_band(prediction_type: str | None, probability: float | None, thresholds: Mapping[str, float]) -> str | None:
-    """Same bands as the seeding: high at or above the target's threshold, medium within half of it."""
+def risk_band(prediction_type: str | None, probability: float | None,
+              calibrated: Mapping[str, bool | None] | None = None) -> str | None:
+    """The patient page's band for the score (services/risk_bands.py), as high, medium or low; "medium" is the
+    queue's word for moderate. None for no score, or for a target whose score is flagged uncalibrated: such a score
+    is not a probability, and the patient page shows it as a rank, not a band."""
     if probability is None or not prediction_type:
         return None
-    return _band({prediction_type: float(probability)}, thresholds)
+    if (calibrated or {}).get(prediction_type) is False:
+        return None
+    return QUEUE_BAND[band_for(probability)]
 
 
 def queue_row(r, first: str | None, last: str | None, mrn: str | None, visit_date=None,
