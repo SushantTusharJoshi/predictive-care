@@ -349,6 +349,26 @@ def create_token(user: dict) -> str:
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
+# A sign-in that still needs its second factor (app/services/mfa.py) gets this short-lived token instead of a session.
+# It carries typ "mfa"; _payload refuses any token with a typ, so it never opens a route.
+MFA_TOKEN_TYPE = "mfa"
+
+
+def create_mfa_token(user: dict, minutes: int = 5) -> str:
+    now = datetime.now(UTC)
+    payload = {"sub": user["username"], "role": user["role"], "name": user["name"], "typ": MFA_TOKEN_TYPE,
+               "tv": int(user.get("token_version") or 0), "exp": now + timedelta(minutes=minutes), "iat": now}
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def verify_mfa_token(token: str) -> dict | None:
+    """The payload of a valid, unexpired two-factor challenge token; None for anything else, a session token included."""
+    payload = verify_token(token) if isinstance(token, str) and token else None
+    if not payload or payload.get("typ") != MFA_TOKEN_TYPE:
+        return None
+    return payload
+
+
 def verify_token(token: str) -> dict | None:
     """Decode and validate a JWT token."""
     try:
@@ -367,7 +387,8 @@ def _payload(authorization: str | None) -> dict:
         raise HTTPException(401, "Missing or invalid Authorization header")
     token = authorization.replace("Bearer ", "")
     payload = verify_token(token)
-    if not payload:
+    # a two-factor challenge token (typ "mfa") is not a session: only POST /auth/mfa/verify reads it
+    if not payload or "typ" in payload:
         raise HTTPException(401, "Invalid or expired token")
     return payload
 

@@ -15,6 +15,9 @@ httpx==0.28.1
 python-jose[cryptography]==3.5.0
 passlib[bcrypt]==1.9.5
 bcrypt==3.2.2
+# Two-factor sign-in (app/services/mfa.py): TOTP codes, and Fernet for the secret at rest
+pyotp==2.12.2
+cryptography==44.0.1
 
 # Database: asyncpg serves the API; psycopg (v3) is the sync driver for training and
 # ingest. SQLAlchemy 2.1 maps a bare postgresql:// URL to psycopg, so it must be installed.

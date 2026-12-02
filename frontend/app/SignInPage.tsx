@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { api, ApiError, login as doLogin } from '../lib/api';
 import { DEMO_ACCOUNTS, homeFor, roleLabel } from '../lib/roles';
 import { resetMe } from '../lib/session';
+import { saveChallenge } from '../lib/mfa';
 import { AuthShell } from '../components/AuthShell';
 import { Button, Checkbox, ErrorSummary, errorFor, Field, Icon, Input, type FormError } from '../components/ui';
 
@@ -81,6 +82,12 @@ export function SignInPage() {
         method: 'POST',
         body: JSON.stringify({ username, password }),
       });
+      // a staff account with two-factor on: the code step next, no session yet
+      if (res.mfa_required) {
+        saveChallenge(res.mfa_token);
+        router.push('/sign-in/code');
+        return;
+      }
       signedIn(res);
     } catch (err: any) {
       // 403: a demo account name, which signs in through the demo section below

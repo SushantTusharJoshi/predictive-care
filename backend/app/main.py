@@ -49,6 +49,7 @@ from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_re
 from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
+from app.routers.mfa import login_challenge as mfa_login_challenge
 from app.routers.onboarding import router as onboarding_router
 from app.routers.portal import router as portal_router
 from app.services import visibility as vis
@@ -298,6 +299,10 @@ async def login(request: Request):
         login_failures.record(username)
         raise HTTPException(401, "Invalid credentials")
     login_failures.clear(username)
+    # Real staff with two-factor on get a short challenge token, not a session (POST /auth/mfa/verify; NFR-4.3.2)
+    challenge = await mfa_login_challenge(user)
+    if challenge:
+        return challenge
     token = create_token(user)
     await log_audit(user["username"], user["role"], "login", "auth")
     return {"token": token, "role": user["role"], "name": user["name"], "username": user["username"],
@@ -995,3 +1000,8 @@ app.include_router(interactions_router)
 from app.routers.demo_leads import router as demo_leads_router  # noqa: E402
 
 app.include_router(demo_leads_router)
+
+# NFR-4.3.2: two-factor sign-in (TOTP) for real staff accounts
+from app.routers.mfa import router as mfa_router  # noqa: E402
+
+app.include_router(mfa_router)
