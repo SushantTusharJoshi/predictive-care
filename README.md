@@ -628,7 +628,11 @@ clinician's judgment, not an outcome:
 - The rows join the train slice only, and only for patients outside the calibration and test slices. Model
   selection, calibration, the threshold and every reported metric stay on observed outcomes. `metrics.json` gets
   `override_labels` (counts per target, outcome rows, cases left out because they are held out) and
-  `targets.<target>.override_labels`.
+  `targets.<target>.override_labels`. With `--as-of` (a backtest) the cut-off sets the serving anchor and which
+  windows have closed, and overrides recorded after it are left out.
+- If labels are due (200 or more overrides) but cannot be built, the retrain fails with the reason
+  (`OverrideLabelError`, shown as `error` in `GET /ops/retrain`) instead of training without them; the current model
+  stays.
 - Promotion gate ([ml/retrain.py](backend/app/ml/retrain.py) `promotion_gate`), on every retrain once a current
   model exists (owner decision, 2026-12-02), with or without overrides: the new model replaces the current one only
   if, on its held-out test slice (observed outcomes), every target trained with override labels has a higher ROC-AUC

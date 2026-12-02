@@ -680,9 +680,14 @@ def main(argv=None):
             logger.warning("Override feedback skipped (%s)", type(e).__name__)
             overrides = None
         # PC-F6: from 200 overrides they are also labels where no outcome exists yet; a failure here stops the
-        # run rather than quietly training without them
+        # run rather than quietly training without them (owner decision 2026-12-02)
         if overrides is not None and len(overrides) >= feedback.MIN_OVERRIDES_FOR_LABELS:
-            override_labels = feedback.load_override_labels(overrides, as_of=args.as_of)
+            try:
+                override_labels = feedback.load_override_labels(overrides, as_of=args.as_of)
+            except Exception as e:
+                raise feedback.OverrideLabelError(
+                    f"override labels could not be built from {len(overrides)} overrides ({type(e).__name__}: "
+                    f"{str(e)[:200]}); the retrain stops rather than train without them") from e
     # the model to gate against, on every retrain: the one current.json names; one that exists but fails its hash
     # check stops the run (ArtifactError), it never counts as "no current model"
     if artifacts.read_manifest(Path(args.model_dir)) is not None:

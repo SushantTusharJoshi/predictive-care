@@ -66,6 +66,10 @@ def load_overrides(engine=None) -> pd.DataFrame:
         return pd.read_sql(text(OVERRIDES_SQL), conn)
 
 
+class OverrideLabelError(RuntimeError):
+    """Override labels were due (200 or more overrides) but could not be built; the retrain stops."""
+
+
 def label_policy(n_overrides: int, used_as_labels: bool = False) -> dict:
     """The rule and the count. used_as_labels is true only for a training run that trained on override rows."""
     return {

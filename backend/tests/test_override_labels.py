@@ -284,6 +284,43 @@ class TestAsOfBacktest:
         assert build.call_args.kwargs["as_of"] == date(2026, 12, 20)
 
 
+class TestLabelFailureStopsTheRetrain:
+    """Owner decision 2026-12-02: when override labels are due but cannot be built, the retrain fails and says why."""
+
+    def test_main_raises_with_the_reason(self, cohort, tmp_path):
+        df, info, risk = cohort
+        ov = _overrides(df, risk, 100)
+        with (patch.object(tr, "load_postgres", return_value=(df, {**info, "source": "postgres"})),
+              patch.object(drift, "load_live", return_value=df),
+              patch.object(feedback, "load_overrides", return_value=ov),
+              patch.object(feedback, "load_override_labels", side_effect=ConnectionError("database went away")),
+              pytest.raises(feedback.OverrideLabelError, match="override labels could not be built from 300"
+                                                                " overrides .ConnectionError: database went away.")):
+            tr.main(["--source", "postgres", "--model-dir", str(tmp_path), "--no-knn"])
+        assert not (tmp_path / "current.json").exists()
+
+    def test_the_retrainer_reports_failed_and_keeps_the_current_model(self, cohort, current, tmp_path):
+        df, info, risk = cohort
+        model_dir, _ = current
+        _copy(model_dir, tmp_path)
+        before = (tmp_path / "current.json").read_bytes()
+        ov = _overrides(df, risk, 100)
+        apply = MagicMock()
+        with (patch.object(tr, "load_postgres", return_value=(df, {**info, "source": "postgres"})),
+              patch.object(drift, "load_live", return_value=df),
+              patch.object(feedback, "load_overrides", return_value=ov),
+              patch.object(feedback, "load_override_labels", side_effect=ConnectionError("database went away"))):
+            r = Retrainer(tmp_path, lambda: tr.main(["--source", "postgres", "--model-dir", str(tmp_path), "--no-knn"]),
+                          apply, lambda: "v1")
+            r.start()
+            r.thread.join(timeout=300)
+        status = r.status()
+        assert status["state"] == "failed" and status["swapped"] is False
+        assert status["error"].startswith("OverrideLabelError: override labels could not be built")
+        apply.assert_not_called()
+        assert (tmp_path / "current.json").read_bytes() == before
+
+
 # ━━━ A candidate that only wins on overrides is not promoted ━━━
 
 class TestOnlyWinsOnOverrides:
