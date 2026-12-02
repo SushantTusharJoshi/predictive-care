@@ -41,7 +41,9 @@ from app.data.database_pg import (
     log_audit,
     log_hitl_action,
     patient_mrn,
+    patients_by_ids,
     search_mode,
+    search_patient_ids,
     search_patients,
 )
 from app.data.patient_accounts import wire_onboarding
@@ -368,8 +370,11 @@ async def list_patients(
     sort_by: str = "last_name", sort_dir: str = "asc",
     user=Depends(require_role(roles_with("view_patients"))),
 ):
-    if sort_by not in SORTABLE_COLUMNS or sort_dir not in SORT_DIRECTIONS:
+    by_risk = sort_by in LABEL_WINDOW_DAYS   # FR-3.3.1: a model target
+    if (sort_by not in SORTABLE_COLUMNS and not by_risk) or sort_dir not in SORT_DIRECTIONS:
         raise HTTPException(400, "Unsupported sort_by or sort_dir")
+    if by_risk and user["role"] not in roles_with("view_predictions"):
+        raise HTTPException(403, "Your role cannot sort patients by model risk")
     scope = vis.scope_filter(user)
     if not vis.sees(user["role"], "identity"):
         # PC-R1: de-identified roles search by MRN only and cannot order by name
@@ -377,7 +382,12 @@ async def list_patients(
             raise HTTPException(403, "Your role can search patients by MRN only")
         if sort_by in ("first_name", "last_name"):
             sort_by = "age"
-    result = await search_patients(q, archetype, page, page_size, sort_by, sort_dir, **scope)
+    if by_risk:
+        if not (MODELS.get(sort_by) or {}).get("model") or not FEATURE_COLS:
+            raise HTTPException(503, "Models not loaded")
+        result = await _risk_sorted_page(q, archetype, page, page_size, sort_by, sort_dir, scope)
+    else:
+        result = await search_patients(q, archetype, page, page_size, sort_by, sort_dir, **scope)
     # DECISION: model risk on the list is shown to admins only
     if user["role"] == "admin":
         await _attach_list_risk(result["patients"])
@@ -390,6 +400,54 @@ async def list_patients(
 
 
 LIST_FEATURE_CONCURRENCY = 5  # feature queries in flight per list request
+
+# FR-3.3.1: sorting the list by a model target needs every matching patient's score, not just this page's. Scores
+# come from the same features and models as the alert sweep (drift.load_live, newest DRIFT_MAX_PATIENTS), computed
+# once per model version and kept for RISK_CACHE_TTL (risk does not change minute to minute; the data anchor is the
+# data's latest encounter). Patients without a score (sign-up patients, or beyond the sample) sort last.
+RISK_CACHE_TTL = timedelta(hours=4)
+_RISK_CACHE: dict = {"key": None, "at": None, "scores": {}}
+_RISK_LOCK = asyncio.Lock()
+
+
+def _population_scores() -> dict[str, dict[str, float]]:
+    """Runs in a worker thread: {patient_id: {target: score}} for the live sample."""
+    from app.ml import drift
+
+    models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
+    live = drift.load_live(limit=settings.drift_max_patients)
+    if live.empty:
+        return {}
+    X = live[list(FEATURE_COLS)]
+    scores = {t: m.predict_proba(X)[:, 1] for t, m in models.items()}
+    return {str(pid): {t: float(scores[t][i]) for t in scores} for i, pid in enumerate(live["patient_id"])}
+
+
+async def _risk_scores() -> dict[str, dict[str, float]]:
+    now = datetime.now(UTC)
+    async with _RISK_LOCK:
+        c = _RISK_CACHE
+        if c["key"] != MODEL_INFO["version"] or c["at"] is None or now - c["at"] > RISK_CACHE_TTL:
+            c["scores"] = await asyncio.to_thread(_population_scores)
+            c["key"], c["at"] = MODEL_INFO["version"], now
+        return c["scores"]
+
+
+async def _risk_sorted_page(q: str, archetype: str, page: int, page_size: int, target: str, sort_dir: str,
+                            scope: dict) -> dict:
+    """One page of the caller's patients ordered by one target's score; ties and unscored patients by id."""
+    ids = await search_patient_ids(q, archetype, **scope)
+    scores = await _risk_scores()
+    scored = [i for i in ids if target in scores.get(i, {})]
+    have = set(scored)
+    sign = -1 if sort_dir == "desc" else 1
+    scored.sort(key=lambda i: (sign * scores[i][target], i))
+    ordered = scored + sorted(i for i in ids if i not in have)
+    start = (page - 1) * page_size
+    total = len(ids)
+    return {"patients": await patients_by_ids(ordered[start:start + page_size]), "total": total, "page": page,
+            "page_size": page_size, "total_pages": max(1, (total + page_size - 1) // page_size),
+            "sort": {"target": target, "unscored": total - len(scored)}}
 
 
 def _is_calibrated(data: dict) -> bool | None:

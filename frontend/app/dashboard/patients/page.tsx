@@ -11,6 +11,7 @@ import { num, sentence, sexLabel, targetLabel } from '../../../components/clinic
 import '../../../components/clinical/clinical.css';
 import { RoleGate } from '../../../components/RoleDenied';
 import { api } from '../../../lib/api';
+import { loadMe } from '../../../lib/session';
 import { formatPercent, isUncalibrated, levelFor, rankLabel, rankOf, topRisk } from '../../../lib/risk';
 
 const ARCHETYPES = ['excellent', 'good', 'moderate', 'poor', 'erratic'];
@@ -20,6 +21,13 @@ const SORTS = [
   { value: 'bmi', label: 'BMI' },
   { value: 'n_sdoh_risks', label: 'Social risk factors' },
 ];
+// FR-3.3.1: model targets, offered only to roles with view_predictions (the server refuses the others)
+const RISK_SORTS = [
+  { value: 'er_visit_30d', label: 'ER visit risk, 30 days' },
+  { value: 'care_need_30d', label: 'Care need risk, 30 days' },
+  { value: 'care_need_90d', label: 'Care need risk, 90 days' },
+];
+const ALL_SORTS = [...SORTS, ...RISK_SORTS];
 const PAGE_SIZE = 50;
 
 // Filters, sort and page live in the page URL so a view can be bookmarked and the Back button restores it. The
@@ -30,7 +38,7 @@ function readUrl() {
   const page = Number(sp.get('page'));
   return {
     archetype: ARCHETYPES.includes(sp.get('group') || '') ? sp.get('group')! : '',
-    sortBy: SORTS.some(s => s.value === sort) ? sort : 'last_name',
+    sortBy: ALL_SORTS.some(s => s.value === sort) ? sort : 'last_name',
     sortDir: sp.get('dir') === 'desc' ? 'desc' : 'asc',
     page: Number.isInteger(page) && page > 1 ? page : 1,
   };
@@ -58,12 +66,17 @@ function PatientsPage() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const latest = useRef(0);
+  const [riskSorts, setRiskSorts] = useState(false);
   const pagerId = useId();
 
   useEffect(() => {
     const u = readUrl();
     setArchetype(u.archetype); setSortBy(u.sortBy); setSortDir(u.sortDir); setPage(u.page);
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    loadMe().then(me => setRiskSorts((me.permissions || []).includes('view_predictions'))).catch(() => {});
   }, []);
 
   const fetchPatients = useCallback(async () => {
@@ -153,7 +166,8 @@ function PatientsPage() {
               </Field>
               <Field label="Sort by">
                 <Select value={sortBy} onChange={e => { setSortBy(e.target.value); setPage(1); }}>
-                  {SORTS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  {(riskSorts || RISK_SORTS.some(r => r.value === sortBy) ? ALL_SORTS : SORTS)
+                    .map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
                 </Select>
               </Field>
               <Field label="Order">
@@ -178,7 +192,7 @@ function PatientsPage() {
               action={filtered ? <Button icon="x" onClick={clear}>Clear filters</Button> : undefined} />
           ) : (
             <div aria-busy={loading || undefined}>
-              <DataTable caption={`Patients, sorted by ${SORTS.find(s => s.value === sortBy)?.label.toLowerCase()} ${sortDir === 'asc' ? 'ascending' : 'descending'}, page ${data.page || page} of ${totalPages}`}
+              <DataTable caption={`Patients, sorted by ${ALL_SORTS.find(s => s.value === sortBy)?.label.toLowerCase()} ${sortDir === 'asc' ? 'ascending' : 'descending'}, page ${data.page || page} of ${totalPages}`}
                 rows={patients} rowKey={p => p.patient_id || p.mrn} columns={columns} emptyTitle="" captionHidden maxHeight={null} />
             </div>
           )}

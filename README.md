@@ -267,6 +267,14 @@ assessment and written policies.
 
   `/stats` (totals and model metrics, no patient rows) is limited to physician, nurse and admin.
 
+  `GET /patients` sorts by a column (`sort_by` from an allowlist) or, for the roles that see model risk (physician
+  and admin), by a model target (`sort_by=er_visit_30d`, `care_need_30d` or `care_need_90d`; FR-3.3.1); any other
+  role gets 403 for a target. A risk sort orders every patient the caller may list, not one page: the scores come
+  from the alert sweep's features and models (newest `DRIFT_MAX_PATIENTS`), computed once per model version and
+  kept for 4 hours, and patients without a score (sign-up patients, or beyond that sample) come last. The first
+  risk sort after a deploy or retrain waits for that scoring. The rows follow the same rules as before: only the
+  admin's rows carry risk numbers, and the admin's rows stay MRN only.
+
   Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
   the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
   the caller's scope gets 403, the same answer as a patient that does not exist, and the audit middleware logs it as

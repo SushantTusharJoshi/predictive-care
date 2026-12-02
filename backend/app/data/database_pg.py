@@ -321,42 +321,40 @@ def _care_team_ids(username: str):
     return select(CareTeam.patient_id).where(CareTeam.staff_username == username)
 
 
+def _patient_filters(q: str = "", archetype: str = "", care_team_of: str | None = None) -> list:
+    """The WHERE clauses of the patient list: care team, search text (MRN, UUID, UUID prefix or name), archetype."""
+    where = []
+    if care_team_of is not None:
+        where.append(Patient.patient_id.in_(_care_team_ids(care_team_of)))
+    if q:
+        q_lower = q.lower().strip()
+        mode = search_mode(q_lower)
+        if mode == "mrn":
+            where.append(Patient.mrn == q_lower.upper())
+        elif mode == "uuid":
+            where.append(Patient.patient_id == uuid_mod.UUID(q_lower))
+        elif mode == "uuid_prefix":
+            where.append(func.cast(Patient.patient_id, SAString).ilike(f"{q_lower}%"))
+        else:
+            where.append(or_(
+                Patient.first_name.ilike(f"%{q_lower}%"),
+                Patient.last_name.ilike(f"%{q_lower}%"),
+                func.concat(Patient.first_name, ' ', Patient.last_name).ilike(f"%{q_lower}%"),
+            ))
+    if archetype:
+        where.append(Patient.adherence_archetype == archetype)
+    return where
+
+
 async def search_patients(
     q: str = "", archetype: str = "", page: int = 1, page_size: int = 50,
     sort_by: str = "last_name", sort_dir: str = "asc", care_team_of: str | None = None,
 ) -> dict:
     """care_team_of: only patients with a care_team row for that staff account (None = every patient)."""
     async with get_session() as session:
-        query = select(Patient)
-        count_query = select(func.count(Patient.patient_id))
-        if care_team_of is not None:
-            query = query.where(Patient.patient_id.in_(_care_team_ids(care_team_of)))
-            count_query = count_query.where(Patient.patient_id.in_(_care_team_ids(care_team_of)))
-
-        if q:
-            q_lower = q.lower().strip()
-            mode = search_mode(q_lower)
-            if mode == "mrn":
-                query = query.where(Patient.mrn == q_lower.upper())
-                count_query = count_query.where(Patient.mrn == q_lower.upper())
-            elif mode == "uuid":
-                query = query.where(Patient.patient_id == uuid_mod.UUID(q_lower))
-                count_query = count_query.where(Patient.patient_id == uuid_mod.UUID(q_lower))
-            elif mode == "uuid_prefix":
-                query = query.where(func.cast(Patient.patient_id, SAString).ilike(f"{q_lower}%"))
-                count_query = count_query.where(func.cast(Patient.patient_id, SAString).ilike(f"{q_lower}%"))
-            else:
-                name_filter = or_(
-                    Patient.first_name.ilike(f"%{q_lower}%"),
-                    Patient.last_name.ilike(f"%{q_lower}%"),
-                    func.concat(Patient.first_name, ' ', Patient.last_name).ilike(f"%{q_lower}%"),
-                )
-                query = query.where(name_filter)
-                count_query = count_query.where(name_filter)
-
-        if archetype:
-            query = query.where(Patient.adherence_archetype == archetype)
-            count_query = count_query.where(Patient.adherence_archetype == archetype)
+        where = _patient_filters(q, archetype, care_team_of)
+        query = select(Patient).where(*where)
+        count_query = select(func.count(Patient.patient_id)).where(*where)
 
         total_result = await session.execute(count_query)
         total = total_result.scalar() or 0
@@ -378,6 +376,23 @@ async def search_patients(
             "total": total, "page": page, "page_size": page_size,
             "total_pages": max(1, (total + page_size - 1) // page_size),
         }
+
+
+async def search_patient_ids(q: str = "", archetype: str = "", care_team_of: str | None = None) -> list[str]:
+    """Every patient id the list filters match, for an order computed outside SQL (FR-3.3.1: by model risk)."""
+    async with get_session() as session:
+        rows = await session.execute(select(Patient.patient_id).where(*_patient_filters(q, archetype, care_team_of)))
+        return [str(pid) for pid in rows.scalars()]
+
+
+async def patients_by_ids(ids: list[str]) -> list[dict]:
+    """List rows for these patient ids, in the order given."""
+    if not ids:
+        return []
+    async with get_session() as session:
+        rows = await session.execute(select(Patient).where(Patient.patient_id.in_([uuid_mod.UUID(i) for i in ids])))
+        by_id = {str(p.patient_id): _patient_to_list_dict(p) for p in rows.scalars()}
+    return [by_id[i] for i in ids if i in by_id]
 
 
 async def get_patient_detail(patient_id: str) -> dict | None:
