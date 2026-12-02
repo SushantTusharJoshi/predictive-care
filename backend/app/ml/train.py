@@ -682,7 +682,7 @@ def main(argv=None):
         # PC-F6: from 200 overrides they are also labels where no outcome exists yet; a failure here stops the
         # run rather than quietly training without them
         if overrides is not None and len(overrides) >= feedback.MIN_OVERRIDES_FOR_LABELS:
-            override_labels = feedback.load_override_labels(overrides)
+            override_labels = feedback.load_override_labels(overrides, as_of=args.as_of)
     # the model to gate against, on every retrain: the one current.json names; one that exists but fails its hash
     # check stops the run (ArtifactError), it never counts as "no current model"
     if artifacts.read_manifest(Path(args.model_dir)) is not None:

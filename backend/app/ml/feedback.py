@@ -145,8 +145,12 @@ def override_labels(overrides: pd.DataFrame, frame_at: Callable[[date], pd.DataF
     return out, summary
 
 
-def load_override_labels(overrides: pd.DataFrame, engine=None) -> tuple[pd.DataFrame, dict]:
-    """override_labels on the database: features and outcomes come from app.ml.train.load_postgres."""
+def load_override_labels(overrides: pd.DataFrame, engine=None, as_of: date | None = None) -> tuple[pd.DataFrame, dict]:
+    """override_labels on the database: features and outcomes come from app.ml.train.load_postgres.
+
+    as_of (train --as-of, a backtest): the data counts as ending on that day, so it sets the serving anchor
+    and which label windows have closed, and overrides recorded after it are left out (they did not exist yet).
+    """
     from sqlalchemy import text
 
     from app.data.database_pg import _DATA_AS_OF_SQL, get_sync_engine
@@ -155,6 +159,10 @@ def load_override_labels(overrides: pd.DataFrame, engine=None) -> tuple[pd.DataF
     engine = engine or get_sync_engine()
     with engine.connect() as conn:
         latest = conn.execute(text(_DATA_AS_OF_SQL)).scalar()
+    if as_of is not None:
+        latest = min(as_of, latest) if latest else as_of
+        created = pd.to_datetime(overrides["created_at"], errors="coerce")
+        overrides = overrides[(created.dt.date <= as_of).fillna(False).astype(bool)]
     anchor = (latest + timedelta(days=1)) if latest else date.today()
 
     def frame_at(day: date) -> pd.DataFrame:

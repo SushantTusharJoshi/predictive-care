@@ -239,6 +239,51 @@ class TestOutcomeFirst:
         assert seen == [ANCHOR]
 
 
+class TestAsOfBacktest:
+    """train --as-of: the cut-off sets the serving anchor and the closed windows, and later overrides do not exist yet."""
+
+    @staticmethod
+    def _engine(latest):
+        engine = MagicMock()
+        engine.connect.return_value.__enter__.return_value.execute.return_value.scalar.return_value = latest
+        return engine
+
+    def test_as_of_sets_the_windows_and_drops_later_overrides(self, cohort):
+        df, _, risk = cohort
+        early = _overrides(df, risk, 100, created="2026-12-01")                 # 300 cases before the cut-off
+        late = _overrides(df, risk, 100, seed=2, created="2027-01-15")          # recorded after it
+        both = pd.concat([early, late], ignore_index=True)
+        engine = self._engine(date(2027, 3, 1))                                # the data really runs to March
+        with patch.object(tr, "load_postgres", return_value=(df, {})) as load:
+            rows, summary = feedback.load_override_labels(both, engine=engine, as_of=date(2026, 12, 20))
+            assert summary["data_latest"] == "2026-12-20" and summary["serving_anchor"] == "2026-12-21"
+            assert summary["policy"]["n_overrides"] == len(early)
+            assert set(rows["label_source"]) == {"override"}                  # no window closed by Dec 20
+            assert {c.kwargs["as_of"] for c in load.call_args_list} == {date(2026, 12, 1) + timedelta(days=90)}
+            # without the cut-off the same overrides meet closed windows and their outcomes win
+            rows_now, summary_now = feedback.load_override_labels(early, engine=engine)
+        assert summary_now["data_latest"] == "2027-03-01" and set(rows_now["label_source"]) == {"outcome"}
+
+    def test_before_200_existed_nothing_is_a_label(self, cohort):
+        df, _, risk = cohort
+        ov = pd.concat([_overrides(df, risk, 50, created="2026-11-01"),
+                        _overrides(df, risk, 100, seed=2, created="2026-12-10")], ignore_index=True)
+        with patch.object(tr, "load_postgres", return_value=(df, {})):
+            rows, summary = feedback.load_override_labels(ov, engine=self._engine(date(2026, 12, 31)),
+                                                          as_of=date(2026, 11, 30))
+        assert rows.empty and summary["policy"]["n_overrides"] == 150
+
+    def test_main_passes_as_of(self, cohort, tmp_path):
+        df, info, risk = cohort
+        ov = _overrides(df, risk, 100)
+        with (patch.object(tr, "load_postgres", return_value=(df, {**info, "source": "postgres"})),
+              patch.object(drift, "load_live", return_value=df),
+              patch.object(feedback, "load_overrides", return_value=ov),
+              patch.object(feedback, "load_override_labels", return_value=_labels(ov, df)) as build):
+            tr.main(["--source", "postgres", "--model-dir", str(tmp_path), "--no-knn", "--as-of", "2026-12-20"])
+        assert build.call_args.kwargs["as_of"] == date(2026, 12, 20)
+
+
 # ━━━ A candidate that only wins on overrides is not promoted ━━━
 
 class TestOnlyWinsOnOverrides:
