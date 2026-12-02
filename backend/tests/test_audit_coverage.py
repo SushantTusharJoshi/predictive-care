@@ -26,7 +26,7 @@ from tests.conftest import auth_header
 
 MAIN = Path(__file__).resolve().parents[1] / "app" / "main.py"
 PHI_MARKERS = ("/patients", "/search", "/stats", "/predict", "/schedule", "/audit", "/approvals", "/oversight",
-               "/prescriptions")
+               "/prescriptions", "/care-alerts")
 
 
 def _route_path(decorator):

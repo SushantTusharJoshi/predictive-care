@@ -71,6 +71,8 @@ export function canOpen(me: Me, route: string): boolean {
 const EXTRA_ITEMS: { href: string; label: string; needs: Rule }[] = [
   { href: '/dashboard/patients', label: 'Patient search', needs: p => p.has('view_clinical') },
   { href: '/alerts', label: 'Alerts', needs: ROUTE_ACCESS['/alerts'] },
+  // FR-3.3.4: alerts routed by severity to physician, nurse and coordinator; the admin sees them by MRN
+  { href: '/care-alerts', label: 'Care-team alerts', needs: p => p.has('view_alerts') },
   // the de-identified role reviews decisions in Oversight and never approves, so /approvals is not its page
   { href: '/approvals', label: 'Approvals', needs: (p, me) => p.has('view_scheduling') && !me.visibility?.deidentified },
   { href: '/prescriptions', label: 'Prescriptions', needs: p => p.has('classify_prescriptions') },

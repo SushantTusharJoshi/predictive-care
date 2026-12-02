@@ -14,6 +14,7 @@ backend/synthea.jar
 frontend/node_modules/
 frontend/.next/
 frontend/out/
+frontend/tsconfig.tsbuildinfo
 
 # Docker
 pg_data/

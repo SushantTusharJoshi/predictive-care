@@ -47,7 +47,7 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
 - A clinician gate: the system recommends, a physician or nurse on the patient's care team approves on the Approvals
   page. The admin never approves or overrides; demo caregivers act with their full role unless `DEMO_READ_ONLY=true`.
 - Every access to patient data, allowed or refused, is counted in audit_log (patient, search, stats, prediction,
-  schedule, approvals, oversight, prescriptions and `/audit` routes), with an `outcome` field; refusals under a
+  schedule, approvals, oversight, prescriptions, care-team alerts and `/audit` routes), with an `outcome` field; refusals under a
   flood share aggregated rows with a count. Enforced by tests.
 
 ---
@@ -247,10 +247,10 @@ assessment and written policies.
 
   | Role | Which patients | Sees | Can do (permissions) |
   |---|---|---|---|
-  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions`, `check_interactions` |
-  | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses` |
+  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions`, `check_interactions`, `acknowledge_alerts` |
+  | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses`, `acknowledge_alerts` |
   | pharmacist | all (pharmacy is shared) | MRN, name, date of birth, age, gender, insurance, archetype, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact or predictions | `flag_refills`, `classify_prescriptions`, `check_interactions` |
-  | coordinator | care team | MRN, name, date of birth, age, gender, insurance, contact (address, phone, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits` |
+  | coordinator | care team | MRN, name, date of birth, age, gender, insurance, contact (address, phone, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits`, `acknowledge_alerts` |
   | admin | all, de-identified | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities; `/stats`, `/audit`, `/oversight`, `/models/metrics`, `/staff/invites`, and `GET /schedule/pending` de-identified (MRN and risk only) | `flag_decisions`, `view_audit`, `invite_staff`; never approves, rejects or overrides |
   | patient | own record only | own MRN, name, date of birth, contact, age, gender, insurance, medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
 
@@ -350,6 +350,41 @@ page can show it on screen. SMTP, SES and the other providers email it instead. 
 
 ---
 
+## Care-team alerts
+
+FR-3.3.4, in-app only: nothing is emailed or pushed, and an alert never schedules, approves or changes anything.
+Rules in [services/care_alerts.py](backend/app/services/care_alerts.py), routes in
+[routers/care_alerts.py](backend/app/routers/care_alerts.py), page `/care-alerts` ("Care-team alerts" in the nav).
+
+| Event | Severity | Goes to |
+|---|---|---|
+| The patient's level drops to low from moderate or high | low | the coordinator on the care team |
+| The level becomes moderate: any calibrated score above 0.4 | moderate | the nurse on the care team |
+| The level becomes high: any calibrated score above 0.7, or the er_visit_30d score at or above that model's own decision threshold (metrics.json) | high, marked immediate | the physician on the care team |
+| 3 or more consecutive missed doses of a high-risk medication (furosemide, lisinopril, losartan, amlodipine, metformin: a demo list for clinical review) | outreach work item | the nurse on the care team |
+
+- `POST /ops/alerts/evaluate` (machine token) scores the live population the way `/ops/drift` does (newest
+  `DRIFT_MAX_PATIENTS`, loaded models and thresholds) and stores new alerts; [notify.yml](.github/workflows/notify.yml)
+  calls it after `/ops/notify` every 15 minutes. Only patients with a care team are considered.
+- Idempotent: the last level per patient is kept in `patient_alert_state`, so an unchanged level adds nothing, and
+  each alert has a unique `dedupe_key` (the patient and its count of level changes; for outreach, the patient, the
+  medication and the first missed date of the run, so a run growing from 3 to 5 misses stays one item). A
+  conditional update on the stored level lets one of two overlapping runs win.
+- `GET /care-alerts`: physician, nurse and coordinator see open alerts routed to their role for patients on their
+  own care team; the nurse and physician see the scores behind a risk alert and the medication of an outreach item,
+  the coordinator sees the level change only. The admin sees every alert by MRN, with the level change and scores,
+  never a name or a medication. Pharmacist and patient get 403.
+- `POST /care-alerts/{id}/acknowledge` (`acknowledge_alerts`: physician, nurse, coordinator; never the admin) marks
+  an alert seen, once, by the routed role on the care team; anything else is a 404.
+- Audit: `view_care_alerts`, `acknowledge_care_alert`, one `create_care_alert` per stored alert and
+  `evaluate_care_alerts` per run; refused `/care-alerts` requests go through the audit middleware like other
+  patient-data paths.
+- Limits: the sweep uses the training feature SQL (as drift does), so sign-up patients are not in it yet, and a
+  patient the patient page would call "Not enough data yet" is scored on the training defaults. New tables only
+  (`care_alerts`, `patient_alert_state`).
+
+---
+
 ## Two-factor sign-in (staff)
 
 NFR-4.3.2. Real staff accounts (physician, nurse, coordinator, pharmacist and admin: `AUTH_USERS` logins and invited
@@ -410,6 +445,7 @@ the route's auth, so a bad token gets its 401 without using anyone's budget.
 | `POST /approvals/{id}/decision`, `/approvals/flags/{id}/resolve`, `/oversight/{id}/flag`, `/patients/{id}/refill-flags`, `/schedule/{id}/visit-date`, `/prescriptions/classify`, `PUT /notifications/preferences`, `POST /staff/invites/{id}/revoke` | 20/minute | account | One person working record by record stays well below; a script changing records in bulk does not |
 | Patient, prediction, schedule, `/stats`, `/audit` and `/pharmacy/inventory` routes in `main.py` | 20, 30 or `RATE_LIMIT_PER_MINUTE` (60)/minute | account | Values unchanged; they used to count per address |
 | `GET /ops/drift` 10, `POST /ops/retrain` 5, `GET /ops/retrain` 30 per minute | as listed | ops token | Values unchanged |
+| `GET /care-alerts` 60, `POST /care-alerts/{id}/acknowledge` 20, `POST /ops/alerts/evaluate` 5 per minute | as listed | account, or ops token | A page read, a one-click write, and the 15-minute sweep |
 
 [tests/test_rate_limits.py](backend/tests/test_rate_limits.py) sends each route one request past its budget, and
 fails if a route is added without a limit.

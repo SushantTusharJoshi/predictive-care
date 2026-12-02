@@ -1,4 +1,5 @@
-# Patient reminder emails: calls POST /ops/notify on the live API with the machine token.
+# Patient reminder emails: calls POST /ops/notify on the live API with the machine token, then
+# POST /ops/alerts/evaluate (in-app care-team alerts, FR-3.3.4; nothing is sent outside the app).
 #
 #   needs: secrets.OPS_TOKEN (same value as the API's OPS_TOKEN), vars.API_BASE (https://... no trailing path)
 #   the API sends what is due (visit reminders 24 hours ahead, dose reminders at their times), once each,
@@ -51,3 +52,11 @@ jobs:
           if r.get("cap_reached"):
               print("::warning::NOTIFY_DAILY_CAP reached; reminders that fall due while capped are not sent today.")
           PY
+
+      # FR-3.3.4: in-app care-team alerts (no email or push). Idempotent: an unchanged population adds nothing.
+      - name: Evaluate care-team alerts
+        if: env.OPS_TOKEN != '' && env.API_BASE != ''
+        run: |
+          curl -sS --fail-with-body --retry 2 --retry-all-errors --max-time 120 -X POST \
+            -H "Authorization: Bearer $OPS_TOKEN" "${API_BASE%/}/ops/alerts/evaluate" -o alerts.json
+          python3 -c "import json, os; r = json.load(open('alerts.json')); open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(f\"\\n## Care-team alerts\\n\\nAssessed {r.get('assessed')}, level changes {r.get('level_changes')}, created {r.get('created')} {r.get('by_kind')}.\\n\")"

@@ -898,6 +898,36 @@ async def ops_retrain_status(request: Request, ops=Depends(require_ops_token)):
     return status
 
 
+def _alert_assessments() -> dict:
+    """Runs in a worker thread: every live patient's severity (app/services/care_alerts.py), scored as /ops/drift
+    scores them (drift.load_live, the loaded models and each model's own threshold)."""
+    from app.ml import drift
+    from app.services.care_alerts import assess
+
+    models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
+    thresholds = {t: float(getattr(m, "threshold", 0.5)) for t, m in models.items()}
+    calibrated = {t: bool(getattr(m, "calibrator", None)) for t, m in models.items()}
+    live = drift.load_live(limit=settings.drift_max_patients)
+    if live.empty:
+        return {}
+    X = live[list(FEATURE_COLS)]
+    scores = {t: m.predict_proba(X)[:, 1] for t, m in models.items()}
+    return {str(pid): assess({t: float(scores[t][i]) for t in scores}, calibrated, thresholds)
+            for i, pid in enumerate(live["patient_id"])}
+
+
+@app.post("/ops/alerts/evaluate")
+@limiter.limit("5/minute")
+async def ops_evaluate_alerts(request: Request, ops=Depends(require_ops_token)):
+    """FR-3.3.4: store new care-team alerts for level changes and missed-dose runs; a repeat call adds nothing."""
+    if not MODELS or not FEATURE_COLS:
+        raise HTTPException(503, "Models not loaded")
+    from app.routers.care_alerts import evaluate
+
+    assessments = await asyncio.to_thread(_alert_assessments)
+    return await evaluate(assessments, MODEL_INFO["version"], ops)
+
+
 # ━━━ ML helpers ━━━
 def _feature_row(features: dict) -> pd.DataFrame:
     """One row in training column order. Keys are matched case-insensitively
@@ -1000,6 +1030,11 @@ app.include_router(interactions_router)
 from app.routers.demo_leads import router as demo_leads_router  # noqa: E402
 
 app.include_router(demo_leads_router)
+
+# FR-3.3.4: care-team alerts by severity (in-app)
+from app.routers.care_alerts import router as care_alerts_router  # noqa: E402
+
+app.include_router(care_alerts_router)
 
 # NFR-4.3.2: two-factor sign-in (TOTP) for real staff accounts
 from app.routers.mfa import router as mfa_router  # noqa: E402
