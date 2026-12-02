@@ -574,8 +574,8 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
     `reference` is the population /ops/drift will compare against (drift.load_live for
     Postgres); without one, the whole training population (all three slices) is used.
     `override_labels` (feedback.override_labels, from 200 overrides) adds label rows to the
-    train-slice fit; a model trained with them must pass retrain.promotion_gate against
-    `incumbent` (the current bundle's models), or current.json and metrics.json are put back.
+    train-slice fit. Whenever `incumbent` (the current bundle's models) is given, the new model
+    must pass retrain.promotion_gate against it, or current.json and metrics.json are put back.
     """
     df = df.copy()
     df[FEATURE_COLS] = df[FEATURE_COLS].astype(float).fillna(0)
@@ -624,8 +624,8 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
         metrics["override_labels"] = {**label_info, "held_out_cases_left_out": held,
                                       "policy": feedback.label_policy(label_info["policy"]["n_overrides"],
                                                                       bool(override_targets))}
-    # DECISION: PC-F6 gate, only for a model that trained on override labels
-    promotion = retrain.promotion_gate(models, incumbent, test, override_targets) if override_targets else None
+    # DECISION: the promotion gate runs on every retrain that has a current model to compare with
+    promotion = retrain.promotion_gate(models, incumbent, test, override_targets) if incumbent else None
     if promotion is not None:
         metrics["promotion"] = promotion
         logger.info("Promotion gate: %s (%s)", "promote" if promotion["promote"] else "keep the current model",
@@ -683,10 +683,10 @@ def main(argv=None):
         # run rather than quietly training without them
         if overrides is not None and len(overrides) >= feedback.MIN_OVERRIDES_FOR_LABELS:
             override_labels = feedback.load_override_labels(overrides)
-            # the model to gate against: the one current.json names; one that exists but fails its hash check
-            # stops the run (ArtifactError), it never counts as "no current model"
-            if artifacts.read_manifest(Path(args.model_dir)) is not None:
-                incumbent = artifacts.load_bundle(Path(args.model_dir))[0].get("models")
+    # the model to gate against, on every retrain: the one current.json names; one that exists but fails its hash
+    # check stops the run (ArtifactError), it never counts as "no current model"
+    if artifacts.read_manifest(Path(args.model_dir)) is not None:
+        incumbent = artifacts.load_bundle(Path(args.model_dir))[0].get("models")
     logger.info("Loaded %d patients from %s", len(df), info["source"])
     metrics = run(df, info, Path(args.model_dir), label=args.label, knn=knn, overrides=overrides,
                   override_features=override_features, reference=reference, override_labels=override_labels,

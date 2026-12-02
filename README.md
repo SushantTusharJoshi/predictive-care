@@ -163,8 +163,8 @@ mapping and sources: [docs/benchmark/uci-diabetes.md](docs/benchmark/uci-diabete
   Monitor workflow's job summary. Any flag opens the drift issue; only PSI drift starts a retrain.
 - Retrain: weekly, and also when the drift check reports `drift`.
 - Clinician overrides: evaluation feedback below 200; from 200, down-weighted training labels only where no observed
-  outcome exists yet, and such a model is promoted only if it beats the current one on held-out outcomes (see
-  [Retraining](#retraining)).
+  outcome exists yet. Every retrain is promoted only if it passes the held-out outcome and bias gate against the
+  current model (see [Retraining](#retraining)).
 
 Details, limits and the reliability numbers: [model card](docs/model-card.md).
 
@@ -629,13 +629,14 @@ clinician's judgment, not an outcome:
   selection, calibration, the threshold and every reported metric stay on observed outcomes. `metrics.json` gets
   `override_labels` (counts per target, outcome rows, cases left out because they are held out) and
   `targets.<target>.override_labels`.
-- Promotion gate ([ml/retrain.py](backend/app/ml/retrain.py) `promotion_gate`): a model trained with override labels
-  replaces the current one only if, on its held-out test slice (observed outcomes), every target trained with
-  override labels has a higher ROC-AUC than the current model's, no other target's is lower, and no pair of groups
-  in the bias audit has an AUC gap more than 0.01 wider than the current model's. Agreement with overrides plays no
-  part. Otherwise the candidate stays on disk under its version, `current.json` and `metrics.json` are put back,
-  nothing is swapped, and `GET /ops/retrain` says why in `note` and `promotion`. The hash check and the
-  `MODEL_VERSION` pin still apply. A model trained on outcomes only is not gated, as before.
+- Promotion gate ([ml/retrain.py](backend/app/ml/retrain.py) `promotion_gate`), on every retrain once a current
+  model exists (owner decision, 2026-12-02), with or without overrides: the new model replaces the current one only
+  if, on its held-out test slice (observed outcomes), every target trained with override labels has a higher ROC-AUC
+  than the current model's, no other target's is lower, and no pair of groups in the bias audit has an AUC gap more
+  than 0.01 wider than the current model's. Agreement with overrides plays no part. Otherwise the candidate stays on
+  disk under its version, `current.json` and `metrics.json` are put back, nothing is swapped, and `GET /ops/retrain`
+  says why in `note` and `promotion`. The hash check and the `MODEL_VERSION` pin still apply. Only a first model,
+  with no current one, is promoted without the comparison.
 
 [scripts/sim_overrides.py](scripts/sim_overrides.py) adds simulated clinician overrides for local and staging demos
 (never production; it refuses unless `ENVIRONMENT` is development, test, local or staging). Each simulated clinician

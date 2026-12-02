@@ -96,8 +96,10 @@ class TestBelowTheMinimum:
         for t in tr.TARGETS:
             assert np.array_equal(_scores(new, df)[t], _scores(served, df)[t])
             assert "override_labels" not in metrics["targets"][t]
-        assert "promotion" not in metrics and metrics["override_feedback"]["policy"]["used_as_labels"] is False
-        assert artifacts.read_manifest(tmp_path)["version"] == "v2"   # swapped in as before, no gate
+        assert metrics["override_feedback"]["policy"]["used_as_labels"] is False
+        # every retrain is gated (owner decision 2026-12-02); the same model ties and passes
+        assert metrics["promotion"]["promote"] is True and metrics["promotion"]["override_targets"] == []
+        assert artifacts.read_manifest(tmp_path)["version"] == "v2"
 
     def test_main_never_builds_labels_below_200(self, cohort, tmp_path):
         df, info, risk = cohort
@@ -167,6 +169,38 @@ class TestAtTheMinimum:
         for t in tr.TARGETS:
             assert gate["targets"][t]["candidate_roc_auc"] > gate["targets"][t]["current_roc_auc"]
         assert artifacts.read_manifest(tmp_path)["version"] == "v2"
+
+
+# ━━━ Every retrain is gated once a current model exists (owner decision 2026-12-02) ━━━
+
+class TestEveryRetrainIsGated:
+    def test_overrides_that_add_only_outcome_rows_are_gated(self, cohort, current, tmp_path):
+        df, info, risk = cohort
+        model_dir, served = current
+        _copy(model_dir, tmp_path)
+        ov = _overrides(df, risk, 600)
+        labels = _labels(ov, df, data_latest=ANCHOR + timedelta(days=100))   # every window closed
+        assert set(labels[0]["label_source"]) == {"outcome"}
+        metrics = tr.run(df, info, tmp_path, version="v2", overrides=ov, override_labels=labels, incumbent=served)
+        gate = metrics["promotion"]
+        assert gate["applied"] is True and gate["override_targets"] == []
+        assert artifacts.read_manifest(tmp_path)["version"] == ("v2" if gate["promote"] else "v1")
+
+    def test_a_worse_outcome_only_retrain_is_kept_out(self, cohort, current, tmp_path):
+        df, info, _ = cohort
+        model_dir, served = current
+        _copy(model_dir, tmp_path)
+        # no overrides at all; the train slice's labels are shuffled, the held-out outcomes stay real
+        train, _, _ = tr.time_split(df)
+        worse = df.copy()
+        rng = np.random.default_rng(0)
+        for t in tr.TARGETS:
+            rows = worse.index[worse.patient_id.isin(set(train.patient_id))]
+            worse.loc[rows, t] = rng.permutation(worse.loc[rows, t].to_numpy())
+        metrics = tr.run(worse, info, tmp_path, version="v2", incumbent=served)
+        gate = metrics["promotion"]
+        assert gate["promote"] is False and any("is below the current model's" in r for r in gate["reasons"])
+        assert artifacts.read_manifest(tmp_path)["version"] == "v1"
 
 
 # ━━━ An observed outcome beats an override ━━━

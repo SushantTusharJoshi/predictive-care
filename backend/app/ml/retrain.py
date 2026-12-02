@@ -11,11 +11,10 @@ The result of every run is kept in memory and in retrain-status.json in MODEL_DI
 (the Railway volume), so GET /ops/retrain survives a restart. A run cut off by a
 restart is reported as failed.
 
-PC-F6 promotion gate: a candidate trained with clinician override labels (only
-possible from 200 overrides on, app/ml/feedback.py) replaces the current model only
-when `promotion_gate` passes on the candidate's held-out test slice, which holds
-observed outcomes only and patients no override row came from. Both models are
-scored on those same rows:
+Promotion gate (PC-F6, owner decision 2026-12-02: every retrain): whenever a current
+model exists, a candidate replaces it only when `promotion_gate` passes on the
+candidate's held-out test slice, which holds observed outcomes only and patients no
+override row came from (app/ml/feedback.py). Both models are scored on those rows:
 
 - every target trained with override labels has a higher test ROC-AUC than the
   current model's, and no other target's is lower;
@@ -26,8 +25,8 @@ scored on those same rows:
 Agreement with overrides plays no part. Otherwise the candidate's files stay on
 disk under its version, the previous current.json and metrics.json are put back,
 nothing is swapped, and the status says why. The existing checks (hash
-verification, MODEL_VERSION pin) still apply on top. A candidate trained on
-outcomes only (below 200 overrides) is not gated: it is swapped as before.
+verification, MODEL_VERSION pin) still apply on top. Only a first model, with no
+current one to compare with, is promoted without the comparison.
 """
 from __future__ import annotations
 
