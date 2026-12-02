@@ -1,0 +1,42 @@
+{
+  "mode": "memory",
+  "data": {
+    "source": "memory",
+    "patient_time": "synthetic enrolment date",
+    "n_requested": 20000,
+    "seed": 42
+  },
+  "targets": {
+    "er_visit_30d": {
+      "ceiling": {
+        "what": "noise-free logit of load_memory's outcome on the test slice",
+        "test_roc_auc": 0.6904,
+        "test_roc_auc_95": [
+          0.6732,
+          0.7081
+        ]
+      }
+    },
+    "care_need_90d": {
+      "ceiling": {
+        "what": "noise-free logit of load_memory's outcome on the test slice",
+        "test_roc_auc": 0.6963,
+        "test_roc_auc_95": [
+          0.681,
+          0.7153
+        ]
+      }
+    },
+    "care_need_30d": {
+      "ceiling": {
+        "what": "noise-free logit of load_memory's outcome on the test slice",
+        "test_roc_auc": 0.6998,
+        "test_roc_auc_95": [
+          0.6782,
+          0.718
+        ]
+      }
+    }
+  },
+  "created_at": "2026-12-02T16:52:23+00:00"
+}

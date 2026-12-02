@@ -304,6 +304,76 @@ def icd9_group(code: str) -> str | None:
     return "other"
 
 
+# FR-3.1.4 severity index on this data: the Charlson index in the ICD-9-CM coding of Deyo, Cherkin and Ciol, 1992
+# (https://doi.org/10.1016/0895-4356(92)90133-8), over the three recorded diagnoses (diag_1 to diag_3). Each group
+# counts once; within diabetes, liver disease and cancer only the heavier group counts. Not part of FEATURE_COLS or
+# FULL_FEATURE_COLS, so the two published tracks are unchanged; backend/scripts/fr314_experiment.py adds it.
+CHARLSON_ICD9 = [   # (group, weight, ICD-9-CM prefixes); a prefix matches the code or any code that starts with it
+    ("myocardial_infarction", 1, ("410", "412")),
+    ("chf", 1, ("428",)),
+    ("peripheral_vascular", 1, ("441", "443.9", "785.4", "V43.4")),
+    ("cerebrovascular", 1, tuple(str(n) for n in range(430, 439))),
+    ("dementia", 1, ("290",)),
+    ("pulmonary", 1, (*(str(n) for n in range(490, 497)), *(str(n) for n in range(500, 506)), "506.4")),
+    ("rheumatologic", 1, ("710.0", "710.1", "710.4", "714.0", "714.1", "714.2", "714.81", "725")),
+    ("peptic_ulcer", 1, tuple(f"{n}.{i}" for n in range(531, 535) for i in range(4, 8))),
+    ("mild_liver", 1, ("571.2", "571.4", "571.5", "571.6")),
+    ("diabetes", 1, ("250.0", "250.1", "250.2", "250.3", "250.7")),
+    ("diabetes_complications", 2, ("250.4", "250.5", "250.6")),
+    ("hemiplegia", 2, ("342", "344.1")),
+    ("renal", 2, ("582", *(f"583.{i}" for i in range(8)), "585", "586", "588")),
+    ("malignancy", 2, (*(str(n) for n in range(140, 173)), *(str(n) for n in range(174, 195)),
+                       *(f"195.{i}" for i in range(9)), *(str(n) for n in range(200, 209)))),
+    ("severe_liver", 3, ("456.0", "456.1", "456.20", "456.21", *(f"572.{i}" for i in range(2, 9)))),
+    ("metastatic", 6, ("196", "197", "198", "199.0", "199.1")),
+    ("hiv_aids", 6, ("042", "043", "044")),
+]
+CHARLSON_HIERARCHY = {"diabetes": "diabetes_complications", "mild_liver": "severe_liver", "malignancy": "metastatic"}
+SEVERITY_COLS = ["charlson_index"]
+
+
+def _code_matches(code: str, prefix: str) -> bool:
+    """`428` matches 428 and 428.x but never 4280; `250.4` matches 250.4, 250.41 and 250.42.
+
+    The file drops trailing zeros after the point (250.00 is written 250, 456.20 is 456.2), so the code's decimals
+    are padded with zeros to the prefix's length before comparing.
+    """
+    if "." not in prefix:
+        return code == prefix or code.startswith(prefix + ".")
+    head, _, tail = code.partition(".")
+    p_head, _, p_tail = prefix.partition(".")
+    return head == p_head and tail.ljust(len(p_tail), "0").startswith(p_tail)
+
+
+def charlson_groups(code: str) -> set[str]:
+    """Charlson groups of one ICD-9 code (`?` and unknown formats give none)."""
+    code = code.strip()
+    if code == "?" or not _ICD9.fullmatch(code):
+        return set()
+    if code[0].isdigit():   # the file drops leading zeros (42 is 042); restore three digits before the point
+        head, _, tail = code.partition(".")
+        code = head.zfill(3) + ("." + tail if tail else "")
+    return {g for g, _, prefixes in CHARLSON_ICD9 if any(_code_matches(code, p) for p in prefixes)}
+
+
+def charlson_index(codes) -> int:
+    """Charlson weight sum over a set of ICD-9 codes, each group once, the heavier of each hierarchy pair only."""
+    groups = set().union(*(charlson_groups(c) for c in codes)) if codes else set()
+    for light, heavy in CHARLSON_HIERARCHY.items():
+        if heavy in groups:
+            groups.discard(light)
+    weights = {g: w for g, w, _ in CHARLSON_ICD9}
+    return sum(weights[g] for g in groups)
+
+
+def severity_features(raw_rows: pd.DataFrame) -> pd.DataFrame:
+    """SEVERITY_COLS for rows that have diag_1, diag_2 and diag_3 (same index); the row's own diagnoses only."""
+    keys = list(zip(raw_rows["diag_1"], raw_rows["diag_2"], raw_rows["diag_3"], strict=True))
+    index_of = {k: charlson_index(k) for k in set(keys)}
+    vals = [index_of[k] for k in keys]
+    return pd.DataFrame({"charlson_index": vals}, index=raw_rows.index).astype(int)
+
+
 HISTORY_COLS = ["prior_encounters", "prior_readmit_30d", "prior_days_in_hospital"]
 
 FULL_EXTRA_COLS = [
@@ -457,6 +527,7 @@ def map_frame(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     out[LABEL] = d["readmitted"].map(LABEL_VALUES).astype(int)
     out["readmit_any"] = (d["readmitted"] != "NO").astype(int)   # leakage check only; never a feature
     _full_features(d, out)
+    out[SEVERITY_COLS] = severity_features(d)   # FR-3.1.4 experiment only; in neither published track
     out["race_group"] = race
     out["sex"] = d["gender"].str.lower()
     out = out.reset_index(drop=True)
