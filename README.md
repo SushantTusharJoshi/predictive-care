@@ -123,6 +123,16 @@ test ROC-AUC 0.689 / 0.691 / 0.695 for the three targets, with sigmoid calibrati
 Fairness: each run reports error rates per adherence archetype on the test slice (admin page, Bias Audit tab). The
 planted rule makes poor adherence a risk factor, so that group is flagged more often by design.
 
+Bias audit (NFR-4.1.5, `bias_audit` in [ml/train.py](backend/app/ml/train.py)): each run also reports the same rates
+and ROC-AUC by age band (under 45, 45 to 64, 65 to 79, 80 and over), gender (from the model's `gender_m`: M, or not M
+for female or not recorded) and insurance type (medicaid, medicare, private, uninsured, or employer, other or not
+recorded), on the test slice (`targets.<target>.bias_audit` in metrics.json, shown on the Bias Audit tab). Every pair
+of groups in one dimension whose AUC differs by more than 0.05 is flagged for a bias review; a group needs 20
+positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is reporting only: it runs
+after the model, calibration and threshold are chosen and nothing reads it back (a test trains with and without it
+and gets the same choices). The live model was trained before it existed, so its metrics have no `bias_audit` until
+the next training run, and the tab says so. Race and ethnicity are not in the audit yet.
+
 ### Real-data benchmark (UCI Diabetes 130-US Hospitals, de-identified)
 
 A separate track runs the same machinery (four candidates, model, calibration and threshold chosen on the
@@ -725,7 +735,7 @@ Each function below has a `# What it does` / `# Catch it` / `# Card` header and 
 |---|---|
 | Synthetic data; the feature-outcome link is planted by a documented rule | Metrics show the pipeline recovers a known signal; nothing here says how the model would do on real patients |
 | Demo cohort of 10,000 synthetic patients | Test ROC-AUC 0.62 to 0.66 on a planted signal; no external validation |
-| Fairness reported by archetype only, on too few cases | No group comparison can be trusted yet; race and sex not reported |
+| Bias audit by archetype, age band, gender and insurance only, and not yet in the live model's metrics | Race and ethnicity not reported; the live numbers appear after the next training run |
 | Narrative cache and daily caps are in-process; rate limits are too unless `RATE_LIMIT_STORAGE_URI` points at Redis | Each worker counts separately; restarts reset them |
 | Live Bedrock and Guardrails calls unverified; the app's Groq client is stub-tested | Groq prompts were run live only through the CI eval |
 | JWT in `localStorage`, no SSO; two-factor sign-in is opt-in per staff account, not forced | See [SECURITY.md](SECURITY.md) |

@@ -149,7 +149,11 @@ not stated by it), and neither track uses every column.
 
 Each run reports, per archetype, the observed and mean predicted rate, the share flagged at the chosen threshold, recall, false positive rate and ROC-AUC (`targets.<target>.fairness` in the json; shown on the admin page). A group needs 5 positives and 5 negatives before its rates are compared. On the 1,000-patient run only care_need_90d had enough cases per group, and its gaps were within noise.
 
-The planted rule makes poor adherence a risk factor, so the poor-adherence group is flagged more often by design. Archetype is not a model input (it is excluded as leaky) and the planted rule does not read it; it is only the grouping. Race and sex groups are not reported yet.
+The planted rule makes poor adherence a risk factor, so the poor-adherence group is flagged more often by design. Archetype is not a model input (it is excluded as leaky) and the planted rule does not read it; it is only the grouping.
+
+## Bias audit by demographic group (test slice)
+
+Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64, 65 to 79, 80 and over), gender (from `gender_m`: M, or not M for female or not recorded) and insurance type (`targets.<target>.bias_audit`). Every pair of groups in one dimension whose AUC differs by more than 0.05 is flagged for a bias review; a group needs 20 positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is computed after the model, calibration and threshold are chosen and nothing reads it back, so it changes none of them. The live model above was trained before this report existed, so its numbers come with the next training run. Race and ethnicity are not reported yet.
 
 ## Lifecycle
 
@@ -169,6 +173,6 @@ The planted rule makes poor adherence a risk factor, so the poor-adherence group
 - Synthetic data only; no external or prospective validation; not clinically validated.
 - The feature-outcome link is planted by the documented rule above; recovering it checks the code, not clinical validity.
 - 10,000 synthetic patients with a planted signal; test ROC-AUC 0.62 to 0.66 in the live run (Railway volume file), and no external validation.
-- Fairness is reported by archetype only; race and sex are not reported.
+- Fairness is reported by archetype, age band, gender and insurance type (the last three from the next training run on); race and ethnicity are not reported.
 - Attribution is not causation: a feature with a large SHAP value is not a treatment target.
 - Scores from a target without calibration should not be read as calibrated risks; the app shows them as a rank, not a percent.

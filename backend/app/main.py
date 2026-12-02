@@ -111,6 +111,7 @@ def metrics_view(metrics: dict) -> dict:
             "baseline_auc": info["candidates"]["logreg"]["test"]["roc_auc"],
             "version": metrics.get("version"), "label": metrics.get("label"),
             "fairness": info.get("fairness"),
+            "bias_audit": info.get("bias_audit"),
             "feature_importances": [{"feature": f["feature"], "importance": f["mean_abs_shap"]}
                                     for f in info.get("feature_importances", [])],
         }
