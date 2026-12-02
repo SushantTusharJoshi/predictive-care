@@ -22,6 +22,7 @@ const CODE = 'enrol-code';
 const OFF_PASSWORD = 'disable-password';
 const OFF_CODE = 'disable-code';
 const RESET_USER = 'reset-username';
+const RESET_PASSWORD = 'reset-password';
 
 function detailOf(err: unknown): string {
   if (err instanceof ApiError) {
@@ -58,6 +59,7 @@ export default function TwoFactorPage() {
   const [offPassword, setOffPassword] = useState('');
   const [offCode, setOffCode] = useState('');
   const [resetUser, setResetUser] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
   const [resetDone, setResetDone] = useState('');
   const [notice, setNotice] = useState('');
   const [errors, setErrors] = useState<FormError[]>([]);
@@ -138,11 +140,15 @@ export default function TwoFactorPage() {
   function reset(e: React.FormEvent) {
     e.preventDefault();
     if (!resetUser.trim()) { fail({ field: RESET_USER, message: 'Enter the username to reset.' }); return; }
+    if (!resetPassword) { fail({ field: RESET_PASSWORD, message: 'Enter your own password.' }); return; }
     run(async () => {
-      const res = await api('/auth/mfa/reset', { method: 'POST', body: JSON.stringify({ username: resetUser.trim() }) });
+      const res = await api('/auth/mfa/reset', {
+        method: 'POST', body: JSON.stringify({ username: resetUser.trim(), password: resetPassword }),
+      });
       setResetDone(`Reset for ${res.username}. They set up two-factor sign-in again at their next sign-in.`);
       setResetUser('');
-    }, RESET_USER);
+      setResetPassword('');
+    }, RESET_PASSWORD);
   }
 
   const realAdmin = !!me && me.role === 'admin' && !isDemoUsername(me.username);
@@ -256,6 +262,10 @@ export default function TwoFactorPage() {
                 <Field label="Username" error={errorFor(errors, RESET_USER)}>
                   <Input id={RESET_USER} autoComplete="off" aria-required="true"
                     value={resetUser} onChange={e => setResetUser(e.target.value)} />
+                </Field>
+                <Field label="Your password" hint="Asked again before an account is reset." error={errorFor(errors, RESET_PASSWORD)}>
+                  <Input id={RESET_PASSWORD} type="password" autoComplete="current-password" aria-required="true"
+                    value={resetPassword} onChange={e => setResetPassword(e.target.value)} />
                 </Field>
                 <Button type="submit" loading={busy} loadingText="Resetting...">Reset</Button>
               </form>

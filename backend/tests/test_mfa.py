@@ -231,7 +231,8 @@ class TestSignIn:
         locked = _verify(client, _password_step(client).json()["mfa_token"], pyotp.TOTP(secret).now())
         assert locked.status_code == 429 and "24 hours" in locked.json()["message"]
         # an admin reset clears the lockout (and turns two-factor off; the account enrols again)
-        r = client.post("/auth/mfa/reset", json={"username": staff}, headers=_signed_in(client, real_admin))
+        r = client.post("/auth/mfa/reset", json={"username": staff, "password": PASSWORD},
+                        headers=_signed_in(client, real_admin))
         assert r.status_code == 200 and staff not in store.attempts
 
     def test_the_lock_ends_after_24_hours(self, client, store, key, audit, staff):
@@ -332,6 +333,22 @@ class TestEnrolment:
         r = _start(client, _signed_in(client), password="not my password")
         assert r.status_code == 400 and store.rows == {}
 
+    def test_wrong_passwords_at_start_count_toward_the_login_failure_limit(self, client, store, key, audit, staff):
+        headers = _signed_in(client)
+        for _ in range(auth.login_failures.limit):
+            assert _start(client, headers, password="not my password").status_code == 400
+        # the same per-username limit as /auth/login: the right password is refused there too, until it ages out
+        assert _password_step(client).status_code == 429
+        limiter.reset()                                   # past the per-account request limit, not the failure count
+        assert _start(client, headers).status_code == 429 and store.rows == {}
+
+    def test_a_right_password_at_start_clears_the_count(self, client, store, key, audit, staff):
+        headers = _signed_in(client)
+        for _ in range(auth.login_failures.limit - 1):
+            _start(client, headers, password="not my password")
+        assert _start(client, headers).status_code == 200
+        assert not auth.login_failures.blocked(staff)
+
     def test_full_enrolment_ends_older_sessions(self, client, store, key, audit, staff):
         headers = _signed_in(client)
         start = _start(client, headers)
@@ -399,7 +416,8 @@ class TestDisableAndReset:
                                                                     real_admin):
         _, done, _ = _enrol(client, staff)
         target_session = auth_header(done["token"])
-        r = client.post("/auth/mfa/reset", json={"username": staff}, headers=_signed_in(client, real_admin))
+        r = client.post("/auth/mfa/reset", json={"username": staff, "password": PASSWORD},
+                        headers=_signed_in(client, real_admin))
         assert r.status_code == 200 and r.json() == {"username": staff, "reset": True, "enrolment_required": True}
         assert ("admin.real", "mfa_admin_reset", {"status": "reset", "target": staff}) in audit
         assert client.get("/auth/me", headers=target_session).status_code == 401
@@ -411,11 +429,31 @@ class TestDisableAndReset:
         physician = _signed_in(client)
         store.enrol(staff, mfa.new_secret(), version=0)
         demo_admin = auth_header(login(client, "admin").json()["token"])
-        assert client.post("/auth/mfa/reset", json={"username": staff}, headers=demo_admin).status_code == 403
-        assert client.post("/auth/mfa/reset", json={"username": staff}, headers=physician).status_code == 403
+        body = {"username": staff, "password": PASSWORD}
+        assert client.post("/auth/mfa/reset", json=body, headers=demo_admin).status_code == 403
+        assert client.post("/auth/mfa/reset", json=body, headers=physician).status_code == 403
         assert store.rows[staff]["confirmed_at"] is not None
 
+    def test_reset_needs_the_admins_own_password(self, client, store, key, audit, staff, real_admin):
+        store.enrol(staff, mfa.new_secret())
+        admin = _signed_in(client, real_admin)
+        r = client.post("/auth/mfa/reset", json={"username": staff, "password": "not the admin password"},
+                        headers=admin)
+        assert r.status_code == 400 and store.rows[staff]["confirmed_at"] is not None
+        assert "mfa_admin_reset" not in _actions(audit)
+        missing = client.post("/auth/mfa/reset", json={"username": staff}, headers=admin)
+        assert missing.status_code == 422 and store.rows[staff]["confirmed_at"] is not None
+
+    def test_the_audit_view_shows_whose_two_factor_was_reset(self):
+        from types import SimpleNamespace
+
+        from app.data.database_pg import audit_row
+        row = SimpleNamespace(username="admin.real", role="admin", action="mfa_admin_reset", resource="auth/mfa",
+                              patient_id_accessed=None, timestamp="2026-12-01 23:00:00", aggregate_key=None,
+                              details={"status": "reset", "target": "nurse.real@clinic.example"})
+        assert audit_row(row, None, None)["details"] == {"status": "reset", "target": "nurse.real@clinic.example"}
+
     def test_reset_of_an_account_without_two_factor_is_not_found(self, client, store, key, audit, real_admin):
-        r = client.post("/auth/mfa/reset", json={"username": "nobody@clinic.example"},
+        r = client.post("/auth/mfa/reset", json={"username": "nobody@clinic.example", "password": PASSWORD},
                         headers=_signed_in(client, real_admin))
         assert r.status_code == 404

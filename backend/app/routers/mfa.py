@@ -2,12 +2,14 @@
 
     GET  /auth/mfa/status           signed in: whether two-factor applies to this account and is on; staff roles also
                                     see whether the key is set
-    POST /auth/mfa/enroll/start     real staff, {password}: a new secret (text and otpauth:// link) and the
+    POST /auth/mfa/enroll/start     real staff, {password} (a wrong one counts toward the /auth/login failure
+                                    limit): a new secret (text and otpauth:// link) and the
                                     enrolment_id that confirm must quote; 503 without MFA_ENCRYPTION_KEY
     POST /auth/mfa/enroll/confirm   real staff, {enrolment_id, code}: turns two-factor on for the latest start only,
                                     returns 10 recovery codes once and a new session token (older sessions end)
     POST /auth/mfa/disable          real staff, {password, code}: turns it off; a new session token
-    POST /auth/mfa/reset            a real admin (never the demo admin), {username}: turns someone's two-factor off,
+    POST /auth/mfa/reset            a real admin (never the demo admin), {username, password} (the admin's own,
+                                    counted like enrolment's): turns someone's two-factor off,
                                     clears their attempts and lockout, ends their sessions; their next sign-in leads
                                     to enrolment. Account management only: no patient data
     POST /auth/mfa/verify           public, {mfa_token, code} after /auth/login answered mfa_required: a TOTP code or
@@ -162,6 +164,20 @@ async def _password_ok(user: dict, password: str) -> bool:
     return bool(checked) and str(checked["username"]).lower() == str(user["username"]).lower()
 
 
+async def _password_step(user: dict, password: str) -> JSONResponse | None:
+    """The caller's own password again (enrolment start, admin reset), counted toward the same per-username
+    login-failure limit as /auth/login (auth.login_failures): 429 while blocked, 400 when wrong, None when right."""
+    name = user["username"]
+    if auth.login_failures.blocked(name):
+        return JSONResponse(status_code=429, content=dict(RATE_LIMITED_BODY),
+                            headers={"Retry-After": str(int(auth.login_failures.window.total_seconds()))})
+    if not await _password_ok(user, password):
+        auth.login_failures.record(name)
+        raise HTTPException(400, WRONG_PASSWORD)
+    auth.login_failures.clear(name)
+    return None
+
+
 async def _reserve(user: dict, request: Request) -> JSONResponse | None:
     """Count this attempt before any check; the 429 answer when the account is over its limit or locked."""
     outcome = await get_mfa_store().reserve_attempt(user["username"])
@@ -208,8 +224,9 @@ async def enroll_start(request: Request, body: PasswordBody, user: dict = Depend
     # No key, no enrolment: a secret is never stored unencrypted
     if not mfa.key_configured():
         raise HTTPException(503, mfa.KEY_MISSING)
-    if not await _password_ok(user, body.password):
-        raise HTTPException(400, WRONG_PASSWORD)
+    refused = await _password_step(user, body.password)
+    if refused:
+        return refused
     secret, nonce = mfa.new_secret(), secrets.token_hex(16)
     try:
         started = await get_mfa_store().start(user["username"], mfa.encrypt_secret(secret), nonce)
@@ -304,11 +321,16 @@ async def disable(request: Request, body: DisableBody, user: dict = Depends(_rea
 
 class ResetBody(BaseModel):
     username: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=200, repr=False)
 
 
 @router.post("/auth/mfa/reset")
 @limiter.limit("20/minute")
 async def admin_reset(request: Request, body: ResetBody, user: dict = Depends(_real_admin)):
+    # the admin's own password again: a left-open admin session alone cannot strip someone's second factor
+    refused = await _password_step(user, body.password)
+    if refused:
+        return refused
     name = body.username.strip()
     target = name if name in auth.USERS else name.lower()
     version = await get_mfa_store().admin_reset(target, user["username"])

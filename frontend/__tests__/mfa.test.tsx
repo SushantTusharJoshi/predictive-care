@@ -136,8 +136,13 @@ describe('enrolment page', () => {
     const form = await screen.findByRole('form', { name: 'Reset two-factor sign-in' });
     fireEvent.change(within(form).getByLabelText('Username'), { target: { value: 'rn.real@clinic.example' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Reset' }));
+    expect((await screen.findByRole('alert', { name: 'There is a problem' })).textContent).toContain('Enter your own password');
+    expect(calls(fetchMock).some(c => c.path === '/auth/mfa/reset')).toBe(false);
+    fireEvent.change(within(form).getByLabelText(/Your password/), { target: { value: 'admin password' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(screen.getByText(/Reset for rn.real@clinic.example/)).toBeTruthy());
-    expect(calls(fetchMock).find(c => c.path === '/auth/mfa/reset')?.body).toEqual({ username: 'rn.real@clinic.example' });
+    expect(calls(fetchMock).find(c => c.path === '/auth/mfa/reset')?.body)
+      .toEqual({ username: 'rn.real@clinic.example', password: 'admin password' });
   });
 });
 

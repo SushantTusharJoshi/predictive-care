@@ -401,8 +401,10 @@ Rules in [services/care_alerts.py](backend/app/services/care_alerts.py), routes 
 | The level changes to high: any calibrated score above 0.7 (the requirement's "ER probability above 0.7") | high, marked immediate | the physician on the care team |
 | 3 or more consecutive missed doses of a high-risk medication (furosemide, lisinopril, losartan, amlodipine, metformin: a demo list for clinical review), the latest within 7 days of the data's date anchor | outreach work item | the nurse on the care team |
 
-Alerts are about changes: the first time the sweep sees a patient it only stores the level, so the first run over
-the whole population raises nothing, and each later real change raises one alert.
+Alerts are about changes: the first time the sweep sees a patient it only stores the level, and a run of missed
+doses that already needs outreach is recorded as seen without an alert (`care_alert_seen`, with the patient in
+`care_alert_baseline`), so the first run over the whole population raises nothing. After that each real level change
+raises one alert, and each new run of misses that reaches outreach raises one item.
 
 - `POST /ops/alerts/evaluate` (machine token) scores the live population the way `/ops/drift` does (newest
   `DRIFT_MAX_PATIENTS`, loaded models and thresholds) and stores new alerts; [notify.yml](.github/workflows/notify.yml)
@@ -425,7 +427,7 @@ the whole population raises nothing, and each later real change raises one alert
   through the audit middleware like other patient-data paths.
 - Limits: the sweep uses the training feature SQL (as drift does), so sign-up patients are not in it yet, and a
   patient the patient page would call "Not enough data yet" is scored on the training defaults. New tables only
-  (`care_alerts`, `patient_alert_state`).
+  (`care_alerts`, `patient_alert_state`, `care_alert_baseline`, `care_alert_seen`).
 
 ---
 
@@ -437,7 +439,8 @@ accounts never use it: they keep signing in through the demo email form, unchang
 for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/mfa.py),
 [routers/mfa.py](backend/app/routers/mfa.py), [data/models_mfa.py](backend/app/data/models_mfa.py).
 
-1. Enrol: `POST /auth/mfa/enroll/start {password}` asks for the current password again, then returns a new secret as
+1. Enrol: `POST /auth/mfa/enroll/start {password}` asks for the current password again (a wrong one counts toward
+   the same per-username failure limit as `/auth/login`: 5 in 5 minutes block both), then returns a new secret as
    text and as an `otpauth://` link for an authenticator app (no QR image: the page shows the setup key) and an
    `enrolment_id`. `POST /auth/mfa/enroll/confirm {enrolment_id, code}` checks one code against the latest start
    only; then two-factor is on, the answer carries 10 one-time recovery codes, shown once, and a new session token:
@@ -449,10 +452,11 @@ for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/m
    cannot be read, the sign-in answers 503: an enrolled account is never let in on its password alone.
 3. Turn off: `POST /auth/mfa/disable {password, code}` needs the password and a valid code (or a recovery code); the
    session version goes up and the answer carries a new token.
-4. Admin reset: `POST /auth/mfa/reset {username}`, a configured `AUTH_USERS` admin only (the demo admin and every
-   other role get 403). It turns that account's two-factor off, clears its attempts and lockout, ends its sessions
-   and marks it for set-up: its next sign-in answers `mfa_enrolment_required` and the sign-in page opens
-   `/account/two-factor`. Account management only: it shows no patient data. Audited as `mfa_admin_reset`.
+4. Admin reset: `POST /auth/mfa/reset {username, password}`, a configured `AUTH_USERS` admin only (the demo admin
+   and every other role get 403), with the admin's own password again (counted like enrolment's). It turns that
+   account's two-factor off, clears its attempts and lockout, ends its sessions and marks it for set-up: its next
+   sign-in answers `mfa_enrolment_required` and the sign-in page opens `/account/two-factor`. Account management
+   only: it shows no patient data. Audited as `mfa_admin_reset`, and the audit view shows whose (`target`).
 5. `GET /auth/mfa/status` says whether two-factor applies to the caller and is on; staff roles also see whether the
    key is set.
 
