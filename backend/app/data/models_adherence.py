@@ -1,11 +1,14 @@
-"""Dose answers that need a person (FR-3.2.4).
+"""Dose answers that need a person (FR-3.2.4) and snoozed doses (FR-3.2.2).
 
     dose_verifications   one row per low-trust "Yes": the adherence_events row it belongs to, the flag
                          (unverified_low_confidence), the trust score and the threshold it fell below, and the
                          review: status pending, confirmed or rejected, verification_source, who reviewed it, when,
                          and an optional note. The adherence row keeps taken = false until a clinician confirms.
+    dose_snoozes         one row per "Snooze 10 min": when the patient snoozed and when the re-reminder is due
+                         (SNOOZE_MINUTES later). A snooze is not a dose answer, so it writes no adherence_events
+                         row and is not counted as a missed dose.
 
-New tables only (create_all at init_db); adherence_events itself gains no column here.
+New tables only (create_all at init_db).
 """
 from __future__ import annotations
 
@@ -19,6 +22,7 @@ from app.data.database_pg import _care_team_ids, get_session
 from app.data.models_pg import AdherenceEvent, Base, Patient
 
 UNVERIFIED_FLAG = "unverified_low_confidence"
+SNOOZE_MINUTES = 10   # FR-3.2.2: "Snooze 10 min"
 PENDING, CONFIRMED, REJECTED = "pending", "confirmed", "rejected"
 DECISIONS = {"confirm": CONFIRMED, "reject": REJECTED}
 SOURCES = {CONFIRMED: "clinician_confirmed", REJECTED: "clinician_rejected"}
@@ -42,6 +46,16 @@ class DoseVerification(Base):
     review_note = Column(Text)
     created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None))
     __table_args__ = (Index("ix_dose_verifications_status_patient", "status", "patient_id"),)
+
+
+class DoseSnooze(Base):
+    __tablename__ = "dose_snoozes"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    patient_id = Column(UUID(as_uuid=True), ForeignKey("patients.patient_id", ondelete="CASCADE"), nullable=False)
+    medication_name = Column(String(200), nullable=False)
+    snoozed_at = Column(DateTime, nullable=False)   # naive UTC
+    remind_at = Column(DateTime, nullable=False)    # naive UTC
+    __table_args__ = (Index("ix_dose_snoozes_patient_remind", "patient_id", "remind_at"),)
 
 
 def _utcnow() -> datetime:

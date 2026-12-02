@@ -122,6 +122,8 @@ class AdherenceEvent(Base):
     source = Column(String(50))
     system_confidence = Column(Float)
     clinician_verified = Column(Boolean, default=False)
+    # FR-3.2.2: the patient's optional free text for a "No"; added to an older table by database_pg.init_db
+    reason_if_no = Column(Text)
     patient = relationship("Patient", back_populates="adherence_events")
     __table_args__ = (Index("ix_adherence_patient_date", "patient_id", "event_date"), Index("ix_adherence_medication", "medication_name"))
 

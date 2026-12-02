@@ -543,8 +543,10 @@ async def reminder_schedule(request: Request, patient_id: str,
 
 class PatientResponseRequest(BaseModel):
     medication_name: str
-    response: str  # YES / NO / SNOOZE
+    response: Literal["YES", "NO", "SNOOZE"]
     taken_time: str = ""
+    # FR-3.2.2: optional free text for a "No"
+    reason: str = Field("", max_length=500)
 
 
 @app.post("/patients/{patient_id}/respond")
@@ -555,8 +557,11 @@ async def patient_respond(request: Request, patient_id: str, body: PatientRespon
     If trust < 0.6 and response is YES → flagged as Unverified (FR-3.2.4).
     """
     patient_id = await vis.authorize_patient(user, patient_id)
+    reason = body.reason.strip()
+    if reason and body.response != "NO":
+        raise HTTPException(422, "A reason is recorded only with a No answer")
     result = await record_patient_response(
-        patient_id, body.medication_name, body.response, body.taken_time or None)
+        patient_id, body.medication_name, body.response, body.taken_time or None, reason or None)
     if body.response in ("YES", "NO"):
         # goal 4 and 5: the claim updates the clinician-facing reliability in this same request
         try:

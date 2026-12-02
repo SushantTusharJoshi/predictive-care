@@ -406,6 +406,16 @@ trust score and the threshold. The answer to the patient is unchanged ("Recorded
   gets 403.
 - Not built: automated corroboration (a matching refill or a smart bottle) does not confirm an answer on its own yet.
 
+### Snooze and the reason for a No
+
+FR-3.2.2. `POST /patients/{id}/respond` takes `response` YES, NO or SNOOZE (anything else is a 422) and, with NO
+only, an optional `reason` (up to 500 characters), stored in `adherence_events.reason_if_no` (a nullable column
+added at startup when missing) and shown with the dose in the record. SNOOZE writes no dose answer, so it is never
+counted as missed: it stores a `dose_snoozes` row (new table) whose re-reminder is due 10 minutes later. The
+reminder schedule shows the dose as `snoozed` with a `snooze_10min` reminder at that time, and a patient who opted
+in to dose emails gets the dose email once more, on the first `/ops/notify` run from that time until 45 minutes
+after it (so the email can come up to one scheduler interval late).
+
 ---
 
 ## Care-team alerts
