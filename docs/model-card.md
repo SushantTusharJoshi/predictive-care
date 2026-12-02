@@ -15,7 +15,7 @@ Intended use: a portfolio demo of a time-honest training pipeline, calibration, 
 
 ## Data
 
-- Live demo model: version `20261128T015035Z-nogit`, trained on 10,000 synthetic patients copied from a local synthetic 100K cohort, sampled only from patients that have visits. History length is blended: 5,000 patients with 2 years of events, 3,000 with 5 years, 2,000 with 1 year. Visit types were rearranged by the planted-risk rule below (`rearrange_outcomes.py`). Source Postgres, `as_of` 2026-08-21, index date 2026-05-23. These facts are recorded in the run's metrics file on the Railway models volume, which is not committed to the repo.
+- Demo model in the results below: version `20261128T015035Z-nogit` (live until the retrain of 2026-11-30; see the note under Results for the versions live now), trained on 10,000 synthetic patients copied from a local synthetic 100K cohort, sampled only from patients that have visits. History length is blended: 5,000 patients with 2 years of events, 3,000 with 5 years, 2,000 with 1 year. Visit types were rearranged by the planted-risk rule below (`rearrange_outcomes.py`). Source Postgres, `as_of` 2026-08-21, index date 2026-05-23. These facts are recorded in the run's metrics file on the Railway models volume, which is not committed to the repo.
 - Source: Postgres seeded with `python -m app.data.ingest_synthea --fallback` (synthetic patients, no real person). The fallback run ends with `app.data.rearrange_outcomes`, which plants the outcome signal described below; on an existing database it can be run on its own.
 - Index date = latest encounter in the database minus 90 days (`as_of` and `index_date` are in metrics.json). Every feature uses events strictly before the index date; labels use only the window after it.
 - 17 features: age, sex, BMI, smoker, SDOH risk count, insurance type (one-hot), diagnosis and active-medication counts, adherence rate over the last 90 days and a year earlier, adherence trend, response latency, average systolic BP and heart rate. Archetype labels and prior ER counts are excluded as leaky (the script asserts this).
@@ -60,7 +60,9 @@ signal, not that it would work on real patients.
 4. Report once on the untouched test slice: ROC-AUC, PR-AUC, Brier, precision, recall and F1 at the chosen threshold, reliability bins and ECE before and after calibration. Calibrated metrics are only claimed when test ECE did not get worse.
 5. Save `models-<version>.pkl`, its `.sha256`, `metrics.json` and a `current.json` manifest. The API refuses a file whose hash does not match.
 
-## Results: live demo model (10,000 synthetic patients)
+## Results: demo model `20261128T015035Z-nogit` (10,000 synthetic patients)
+
+Newer models are live now: on 2026-12-02 `GET /health` reported `20261130T203047Z-nogit` on production (from the retrain workflow run of 2026-11-30 20:30 UTC; its metrics file is not copied here yet) and `20261129T024855Z-a230e92` on staging, whose `/models/metrics` gave test ROC-AUC 0.652 (er_visit_30d, LightGBM), 0.656 (care_need_30d, logistic regression) and 0.659 (care_need_90d, logistic regression). `/health` and `/models/metrics` are the source for the live version and its numbers.
 
 Version `20261128T015035Z-nogit`, read from `metrics-20261128T015035Z-nogit.json` on the Railway models volume (not committed; the table below is copied from that file and cannot be reproduced from the repo). Source Postgres, `as_of` 2026-08-21, index date 2026-05-23; every feature uses events strictly before the index date. Serving and the drift check anchor features the same way as each other. The calibration slice chose the model, the calibration and the decision threshold (max F1); the test slice was read once. F1 is at that threshold, not at 0.5.
 

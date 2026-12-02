@@ -34,8 +34,8 @@ export function rankLabel(rank: number, total: number): string {
   return `Rank ${rank} of ${total}`;
 }
 
-// The level for a calibrated probability, with the same bands as risk_label() in
-// backend/app/services/narratives.py: above 0.7 high, above 0.4 moderate, otherwise low.
+// The level for a calibrated probability, with the same bands as backend/app/services/risk_bands.py (risk_label() in
+// narratives.py and the approvals queue use them too): above 0.7 high, above 0.4 moderate, otherwise low.
 export function levelFor(prob: number | null | undefined): 'low' | 'moderate' | 'high' | null {
   if (prob === null || prob === undefined || !Number.isFinite(Number(prob))) return null;
   const p = Number(prob);

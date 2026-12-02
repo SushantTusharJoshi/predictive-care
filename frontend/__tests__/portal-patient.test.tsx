@@ -190,3 +190,28 @@ describe('patient home in plain language', () => {
     expect((await screen.findByTestId('own-mrn')).textContent).toBe('PC-0000001');
   });
 });
+
+// FR-3.2.2: "Not taken" carries the optional reason; "Remind me later" says when the next reminder comes
+describe('dose answer details', () => {
+  it('sends the reason with a Not taken answer and tells the patient when a snooze reminds again', async () => {
+    resetMe();
+    signIn('patient');
+    const fetchMock = stubFetch({
+      '/patients/me': { ...RECORD, adherence_summary: [] },
+      '/patients/me/prescriptions': { uploads: [] },
+      [`/patients/${OWN_ID}/respond`]: (init?: RequestInit) => (JSON.parse(String(init?.body)).response === 'SNOOZE'
+        ? { status: 'snoozed', taken: false, remind_in_minutes: 10 } : { status: 'recorded', taken: false }),
+    });
+    render(<PatientHome />);
+    fireEvent.change(await screen.findByLabelText(/If you did not take metformin, why\?/), { target: { value: 'Felt dizzy' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Not taken: metformin' }));
+    expect(await screen.findByText('Recorded: Not taken')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remind me later: metformin' }));
+    expect(await screen.findByText('Recorded: Remind me later. We will remind you again in 10 minutes.')).toBeTruthy();
+    const posts = calls(fetchMock).filter(c => c.method === 'POST').map(c => c.body);
+    expect(posts).toEqual([
+      { medication_name: 'metformin', response: 'NO', reason: 'Felt dizzy' },
+      { medication_name: 'metformin', response: 'SNOOZE' },
+    ]);
+  });
+});

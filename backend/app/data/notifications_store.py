@@ -1,8 +1,8 @@
 """Postgres implementations for password reset and patient notifications.
 
     SqlResetStore              password_resets
-    SqlNotificationSource      reads scheduling_recommendations, scheduled_visits, medications and
-                               patient_accounts (read-only)
+    SqlNotificationSource      reads scheduling_recommendations, scheduled_visits, medications,
+                               dose_snoozes and patient_accounts (read-only)
     SqlNotificationLog         notification_log (INSERT ... ON CONFLICT DO NOTHING claims a send)
     SqlPreferenceStore         notification_preferences
 
@@ -12,14 +12,14 @@ password hashes (see app.services.password_reset.CredentialStore).
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.data.database_pg import get_session
 from app.data.models_notifications import NotificationLog, NotificationPreference, PasswordReset
-from app.services.notifications import AppointmentDue, DoseSchedule, Preferences
+from app.services.notifications import AppointmentDue, DoseSchedule, Preferences, SnoozedDose
 from app.services.password_reset import ResetRecord
 
 
@@ -88,6 +88,23 @@ ORDER BY m.medication_id
 """)
 
 
+# Only for a medication still active, and only while the dose has no answer yet: a Yes or No for that medication on
+# the snooze's day (adherence_events) ends the snooze, so no re-reminder follows it.
+_SNOOZES = text("""
+SELECT s.id, s.patient_id, s.medication_name, s.remind_at, a.email,
+       (SELECT m.dosage FROM medications m WHERE m.patient_id = s.patient_id
+        AND m.medication_name = s.medication_name AND m.active IS TRUE LIMIT 1) AS dosage
+FROM dose_snoozes s
+JOIN patient_accounts a ON a.patient_id = s.patient_id
+WHERE a.email IS NOT NULL AND a.email_verified_at IS NOT NULL AND s.remind_at >= :since
+  AND EXISTS (SELECT 1 FROM medications m WHERE m.patient_id = s.patient_id
+              AND m.medication_name = s.medication_name AND m.active IS TRUE)
+  AND NOT EXISTS (SELECT 1 FROM adherence_events e WHERE e.patient_id = s.patient_id
+                  AND e.medication_name = s.medication_name AND e.event_date = CAST(s.snoozed_at AS date))
+ORDER BY s.remind_at, s.id
+""")
+
+
 class SqlNotificationSource:
     async def approved_appointments(self, start: date, end: date) -> list[AppointmentDue]:
         async with get_session() as session:
@@ -102,6 +119,15 @@ class SqlNotificationSource:
         return [DoseSchedule(medication_id=str(r.medication_id), patient_id=str(r.patient_id), email=r.email,
                              medication_name=r.medication_name, dosage=r.dosage,
                              reminder_time_1=r.reminder_time_1, reminder_time_2=r.reminder_time_2) for r in rows]
+
+
+    async def snoozed_doses(self, since: datetime) -> list[SnoozedDose]:
+        naive = since.astimezone(UTC).replace(tzinfo=None)   # dose_snoozes stores naive UTC
+        async with get_session() as session:
+            rows = (await session.execute(_SNOOZES, {"since": naive})).all()
+        return [SnoozedDose(snooze_id=r.id, patient_id=str(r.patient_id), email=r.email,
+                            medication_name=r.medication_name, dosage=r.dosage,
+                            remind_at=r.remind_at.replace(tzinfo=UTC)) for r in rows]
 
 
 class SqlNotificationLog:

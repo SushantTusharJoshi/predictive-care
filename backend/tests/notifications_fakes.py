@@ -56,15 +56,20 @@ class InMemoryResetStore:
 
 
 class InMemorySource:
-    def __init__(self, appointments: list[AppointmentDue] | None = None, doses: list[DoseSchedule] | None = None):
+    def __init__(self, appointments: list[AppointmentDue] | None = None, doses: list[DoseSchedule] | None = None,
+                 snoozes: list | None = None):
         self.appointments = list(appointments or [])
         self.doses = list(doses or [])
+        self.snoozes = list(snoozes or [])
 
     async def approved_appointments(self, start, end) -> list[AppointmentDue]:
         return [a for a in self.appointments if start <= a.visit_date <= end]
 
     async def dose_schedules(self) -> list[DoseSchedule]:
         return list(self.doses)
+
+    async def snoozed_doses(self, since) -> list:
+        return [s for s in self.snoozes if s.remind_at >= since]
 
 
 class InMemoryLog:

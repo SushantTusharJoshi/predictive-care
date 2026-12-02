@@ -95,10 +95,12 @@ python -m app.ml.report data/models/metrics.json      # print the tables below
 Read these as a check that the pipeline recovers a known, planted signal. They say nothing about clinical
 validity: the patients are synthetic and the link between features and outcomes was put there by the rule above.
 
-Live demo model, version `20261128T015035Z-nogit`, from the metrics file on the Railway models volume
+Demo model `20261128T015035Z-nogit` (live until the retrain of 2026-11-30), from the metrics file on the Railway models volume
 (`metrics-20261128T015035Z-nogit.json`), trained on the 10,000-patient database above. Source Postgres, `as_of`
 2026-08-21, index date 2026-05-23, features strictly before the index date. The calibration slice chose the model,
 the calibration and the threshold; the test slice was read once. F1 is at that chosen threshold, not at 0.5.
+
+Newer models are live now: on 2026-12-02 `GET /health` reported `20261130T203047Z-nogit` on production (from the retrain workflow run of 2026-11-30 20:30 UTC; its metrics file is not copied here yet) and `20261129T024855Z-a230e92` on staging, whose `/models/metrics` gave test ROC-AUC 0.652 (er_visit_30d, LightGBM), 0.656 (care_need_30d, logistic regression) and 0.659 (care_need_90d, logistic regression). `/health` and `/models/metrics` are the source for the live version and its numbers.
 
 | Target | Selected | Calibrated | Test ROC-AUC | F1 | Threshold | Brier |
 |---|---|---|---|---|---|---|
@@ -259,14 +261,22 @@ assessment and written policies.
 
   | Role | Which patients | Sees | Can do (permissions) |
   |---|---|---|---|
-  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions`, `check_interactions`, `acknowledge_alerts` |
-  | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses`, `acknowledge_alerts` |
+  | physician | care team | full clinical record, predictions, SHAP, narratives, trust scores, similar patients (no names) | `approve_recommendations`, `override_predictions`, `record_responses`, `create_recommendations`, `create_patients`, `classify_prescriptions`, `check_interactions`, `acknowledge_alerts`, `verify_doses` |
+  | nurse | care team | full clinical record and the risk score and band (in the approvals queue and patient detail); no model explanations or the separate trust-score page | `approve_recommendations`, `record_responses`, `acknowledge_alerts`, `verify_doses` |
   | pharmacist | all (pharmacy is shared) | MRN, name, date of birth, age, gender, insurance, archetype, medications, adherence, refills, `/pharmacy/inventory`; no diagnoses, labs, vitals, encounters, notes, contact or predictions | `flag_refills`, `classify_prescriptions`, `check_interactions` |
   | coordinator | care team | MRN, name, date of birth, age, gender, insurance, contact (address, phone, email), upcoming visits; no diagnoses, labs, vitals, medications, SHAP or risk | `create_recommendations`, `schedule_visits`, `acknowledge_alerts` |
   | admin | all, de-identified | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities; `/stats`, `/audit`, `/oversight`, `/models/metrics`, `/staff/invites`, and `GET /schedule/pending` de-identified (MRN and risk only) | `flag_decisions`, `view_audit`, `invite_staff`; never approves, rejects or overrides |
   | patient | own record only | own MRN, name, date of birth, contact, age, gender, insurance, medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
 
   `/stats` (totals and model metrics, no patient rows) is limited to physician, nurse and admin.
+
+  `GET /patients` sorts by a column (`sort_by` from an allowlist) or, for the roles that see model risk (physician
+  and admin), by a model target (`sort_by=er_visit_30d`, `care_need_30d` or `care_need_90d`; FR-3.3.1); any other
+  role gets 403 for a target. A risk sort orders every patient the caller may list, not one page: the scores come
+  from the alert sweep's features and models (newest `DRIFT_MAX_PATIENTS`), computed once per model version and
+  kept for 4 hours, and patients without a score (sign-up patients, or beyond that sample) come last. The first
+  risk sort after a deploy or retrain waits for that scoring. The rows follow the same rules as before: only the
+  admin's rows carry risk numbers, and the admin's rows stay MRN only.
 
   Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
   the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
@@ -386,6 +396,38 @@ the ratio is the neutral 1.0 and the refill rule does not fire.
 The tab may be empty on the static synthetic demo data: the trust score reads the 90 days before today
 (`CURRENT_DATE`), and that computation is unchanged, so a record whose doses all lie further in the past has no trust
 score to name.
+
+### Unverified dose answers
+
+FR-3.2.4. A "Yes" from a patient whose trust score for that medication is below `TRUST_UNVERIFIED_THRESHOLD`
+(default 0.6; a medication with no stored score counts as 0.5) is saved as reported but not taken: the
+`adherence_events` row has `patient_response` YES and `taken` false, so every adherence rate counts it as not taken
+(the missed-dose outreach rule too), and a `dose_verifications` row (new table) stores the flag
+`unverified_low_confidence`, the trust score and the threshold. The trust score and the claim-reliability replay read
+what the patient reported, so they still see it as a Yes claim (on every other row the claim equals `taken`). The answer to the patient is unchanged ("Recorded"); the response body says
+`"taken": false` with the flag. Code: [services/reminders.py](backend/app/services/reminders.py),
+[routers/dose_verifications.py](backend/app/routers/dose_verifications.py),
+[data/models_adherence.py](backend/app/data/models_adherence.py).
+
+- `GET /care-alerts/unverified-doses` and `GET /patients/{id}/unverified-doses` (`verify_doses`: physician and
+  nurse, care team only): the answers with status pending (or `?status=confirmed|rejected|all`), each with its
+  evidence (trust score and threshold). Shown on the Care-team alerts page as "Dose answers to review".
+- `POST /patients/{id}/unverified-doses/{verification_id}/decision` with `{"decision": "confirm" | "reject", "note"}`:
+  confirm sets the dose to taken, reject keeps it not taken; both set `clinician_verified` and store who and when.
+  Once only (a second decision is a 409), an audit row `review_unverified_dose` each time. A restricted demo login
+  gets 403.
+- Not built: automated corroboration (a matching refill or a smart bottle) does not confirm an answer on its own yet.
+
+### Snooze and the reason for a No
+
+FR-3.2.2. `POST /patients/{id}/respond` takes `response` YES, NO or SNOOZE (anything else is a 422) and, with NO
+only, an optional `reason` (up to 500 characters), stored in `adherence_events.reason_if_no` (a nullable column
+added at startup when missing) and shown with the dose in the record. SNOOZE writes no dose answer, so it is never
+counted as missed: it stores a `dose_snoozes` row (new table) whose re-reminder is due 10 minutes later. The
+reminder schedule shows the dose as `snoozed` with a `snooze_10min` reminder at that time, and a patient who opted
+in to dose emails gets the dose email once more, on the first `/ops/notify` run from that time until 45 minutes
+after it (so the email can come up to one scheduler interval late), unless the dose was answered that day or the
+medication is no longer active.
 
 ---
 
@@ -708,7 +750,7 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
   `DB_MAX_OVERFLOW=20`, `DB_SYNC_POOL_SIZE=5`, `DB_SYNC_MAX_OVERFLOW=5`. The models volume is mounted at
   `/app/data/models`, the default `MODEL_DIR`.
   Optional: `MFA_ENCRYPTION_KEY` (staff two-factor sign-in; without it enrolment is refused), `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
-  `BEDROCK_DAILY_CAP`, `GUARDRAIL_DAILY_CAP`, `MODEL_S3_URI`, `MODEL_VERSION`, `DRIFT_MAX_PATIENTS`. AWS policy:
+  `BEDROCK_DAILY_CAP`, `GUARDRAIL_DAILY_CAP`, `MODEL_S3_URI`, `MODEL_VERSION`, `DRIFT_MAX_PATIENTS`, `TRUST_UNVERIFIED_THRESHOLD` (default 0.6). AWS policy:
   [infra/aws/](infra/aws/README.md).
 - Deploys are automatic: [deploy.yml](.github/workflows/deploy.yml) runs when the CI workflow (lint, test,
   narrative-eval) succeeds for a push to `main`, or by hand from `main`. It checks out the commit CI passed, installs

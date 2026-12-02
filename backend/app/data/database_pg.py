@@ -252,6 +252,18 @@ def add_audit_aggregate_columns(conn) -> list[str]:
     return added
 
 
+def add_adherence_reason_column(conn) -> list[str]:
+    """Sync connection (run_sync). adherence_events.reason_if_no (FR-3.2.2) on a table created before it. Added only
+    when missing, so a restart takes no lock on adherence_events; a nullable column with no default rewrites no rows."""
+    have = conn.execute(text(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
+        "AND table_name = 'adherence_events' AND column_name = 'reason_if_no'")).first()
+    if have:
+        return []
+    conn.execute(text("ALTER TABLE adherence_events ADD COLUMN reason_if_no TEXT"))
+    return ["reason_if_no"]
+
+
 async def init_db():
     await check_connection_budget()  # before the engines exist, so a cap applies to them
     engine = get_async_engine()
@@ -265,6 +277,7 @@ async def init_db():
             await conn.execute(text(stmt))
         await conn.run_sync(widen_account_names)
         await conn.run_sync(add_audit_aggregate_columns)
+        await conn.run_sync(add_adherence_reason_column)
     # PC-R1: number any patient without an MRN (a no-op once every patient has one)
     from app.data.assign_mrn import assign_mrns
     async with engine.begin() as conn:
@@ -308,42 +321,40 @@ def _care_team_ids(username: str):
     return select(CareTeam.patient_id).where(CareTeam.staff_username == username)
 
 
+def _patient_filters(q: str = "", archetype: str = "", care_team_of: str | None = None) -> list:
+    """The WHERE clauses of the patient list: care team, search text (MRN, UUID, UUID prefix or name), archetype."""
+    where = []
+    if care_team_of is not None:
+        where.append(Patient.patient_id.in_(_care_team_ids(care_team_of)))
+    if q:
+        q_lower = q.lower().strip()
+        mode = search_mode(q_lower)
+        if mode == "mrn":
+            where.append(Patient.mrn == q_lower.upper())
+        elif mode == "uuid":
+            where.append(Patient.patient_id == uuid_mod.UUID(q_lower))
+        elif mode == "uuid_prefix":
+            where.append(func.cast(Patient.patient_id, SAString).ilike(f"{q_lower}%"))
+        else:
+            where.append(or_(
+                Patient.first_name.ilike(f"%{q_lower}%"),
+                Patient.last_name.ilike(f"%{q_lower}%"),
+                func.concat(Patient.first_name, ' ', Patient.last_name).ilike(f"%{q_lower}%"),
+            ))
+    if archetype:
+        where.append(Patient.adherence_archetype == archetype)
+    return where
+
+
 async def search_patients(
     q: str = "", archetype: str = "", page: int = 1, page_size: int = 50,
     sort_by: str = "last_name", sort_dir: str = "asc", care_team_of: str | None = None,
 ) -> dict:
     """care_team_of: only patients with a care_team row for that staff account (None = every patient)."""
     async with get_session() as session:
-        query = select(Patient)
-        count_query = select(func.count(Patient.patient_id))
-        if care_team_of is not None:
-            query = query.where(Patient.patient_id.in_(_care_team_ids(care_team_of)))
-            count_query = count_query.where(Patient.patient_id.in_(_care_team_ids(care_team_of)))
-
-        if q:
-            q_lower = q.lower().strip()
-            mode = search_mode(q_lower)
-            if mode == "mrn":
-                query = query.where(Patient.mrn == q_lower.upper())
-                count_query = count_query.where(Patient.mrn == q_lower.upper())
-            elif mode == "uuid":
-                query = query.where(Patient.patient_id == uuid_mod.UUID(q_lower))
-                count_query = count_query.where(Patient.patient_id == uuid_mod.UUID(q_lower))
-            elif mode == "uuid_prefix":
-                query = query.where(func.cast(Patient.patient_id, SAString).ilike(f"{q_lower}%"))
-                count_query = count_query.where(func.cast(Patient.patient_id, SAString).ilike(f"{q_lower}%"))
-            else:
-                name_filter = or_(
-                    Patient.first_name.ilike(f"%{q_lower}%"),
-                    Patient.last_name.ilike(f"%{q_lower}%"),
-                    func.concat(Patient.first_name, ' ', Patient.last_name).ilike(f"%{q_lower}%"),
-                )
-                query = query.where(name_filter)
-                count_query = count_query.where(name_filter)
-
-        if archetype:
-            query = query.where(Patient.adherence_archetype == archetype)
-            count_query = count_query.where(Patient.adherence_archetype == archetype)
+        where = _patient_filters(q, archetype, care_team_of)
+        query = select(Patient).where(*where)
+        count_query = select(func.count(Patient.patient_id)).where(*where)
 
         total_result = await session.execute(count_query)
         total = total_result.scalar() or 0
@@ -365,6 +376,23 @@ async def search_patients(
             "total": total, "page": page, "page_size": page_size,
             "total_pages": max(1, (total + page_size - 1) // page_size),
         }
+
+
+async def search_patient_ids(q: str = "", archetype: str = "", care_team_of: str | None = None) -> list[str]:
+    """Every patient id the list filters match, for an order computed outside SQL (FR-3.3.1: by model risk)."""
+    async with get_session() as session:
+        rows = await session.execute(select(Patient.patient_id).where(*_patient_filters(q, archetype, care_team_of)))
+        return [str(pid) for pid in rows.scalars()]
+
+
+async def patients_by_ids(ids: list[str]) -> list[dict]:
+    """List rows for these patient ids, in the order given."""
+    if not ids:
+        return []
+    async with get_session() as session:
+        rows = await session.execute(select(Patient).where(Patient.patient_id.in_([uuid_mod.UUID(i) for i in ids])))
+        by_id = {str(p.patient_id): _patient_to_list_dict(p) for p in rows.scalars()}
+    return [by_id[i] for i in ids if i in by_id]
 
 
 async def get_patient_detail(patient_id: str) -> dict | None:
@@ -1028,7 +1056,7 @@ def _adh_dict(a):
             "response_latency_min": a.response_latency_min,
             "patient_response": a.patient_response,
             "system_confidence": a.system_confidence,
-            "clinician_verified": a.clinician_verified}
+            "clinician_verified": a.clinician_verified, "reason_if_no": a.reason_if_no}
 
 def _lab_dict(l):
     return {"lab_id": str(l.lab_id), "test_name": l.test_name,

@@ -14,6 +14,8 @@ Content: visit type and date window only, plus the synthetic-demo disclaimer.
 Dose reminder: an active medication's reminder_time_1 / reminder_time_2 (HH:MM, local time) for a patient
 with a verified email who opted in (dose emails are off by default). Sent once per dose per day, from the
 dose time until DOSE_WINDOW later. Content: medication name and dose, and a link to the portal.
+A dose the patient snoozed (dose_snoozes) gets the same email once more, from its re-reminder time (10 minutes
+after the snooze) until DOSE_WINDOW later, so it goes out on the first run after that time.
 
 Every email carries a signed unsubscribe link. Log lines carry email_ref pseudonyms, never addresses or tokens.
 """
@@ -145,6 +147,17 @@ class DoseSchedule:
 
 
 @dataclass(frozen=True)
+class SnoozedDose:
+    """A "Snooze 10 min" (dose_snoozes, FR-3.2.2): the re-reminder is due at remind_at (aware UTC)."""
+    snooze_id: int
+    patient_id: str
+    email: str
+    medication_name: str
+    dosage: str | None
+    remind_at: datetime
+
+
+@dataclass(frozen=True)
 class Preferences:
     appointment_emails: bool = True
     dose_emails: bool = False
@@ -157,6 +170,10 @@ class NotificationSource(Protocol):
 
     async def dose_schedules(self) -> list[DoseSchedule]:
         """Active medications with a reminder time, for patients with a verified email."""
+        ...
+
+    async def snoozed_doses(self, since: datetime) -> list[SnoozedDose]:
+        """Snoozes whose re-reminder is due at or after `since`, for patients with a verified email."""
         ...
 
 
@@ -314,6 +331,19 @@ class NotificationService:
             message = build_dose_email(med.email, med.medication_name, med.dosage, self.portal_link(),
                                        self.unsubscribe_link(med.patient_id, KIND_DOSE))
             await self._deliver(KIND_DOSE, med.patient_id, f"{med.medication_id}:{slot}", day.isoformat(),
+                                message, now, report)
+        # FR-3.2.2: a snoozed dose is reminded once more, from its remind_at until DOSE_WINDOW later
+        snoozes = await self.source.snoozed_doses(now - DOSE_WINDOW)
+        snooze_prefs = await self.preferences.get_many({s.patient_id for s in snoozes})
+        for sn in sorted(snoozes, key=lambda s: (s.remind_at, s.snooze_id)):
+            if not (sn.remind_at <= now < sn.remind_at + DOSE_WINDOW):
+                continue
+            if not snooze_prefs.get(sn.patient_id, Preferences()).dose_emails:
+                report.skipped_preference += 1
+                continue
+            message = build_dose_email(sn.email, sn.medication_name, sn.dosage, self.portal_link(),
+                                       self.unsubscribe_link(sn.patient_id, KIND_DOSE))
+            await self._deliver(KIND_DOSE, sn.patient_id, f"snooze:{sn.snooze_id}", sn.remind_at.date().isoformat(),
                                 message, now, report)
 
     async def _deliver(self, kind: str, patient_id: str, ref_id: str, window_key: str, message: VerificationEmail,
