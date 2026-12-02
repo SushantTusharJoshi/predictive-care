@@ -394,6 +394,39 @@ class TestSimulatedClinicians:
         for env in ("staging", "development", "test", "local"):
             assert sim.check_environment(SimpleNamespace(environment=env, railway_environment_name="")) == env
 
+    @pytest.mark.parametrize("url,target,staging", [
+        ("postgresql://u@predictive-care-api-production-4b9ed00b.up.railway.app/db",
+         "predictive-care-api-production-4b9ed00b.up.railway.app", "predictive-care-api-production-4b9ed00b.up.railway.app"),
+        ("postgresql://u@db-production.example.com/db", "db-production.example.com", "db-production.example.com"),
+        ("postgresql://u@abc.proxy.rlwy.net:5432/railway", "abc.proxy.rlwy.net", None),   # remote, not named
+        ("postgresql://u@127.0.0.1:5467/ci", None, None),                                   # no --target-host
+        ("postgresql://u@127.0.0.1:5467/ci", "localhost", None),                            # not the URL's host
+        ("postgresql:///ci", "localhost", None),                                            # no host in the URL
+    ])
+    def test_refuses_hosts_off_the_allow_list(self, url, target, staging):
+        sim = _sim()
+        with pytest.raises(sim.RefusedHost):
+            sim.check_database_host(url, target, staging)
+
+    def test_local_and_named_staging_hosts_are_allowed(self):
+        sim = _sim()
+        assert sim.check_database_host("postgresql://ci@127.0.0.1:5467/ci", "127.0.0.1") == "127.0.0.1"
+        assert sim.check_database_host("postgresql://ci@LOCALHOST/ci", "localhost") == "localhost"
+        assert sim.check_database_host("postgresql://u@abc.proxy.rlwy.net:5432/railway", "abc.proxy.rlwy.net",
+                                       "abc.proxy.rlwy.net") == "abc.proxy.rlwy.net"
+
+    def test_unset_environment_and_a_remote_database_write_nothing(self):
+        """A laptop with ENVIRONMENT unset (development) and DATABASE_URL at a remote host: refused before any read."""
+        from sqlalchemy.engine import make_url
+
+        sim = _sim()
+        engine = MagicMock(url=make_url("postgresql://u:secret@prod-db.proxy.rlwy.net:5432/railway"))
+        settings = SimpleNamespace(environment="development", railway_environment_name="", model_dir="x")
+        with pytest.raises(sim.RefusedHost):
+            sim.main(["--n", "5", "--target-host", "prod-db.proxy.rlwy.net"], engine=engine, settings=settings)
+        engine.connect.assert_not_called()
+        engine.begin.assert_not_called()
+
     def test_clinicians_override_disagreements_with_a_noisy_true_risk(self):
         sim = _sim()
         rng = np.random.default_rng(0)

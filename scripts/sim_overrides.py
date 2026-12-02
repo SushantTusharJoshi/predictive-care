@@ -1,9 +1,10 @@
 """Simulated clinician overrides for local and staging demos of PC-F6. Never for production.
 
     cd backend
-    python -I ../scripts/sim_overrides.py --dry-run            # what would be written, writes nothing
-    python -I ../scripts/sim_overrides.py --n 300              # add 300 simulated overrides (DATABASE_URL_SYNC)
-    python -I ../scripts/sim_overrides.py --n 300 --adversarial   # clinicians who get it backwards (gate demo)
+    python -I ../scripts/sim_overrides.py --target-host 127.0.0.1 --dry-run     # what would be written, nothing written
+    python -I ../scripts/sim_overrides.py --target-host 127.0.0.1 --n 300       # add 300 (DATABASE_URL_SYNC)
+    python -I ../scripts/sim_overrides.py --target-host 127.0.0.1 --n 300 --adversarial   # backwards (gate demo)
+    python -I ../scripts/sim_overrides.py --target-host HOST --staging-host HOST --n 300   # a named staging database
 
 What a simulated clinician does: for a patient of the live population (drift.load_live, signup
 patients excluded) they see the served model's score for one target and form their own estimate
@@ -27,6 +28,11 @@ simulated day on which the clinician saw the score.
 
 It refuses to run unless ENVIRONMENT is development, test, local or staging, and never when the
 environment is production (including a Railway production environment with ENVIRONMENT unset).
+It also checks the database it would write to, before reading anything: --target-host is required
+and must equal the host in the database URL; the host must be localhost, 127.0.0.1 or ::1, or the
+staging host named with --staging-host; and any host that contains "production" or looks like the
+production Railway host in docs/ops/staging-and-backups.md is refused, whatever the flags say. So a
+laptop with ENVIRONMENT unset and DATABASE_URL pointing at a remote production database is refused.
 Run with -I so neither the current directory nor PYTHON* variables reach the import path; this file
 adds only the repository's backend/ directory.
 """
@@ -36,6 +42,7 @@ import argparse
 import hashlib
 import json
 import logging
+import re
 import sys
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -50,12 +57,19 @@ import pandas as pd  # noqa: E402
 logger = logging.getLogger("sim_overrides")
 
 ALLOWED_ENVIRONMENTS = {"development", "test", "local", "staging"}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+# any host naming production, and the production API host pattern of docs/ops/staging-and-backups.md
+PRODUCTION_HOST = re.compile(r"production|-production-[0-9a-f]+\.up\.railway\.app$", re.IGNORECASE)
 SEED = 20261202
 N_CLINICIANS = 5
 TARGETS = ("er_visit_30d", "care_need_90d", "care_need_30d")
 
 
 class RefusedEnvironment(RuntimeError):
+    pass
+
+
+class RefusedHost(RefusedEnvironment):
     pass
 
 
@@ -68,6 +82,26 @@ def check_environment(settings) -> str:
     if env not in ALLOWED_ENVIRONMENTS:
         raise RefusedEnvironment(f"ENVIRONMENT={env!r} is not one of {sorted(ALLOWED_ENVIRONMENTS)}")
     return env
+
+
+def check_database_host(url, target_host: str | None, staging_host: str | None = None) -> str:
+    """The database host, or RefusedHost unless it is local or the named staging host and equals --target-host."""
+    from sqlalchemy.engine import make_url
+
+    host = (make_url(str(url)).host or "").strip().lower()
+    if not host:
+        raise RefusedHost("the database URL names no host; give one (for example 127.0.0.1)")
+    if not target_host:
+        raise RefusedHost(f"--target-host is required and must equal the database host ({host})")
+    if target_host.strip().lower() != host:
+        raise RefusedHost(f"--target-host {target_host!r} is not the database host {host!r}")
+    if PRODUCTION_HOST.search(host):
+        raise RefusedHost(f"{host!r} looks like a production host; simulated overrides are never written there")
+    if host in LOCAL_HOSTS:
+        return host
+    if staging_host and staging_host.strip().lower() == host:
+        return host
+    raise RefusedHost(f"{host!r} is not local and was not named with --staging-host")
 
 
 def _sigmoid(x):
@@ -153,6 +187,8 @@ def main(argv=None, engine=None, settings=None) -> dict:
     ap.add_argument("--margin", type=float, default=1.0, help="log-odds difference that also counts as disagreeing")
     ap.add_argument("--adversarial", action="store_true", help="clinicians rank patients backwards (gate demo)")
     ap.add_argument("--model-dir", default=None)
+    ap.add_argument("--target-host", default=None, help="required: the database host you mean to write to")
+    ap.add_argument("--staging-host", default=None, help="a non-local staging database host to allow")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
 
@@ -167,6 +203,7 @@ def main(argv=None, engine=None, settings=None) -> dict:
     settings = settings or get_settings()
     env = check_environment(settings)
     engine = engine or get_sync_engine()
+    host = check_database_host(engine.url, args.target_host, args.staging_host)   # before any read
     bundle, _, manifest = artifacts.load_bundle(Path(args.model_dir or settings.model_dir))
     models = {t: e["model"] for t, e in bundle["models"].items() if t in TARGETS}
 
@@ -187,7 +224,7 @@ def main(argv=None, engine=None, settings=None) -> dict:
     rows = simulate(live["patient_id"].to_numpy(), risk, scores, thresholds, rates, args.n, seed=args.seed,
                     noise=args.noise, margin=args.margin, adversarial=args.adversarial)
     key = run_key(**params)
-    summary = {"environment": env, "run_key": key, **params, "generated": len(rows),
+    summary = {"environment": env, "database_host": host, "run_key": key, **params, "generated": len(rows),
                "by_target": rows["prediction_type"].value_counts().sort_index().to_dict() if len(rows) else {},
                "mean_clinician_score": round(float(rows["overridden_value"].mean()), 4) if len(rows) else None}
     if args.dry_run:

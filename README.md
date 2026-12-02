@@ -639,7 +639,9 @@ clinician's judgment, not an outcome:
   with no current one, is promoted without the comparison.
 
 [scripts/sim_overrides.py](scripts/sim_overrides.py) adds simulated clinician overrides for local and staging demos
-(never production; it refuses unless `ENVIRONMENT` is development, test, local or staging). Each simulated clinician
+(never production; it refuses unless `ENVIRONMENT` is development, test, local or staging, and unless the database
+host equals the required `--target-host` and is localhost, 127.0.0.1, ::1 or the host named with `--staging-host`;
+a host containing "production" is always refused). Each simulated clinician
 sees a noisy version of the patient's planted true risk and overrides where it disagrees with the model; rows are
 marked `sim-clinician-NN` with a `[simulated]` reason, insert only, and a repeated run adds nothing.
 
