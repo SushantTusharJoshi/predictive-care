@@ -126,7 +126,8 @@ class TestReported:
                "days": 103, "drift": {"scale": 1.0}, "rows": {"encounters": 10}}
         with (patch.object(clinic, "status", return_value=sim),
               patch.object(feedback, "load_overrides", return_value=pd.DataFrame(columns=feedback.COLUMNS)),
-              patch.object(drift, "storage_section", return_value={"storage": None})):
+              patch.object(drift, "storage_section", return_value={"storage": None}),
+              patch.dict(m.DRIFT_BASELINE, clear=True)):    # no baseline: the report stops before the live load
             report = m._drift_report()
         assert report["simulation"] == sim
 

@@ -305,7 +305,8 @@ def _ops_cron(client, token, monkeypatch):
         return r.status_code, r.json()
 
     monkeypatch.setattr(ops, "call", call)
-    monkeypatch.setattr(ops.time, "sleep", lambda s: time.sleep(3))
+    real_sleep = time.sleep   # ops.time is the time module itself
+    monkeypatch.setattr(ops.time, "sleep", lambda s: real_sleep(3))
     return ops
 
 
