@@ -3,16 +3,18 @@
 Who: physician, nurse, coordinator, pharmacist and admin accounts that are not demo logins (AUTH_USERS and invited
 staff). Demo accounts sign in through the demo email form and never use this; patients do not either.
 
-    enrol    a signed-in staff account asks for a secret (shown as text and an otpauth:// link for an authenticator
-             app), then confirms it with one code. Only then is it enrolled, and it gets 10 one-time recovery codes,
-             shown once and stored as sha256 digests.
+    enrol    a signed-in staff account gives its password again and gets a secret (text and an otpauth:// link
+             for an authenticator app), then confirms it with one code. Only then is it enrolled; it gets 10
+             one-time recovery codes, shown once and stored as sha256 digests, and its older sessions end.
     sign in  /auth/login with the right password answers {"mfa_required": true, "mfa_token": ...} instead of a
              session token. The mfa_token is a 5-minute JWT with typ "mfa" that no route accepts as a session
-             (auth._payload refuses it); POST /auth/mfa/verify trades it plus a code for the session token.
+             (auth._payload refuses it) and that works once; POST /auth/mfa/verify trades it plus a code for the
+             session token.
 
 The TOTP secret is encrypted at rest with Fernet (AES-128-CBC plus HMAC-SHA256, from the cryptography package)
 under MFA_ENCRYPTION_KEY. Without a valid key, enrolment is refused with a clear error and a TOTP code cannot be
-checked, so an enrolled account is refused rather than let in on its password alone. Generate a key with:
+checked. An enrolled account then gets in only with one of its recovery codes (stored as hashes, so they need no
+key), never on its password alone. Generate a key with:
 
     python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 
@@ -27,7 +29,6 @@ import hmac
 import secrets
 import time
 from collections.abc import Callable
-from datetime import timedelta
 
 import pyotp
 from cryptography.fernet import Fernet, InvalidToken
@@ -35,13 +36,14 @@ from cryptography.fernet import Fernet, InvalidToken
 from app.config import get_settings
 
 ISSUER = "PredictiveCare"
-MFA_ROLES = ("physician", "nurse", "coordinator", "pharmacist", "admin")
+MFA_ROLES = ("physician", "nurse", "coordinator", "pharmacist", "admin")   # the same as auth.MFA_ROLES
 STEP_SECONDS = 30
 DRIFT_STEPS = 1
 RECOVERY_CODE_COUNT = 10
-# 5 wrong codes per account in 5 minutes, then that account's code step is refused until the oldest ages out
+# Attempt limits live in the database (app/data/models_mfa.py): 5 code attempts per account per 5-minute window, and
+# 20 failures in 24 hours lock that account's code step for 24 hours or until an admin reset.
 FAILURE_LIMIT = 5
-FAILURE_WINDOW = timedelta(minutes=5)
+DAY_FAILURE_LIMIT = 20
 CHALLENGE_MINUTES = 5
 
 KEY_MISSING = ("Two-factor sign-in is not available: MFA_ENCRYPTION_KEY is not set or is not a valid key. "

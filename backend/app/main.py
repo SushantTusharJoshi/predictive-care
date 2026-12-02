@@ -49,7 +49,7 @@ from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_re
 from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
-from app.routers.mfa import login_challenge as mfa_login_challenge
+from app.routers.mfa import login_state as mfa_login_state
 from app.routers.onboarding import router as onboarding_router
 from app.routers.portal import router as portal_router
 from app.services import visibility as vis
@@ -303,13 +303,16 @@ async def login(request: Request):
         raise HTTPException(401, "Invalid credentials")
     login_failures.clear(username)
     # Real staff with two-factor on get a short challenge token, not a session (POST /auth/mfa/verify; NFR-4.3.2)
-    challenge = await mfa_login_challenge(user)
-    if challenge:
-        return challenge
-    token = create_token(user)
+    mfa_state = await mfa_login_state(user)
+    if "challenge" in mfa_state:
+        return mfa_state["challenge"]
+    token = create_token({**user, "mfa_version": mfa_state["mfa_version"]})
     await log_audit(user["username"], user["role"], "login", "auth")
-    return {"token": token, "role": user["role"], "name": user["name"], "username": user["username"],
-            "demo": user["demo"]}
+    out = {"token": token, "role": user["role"], "name": user["name"], "username": user["username"],
+           "demo": user["demo"]}
+    if mfa_state["enrolment_required"]:  # an admin reset this account's two-factor: set it up again now
+        out["mfa_enrolment_required"] = True
+    return out
 
 
 @app.get("/auth/me")

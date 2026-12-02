@@ -428,34 +428,44 @@ the whole population raises nothing, and each later real change raises one alert
 
 NFR-4.3.2. Real staff accounts (physician, nurse, coordinator, pharmacist and admin: `AUTH_USERS` logins and invited
 staff) can turn on TOTP two-factor sign-in at `/account/two-factor` (linked in the nav for those accounts). Demo
-accounts never use it: they keep signing in through the demo email form, unchanged, and the enrol routes answer 403
+accounts never use it: they keep signing in through the demo email form, unchanged, and the staff routes answer 403
 for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/mfa.py),
 [routers/mfa.py](backend/app/routers/mfa.py), [data/models_mfa.py](backend/app/data/models_mfa.py).
 
-1. Enrol: `POST /auth/mfa/enroll/start` returns a new secret as text and as an `otpauth://` link for an
-   authenticator app (no QR image: the page shows the setup key). `POST /auth/mfa/enroll/confirm {code}` checks one
-   code from the app; only then is two-factor on, and the answer carries 10 one-time recovery codes, shown once.
+1. Enrol: `POST /auth/mfa/enroll/start {password}` asks for the current password again, then returns a new secret as
+   text and as an `otpauth://` link for an authenticator app (no QR image: the page shows the setup key) and an
+   `enrolment_id`. `POST /auth/mfa/enroll/confirm {enrolment_id, code}` checks one code against the latest start
+   only; then two-factor is on, the answer carries 10 one-time recovery codes, shown once, and a new session token:
+   the account's session version goes up, so every older session of that account ends.
 2. Sign in: `/auth/login` with the right password answers `{"mfa_required": true, "mfa_token": ...}` for an
-   enrolled account instead of a session token. The `mfa_token` is a 5-minute JWT with `typ: "mfa"`; every route
-   refuses it as a session. `/sign-in/code` sends it with a 6-digit code or a recovery code to
-   `POST /auth/mfa/verify`, which answers exactly as `/auth/login` does. If the enrolment cannot be read, the
-   sign-in answers 503: an enrolled account is never let in on its password alone.
-3. `GET /auth/mfa/status` says whether two-factor applies to the caller, is on, and whether the key is set.
+   enrolled account instead of a session token. The `mfa_token` is a 5-minute JWT with `typ: "mfa"` that every route
+   refuses as a session, and it works once (its `jti` is stored when used). `/sign-in/code` sends it with a 6-digit
+   code or a recovery code to `POST /auth/mfa/verify`, which answers exactly as `/auth/login` does. If the enrolment
+   cannot be read, the sign-in answers 503: an enrolled account is never let in on its password alone.
+3. Turn off: `POST /auth/mfa/disable {password, code}` needs the password and a valid code (or a recovery code); the
+   session version goes up and the answer carries a new token.
+4. Admin reset: `POST /auth/mfa/reset {username}`, a configured `AUTH_USERS` admin only (the demo admin and every
+   other role get 403). It turns that account's two-factor off, clears its attempts and lockout, ends its sessions
+   and marks it for set-up: its next sign-in answers `mfa_enrolment_required` and the sign-in page opens
+   `/account/two-factor`. Account management only: it shows no patient data. Audited as `mfa_admin_reset`.
+5. `GET /auth/mfa/status` says whether two-factor applies to the caller and is on; staff roles also see whether the
+   key is set.
 
 | Rule | How |
 |---|---|
 | Secret at rest | Fernet (AES-128-CBC with HMAC-SHA256) under `MFA_ENCRYPTION_KEY`, in `staff_mfa.secret_enc`; never stored in the clear |
-| No key | Enrolment answers 503 and stores nothing; a TOTP code cannot be checked, so an enrolled account is refused (503), not let in |
+| No key | Enrolment answers 503 and stores nothing; a TOTP code cannot be checked, so an enrolled account gets in only with a recovery code (hashed, needs no key), never on its password alone |
 | Codes | 6 digits, 30-second steps, one step of drift either way (pyotp); each step is accepted once (`last_step`), so a code cannot be replayed |
 | Recovery codes | 10 codes of 80 random bits, stored as sha256 digests in `staff_mfa_recovery_codes`; a conditional update spends each once |
-| Attempt limit | 10/minute per address on verify, 5/minute per account on enrol, and 5 wrong codes per account in 5 minutes (in-process, like the per-username login limit), then 429 until the oldest ages out |
-| Audit | `mfa_enrol_start`, `mfa_enrol`, `mfa_verify_ok`, `mfa_verify_fail` (`details.outcome`: `wrong_code`, `rate_limited`, `key_missing`) and `mfa_recovery_used`; never a code or a secret |
+| Sessions | A session token carries the account's two-factor session version (`mv`); enrolment, disable and an admin reset move it on, and every request by a real staff account checks it, so older sessions end |
+| Attempt limit | Counted in the database (`staff_mfa_attempts`, so a deploy does not reset it) before the code is checked, by one atomic update, so concurrent guesses cannot get past it: 5 attempts per account per 5 minutes, then 429. 20 failures in 24 hours lock that account's code step for 24 hours or until an admin reset (audited as `mfa_locked`). On top, 10/minute per address on verify and 5/minute per account on enrolment and disable |
+| Audit | `mfa_enrol_start`, `mfa_enrol`, `mfa_disable`, `mfa_admin_reset`, `mfa_verify_ok`, `mfa_verify_fail` (`details.outcome`: `wrong_code`, `wrong_password`, `rate_limited`, `locked`, `key_missing`, `challenge_used`, `code_used`), `mfa_recovery_used` and `mfa_locked`; never a code or a secret |
 
 Set `MFA_ENCRYPTION_KEY` on the API service (generate one with
 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`). Changing it makes
-every stored secret unreadable, so enrolled staff are refused until they use a recovery code; keep it with the other
-secrets. The two tables are new (created at startup); no existing table changes. Not done yet: enrolment is
-opt-in, not forced, and there is no admin reset for a staff member who loses both the phone and the recovery codes.
+every stored secret unreadable, so enrolled staff can sign in only with a recovery code until an admin resets them;
+keep it with the other secrets. The four tables are new (created at startup); no existing table changes. Not done
+yet: enrolment is opt-in, not forced.
 
 ---
 
@@ -473,8 +483,9 @@ the route's auth, so a bad token gets its 401 without using anyone's budget.
 | `GET /health` | none | | Platform health checks call it; it reads nothing |
 | `POST /auth/login` | 10/minute | address | Password guessing. On top, 5 failed sign-ins per username in 5 minutes, from any address, refuse that name until the oldest ages out (any name, known or not; not demo logins, whose passwords are public; in-process) |
 | `POST /auth/demo-login` | 10/minute | address | Each one stores an email. On top, 20 per email per hour, from any address, in the same limiter storage |
-| `POST /auth/mfa/verify` | 10/minute | address | Checks a second-factor code. On top, 5 wrong codes per account in 5 minutes refuse that account's code step (in-process) |
-| `POST /auth/mfa/enroll/start`, `POST /auth/mfa/enroll/confirm` | 5/minute | account | Create a secret or check a code; confirm shares the 5-wrong-codes limit |
+| `POST /auth/mfa/verify` | 10/minute | address | Checks a second-factor code. On top, 5 attempts per account per 5 minutes and a 24-hour lock after 20 failures, counted in the database |
+| `POST /auth/mfa/enroll/start`, `POST /auth/mfa/enroll/confirm`, `POST /auth/mfa/disable` | 5/minute | account | Check a password or a code; confirm and disable share the database attempt limit above |
+| `POST /auth/mfa/reset` | 20/minute | admin | An admin resetting staff accounts one by one |
 | `POST /onboarding/start`, `POST /auth/password-reset/request` | 5/minute | address | Each can send an email. The services also allow 3 per email per 15 minutes and 10 per address per hour. The 429 here depends only on the caller's address, so it says nothing about whether an email has an account |
 | `POST /onboarding/verify`, `POST /onboarding/complete`, `POST /auth/password-reset/confirm`, `POST /staff/invites/accept` | 5/minute | address | Check a token or set a password, so they are what a guesser would hit |
 | `POST /notifications/unsubscribe` | 20/minute | address | A one-click write from a signed link; the signature is the guard, the limit only caps volume |

@@ -6,30 +6,60 @@ import {
   Alert, Badge, Button, Card, ErrorSummary, errorFor, Field, Input, PageContainer, PageHeader, Skeleton, Stack,
   type FormError,
 } from '../../../components/ui';
-import { api, ApiError } from '../../../lib/api';
+import { api, ApiError, login as storeSession } from '../../../lib/api';
+import { isDemoUsername, type Me } from '../../../lib/roles';
+import { loadMe, resetMe } from '../../../lib/session';
 
-type Status = { applies: boolean; enrolled: boolean; pending: boolean; key_configured: boolean; recovery_codes_left?: number };
-type Setup = { secret: string; otpauth_uri: string };
+type Status = {
+  applies: boolean; enrolled: boolean; pending: boolean; key_configured?: boolean; recovery_codes_left?: number;
+  enrolment_required?: boolean;
+};
+type Setup = { secret: string; otpauth_uri: string; enrolment_id: string };
 
 const TITLE = 'Two-factor sign-in';
+const PASSWORD = 'enrol-password';
 const CODE = 'enrol-code';
+const OFF_PASSWORD = 'disable-password';
+const OFF_CODE = 'disable-code';
+const RESET_USER = 'reset-username';
 
 function detailOf(err: unknown): string {
   if (err instanceof ApiError) {
-    try { const body = JSON.parse(err.message); if (typeof body.detail === 'string') return body.detail; } catch { /* not JSON */ }
+    try {
+      const body = JSON.parse(err.message);
+      if (typeof body.detail === 'string') return body.detail;
+      if (typeof body.message === 'string') return body.message;
+    } catch { /* not JSON */ }
   }
   return 'Something went wrong. Nothing was changed. Try again.';
 }
 
-// Staff accounts turn on two-factor sign-in here (backend/app/routers/mfa.py): a secret for the authenticator app,
-// one code to confirm it, then 10 recovery codes shown once. Demo accounts and patients do not use it.
+// Keep this tab signed in after enrolment or disable: the server ends older sessions of the account and sends a
+// new token for this one.
+function keepSession(res: any) {
+  if (res?.token) {
+    storeSession(res.token, res.role, res.name, false);
+    resetMe();
+  }
+}
+
+// Staff accounts turn two-factor sign-in on or off here (backend/app/routers/mfa.py): the password again, a secret
+// for the authenticator app, one code to confirm it, then 10 recovery codes shown once. A real admin can also reset
+// someone else's. Demo accounts and patients do not use it.
 export default function TwoFactorPage() {
   const router = useRouter();
   const [status, setStatus] = useState<Status | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [password, setPassword] = useState('');
   const [setup, setSetup] = useState<Setup | null>(null);
   const [code, setCode] = useState('');
   const [codes, setCodes] = useState<string[] | null>(null);
+  const [offPassword, setOffPassword] = useState('');
+  const [offCode, setOffCode] = useState('');
+  const [resetUser, setResetUser] = useState('');
+  const [resetDone, setResetDone] = useState('');
+  const [notice, setNotice] = useState('');
   const [errors, setErrors] = useState<FormError[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -42,6 +72,7 @@ export default function TwoFactorPage() {
   useEffect(() => {
     if (!localStorage.getItem('token')) { router.replace('/'); return; }
     load();
+    loadMe().then(setMe).catch(() => setMe(null));
   }, [load]);
 
   function fail(error: FormError) {
@@ -49,34 +80,73 @@ export default function TwoFactorPage() {
     setAttempt(a => a + 1);
   }
 
-  async function start() {
+  async function run(action: () => Promise<void>, fieldFor400?: string) {
     setErrors([]);
+    setNotice('');
     setBusy(true);
     try {
-      setSetup(await api('/auth/mfa/enroll/start', { method: 'POST' }));
+      await action();
     } catch (err) {
-      fail({ message: detailOf(err) });
+      fail(err instanceof ApiError && err.status === 400 && fieldFor400 ? { field: fieldFor400, message: detailOf(err) }
+        : { message: detailOf(err) });
     } finally {
       setBusy(false);
     }
   }
 
-  async function confirm(e: React.FormEvent) {
+  function start(e: React.FormEvent) {
+    e.preventDefault();
+    if (!password) { fail({ field: PASSWORD, message: 'Enter your password.' }); return; }
+    run(async () => {
+      setSetup(await api('/auth/mfa/enroll/start', { method: 'POST', body: JSON.stringify({ password }) }));
+      setPassword('');
+    }, PASSWORD);
+  }
+
+  function confirm(e: React.FormEvent) {
     e.preventDefault();
     if (!/^\d{6}$/.test(code.trim())) { fail({ field: CODE, message: 'Enter the 6-digit code from your authenticator app.' }); return; }
-    setErrors([]);
-    setBusy(true);
-    try {
-      const res = await api('/auth/mfa/enroll/confirm', { method: 'POST', body: JSON.stringify({ code: code.trim() }) });
+    run(async () => {
+      const res = await api('/auth/mfa/enroll/confirm', {
+        method: 'POST', body: JSON.stringify({ enrolment_id: setup?.enrolment_id, code: code.trim() }),
+      });
+      keepSession(res);
       setCodes(res.recovery_codes);
       setSetup(null);
-      setStatus(s => s && { ...s, enrolled: true, pending: false, recovery_codes_left: res.recovery_codes.length });
-    } catch (err) {
-      fail(err instanceof ApiError && err.status === 400 ? { field: CODE, message: detailOf(err) } : { message: detailOf(err) });
-    } finally {
-      setBusy(false);
-    }
+      setStatus(s => s && { ...s, enrolled: true, pending: false, enrolment_required: false,
+        recovery_codes_left: res.recovery_codes.length });
+    }, CODE);
   }
+
+  function disable(e: React.FormEvent) {
+    e.preventDefault();
+    if (!offPassword) { fail({ field: OFF_PASSWORD, message: 'Enter your password.' }); return; }
+    if (!offCode.trim()) { fail({ field: OFF_CODE, message: 'Enter a code from your authenticator app or a recovery code.' }); return; }
+    run(async () => {
+      const res = await api('/auth/mfa/disable', {
+        method: 'POST', body: JSON.stringify({ password: offPassword, code: offCode.trim() }),
+      });
+      keepSession(res);
+      setOffPassword('');
+      setOffCode('');
+      setCodes(null);
+      setStatus(s => s && { ...s, enrolled: false, recovery_codes_left: 0 });
+      setNotice('Two-factor sign-in is off.');
+    }, OFF_CODE);
+  }
+
+  function reset(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetUser.trim()) { fail({ field: RESET_USER, message: 'Enter the username to reset.' }); return; }
+    run(async () => {
+      const res = await api('/auth/mfa/reset', { method: 'POST', body: JSON.stringify({ username: resetUser.trim() }) });
+      setResetDone(`Reset for ${res.username}. They set up two-factor sign-in again at their next sign-in.`);
+      setResetUser('');
+    }, RESET_USER);
+  }
+
+  const realAdmin = !!me && me.role === 'admin' && !isDemoUsername(me.username);
+  const errorBox = errors.length > 0 && <ErrorSummary errors={errors} focusKey={attempt} />;
 
   let body;
   if (loadFailed) {
@@ -106,10 +176,26 @@ export default function TwoFactorPage() {
     );
   } else if (status.enrolled) {
     body = (
-      <Card title="Status">
-        <p><Badge tone="success">On</Badge> You enter a code from your authenticator app after your password.</p>
-        <p>Recovery codes left: {status.recovery_codes_left ?? 0}</p>
-      </Card>
+      <Stack gap={4}>
+        <Card title="Status">
+          <p><Badge tone="success">On</Badge> You enter a code from your authenticator app after your password.</p>
+          <p>Recovery codes left: {status.recovery_codes_left ?? 0}</p>
+        </Card>
+        <Card title="Turn off two-factor sign-in">
+          {errorBox}
+          <form onSubmit={disable} aria-label="Turn off two-factor sign-in" noValidate>
+            <Field label="Password" error={errorFor(errors, OFF_PASSWORD)}>
+              <Input id={OFF_PASSWORD} type="password" autoComplete="current-password" aria-required="true"
+                value={offPassword} onChange={e => setOffPassword(e.target.value)} />
+            </Field>
+            <Field label="Code from the app, or a recovery code" error={errorFor(errors, OFF_CODE)}>
+              <Input id={OFF_CODE} autoComplete="one-time-code" aria-required="true"
+                value={offCode} onChange={e => setOffCode(e.target.value)} />
+            </Field>
+            <Button type="submit" loading={busy} loadingText="Turning off...">Turn off</Button>
+          </form>
+        </Card>
+      </Stack>
     );
   } else if (setup) {
     body = (
@@ -119,7 +205,7 @@ export default function TwoFactorPage() {
             or open the link on the phone that has the app.</p>
           <p>Setup key: <code data-testid="mfa-secret">{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</code></p>
           <p><a href={setup.otpauth_uri}>Open in authenticator app</a></p>
-          {errors.length > 0 && <ErrorSummary errors={errors} focusKey={attempt} />}
+          {errorBox}
           <form onSubmit={confirm} aria-label="Confirm two-factor sign-in" noValidate>
             <Field label="Code from the app" error={errorFor(errors, CODE)}>
               <Input id={CODE} name="code" inputMode="numeric" autoComplete="one-time-code" aria-required="true"
@@ -134,13 +220,22 @@ export default function TwoFactorPage() {
     body = (
       <Card title="Status">
         <Stack gap={4}>
-          <p><Badge tone="warning">Off</Badge> Only your password protects this account.</p>
+          {status.enrolment_required
+            ? <Alert tone="warning" title="Set it up again">An administrator reset your two-factor sign-in. Set it up again now.</Alert>
+            : <p><Badge tone="warning">Off</Badge> Only your password protects this account.</p>}
+          {notice && <p role="status">{notice}</p>}
           {!status.key_configured && <Alert tone="warning" title="Not available yet">
             Two-factor sign-in needs MFA_ENCRYPTION_KEY on the server. Ask your administrator to set it.
           </Alert>}
-          {errors.length > 0 && <ErrorSummary errors={errors} focusKey={attempt} />}
-          <div><Button variant="primary" onClick={start} loading={busy} loadingText="Starting..."
-            disabled={!status.key_configured}>Set up two-factor sign-in</Button></div>
+          {errorBox}
+          <form onSubmit={start} aria-label="Set up two-factor sign-in" noValidate>
+            <Field label="Your password" hint="Asked again before the setup key is shown." error={errorFor(errors, PASSWORD)}>
+              <Input id={PASSWORD} type="password" autoComplete="current-password" aria-required="true"
+                value={password} onChange={e => setPassword(e.target.value)} />
+            </Field>
+            <Button type="submit" variant="primary" loading={busy} loadingText="Starting..."
+              disabled={!status.key_configured}>Set up two-factor sign-in</Button>
+          </form>
         </Stack>
       </Card>
     );
@@ -151,7 +246,22 @@ export default function TwoFactorPage() {
       <Nav />
       <PageContainer>
         <PageHeader title={TITLE} description="A code from an authenticator app on your phone, asked for after your password." />
-        {body}
+        <Stack gap={6}>
+          {body}
+          {realAdmin && (
+            <Card title="Reset someone's two-factor sign-in"
+              description="For a staff member who lost their phone and recovery codes. It turns their two-factor sign-in off, clears a lockout and signs them out; they set it up again at their next sign-in.">
+              {resetDone && <p role="status">{resetDone}</p>}
+              <form onSubmit={reset} aria-label="Reset two-factor sign-in" noValidate>
+                <Field label="Username" error={errorFor(errors, RESET_USER)}>
+                  <Input id={RESET_USER} autoComplete="off" aria-required="true"
+                    value={resetUser} onChange={e => setResetUser(e.target.value)} />
+                </Field>
+                <Button type="submit" loading={busy} loadingText="Resetting...">Reset</Button>
+              </form>
+            </Card>
+          )}
+        </Stack>
       </PageContainer>
     </>
   );

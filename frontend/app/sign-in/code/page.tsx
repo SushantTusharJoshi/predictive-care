@@ -42,12 +42,17 @@ export default function SignInCodePage() {
         router.push(homeFor(data.role));
         return;
       }
-      if (status === 429) fail({ message: 'Too many wrong codes. Wait 5 minutes, then try again.' });
-      else if (status === 401 && data?.detail?.startsWith('Your sign-in has expired')) {
+      const detail = typeof data?.detail === 'string' ? data.detail : '';
+      if (status === 429) {
+        // the server says whether it is the 5-minute limit or the 24-hour lock
+        const locked = typeof data?.message === 'string' && data.message.includes('24 hours');
+        fail({ message: locked ? data.message : 'Too many wrong codes. Wait 5 minutes, then try again.' });
+      } else if (status === 401 && detail.startsWith('Your sign-in has expired')) {
         clearChallenge();
         setChallenge('');
-      } else if (status === 401) fail({ field: CODE, message: data?.detail || 'That code is not right. Try again.' });
-      else fail({ message: typeof data?.detail === 'string' ? data.detail : 'Sign-in failed. Try again in a moment.' });
+      } else if (status === 401) fail({ field: CODE, message: detail || 'That code is not right. Try again.' });
+      else if (status === 422) fail({ field: CODE, message: 'Enter the 6-digit code, or a recovery code like ABCD-EFGH-IJKL-MNOP.' });
+      else fail({ message: detail || 'Sign-in failed. Try again in a moment.' });
     } catch {
       fail({ message: 'Could not reach the server. Try again in a moment.' });
     } finally {

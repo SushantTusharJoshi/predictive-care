@@ -89,6 +89,8 @@ export function SignInPage() {
         return;
       }
       signedIn(res);
+      // an administrator reset this account's two-factor sign-in: set it up again first
+      if (res.mfa_enrolment_required) router.push('/account/two-factor');
     } catch (err: any) {
       // 403: a demo account name, which signs in through the demo section below
       fail([{ field: USERNAME, message: err instanceof ApiError && err.status === 403
