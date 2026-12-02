@@ -23,8 +23,10 @@ skip the catch-up.
 
 ## What it writes
 
-For existing synthetic patients only (patients whose `source` is not `signup`, with at least one dose report in
-the year before the simulation starts), per simulated day:
+For patients of the original ingest only, per simulated day. The ingest leaves no batch marker (creation times and
+the MRN order reflect when rows were copied), and a patient staff create through `POST /patients` keeps the default
+source `synthetic`, so the cohort is: `source` not `signup`, at least one dose report in the year before the
+simulation starts, and no `create_patient` row in the audit log (that route always writes one).
 
 | Table | Rows | Provenance |
 |---|---|---|

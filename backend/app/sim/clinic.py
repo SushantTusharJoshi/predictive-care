@@ -22,7 +22,8 @@ day twice adds nothing. Days run in order from the day after the data's last ori
 holds a Postgres advisory lock so two runs cannot interleave.
 
 Generative assumptions, the same as app.data.ingest_synthea unless marked new:
-- Cohort: patients with source other than 'signup' and at least one dose report in the 365 days before origin.
+- Cohort: patients of the original ingest: source other than 'signup', at least one dose report in the 365 days
+  before origin, and not created by staff through POST /patients (no create_patient audit row).
 - Doses: each patient keeps the medications and the reporting cadence (every 1, 2 or 3 days) of their last 90 days.
   A day's rate is gauss(archetype rate, archetype spread) clipped to 0..1 (ARCHETYPE_RATES), each medication is
   taken with that probability, latency abs(gauss(15, 10)) minutes, taken time 06:00 to 22:59, response YES when
@@ -144,10 +145,16 @@ def _name_key(name: str) -> np.uint64:
 
 # ━━━ State read from the database at the start of a run ━━━
 
+# Original ingest only. The ingest leaves no batch marker of its own (created_at and the MRN order reflect when rows
+# were copied, not where they came from), and a patient staff create through POST /patients keeps the default
+# source 'synthetic'. So two tests together: a dose history from before the simulation starts (which a new record
+# does not have), and no create_patient row in the audit log (POST /patients always writes one).
 _COHORT_SQL = """
 SELECT p.patient_id::text AS patient_id, COALESCE(p.adherence_archetype, 'moderate') AS archetype
 FROM patients p
 WHERE COALESCE(p.source, 'synthetic') <> 'signup'
+  AND NOT EXISTS (SELECT 1 FROM audit_log l WHERE l.action = 'create_patient'
+                  AND l.patient_id_accessed = p.patient_id::text)
   AND EXISTS (SELECT 1 FROM adherence_events a WHERE a.patient_id = p.patient_id
               AND a.event_date >= CAST(:origin AS date) - 365 AND a.event_date < CAST(:origin AS date))
 ORDER BY p.patient_id

@@ -233,6 +233,27 @@ def test_a_late_app_recorded_visit_does_not_move_the_start(small):
             clinic.advance(engine, to=SMALL_END + timedelta(days=46), origin=SMALL_END + timedelta(days=5))
 
 
+def test_a_staff_created_patient_is_not_simulated(small):
+    from app.sim import clinic
+
+    with _copy(small) as engine:
+        pid = str(uuid.uuid4())
+        with engine.begin() as conn:   # as POST /patients leaves it: source default, the create_patient audit row,
+            conn.execute(text("INSERT INTO patients (patient_id, first_name, last_name, age) "   # plus a dose report
+                              "VALUES (CAST(:p AS uuid), 'Staff', 'Made', 50)"), {"p": pid})  # back-dated
+            conn.execute(text("INSERT INTO adherence_events (event_id, patient_id, medication_name, event_date, taken) "
+                              "VALUES (gen_random_uuid(), CAST(:p AS uuid), 'metformin', :d, true)"),
+                         {"p": pid, "d": SMALL_END - timedelta(days=10)})
+            conn.execute(text("INSERT INTO audit_log (username, role, action, resource, patient_id_accessed) "
+                              "VALUES ('dr.patel', 'physician', 'create_patient', :p, :p)"), {"p": pid})
+        clinic.advance(engine, to=SMALL_END + timedelta(days=20))
+        with engine.connect() as conn:
+            for table in ("adherence_events", "wearable_daily", "appointment_history"):
+                assert conn.execute(text(f"SELECT COUNT(*) FROM {table} WHERE patient_id = CAST(:p AS uuid)"
+                                         + (" AND event_date >= :d" if table == "adherence_events" else "")),
+                                    {"p": pid, "d": SMALL_END}).scalar() == 0, table
+
+
 def test_drift_scale_zero_adds_no_sdoh_shift(small):
     from app.sim import clinic
 
