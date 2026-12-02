@@ -15,6 +15,12 @@ python -m app.sim.clinic daily                      # the cron job: catch up thr
 python -m app.sim.clinic catchup --drift-scale 0    # first run only: no drift (a control)
 ```
 
+Check the printed origin before the first real run: it is the first simulated day, and every later run keeps it.
+It is the day after the last encounter of a synthetic patient. If that encounter lies after the ingested data
+(the latest vital the simulator did not write; only the ingest writes vitals), for example a visit recorded
+through the app today, the simulator refuses and asks for `--origin YYYY-MM-DD`, so a late visit cannot silently
+skip the catch-up.
+
 ## What it writes
 
 For existing synthetic patients only (patients whose `source` is not `signup`, with at least one dose report in

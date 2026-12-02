@@ -209,15 +209,31 @@ WHERE event_date < CAST(:first AS date) GROUP BY patient_id
 """
 
 
-def find_origin(conn, has_ledger: bool = True) -> date | None:
-    """The first simulated day: from the ledger, or the day after the last encounter of a synthetic patient."""
+def find_origin(conn, has_ledger: bool = True, given: date | None = None) -> date | None:
+    """The first simulated day: the ledger's, else `given` (--origin), else the day after the last encounter of a
+    synthetic patient. That last one is refused when it lies past the ingested data: the latest vital not written
+    by the simulator (only the ingest writes vitals), plus one day. An encounter the app recorded later (a visit
+    dated today, say) would otherwise skip the whole catch-up without a word."""
     origin = conn.execute(text("SELECT MIN(origin) FROM sim_days")).scalar() if has_ledger else None
     if origin:
+        if given and given != origin:
+            raise SystemExit(f"the ledger starts at {origin}; refusing --origin {given}")
         return origin
+    if given:
+        return given
     last = conn.execute(text(
         "SELECT MAX(e.encounter_date) FROM encounters e JOIN patients p ON p.patient_id = e.patient_id "
         "WHERE COALESCE(p.source, 'synthetic') <> 'signup'")).scalar()
-    return last + timedelta(days=1) if last else None
+    if last is None:
+        return None
+    not_simulated = "WHERE vital_id NOT IN (SELECT row_id FROM sim_rows)" if conn.execute(
+        text("SELECT to_regclass('sim_rows')")).scalar() is not None else ""
+    ingested = conn.execute(text(f"SELECT MAX(vital_date) FROM vitals {not_simulated}")).scalar()
+    if ingested is not None and last > ingested:
+        raise SystemExit(f"the latest encounter ({last}) is after the ingested data, which ends {ingested} (latest "
+                         "vital); an app-recorded visit would move the start past the catch-up. Check the dates and "
+                         f"pass --origin (for example --origin {ingested + timedelta(days=1)})")
+    return last + timedelta(days=1)
 
 
 @dataclass
@@ -519,7 +535,7 @@ def resolve_config(conn, seed: int | None = None, drift_scale: float | None = No
 
 
 def advance(engine, to: date | None = None, seed: int | None = None, drift_scale: float | None = None,
-            dry_run: bool = False, today: date | None = None) -> dict:
+            dry_run: bool = False, today: date | None = None, origin: date | None = None) -> dict:
     """Simulate every day after the ledger's last (or from origin) through `to` (default yesterday). Never today or
     later: a day is simulated only once it is over. Returns a summary: the days written, the days already there,
     and the rows per table."""
@@ -536,7 +552,7 @@ def advance(engine, to: date | None = None, seed: int | None = None, drift_scale
         try:
             with engine.connect() as conn:
                 has_ledger = conn.execute(text("SELECT to_regclass('sim_days')")).scalar() is not None
-                origin = find_origin(conn, has_ledger)
+                origin = find_origin(conn, has_ledger, given=origin)
                 if origin is None:
                     raise SystemExit("no encounters in the database: nothing to continue from")
                 last = conn.execute(text("SELECT MAX(day) FROM sim_days")).scalar() if has_ledger else None
@@ -547,6 +563,8 @@ def advance(engine, to: date | None = None, seed: int | None = None, drift_scale
             summary = {"origin": str(origin), "first_day": str(first), "to": str(to), "dry_run": dry_run,
                        "seed": config.seed, "drift": asdict(config.drift), "days_written": 0,
                        "already_simulated_through": str(last) if last else None, "rows": {}}
+            logger.info("clinic sim: origin %s (check it: the first simulated day), first day %s, through %s%s",
+                        origin, first, to, " (dry run)" if dry_run else "")
             if first > to:
                 logger.info("clinic sim: nothing to do, simulated through %s", last)
                 return summary
@@ -640,6 +658,8 @@ def main(argv=None, engine=None) -> dict:
         c.add_argument("--drift-scale", type=float, default=None,
                        help="multiplies every drift term; 0 turns drift off (default: the ledger's, else 1)")
         c.add_argument("--dry-run", action="store_true", help="simulate and print the counts, write nothing")
+        c.add_argument("--origin", type=date.fromisoformat, default=None,
+                       help="first run only: the first simulated day, when the computed one is refused")
         if name == "catchup":
             c.add_argument("--to", type=date.fromisoformat, default=None, help="last day (default yesterday)")
     args = ap.parse_args(argv)
@@ -652,7 +672,7 @@ def main(argv=None, engine=None) -> dict:
         if not args.dry_run:
             _production_guard(engine)
         out = advance(engine, to=getattr(args, "to", None), seed=args.seed, drift_scale=args.drift_scale,
-                      dry_run=args.dry_run)
+                      dry_run=args.dry_run, origin=args.origin)
     print(json.dumps(out, indent=2, default=str))
     return out
 

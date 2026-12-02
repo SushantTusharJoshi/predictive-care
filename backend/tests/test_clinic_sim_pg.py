@@ -213,6 +213,26 @@ def test_refuses_the_future_and_another_seed(small):
             assert str(conn.execute(text("SELECT MAX(day) FROM sim_days")).scalar()) == str(SMALL_END + timedelta(days=3))
 
 
+def test_a_late_app_recorded_visit_does_not_move_the_start(small):
+    from app.sim import clinic
+
+    with _copy(small) as engine:
+        with engine.begin() as conn:   # a visit recorded through the app, dated weeks after the ingested data
+            conn.execute(text("INSERT INTO encounters (encounter_id, patient_id, encounter_date, encounter_type) "
+                              "SELECT gen_random_uuid(), patient_id, :d, 'office_visit' FROM patients LIMIT 1"),
+                         {"d": SMALL_END + timedelta(days=40)})
+        with pytest.raises(SystemExit, match="--origin"):
+            clinic.advance(engine, to=SMALL_END + timedelta(days=45), dry_run=True)
+        with pytest.raises(SystemExit, match="--origin"):
+            clinic.advance(engine, to=SMALL_END + timedelta(days=45))
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT COUNT(*) FROM sim_days")).scalar() == 0
+        out = clinic.advance(engine, to=SMALL_END + timedelta(days=45), origin=SMALL_END + timedelta(days=1))
+        assert out["origin"] == str(SMALL_END + timedelta(days=1)) and out["days_written"] == 45
+        with pytest.raises(SystemExit, match="ledger starts"):
+            clinic.advance(engine, to=SMALL_END + timedelta(days=46), origin=SMALL_END + timedelta(days=5))
+
+
 def test_drift_scale_zero_adds_no_sdoh_shift(small):
     from app.sim import clinic
 
