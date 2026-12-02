@@ -4,19 +4,32 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from app.services.trust_score import adherence_archetype, with_archetype
+from app.services.trust_score import adherence_archetype, classify, with_archetype
 from tests.conftest import auth_header, login
 
 HONEST = {"historical_rate_90d": 0.95, "refill_ratio": 1.0}
 
 
 @pytest.mark.parametrize("score,key", [
-    (0.86, "consistent_adherer"), (1.0, "consistent_adherer"),
-    (0.85, "occasional_skipper"), (0.70, "occasional_skipper"), (0.60, "occasional_skipper"),
+    (0.86, "consistent_adherer"), (1.0, "consistent_adherer"), (0.85, "consistent_adherer"),
+    (0.849, "occasional_skipper"), (0.70, "occasional_skipper"), (0.60, "occasional_skipper"),
     (0.599, "chronic_non_adherer"), (0.0, "chronic_non_adherer"),
 ])
 def test_score_bands(score, key):
     assert adherence_archetype(score, HONEST)["key"] == key
+
+
+@pytest.mark.parametrize("score", [0.0, 0.3, 0.599, 0.6, 0.7, 0.849, 0.85, 0.9, 1.0])
+@pytest.mark.parametrize("latency_variance", [0.5, 5.0])
+def test_never_contradicts_the_classification(score, latency_variance):
+    """Without the refill signal the archetype is exactly classify()'s answer, latency rule included."""
+    classification = classify(score, latency_variance)
+    assert adherence_archetype(score, HONEST, classification)["key"] == classification
+
+
+def test_the_latency_rule_names_an_unreliable_reporter():
+    a = adherence_archetype(0.7, HONEST, "unreliable_reporter")
+    assert a["key"] == "unreliable_reporter" and "even response times" in a["rule"]
 
 
 @pytest.mark.parametrize("score", [0.95, 0.72, 0.4])
@@ -40,7 +53,7 @@ def test_not_an_unreliable_reporter(components):
 
 def test_labels_and_rule_text():
     a = adherence_archetype(0.9, HONEST)
-    assert a == {"key": "consistent_adherer", "label": "Consistent Adherer", "rule": "trust score 0.90 above 0.85",
+    assert a == {"key": "consistent_adherer", "label": "Consistent Adherer", "rule": "trust score 0.90, 0.85 or above",
                  "action": "No intervention needed."}
 
 

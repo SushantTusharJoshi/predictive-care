@@ -386,13 +386,14 @@ export function TrustSection({ lazy, onRetry }: { lazy: Lazy; onRetry: () => voi
       {data => (
         <Stack gap={4}>
           <p className="ui-text-secondary">
-            Trust in the patient&apos;s own dose reports, per medication. Above 0.85 is a Consistent Adherer, 0.6 to 0.85 an
-            Occasional Skipper, below 0.6 a Chronic Non-Adherer. An Unreliable Reporter reports most doses taken while
-            refills come 25% or more late.
+            Trust in the patient&apos;s own dose reports, per medication. 0.85 and above is a Consistent Adherer, 0.6 up to
+            0.85 an Occasional Skipper, below 0.6 a Chronic Non-Adherer. An Unreliable Reporter answers with very even
+            response times, or reports most doses taken while refills come 25% or more late.
           </p>
           <DataTable caption="Trust score and adherence pattern per medication"
             rows={data.trust_scores || []} rowKey={(t: any) => t.medication_name} maxHeight={null}
-            emptyTitle="No medications with doses in the last 90 days." columns={[
+            emptyTitle="No medications with doses in the last 90 days."
+            emptyDescription="Trust scores look at the last 90 days before today, so a record whose doses all lie further back shows none." columns={[
               { key: 'medication_name', header: 'Medication', rowHeader: true, render: (t: any) => sentence(t.medication_name) },
               { key: 'score', header: 'Trust score', numeric: true,
                 render: (t: any) => (typeof t.score === 'number' ? t.score.toFixed(2) : '-') },

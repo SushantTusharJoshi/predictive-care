@@ -60,42 +60,49 @@ def classify(score: float, latency_variance: float = 0) -> str:
         return "chronic_non_adherer"
 
 
-# FR-3.2.5: the four named adherence archetypes, read from a trust score and its components. Deterministic, and it
-# never changes the score: it only names it. Checked in this order:
-#   Unreliable Reporter   the patient reports most doses taken (historical_rate_90d at least 0.85) but the pharmacy
-#                         does not back it up (refill_ratio at least 1.25: refills come on average 25% or more later
-#                         than the supply would last, so less medicine was picked up than the reports claim)
-#   Consistent Adherer    trust score above 0.85
-#   Occasional Skipper    0.6 to 0.85
+# FR-3.2.5: the four named adherence archetypes, read from a trust score, its components and its classification.
+# Deterministic, and it never changes the score: it only names it. The bands are the same as classify() above, so
+# the two fields agree; the archetype only adds the refill check. In this order:
+#   Unreliable Reporter   either signal: classify()'s latency rule (a score from 0.6 to 0.85 with very even response
+#                         times, which it already calls unreliable_reporter), or the refill rule: the patient reports
+#                         most doses taken (historical_rate_90d at least 0.85) but the pharmacy does not back it up
+#                         (refill_ratio at least 1.25: refills come on average 25% or more later than the supply
+#                         would last, so less medicine was picked up than the reports claim)
+#   Consistent Adherer    trust score 0.85 or above (classify's THRESHOLD_HIGH)
+#   Occasional Skipper    0.6 up to 0.85
 #   Chronic Non-Adherer   below 0.6
-# The trust score has no clinical-outcome component today (its docstring lists one; the computation above does
-# not have it), so the refill signal is the only clinical cross-check this rule can use. Without refills in the last
-# 180 days refill_ratio is the neutral 1.0 and the rule never calls a patient an Unreliable Reporter.
+# So the archetype equals the classification, except that the refill rule can also name an Unreliable Reporter
+# that classify() (which does not read refills) puts in a score band. The trust score has no clinical-outcome
+# component today (its docstring lists one; the computation above does not have it), so the refills are the only
+# clinical cross-check. Without refills in the last 180 days refill_ratio is the neutral 1.0 and the refill rule
+# does not fire.
 ARCHETYPES = {
     "consistent_adherer": ("Consistent Adherer", "No intervention needed."),
     "occasional_skipper": ("Occasional Skipper", "Gentle nudge interventions."),
     "chronic_non_adherer": ("Chronic Non-Adherer", "Escalate to the care team."),
-    "unreliable_reporter": ("Unreliable Reporter", "Needs a clinician conversation: reports and refills disagree."),
+    "unreliable_reporter": ("Unreliable Reporter", "Needs a clinician conversation: reports and other signals disagree."),
 }
 SELF_REPORT_HIGH = 0.85
 REFILL_LATE_RATIO = 1.25
 
 
-def adherence_archetype(score: float, components: dict | None) -> dict:
+def adherence_archetype(score: float, components: dict | None, classification: str | None = None) -> dict:
     """The FR-3.2.5 archetype of one patient-medication trust score: key, label, the rule that decided it, and the
-    suggested next step. Reads only the score and its stored components."""
+    suggested next step. Reads only the score, its stored components and classify()'s classification."""
     c = components or {}
     self_report = float(c.get("historical_rate_90d") or 0.0)
     refill_ratio = float(c.get("refill_ratio") if c.get("refill_ratio") is not None else 1.0)
     if self_report >= SELF_REPORT_HIGH and refill_ratio >= REFILL_LATE_RATIO:
         key, rule = "unreliable_reporter", (f"reported taken {self_report:.0%} of doses in 90 days, refills "
                                             f"{refill_ratio:.2f} times the expected gap")
-    elif score > THRESHOLD_HIGH:
-        key, rule = "consistent_adherer", f"trust score {score:.2f} above {THRESHOLD_HIGH}"
+    elif classification == "unreliable_reporter":
+        key, rule = "unreliable_reporter", f"trust score {score:.2f} with very even response times (auto-tapping)"
+    elif score >= THRESHOLD_HIGH:
+        key, rule = "consistent_adherer", f"trust score {score:.2f}, {THRESHOLD_HIGH} or above"
     elif score >= THRESHOLD_LOW:
-        key, rule = "occasional_skipper", f"trust score {score:.2f} from {THRESHOLD_LOW} to {THRESHOLD_HIGH}"
+        key, rule = "occasional_skipper", f"trust score {score:.2f}, from {THRESHOLD_LOW} up to {THRESHOLD_HIGH}"
     else:
-        key, rule = "chronic_non_adherer", f"trust score {score:.2f} below {THRESHOLD_LOW}"
+        key, rule = "chronic_non_adherer", f"trust score {score:.2f}, below {THRESHOLD_LOW}"
     label, action = ARCHETYPES[key]
     return {"key": key, "label": label, "rule": rule, "action": action}
 
@@ -103,7 +110,8 @@ def adherence_archetype(score: float, components: dict | None) -> dict:
 def with_archetype(result: dict) -> dict:
     """A trust score result with its archetype added; the score and its other fields are left as they are."""
     if "score" in result:
-        result["archetype"] = adherence_archetype(float(result["score"]), result.get("components"))
+        result["archetype"] = adherence_archetype(float(result["score"]), result.get("components"),
+                                                  result.get("classification"))
     return result
 
 

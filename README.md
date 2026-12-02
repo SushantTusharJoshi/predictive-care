@@ -371,15 +371,20 @@ exactly as before. Checked in order:
 
 | Pattern | Rule |
 |---|---|
-| Unreliable Reporter | reports at least 85% of doses taken in 90 days (`historical_rate_90d`) while refills come on average 25% or more later than the supply lasts (`refill_ratio` at least 1.25) |
-| Consistent Adherer | trust score above 0.85 |
-| Occasional Skipper | trust score 0.6 to 0.85 |
+| Unreliable Reporter | either signal: the trust score's own latency rule (a score from 0.6 to 0.85 with very even response times, which `classification` already calls `unreliable_reporter`), or reports of at least 85% of doses taken in 90 days (`historical_rate_90d`) while refills come on average 25% or more later than the supply lasts (`refill_ratio` at least 1.25) |
+| Consistent Adherer | trust score 0.85 or above |
+| Occasional Skipper | trust score from 0.6 up to 0.85 |
 | Chronic Non-Adherer | trust score below 0.6 |
 
-The trust score has no clinical-outcome component (its module header lists one, the computation does not), so
-refills are the only clinical cross-check the Unreliable Reporter rule uses; without refills in the last 180 days the
-ratio is the neutral 1.0 and the rule does not fire. The older `classification` field is unchanged (it calls a 0.6 to
-0.85 score with very even response times an Unreliable Reporter) and the pattern is a separate field.
+The bands are the same as the older `classification` field (unchanged), so the two agree: the pattern equals the
+classification except that the refill rule can also name an Unreliable Reporter in a score band, because
+`classification` does not read refills. The trust score has no clinical-outcome component (its module header lists
+one, the computation does not), so refills are the only clinical cross-check; without refills in the last 180 days
+the ratio is the neutral 1.0 and the refill rule does not fire.
+
+The tab may be empty on the static synthetic demo data: the trust score reads the 90 days before today
+(`CURRENT_DATE`), and that computation is unchanged, so a record whose doses all lie further in the past has no trust
+score to name.
 
 ---
 
