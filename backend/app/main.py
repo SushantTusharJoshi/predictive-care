@@ -969,6 +969,7 @@ def _auc_section(models: dict, cols: list[str]) -> dict:
 def _drift_report() -> dict:
     """Runs in a worker thread: live features and overrides come from the sync engine."""
     from app.ml import drift, feedback
+    from app.sim import clinic as sim_clinic
 
     models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
     cols, baseline = list(FEATURE_COLS), dict(DRIFT_BASELINE)
@@ -977,7 +978,8 @@ def _drift_report() -> dict:
     out = {"model_version": MODEL_INFO["version"], "generated_at": datetime.now(UTC).isoformat(),
            "bands": {"ok": "< 0.1", "watch": "0.1 to 0.25", "drift": "> 0.25"},
            "overrides": feedback.live_agreement(feedback.load_overrides(), thresholds),
-           "auc_check": auc, **drift.storage_section(settings.db_volume_limit_mb)}
+           "auc_check": auc, **drift.storage_section(settings.db_volume_limit_mb),
+           **sim_clinic.status_section()}  # which live rows the simulated clinic wrote (app/sim/clinic.py)
     auc_flag = ["auc_drop"] if auc["status"] == "drop" else []
     # `status` stays the PSI answer: only PSI drift starts a retrain (monitor.yml). `alert` is any flag (PSI drift,
     # a KS flag or an AUC drop): it opens or updates the drift issue for a person to review.
@@ -1177,3 +1179,6 @@ app.include_router(mfa_router)
 from app.routers.dose_verifications import router as dose_verifications_router  # noqa: E402
 
 app.include_router(dose_verifications_router)
+
+# Simulated clinic (app/sim/clinic.py): its tables are created at init_db; /ops/drift reports its ledger
+from app.sim import models as sim_models  # noqa: E402, F401
