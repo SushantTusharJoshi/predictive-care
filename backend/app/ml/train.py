@@ -173,6 +173,70 @@ def load_postgres(engine=None, as_of: date | None = None, limit: int | None = No
     return df, info
 
 
+# ━━━ FR-3.1.4 history features (candidates only; FEATURE_COLS and the live model do not use them) ━━━
+
+# Prior utilization and a chronic-condition severity index, built only from rows dated before the index date.
+# They are not in FEATURE_COLS, so `python -m app.ml.train`, serving and drift are unchanged; the experiment in
+# backend/scripts/fr314_experiment.py trains with FEATURE_COLS + HISTORY_FEATURE_COLS next to the live set.
+HISTORY_FEATURE_COLS = ["prior_er_12m", "prior_acute_12m", "severity_index"]
+HISTORY_DAYS = 365
+ACUTE_TYPES = ("er", "inpatient", "urgent_care")   # the care_need label's types
+# Charlson-style weights (Charlson et al., 1987, https://doi.org/10.1016/0021-9681(87)90171-8) for the conditions
+# the generator writes: congestive heart failure 1, chronic pulmonary disease 1 (COPD or asthma, counted once),
+# renal disease 2 (every CKD row counted as moderate or severe), diabetes without end-organ damage 1. Hypertension,
+# atrial fibrillation, depression, anxiety and osteoarthritis are not in the index and weigh 0.
+CHARLSON_GROUPS = {"heart_failure": ("chf", 1), "copd": ("pulmonary", 1), "asthma": ("pulmonary", 1),
+                   "ckd": ("renal", 2), "diabetes_type2": ("diabetes", 1)}
+CHARLSON_MAX = 5   # every group above present once; severity_index = weight sum / CHARLSON_MAX, 0.0 to 1.0
+assert not LEAKY_FEATURES & set(HISTORY_FEATURE_COLS), "label leakage in HISTORY_FEATURE_COLS"
+
+
+def history_features(patient_ids, encounters: pd.DataFrame, diagnoses: pd.DataFrame, index_date) -> pd.DataFrame:
+    """HISTORY_FEATURE_COLS per patient from rows strictly before index_date (rows on or after it are ignored).
+
+    encounters: patient_id, encounter_date, encounter_type. diagnoses: patient_id, condition, onset_date (a missing
+    onset counts as before the index date, as in the n_diagnoses count). Patients without rows get 0.
+    """
+    idx = pd.Timestamp(index_date)
+    out = pd.DataFrame(index=pd.Index(pd.Series(patient_ids).astype(str), name="patient_id"))
+    e = encounters.assign(patient_id=encounters["patient_id"].astype(str),
+                          encounter_date=pd.to_datetime(encounters["encounter_date"]))
+    e = e[(e["encounter_date"] < idx) & (e["encounter_date"] >= idx - pd.Timedelta(days=HISTORY_DAYS))]
+    out["prior_er_12m"] = (e["encounter_type"] == "er").groupby(e["patient_id"]).sum()
+    out["prior_acute_12m"] = e["encounter_type"].isin(ACUTE_TYPES).groupby(e["patient_id"]).sum()
+    d = diagnoses.assign(patient_id=diagnoses["patient_id"].astype(str),
+                         onset_date=pd.to_datetime(diagnoses["onset_date"]))
+    d = d[d["onset_date"].isna() | (d["onset_date"] < idx)]
+    groups = d.assign(g=d["condition"].map(lambda c: CHARLSON_GROUPS.get(c, (None, 0))))
+    groups = groups[groups["g"].map(lambda g: g[0] is not None)]
+    weights = groups.assign(group=groups["g"].str[0], w=groups["g"].str[1]).drop_duplicates(["patient_id", "group"])
+    out["severity_index"] = weights.groupby("patient_id")["w"].sum() / CHARLSON_MAX
+    return out.fillna(0).astype({"prior_er_12m": int, "prior_acute_12m": int, "severity_index": float})
+
+
+_HISTORY_ENCOUNTERS_SQL = """
+SELECT patient_id::text AS patient_id, encounter_date, encounter_type FROM encounters
+WHERE encounter_date < CAST(:idx AS date) AND encounter_date >= CAST(:idx AS date) - :days
+"""
+_HISTORY_DIAGNOSES_SQL = """
+SELECT patient_id::text AS patient_id, condition, onset_date FROM diagnoses
+WHERE onset_date IS NULL OR onset_date < CAST(:idx AS date)
+"""
+
+
+def load_history(patient_ids, index_date, engine=None) -> pd.DataFrame:
+    """history_features from Postgres; the queries read only rows before the index date as well."""
+    from sqlalchemy import text
+
+    if engine is None:
+        from app.data.database_pg import get_sync_engine
+        engine = get_sync_engine()
+    with engine.connect() as conn:
+        enc = pd.read_sql(text(_HISTORY_ENCOUNTERS_SQL), conn, params={"idx": index_date, "days": HISTORY_DAYS})
+        dx = pd.read_sql(text(_HISTORY_DIAGNOSES_SQL), conn, params={"idx": index_date})
+    return history_features(patient_ids, enc, dx, index_date)
+
+
 def load_memory(n: int = 2000, seed: int = SEED) -> tuple[pd.DataFrame, dict]:
     """Tiny in-memory synthetic cohort with a known logistic signal (for tests)."""
     rng = np.random.default_rng(seed)
