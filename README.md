@@ -72,6 +72,12 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   2,000 with 1 year. Visit types were then rearranged by the planted-risk rule above (`rearrange_outcomes.py`).
   The live model was trained on it with `as_of` 2026-08-21 and index date 2026-05-23; serving and the drift check
   anchor features the same way as each other.
+- Simulated clinic (`python -m app.sim.clinic`, [docs/ops/clinic-sim.md](docs/ops/clinic-sim.md)): moves the
+  synthetic patients forward one day at a time after the data's end, add-only and seeded: dose reports, refills,
+  vitals, booked visits attended or missed, a simulated wearables feed and outcome visits (ER, urgent care) drawn
+  from the planted rule above, never from the model, with a modest documented drift (a seasonal adherence dip, a
+  gradual decline and a slow SDOH shift). Simulated rows in existing tables are listed in `sim_rows`; the new tables
+  carry `source = 'simulated'`.
 
 ### Splits, models, calibration
 
@@ -581,13 +587,16 @@ rebuilds the features with the training SQL, anchored on the day after the data'
   data and there are at least 200 labelled patients with 50 positives and 50 negatives, a target is
   `not_enough_labels` with `n_labelled`, `n_positive` and `n_negative`, and no AUC. An AUC drop opens the drift
   issue; it never starts a retrain. On an unchanged demo database the data ends at the model's `as_of`, so every target
-  reads `not_enough_labels` with 0 labelled. A model not trained on the database reports `unknown`.
+  reads `not_enough_labels` with 0 labelled; the simulated clinic below closes the windows. A model not trained on
+  the database reports `unknown`.
 - `status`: the worst PSI band, as before (`unknown` with a `reason` when the loaded metrics have no baseline;
   retrain once to add it). `flags` names which of `psi` (PSI drift), `ks` and `auc_drop` fired, and `alert` is true
   when any did.
 - `overrides`: clinician overrides from `hitl_actions` (total, last 30 days) and how often the recorded model score
   and the clinician's score sit on the same side of the model's threshold, per target.
 - `model_version`, `n_live`, `generated_at`. Each call writes an audit-log row (`view_drift`).
+- `simulation`: the simulated clinic's ledger (`origin`, first and last simulated day, drift settings, rows per
+  table), `null` when it never ran. The monitor job summary names the simulated days.
 - `storage`: an estimate of the Postgres volume in use. `database_mb` is `pg_database_size`, `wal_mb` the sum of
   `pg_ls_waldir()` (`null` with a `wal_reason` when the role may not call it), `estimated_used_mb` their sum,
   `limit_mb` from `DB_VOLUME_LIMIT_MB` (default 5000), `percent`, and `status`: `ok` under 80%, `watch` 80% to 90%,
@@ -600,6 +609,14 @@ and the AUC check to the job summary, and opens or updates the one open issue la
 (a PSI drift, a KS flag or an AUC drop). Only PSI drift (`status` drift) then runs the retrain workflow.
 Every run also writes the storage numbers to the job summary; at `alert` it opens or updates the one open issue
 labelled `storage` ("Database volume above 90%"). A storage alert never starts a retrain.
+
+Simulated clinic: `python -m app.sim.clinic catchup` (once) and `python -m app.sim.clinic daily` (a Railway cron
+service, 05:40 UTC, described in [docs/ops/clinic-sim.md](docs/ops/clinic-sim.md); not created yet) keep the data
+moving, so PSI, KS and the AUC check measure change that happened after the model's data end. Locally, after a
+catch-up from 2026-08-21 to 2026-12-02 on 5,000 patients: `adherence_trend` PSI 0.48 (drift) and
+`adherence_rate_90d` 0.24 with KS flags on both, the AUC check computed on 5,000 labelled patients per target, and
+the Railway monitor job started a drift retrain that verified and swapped. With drift turned off every PSI stays
+below 0.014.
 
 ## Retraining
 
@@ -792,7 +809,7 @@ Each function below has a `# What it does` / `# Catch it` / `# Card` header and 
 | JWT in `localStorage`, no SSO; two-factor sign-in is opt-in per staff account, not forced | See [SECURITY.md](SECURITY.md) |
 | Ingest uses ORM inserts | Large cohorts (100K patients) take hours to load |
 | Retraining runs inside the API process | Requests slow down while it trains; one worker only, or two runs could overlap |
-| Drift is anchored on the data's latest encounter | On an unchanged synthetic database the check compares a population with itself, so here it mostly tests the plumbing |
+| Drift is anchored on the data's latest encounter | On an unchanged synthetic database the check compares a population with itself; the simulated clinic (`app.sim.clinic`) moves the data, with simulated drift and outcomes |
 
 ## About the coder
 
