@@ -340,9 +340,13 @@ def test_psi_drift_starts_a_verified_retrain_the_way_the_monitor_does(clinic_db,
                 _ops_cron(client, token, monkeypatch).monitor()               # raises unless verified
                 status = m.get_retrainer().status()
             assert status["trigger"] == "drift" and status["state"] == "succeeded", status
-            assert status["verified"] is True and status["swapped"] is True, status
-            assert status["previous_version"] == "sim-e2e-v1" and m.MODEL_INFO["version"] == status["new_version"]
-            assert m.MODEL_INFO["as_of"] == str(E2E_TO)        # the new model learned from the simulated days
+            assert status["verified"] is True and status["previous_version"] == "sim-e2e-v1", status
+            if "promotion gate" in (status.get("note") or ""):
+                # a promotion gate (PC-F6, live/override-labels) may keep the current model; it must say why
+                assert status["swapped"] is False and m.MODEL_INFO["version"] == "sim-e2e-v1", status
+            else:
+                assert status["swapped"] is True and m.MODEL_INFO["version"] == status["new_version"], status
+                assert m.MODEL_INFO["as_of"] == str(E2E_TO)    # the new model learned from the simulated days
         finally:
             m.MODELS.clear()
             m.DRIFT_BASELINE.clear()
