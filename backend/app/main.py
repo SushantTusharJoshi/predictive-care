@@ -714,11 +714,6 @@ class ScheduleActionRequest(BaseModel):
     reason: str = ""
     reason_category: str | None = None
 
-class FeedbackRequest(BaseModel):
-    prediction_type: str
-    rating: str
-    reason: str = ""
-
 # FR-3.4.2 and FR-3.4.3: the model targets a clinician can override or rate (app.ml.train.TARGETS)
 PREDICTION_TARGETS = tuple(sorted(LABEL_WINDOW_DAYS))
 
@@ -727,6 +722,14 @@ def _known_target(value: str) -> str:
     if value not in PREDICTION_TARGETS:
         raise ValueError(f"prediction_type must be one of {', '.join(PREDICTION_TARGETS)}")
     return value
+
+
+class FeedbackRequest(BaseModel):
+    prediction_type: str
+    rating: Literal["correct", "partially_correct", "incorrect"]   # FR-3.4.3
+    reason: str = ""
+
+    _target = field_validator("prediction_type")(_known_target)
 
 
 class OverrideRequest(BaseModel):

@@ -26,7 +26,7 @@ def test_permission_grants():
 
 
 RESPOND = ("/patients/p1/respond", {"medication_name": "Metformin", "response": "YES"})
-FEEDBACK = ("/patients/p1/feedback", {"prediction_type": "er_visit_30d", "rating": "agree"})
+FEEDBACK = ("/patients/p1/feedback", {"prediction_type": "er_visit_30d", "rating": "correct"})
 SCHEDULE = ("/patients/p1/schedule-recommendation", None)
 
 
