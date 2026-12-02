@@ -35,7 +35,7 @@ names are different columns computed from encounters before the index date only.
 Local run, numbers in [fr-3-1-4-synthetic.json](fr-3-1-4-synthetic.json). Database: a new local Postgres 16
 seeded by `app.data.ingest_synthea.generate_fallback(10000)` (the `--fallback` path) with the generator's clock
 pinned to 2026-08-21 (the deployed data end), then `app.data.rearrange_outcomes` unchanged (88,173 of 175,158 encounters
-moved, seed 20261127). `as_of` 2026-08-21, index date 2026-05-23, the live time split 70/10/20 (7,000 / 1,000 /
+moved, seed 20261127, from the seed log, not committed). `as_of` 2026-08-21, index date 2026-05-23, the live time split 70/10/20 (7,000 / 1,000 /
 2,000 patients). This is not the staging or production cohort: those 10,000 patients were sampled from a 100K
 cohort with blended history lengths (1, 2 or 5 years), while every local patient has the generator's full 5 years.
 Local scores are therefore much higher than the deployed 0.62 to 0.66 and are comparable only with each other.
@@ -98,8 +98,9 @@ Test positives: 124; calibration positives: 89
 | selected, calibrated | logistic regression, isotonic | 0.716 (0.677 to 0.753) | ensemble, sigmoid | 0.733 (0.694 to 0.771) | -0.010 to 0.042 |
 
 Every interval is a 95% bootstrap over test patients (200 rounds); "after minus before" is paired on the same
-resampled patients. Selection, calibration and threshold come from the calibration (validation) slice only; the
-test slice was read once per feature set.
+resampled patients. Selection and calibration come from the calibration (validation) slice only, with the live
+rule (best calibration-slice ROC-AUC); this experiment sets no threshold. Test scores of all four candidates are
+reported, but none of them feeds back into selection or calibration.
 
 What this shows:
 
@@ -120,7 +121,7 @@ What this shows:
 
 `load_memory` draws each outcome from a logistic function of the features plus noise. Its noise-free part, scored on
 the test slice, is the ceiling ([fr-3-1-4-memory.json](fr-3-1-4-memory.json)); the published sanity run
-([memory-sanity-20k.json](memory-sanity-20k.json)) is within 0.005 of it on every target, so there is nothing left
+([memory-sanity-20k.json](memory-sanity-20k.json)) is within 0.006 of it on every target, so there is nothing left
 for new features to find there (the cohort has no encounters or diagnoses to build them from).
 
 | Target | Ceiling ROC-AUC (95% CI) | Published selected model (logistic regression) |
@@ -146,11 +147,11 @@ Test positives: 2199; calibration positives: 1112
 
 | Candidate | Calibration AUC before | Test AUC before (95% CI) | Calibration AUC after | Test AUC after (95% CI) | After minus before (95% CI) |
 |---|---|---|---|---|---|
-| logistic regression | 0.640 | 0.635 (0.623 to 0.649) | 0.646 | 0.640 (0.627 to 0.655) | 0.002 to 0.010 |
-| XGBoost | 0.647 | 0.641 (0.626 to 0.655) | 0.651 | 0.647 (0.633 to 0.660) | 0.002 to 0.010 |
-| LightGBM | 0.646 | 0.641 (0.626 to 0.655) | 0.652 | 0.645 (0.631 to 0.659) | 0.001 to 0.009 |
-| ensemble | 0.647 | 0.641 (0.626 to 0.656) | 0.652 | 0.646 (0.632 to 0.660) | 0.002 to 0.010 |
-| selected, calibrated | ensemble, sigmoid | 0.641 (0.626 to 0.656) | LightGBM, sigmoid | 0.645 (0.631 to 0.659) | 0.000 to 0.008 |
+| logistic regression | 0.640 | 0.635 (0.623 to 0.649) | 0.644 | 0.638 (0.624 to 0.652) | -0.001 to 0.007 |
+| XGBoost | 0.647 | 0.641 (0.626 to 0.655) | 0.649 | 0.644 (0.630 to 0.657) | -0.001 to 0.007 |
+| LightGBM | 0.646 | 0.641 (0.626 to 0.655) | 0.649 | 0.644 (0.630 to 0.657) | -0.002 to 0.007 |
+| ensemble | 0.647 | 0.641 (0.626 to 0.656) | 0.649 | 0.644 (0.630 to 0.658) | -0.001 to 0.007 |
+| selected, calibrated | ensemble, sigmoid | 0.641 (0.626 to 0.656) | LightGBM, sigmoid | 0.644 (0.630 to 0.657) | -0.002 to 0.006 |
 
 Full-feature track (63 features, then 64; published tuned settings):
 
@@ -158,25 +159,27 @@ Test positives: 2199; calibration positives: 1112
 
 | Candidate | Calibration AUC before | Test AUC before (95% CI) | Calibration AUC after | Test AUC after (95% CI) | After minus before (95% CI) |
 |---|---|---|---|---|---|
-| logistic regression | 0.661 | 0.657 (0.644 to 0.671) | 0.665 | 0.659 (0.646 to 0.673) | -0.000 to 0.004 |
-| XGBoost | 0.684 | 0.675 (0.662 to 0.688) | 0.684 | 0.677 (0.664 to 0.690) | -0.001 to 0.004 |
-| LightGBM | 0.683 | 0.675 (0.663 to 0.689) | 0.686 | 0.676 (0.663 to 0.691) | -0.001 to 0.004 |
-| ensemble | 0.684 | 0.676 (0.663 to 0.689) | 0.686 | 0.677 (0.664 to 0.691) | -0.000 to 0.004 |
-| selected, calibrated | ensemble, isotonic | 0.673 (0.661 to 0.687) | ensemble, sigmoid | 0.677 (0.664 to 0.691) | 0.002 to 0.007 |
+| logistic regression | 0.661 | 0.657 (0.644 to 0.671) | 0.664 | 0.658 (0.645 to 0.671) | -0.001 to 0.002 |
+| XGBoost | 0.684 | 0.675 (0.662 to 0.688) | 0.683 | 0.676 (0.663 to 0.690) | -0.001 to 0.003 |
+| LightGBM | 0.683 | 0.675 (0.663 to 0.689) | 0.684 | 0.675 (0.662 to 0.689) | -0.002 to 0.002 |
+| ensemble | 0.684 | 0.676 (0.663 to 0.689) | 0.684 | 0.676 (0.663 to 0.690) | -0.001 to 0.002 |
+| selected, calibrated | ensemble, isotonic | 0.673 (0.661 to 0.687) | ensemble, sigmoid | 0.676 (0.663 to 0.690) | 0.001 to 0.005 |
 
 How to read this: "After minus before" is a paired 95% bootstrap interval over the same resampled test patients
 (200 rounds). Against NFR-4.1.2:
 
-- Pipeline-compatible track: 0.645 (0.631 to 0.659) after, 0.641 before. The whole interval is above 0.62; the
-  0.67 stretch is not reached. The severity index adds a small, real 0.004 (every candidate's paired interval is
-  above zero).
-- Full-feature track: 0.677 (0.664 to 0.691) after, 0.673 (0.661 to 0.687) before. Above 0.62 with the whole
+- Pipeline-compatible track: 0.644 (0.630 to 0.657) after, 0.641 (0.626 to 0.656) before. The whole interval is
+  above 0.62 both times; the 0.67 stretch is not reached. The severity index adds 0.002 to 0.003 per candidate,
+  and every paired interval includes zero, so the gain is not shown.
+- Full-feature track: 0.676 (0.663 to 0.690) after, 0.673 (0.661 to 0.687) before. Above 0.62 with the whole
   interval; the point estimate is above the 0.67 stretch both before and after, but the lower end of the interval
-  (0.664) is not, so the stretch is met on the point estimate only. Every candidate's paired interval includes
-  zero, so the severity index adds nothing measurable here. The selected model's 0.004 comes mostly from
-  calibration: after the change the calibration slice chose sigmoid instead of isotonic, and isotonic had cost the
-  published model 0.002 of ranking (raw ensemble 0.676, isotonic 0.673; see the next section).
-
+  (0.663) is not, so the stretch is met on the point estimate only. Every candidate's paired interval includes
+  zero: the severity index adds nothing measurable here. The selected model's 0.003 (0.001 to 0.005) comes from
+  calibration, not from the new input: after the change the calibration slice chose sigmoid instead of isotonic,
+  and isotonic had cost the published model 0.002 of ranking (raw ensemble 0.676, isotonic 0.673; see the next
+  section).
+- The code reads the file's ICD-9 values as written: leading zeros restored (42 is 042) and trailing zeros after
+  the point restored (250 is 250.00, 456.2 is 456.20), both tested.
 
 ## Why the logistic baseline beat the selected LightGBM on staging
 

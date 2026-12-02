@@ -52,9 +52,10 @@ demo scale, not taken from any study. The model does not see the kind of diagnos
 the planted risk is noise to it. The numbers below therefore show that the pipeline recovers a known, planted
 signal, not that it would work on real patients.
 
-Ceiling: the planted risk itself, scored on the test patients with no training, is the best any model can rank on
-this data. It and the FR-3.1.4 candidate inputs (prior ER and acute visits, a Charlson-style severity index; not in
-the live model) are reported in [metrics/fr-3-1-4-features.md](metrics/fr-3-1-4-features.md).
+Ceiling: the planted risk itself, scored on the test patients with no training, shows how well the planted rule
+ranks the outcome. It is not a strict upper bound, because the label also depends on how many visits each patient
+has. The ceiling and the FR-3.1.4 candidate inputs (prior ER and acute visits, a Charlson-style severity index; not
+in the live model) are reported in [metrics/fr-3-1-4-features.md](metrics/fr-3-1-4-features.md).
 
 ## Training (one script: `python -m app.ml.train`)
 

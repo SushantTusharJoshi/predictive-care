@@ -316,7 +316,7 @@ CHARLSON_ICD9 = [   # (group, weight, ICD-9-CM prefixes); a prefix matches the c
     ("dementia", 1, ("290",)),
     ("pulmonary", 1, (*(str(n) for n in range(490, 497)), *(str(n) for n in range(500, 506)), "506.4")),
     ("rheumatologic", 1, ("710.0", "710.1", "710.4", "714.0", "714.1", "714.2", "714.81", "725")),
-    ("peptic_ulcer", 1, ("531", "532", "533", "534")),
+    ("peptic_ulcer", 1, tuple(f"{n}.{i}" for n in range(531, 535) for i in range(4, 8))),
     ("mild_liver", 1, ("571.2", "571.4", "571.5", "571.6")),
     ("diabetes", 1, ("250.0", "250.1", "250.2", "250.3", "250.7")),
     ("diabetes_complications", 2, ("250.4", "250.5", "250.6")),
@@ -333,12 +333,16 @@ SEVERITY_COLS = ["charlson_index"]
 
 
 def _code_matches(code: str, prefix: str) -> bool:
-    """`250.4` matches 250.4, 250.41 and 250.42; `428` matches 428 and 428.x; `42` never matches 428."""
-    if code == prefix:
-        return True
-    if "." in prefix:
-        return code.startswith(prefix)
-    return code.startswith(prefix + ".")
+    """`428` matches 428 and 428.x but never 4280; `250.4` matches 250.4, 250.41 and 250.42.
+
+    The file drops trailing zeros after the point (250.00 is written 250, 456.20 is 456.2), so the code's decimals
+    are padded with zeros to the prefix's length before comparing.
+    """
+    if "." not in prefix:
+        return code == prefix or code.startswith(prefix + ".")
+    head, _, tail = code.partition(".")
+    p_head, _, p_tail = prefix.partition(".")
+    return head == p_head and tail.ljust(len(p_tail), "0").startswith(p_tail)
 
 
 def charlson_groups(code: str) -> set[str]:

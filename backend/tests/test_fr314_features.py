@@ -111,6 +111,9 @@ class TestUciCharlson:
         ("250.42", {"diabetes_complications"}), ("250.8", set()), ("V43.4", {"peripheral_vascular"}),
         ("197.7", {"metastatic"}), ("585", {"renal"}), ("496", {"pulmonary"}), ("4", set()), ("?", set()),
         ("E909", set()), ("414", set()),
+        # the file drops trailing zeros: 250 is 250.00, 456 is 456.0, 199 is 199.0, 456.2 is 456.20
+        ("250", {"diabetes"}), ("456", {"severe_liver"}), ("199", {"metastatic"}), ("456.2", {"severe_liver"}),
+        ("583", {"renal"}), ("714.8", set()), ("4280", set()), ("531", set()), ("531.4", {"peptic_ulcer"}),
     ])
     def test_icd9_groups(self, code, groups):
         assert uci.charlson_groups(code) == groups
