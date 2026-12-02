@@ -477,6 +477,27 @@ class TestBiasGate:
         assert gate["promote"] is True, gate["reasons"]
         assert gate["targets"]["er_visit_30d"]["max_gap_widening"] <= retrain.BIAS_GAP_WIDENING
 
+    def test_an_unrounded_widening_just_over_001_blocks(self, monkeypatch):
+        """True widening 0.01008; rounded to 4 places both gaps would read 0.1100 and 0.1000, a widening of 0.0100."""
+        test, y, noise = _gate_frame()
+        cand = {("gender", "M"): 0.800035, ("gender", "not M"): 0.69}          # gap 0.110035
+        cur = {("gender", "M"): 0.799955, ("gender", "not M"): 0.70}           # gap 0.099955
+        monkeypatch.setattr(retrain, "_group_aucs", MagicMock(side_effect=[(cand, []), (cur, [])]))
+        gate = retrain.promotion_gate({"er_visit_30d": {"model": _Fixed(_score(y, noise, 1.3))}},
+                                      {"er_visit_30d": {"model": _Fixed(_score(y, noise, 1.0))}}, test, {"er_visit_30d"})
+        widened = gate["targets"]["er_visit_30d"]["bias_widened"]
+        assert gate["promote"] is False and widened[0]["widened_by"] == pytest.approx(0.01008)
+
+    def test_small_groups_are_listed_and_the_test_slice_use_is_noted(self):
+        test, y, noise = _gate_frame()
+        test["age"] = 50
+        test.loc[test.index[:30], "age"] = 85                                  # a band too small to compare
+        gate = retrain.promotion_gate({"er_visit_30d": {"model": _Fixed(_score(y, noise, 1.3))}},
+                                      {"er_visit_30d": {"model": _Fixed(_score(y, noise, 1.0))}}, test, {"er_visit_30d"})
+        small = gate["targets"]["er_visit_30d"]["groups_too_small"]
+        assert any(g.startswith("age_band: 80 and over") for g in small)
+        assert "test slice" in gate["decided_on"] and "no longer an untouched estimate" in gate["decided_on"]
+
     def test_a_tie_is_not_a_win_and_no_current_model_promotes(self):
         test, y, noise = _gate_frame()
         same = {"er_visit_30d": {"model": _Fixed(_score(y, noise, 1.0))}}

@@ -39,6 +39,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from app.ml import artifacts
@@ -71,18 +72,60 @@ def restore(model_dir: Path | str, saved: dict[str, bytes]):
             path.unlink()
 
 
-def _gaps(audit: dict) -> dict[tuple, float]:
-    return {(dim, *p["groups"]): p["gap"] for dim, d in audit["dimensions"].items() for p in d["pairs"]}
+def _auc(y, p) -> float | None:
+    from sklearn.metrics import roc_auc_score
+
+    return float(roc_auc_score(y, p)) if len(set(np.asarray(y).tolist())) == 2 else None
+
+
+def _round4(v: float | None) -> float | None:
+    return None if v is None else round(v, 4)
+
+
+def _group_aucs(test: pd.DataFrame, y, p) -> tuple[dict[tuple[str, str], float], list[str]]:
+    """Unrounded ROC-AUC per group of the bias audit's dimensions (app.ml.train.demographic_groups) that has
+    MIN_GROUP_FOR_AUC positives and negatives, and the groups too small to compare."""
+    from app.ml.train import MIN_GROUP_FOR_AUC, demographic_groups
+
+    y, p = np.asarray(y), np.asarray(p)
+    stable, small = {}, []
+    for dim, groups in demographic_groups(test).items():
+        g = np.asarray(groups).astype(str)
+        for name in sorted(set(g.tolist())):
+            m = g == name
+            pos = int(y[m].sum())
+            neg = int(m.sum()) - pos
+            if pos >= MIN_GROUP_FOR_AUC and neg >= MIN_GROUP_FOR_AUC:
+                stable[(dim, name)] = _auc(y[m], p[m])
+            else:
+                small.append(f"{dim}: {name} ({pos} positives, {neg} negatives)")
+    return stable, small
+
+
+def _pair_gaps(aucs: dict[tuple[str, str], float]) -> dict[tuple[str, str, str], float]:
+    """|AUC a - AUC b| for every pair of groups in one dimension, unrounded."""
+    by_dim: dict[str, list[tuple[str, float]]] = {}
+    for (dim, name), auc in aucs.items():
+        by_dim.setdefault(dim, []).append((name, auc))
+    out = {}
+    for dim, items in by_dim.items():
+        items.sort()
+        for i, (a, x) in enumerate(items):
+            for b, z in items[i + 1:]:
+                out[(dim, a, b)] = abs(x - z)
+    return out
 
 
 # What it does: decides whether a candidate trained with override labels may replace the current model.
 # Catch it: "Clinicians overrode the model 300 times. How do you learn from that without fooling yourself?"
 def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, override_targets) -> dict:
-    """Both models on the candidate's held-out test slice (observed outcomes only). Returns promote and why."""
-    from app.ml.train import bias_audit, score_metrics
+    """Both models on the candidate's held-out test slice (observed outcomes only). Returns promote and why.
 
+    Every comparison uses unrounded ROC-AUCs and gaps; the report shows them rounded."""
     override_targets = set(override_targets)
     out = {"applied": True, "slice": "test (observed outcomes, no override rows)",
+           "decided_on": "the candidate's test slice: the promote decision read it, so for a promoted model the test "
+                         "metrics also took part in choosing it and are no longer an untouched estimate",
            "rule": "targets trained with override labels: test ROC-AUC above the current model's; other targets: "
                    f"not below it; no bias-audit group pair's AUC gap wider by more than {BIAS_GAP_WIDENING}",
            "override_targets": sorted(override_targets), "targets": {}, "reasons": []}
@@ -102,28 +145,31 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
         y = test[target].astype(int).to_numpy()
         p_c = cand.predict_proba(test[cand.feature_cols].astype(float))[:, 1]
         p_i = inc.predict_proba(test[inc.feature_cols].astype(float))[:, 1]
-        auc_c, auc_i = score_metrics(y, p_c)["roc_auc"], score_metrics(y, p_i)["roc_auc"]
-        entry = {"candidate_roc_auc": auc_c, "current_roc_auc": auc_i, "n": len(y), "positives": int(y.sum()),
+        auc_c, auc_i = _auc(y, p_c), _auc(y, p_i)
+        entry = {"candidate_roc_auc": _round4(auc_c), "current_roc_auc": _round4(auc_i), "n": len(y), "positives": int(y.sum()),
                  "trained_with_override_labels": target in override_targets, "bias_widened": []}
-        # STEP: discrimination on held-out outcomes
+        # STEP: discrimination on held-out outcomes, unrounded
         if auc_c is None or auc_i is None:
             reasons.append(f"{target}: the test slice has one class, so the candidate cannot be judged")
         elif target in override_targets and not auc_c > auc_i:
-            reasons.append(f"{target}: test ROC-AUC {auc_c} does not beat the current model's {auc_i}")
+            reasons.append(f"{target}: test ROC-AUC {auc_c:.4f} does not beat the current model's {auc_i:.4f}")
         elif target not in override_targets and auc_c < auc_i:
-            reasons.append(f"{target}: test ROC-AUC {auc_c} is below the current model's {auc_i}")
-        # STEP: the bias audit of both models on the same rows; a pair stable in both is compared
-        gaps_c = _gaps(bias_audit(test, y, p_c, cand.threshold))
-        gaps_i = _gaps(bias_audit(test, y, p_i, inc.threshold))
-        for key in sorted(set(gaps_c) & set(gaps_i)):
-            widened = round(gaps_c[key] - gaps_i[key], 4)
+            reasons.append(f"{target}: test ROC-AUC {auc_c:.4f} is below the current model's {auc_i:.4f}")
+        # STEP: per-group AUC of both models on the same rows (same labels, so the same stable groups), unrounded
+        aucs_c, small = _group_aucs(test, y, p_c)
+        aucs_i, _ = _group_aucs(test, y, p_i)
+        gaps_c, gaps_i = _pair_gaps(aucs_c), _pair_gaps(aucs_i)
+        entry["groups_too_small"] = small
+        shared = sorted(set(gaps_c) & set(gaps_i))
+        for key in shared:
+            widened = gaps_c[key] - gaps_i[key]
             if widened > BIAS_GAP_WIDENING:
-                entry["bias_widened"].append({"dimension": key[0], "groups": list(key[1:]), "candidate_gap": gaps_c[key],
-                                              "current_gap": gaps_i[key], "widened_by": widened})
-                reasons.append(f"{target}: {key[0]} AUC gap {key[1]} vs {key[2]} widens from {gaps_i[key]} to "
-                               f"{gaps_c[key]} (more than {BIAS_GAP_WIDENING})")
-        entry["max_gap_widening"] = max((round(gaps_c[k] - gaps_i[k], 4) for k in set(gaps_c) & set(gaps_i)),
-                                        default=None)
+                entry["bias_widened"].append({"dimension": key[0], "groups": list(key[1:]),
+                                              "candidate_gap": round(gaps_c[key], 6),
+                                              "current_gap": round(gaps_i[key], 6), "widened_by": round(widened, 6)})
+                reasons.append(f"{target}: {key[0]} AUC gap {key[1]} vs {key[2]} widens from {gaps_i[key]:.4f} to "
+                               f"{gaps_c[key]:.4f} (by {widened:.5f}, more than {BIAS_GAP_WIDENING})")
+        entry["max_gap_widening"] = round(max(gaps_c[k] - gaps_i[k] for k in shared), 6) if shared else None
         out["targets"][target] = entry
     out.update(promote=not reasons, reasons=reasons)
     return out
