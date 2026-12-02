@@ -91,6 +91,12 @@ jobs:
           o = r.get("overrides", {})
           lines += ["", f"Clinician overrides: {o.get('n', 0)} total, {o.get('n_last_30d', 0)} in the last 30 days, "
                     f"agreement with the model {o.get('agreement')}."]
+          sim = r.get("simulation") or {}
+          if sim.get("active"):
+              lines += ["", f"Simulated clinic (app/sim/clinic.py): {sim.get('days')} days simulated, "
+                        f"{sim.get('first_day')} to {sim.get('last_day')}, drift scale "
+                        f"{(sim.get('drift') or {}).get('scale')}. Live rows dated from {sim.get('origin')} on are "
+                        "simulated, outcomes included."]
           body = "\n".join(lines)
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(body + "\n")
           open("issue.md", "w").write(body + f"\n\nRun: {os.environ['GITHUB_SERVER_URL']}/"
