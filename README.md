@@ -95,10 +95,12 @@ python -m app.ml.report data/models/metrics.json      # print the tables below
 Read these as a check that the pipeline recovers a known, planted signal. They say nothing about clinical
 validity: the patients are synthetic and the link between features and outcomes was put there by the rule above.
 
-Live demo model, version `20261128T015035Z-nogit`, from the metrics file on the Railway models volume
+Demo model `20261128T015035Z-nogit` (live until the retrain of 2026-11-30), from the metrics file on the Railway models volume
 (`metrics-20261128T015035Z-nogit.json`), trained on the 10,000-patient database above. Source Postgres, `as_of`
 2026-08-21, index date 2026-05-23, features strictly before the index date. The calibration slice chose the model,
 the calibration and the threshold; the test slice was read once. F1 is at that chosen threshold, not at 0.5.
+
+Newer models are live now: on 2026-12-02 `GET /health` reported `20261130T203047Z-nogit` on production (from the retrain workflow run of 2026-11-30 20:30 UTC; its metrics file is not copied here yet) and `20261129T024855Z-a230e92` on staging, whose `/models/metrics` gave test ROC-AUC 0.652 (er_visit_30d, LightGBM), 0.656 (care_need_30d, logistic regression) and 0.659 (care_need_90d, logistic regression). `/health` and `/models/metrics` are the source for the live version and its numbers.
 
 | Target | Selected | Calibrated | Test ROC-AUC | F1 | Threshold | Brier |
 |---|---|---|---|---|---|---|
