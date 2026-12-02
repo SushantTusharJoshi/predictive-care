@@ -94,25 +94,43 @@ class SqlAlertStore:
                                 .on_conflict_do_nothing(index_elements=["dedupe_key"]))
             return True
 
-    def recent_doses(self, patient_ids: list[str], per_medication: int = 10) -> list[dict]:
-        """The newest adherence events of each active high-risk medication of these patients, oldest first."""
+    def data_anchor(self):
+        """The date the sweep scores at: the day after the data's latest encounter, as drift.load_live anchors."""
+        from datetime import timedelta
+
+        from app.data.database_pg import _DATA_AS_OF_SQL
+
+        with _sync_session() as session:
+            latest = session.execute(text(_DATA_AS_OF_SQL)).scalar()
+        return latest + timedelta(days=1) if latest else None
+
+    def missed_runs(self, patient_ids: list[str]) -> list[dict]:
+        """Per active high-risk medication of these patients, the current run of misses: every missed dose after
+        the last dose taken (dates compared by day), with its length, first and latest date. The whole history is
+        read, so a run is the same however long it grows."""
         if not patient_ids:
             return []
         sql = text("""
-            SELECT patient_id, medication_name, event_date, taken FROM (
-                SELECT ae.patient_id, lower(ae.medication_name) AS medication_name, ae.event_date, ae.taken,
-                       row_number() OVER (PARTITION BY ae.patient_id, lower(ae.medication_name)
-                                          ORDER BY ae.event_date DESC, ae.taken_time DESC NULLS LAST) AS rn
+            WITH ev AS (
+                SELECT ae.patient_id, lower(ae.medication_name) AS medication_name, ae.event_date, ae.taken
                 FROM adherence_events ae
                 JOIN medications m ON m.medication_id = ae.medication_id AND m.active IS TRUE
                 WHERE ae.patient_id = ANY(:pids) AND split_part(lower(ae.medication_name), ' ', 1) = ANY(:meds)
-            ) t WHERE rn <= :n
-            ORDER BY patient_id, medication_name, event_date, rn DESC""")
+            ), last_taken AS (
+                SELECT patient_id, medication_name, MAX(event_date) FILTER (WHERE taken) AS last_taken
+                FROM ev GROUP BY patient_id, medication_name
+            )
+            SELECT ev.patient_id, ev.medication_name, COUNT(*) AS missed, MIN(ev.event_date) AS run_start,
+                   MAX(ev.event_date) AS last_miss
+            FROM ev JOIN last_taken lt USING (patient_id, medication_name)
+            WHERE NOT ev.taken AND (lt.last_taken IS NULL OR ev.event_date > lt.last_taken)
+            GROUP BY ev.patient_id, ev.medication_name
+            ORDER BY ev.patient_id, ev.medication_name""")
         with _sync_session() as session:
             rows = session.execute(sql, {"pids": [uuid.UUID(p) for p in patient_ids],
-                                         "meds": sorted(rules.HIGH_RISK_MEDICATIONS), "n": per_medication}).all()
-        return [{"patient_id": str(r[0]), "medication_name": r[1], "event_date": r[2], "taken": bool(r[3])}
-                for r in rows]
+                                         "meds": sorted(rules.HIGH_RISK_MEDICATIONS)}).all()
+        return [{"patient_id": str(r[0]), "medication_name": r[1], "missed": int(r[2]), "run_start": r[3],
+                 "last_miss": r[4]} for r in rows]
 
     def add_alert(self, patient_id: str, alert: dict) -> bool:
         """Store one alert; False when its dedupe_key is already there."""

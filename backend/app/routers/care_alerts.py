@@ -2,13 +2,15 @@
 
     GET  /care-alerts                    physician, nurse, coordinator: open alerts routed to the caller's role for
                                          patients on the caller's care team; admin: every alert, by MRN only
-    POST /care-alerts/{id}/acknowledge   the routed care-team member marks an alert seen (acknowledge_alerts)
+    POST /care-alerts/{id}/acknowledge   the routed care-team member marks an alert seen (acknowledge_alerts;
+                                         never a shared demo login)
     POST /ops/alerts/evaluate            machine token: score the live population, store new alerts (idempotent)
 
 What each role sees in an alert follows its patient view (services/visibility.py): the nurse and physician see the
 patient's name, the model scores behind a risk alert and the medication of an outreach item; the coordinator sees
 the name and the level change only (no scores, no medication); the admin sees the MRN, the level change and the
-scores, never a name or a medication. Every list, acknowledgement and created alert writes an audit row.
+scores, never a name or a medication. Every list and acknowledgement writes an audit row, and each sweep writes
+one summary row (patients per level, changes, alerts created by kind).
 Alerts inform; they never schedule, approve or change anything.
 """
 import asyncio
@@ -34,7 +36,8 @@ class AlertStore:
     def care_team_patients(self) -> set[str]: ...
     def states(self) -> dict[str, dict]: ...
     def apply_level(self, patient_id, previous, level, model_version, alert) -> bool: ...
-    def recent_doses(self, patient_ids: list[str], per_medication: int = 10) -> list[dict]: ...
+    def data_anchor(self): ...
+    def missed_runs(self, patient_ids: list[str]) -> list[dict]: ...
     def add_alert(self, patient_id: str, alert: dict) -> bool: ...
     async def list_for(self, *, username, role, all_patients, limit, include_acknowledged) -> list[dict]: ...
     async def acknowledge(self, alert_id: int, *, username: str, role: str) -> dict | None: ...
@@ -110,6 +113,9 @@ async def list_alerts(request: Request, include_acknowledged: bool = False,
 @router.post("/care-alerts/{alert_id}/acknowledge")
 @limiter.limit("20/minute")
 async def acknowledge(request: Request, alert_id: int, user: dict = Depends(actors)):
+    # the public demo logins are shared, so one visitor must not mark an alert seen for everyone
+    if auth.is_demo_login(user["username"]):
+        raise HTTPException(403, "Demo accounts cannot mark alerts as seen.")
     done = await get_alert_store().acknowledge(alert_id, username=user["username"], role=user["role"])
     if not done:
         # the same answer for an unknown alert, one routed elsewhere, one outside the care team, or one already seen
@@ -120,18 +126,19 @@ async def acknowledge(request: Request, alert_id: int, user: dict = Depends(acto
 
 
 async def evaluate(assessments: dict, model_version: str | None, ops: dict) -> dict:
-    """Run the sweep in a worker thread (sync engine), then audit each alert it created."""
+    """Run the sweep in a worker thread (sync engine), then write one summary audit row for the whole run:
+    patients per level, level changes, first sightings and alerts created by kind. Each alert row keeps who
+    acknowledged it (acknowledged_by), and every list and acknowledgement has its own audit row."""
     result = await asyncio.to_thread(rules.sweep, get_alert_store(), assessments, model_version)
-    for a in result["created"]:
-        await log_audit(ops["username"], ops["role"], "create_care_alert", "care-alerts",
-                        patient_id=a["patient_id"], details={"status": a["severity"], "role": a["route_role"],
-                                                             "method": a["kind"]})
     by_kind: dict[str, int] = {}
     for a in result["created"]:
         key = f"{a['kind']}:{a['severity']}"
         by_kind[key] = by_kind.get(key, 0) + 1
-    summary = {"assessed": result["assessed"], "level_changes": result["level_changes"],
-               "created": len(result["created"]), "by_kind": by_kind, "model_version": model_version}
+    summary = {"assessed": result["assessed"], "levels": result["levels"], "level_changes": result["level_changes"],
+               "first_seen": result["first_seen"], "created": len(result["created"]), "by_kind": by_kind,
+               "model_version": model_version}
     await log_audit(ops["username"], ops["role"], "evaluate_care_alerts", "ops/alerts",
-                    details={"rows_returned": summary["created"], "model_version": model_version})
+                    details={"rows_returned": summary["created"], "model_version": model_version,
+                             "levels": result["levels"], "by_kind": by_kind,
+                             "level_changes": result["level_changes"], "first_seen": result["first_seen"]})
     return summary

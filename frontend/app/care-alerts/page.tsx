@@ -8,11 +8,13 @@ import {
   Alert, Badge, Button, Checkbox, DataTable, PageContainer, PageHeader, Skeleton, type Column, type Tone,
 } from '../../components/ui';
 import { api, isForbidden } from '../../lib/api';
+import { isDemoUsername } from '../../lib/roles';
+import { loadMe } from '../../lib/session';
 import { describe, type CareAlert } from '../../lib/careAlerts';
 
 // Care-team alerts (backend/app/routers/care_alerts.py): each role sees the alerts routed to it for patients on its
-// care team (low risk changes to the coordinator, moderate to the nurse, high and ER risk at the model's threshold
-// to the physician, missed-dose outreach to the nurse); the admin sees every alert by MRN. The server decides what
+// care team (low risk changes to the coordinator, moderate and ER risk at the model's threshold to the nurse, high
+// risk above 0.7 to the physician, missed-dose outreach to the nurse); the admin sees every alert by MRN. The server decides what
 // each role sees; this page only shows it. Alerts inform: acknowledging one only marks it seen.
 
 type Response = { alerts: CareAlert[]; role: string; deidentified: boolean };
@@ -20,8 +22,8 @@ type Response = { alerts: CareAlert[]; role: string; deidentified: boolean };
 const TITLE = 'Care-team alerts';
 const TONE: Record<string, Tone> = { high: 'danger', moderate: 'warning', low: 'info' };
 const LEAD: Record<string, string> = {
-  physician: 'High risk and ER-visit alerts for your patients.',
-  nurse: 'Moderate risk alerts and missed-dose outreach for your patients.',
+  physician: 'High risk alerts for your patients (a score above 70%), marked immediate.',
+  nurse: 'Moderate risk alerts, ER-visit scores at the model\'s threshold, and missed-dose outreach for your patients.',
   coordinator: 'Patients whose risk dropped to low, for follow-up planning.',
   admin: 'Every alert, by MRN only.',
 };
@@ -34,6 +36,8 @@ export default function CareAlertsPage() {
   const [showSeen, setShowSeen] = useState(false);
   const [busy, setBusy] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
+  // the shared demo logins cannot mark alerts seen (the server refuses too), so they get no button
+  const [canAck, setCanAck] = useState(false);
 
   const load = useCallback((seen: boolean) => {
     setError(false);
@@ -46,6 +50,12 @@ export default function CareAlertsPage() {
     if (!localStorage.getItem('token')) { router.replace('/'); return; }
     load(showSeen);
   }, [load, showSeen]);
+
+  useEffect(() => {
+    if (!localStorage.getItem('token')) return;
+    loadMe().then(me => setCanAck(!isDemoUsername(me.username)
+      && (me.permissions || []).includes('acknowledge_alerts'))).catch(() => setCanAck(false));
+  }, []);
 
   async function acknowledge(id: number) {
     setBusy(id);
@@ -72,7 +82,7 @@ export default function CareAlertsPage() {
     { key: 'what', header: 'What happened', minWidth: 260, render: a => describe(a) },
     ...(admin ? [{ key: 'role', header: 'Routed to', render: (a: CareAlert) => a.route_role }] : []),
     { key: 'when', header: 'Raised', render: a => (a.created_at ? new Date(a.created_at).toLocaleString() : '-') },
-    ...(admin ? [] : [{ key: 'action', header: 'Action', render: (a: CareAlert) => (a.acknowledged
+    ...(admin || !canAck ? [] : [{ key: 'action', header: 'Action', render: (a: CareAlert) => (a.acknowledged
       ? <span>Seen</span>
       : <Button variant="secondary" onClick={() => acknowledge(a.id)} loading={busy === a.id}
         loadingText="Saving...">Mark as seen</Button>) }]),

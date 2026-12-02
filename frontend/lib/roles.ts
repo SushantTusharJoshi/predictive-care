@@ -103,3 +103,9 @@ export const DEMO_ACCOUNTS: { role: string; users: string[] }[] = [
   { role: 'admin', users: ['admin'] },
   { role: 'patient', users: ['patient1', 'patient2', 'patient3'] },
 ];
+
+// A shared public demo login (password = username). Some actions are hidden for them on screen.
+const DEMO_USERNAMES = new Set(DEMO_ACCOUNTS.flatMap(a => a.users));
+export function isDemoUsername(username: string | undefined | null): boolean {
+  return !!username && DEMO_USERNAMES.has(username);
+}

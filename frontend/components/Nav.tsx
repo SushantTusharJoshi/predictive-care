@@ -4,7 +4,7 @@ import { useState, useEffect, useLayoutEffect, type KeyboardEvent, type MouseEve
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { logout } from '../lib/api';
-import { DEMO_ACCOUNTS, homeFor, navItems, roleLabel, type Me } from '../lib/roles';
+import { homeFor, isDemoUsername, navItems, roleLabel, type Me } from '../lib/roles';
 import { MFA_ROLES } from '../lib/mfa';
 import { loadMe } from '../lib/session';
 import { DEID_ATTR, DEID_INIT_SCRIPT } from '../lib/deidentified';
@@ -15,11 +15,9 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 
 type Who = { name: string; role: string; deidentified: boolean };
 
-const DEMO_USERNAMES = new Set(DEMO_ACCOUNTS.flatMap(a => a.users));
-
 // Real staff accounts get the two-factor page (backend/app/services/mfa.py); demo accounts and patients do not.
 function usesTwoFactor(me: Me): boolean {
-  return MFA_ROLES.includes(me.role) && !DEMO_USERNAMES.has(me.username);
+  return MFA_ROLES.includes(me.role) && !isDemoUsername(me.username);
 }
 
 // The head script that marks <html> for the de-identified role before first paint lives in lib/deidentified.ts,

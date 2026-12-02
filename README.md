@@ -392,26 +392,32 @@ Rules in [services/care_alerts.py](backend/app/services/care_alerts.py), routes 
 | Event | Severity | Goes to |
 |---|---|---|
 | The patient's level drops to low from moderate or high | low | the coordinator on the care team |
-| The level becomes moderate: any calibrated score above 0.4 | moderate | the nurse on the care team |
-| The level becomes high: any calibrated score above 0.7, or the er_visit_30d score at or above that model's own decision threshold (metrics.json) | high, marked immediate | the physician on the care team |
-| 3 or more consecutive missed doses of a high-risk medication (furosemide, lisinopril, losartan, amlodipine, metformin: a demo list for clinical review) | outreach work item | the nurse on the care team |
+| The level changes to moderate: any calibrated score above 0.4, or the er_visit_30d score at or above that model's own decision threshold (metrics.json; 0.061 on the live model) | moderate | the nurse on the care team |
+| The level changes to high: any calibrated score above 0.7 (the requirement's "ER probability above 0.7") | high, marked immediate | the physician on the care team |
+| 3 or more consecutive missed doses of a high-risk medication (furosemide, lisinopril, losartan, amlodipine, metformin: a demo list for clinical review), the latest within 7 days of the data's date anchor | outreach work item | the nurse on the care team |
+
+Alerts are about changes: the first time the sweep sees a patient it only stores the level, so the first run over
+the whole population raises nothing, and each later real change raises one alert.
 
 - `POST /ops/alerts/evaluate` (machine token) scores the live population the way `/ops/drift` does (newest
   `DRIFT_MAX_PATIENTS`, loaded models and thresholds) and stores new alerts; [notify.yml](.github/workflows/notify.yml)
-  calls it after `/ops/notify` every 15 minutes. Only patients with a care team are considered.
+  calls it after `/ops/notify` every 15 minutes, also when that step fails. Only patients with a care team are
+  considered.
 - Idempotent: the last level per patient is kept in `patient_alert_state`, so an unchanged level adds nothing, and
   each alert has a unique `dedupe_key` (the patient and its count of level changes; for outreach, the patient, the
-  medication and the first missed date of the run, so a run growing from 3 to 5 misses stays one item). A
-  conditional update on the stored level lets one of two overlapping runs win.
+  medication and the date the current run of misses started, read from the whole history, so a run growing from 3
+  to 30 misses stays one item). A conditional update on the stored level lets one of two overlapping runs win. The
+  date anchor is the day after the data's latest encounter, the same one the scores use.
 - `GET /care-alerts`: physician, nurse and coordinator see open alerts routed to their role for patients on their
   own care team; the nurse and physician see the scores behind a risk alert and the medication of an outreach item,
   the coordinator sees the level change only. The admin sees every alert by MRN, with the level change and scores,
   never a name or a medication. Pharmacist and patient get 403.
-- `POST /care-alerts/{id}/acknowledge` (`acknowledge_alerts`: physician, nurse, coordinator; never the admin) marks
-  an alert seen, once, by the routed role on the care team; anything else is a 404.
-- Audit: `view_care_alerts`, `acknowledge_care_alert`, one `create_care_alert` per stored alert and
-  `evaluate_care_alerts` per run; refused `/care-alerts` requests go through the audit middleware like other
-  patient-data paths.
+- `POST /care-alerts/{id}/acknowledge` (`acknowledge_alerts`: physician, nurse, coordinator; never the admin, and
+  never a shared demo login, which gets a 403 and no button) marks an alert seen, once, by the routed role on the
+  care team, and stores who did; anything else is a 404.
+- Audit: `view_care_alerts`, `acknowledge_care_alert`, and one `evaluate_care_alerts` row per run with the counts
+  (patients per level, first sightings, level changes, alerts created by kind); refused `/care-alerts` requests go
+  through the audit middleware like other patient-data paths.
 - Limits: the sweep uses the training feature SQL (as drift does), so sign-up patients are not in it yet, and a
   patient the patient page would call "Not enough data yet" is scored on the training defaults. New tables only
   (`care_alerts`, `patient_alert_state`).

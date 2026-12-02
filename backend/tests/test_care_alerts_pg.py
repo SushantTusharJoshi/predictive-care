@@ -1,5 +1,6 @@
-"""SqlAlertStore on a real Postgres (PC_TEST_DATABASE_URL, see tests/conftest.py): the sweep's idempotency, the race
-guard, the missed-dose query, care-team scoping of the list and the single acknowledgement."""
+"""SqlAlertStore on a real Postgres (PC_TEST_DATABASE_URL, see tests/conftest.py): the sweep's first-sight baseline
+and idempotency, the race guard, the full-run missed-dose query with its recency bound, care-team scoping of the
+list and the single acknowledgement."""
 import uuid
 from datetime import date, timedelta
 
@@ -12,6 +13,18 @@ from app.services import care_alerts as rules
 pytestmark = pytest.mark.postgres
 P1, P2, P3 = (str(uuid.UUID(int=i)) for i in (1, 2, 3))
 THRESHOLDS = {"er_visit_30d": 0.06}
+LATEST_ENCOUNTER = date(2026, 5, 19)   # data anchor = 2026-05-20
+
+
+def _doses(conn, pid, med_name, pattern, start):
+    med = uuid.uuid4()
+    conn.execute(text("INSERT INTO medications (medication_id, patient_id, medication_name, active) "
+                      "VALUES (:m, :p, :n, true)"), {"m": med, "p": pid, "n": med_name})
+    for i, taken in enumerate(pattern):
+        conn.execute(text("INSERT INTO adherence_events (event_id, patient_id, medication_id, medication_name, "
+                          "event_date, taken) VALUES (:e, :p, :m, :n, :d, :t)"),
+                     {"e": uuid.uuid4(), "p": pid, "m": med, "n": med_name, "d": start + timedelta(days=i),
+                      "t": bool(taken)})
 
 
 def _seed(pg_db):
@@ -19,54 +32,71 @@ def _seed(pg_db):
         for i, pid in enumerate((P1, P2, P3), start=1):
             conn.execute(text("INSERT INTO patients (patient_id, first_name, last_name, mrn) "
                               "VALUES (:p, 'F', 'L', :mrn)"), {"p": pid, "mrn": f"PC-T{i}"})
+        conn.execute(text("INSERT INTO encounters (encounter_id, patient_id, encounter_date, encounter_type) "
+                          "VALUES (gen_random_uuid(), :p, :d, 'office')"), {"p": P1, "d": LATEST_ENCOUNTER})
         conn.execute(text("INSERT INTO care_team (patient_id, staff_username, role) VALUES "
                           "(:p1, 'dr.a', 'physician'), (:p1, 'rn.a', 'nurse'), (:p2, 'rn.b', 'nurse')"),
                      {"p1": P1, "p2": P2})
-        med = uuid.uuid4()
-        conn.execute(text("INSERT INTO medications (medication_id, patient_id, medication_name, active) "
-                          "VALUES (:m, :p, 'furosemide', true)"), {"m": med, "p": P1})
-        for i, taken in enumerate([True, True, False, False, False]):
-            conn.execute(text("INSERT INTO adherence_events (event_id, patient_id, medication_id, medication_name, "
-                              "event_date, taken) VALUES (:e, :p, :m, 'furosemide', :d, :t)"),
-                         {"e": uuid.uuid4(), "p": P1, "m": med, "d": date(2026, 5, 1) + timedelta(days=i),
-                          "t": taken})
+        # P1: taken once, then 12 misses in a row up to the day before the anchor (one long run, recent)
+        _doses(conn, P1, "furosemide", [1] + [0] * 12, date(2026, 5, 6))
+        # P2: an old run of misses, long before the anchor (not recent)
+        _doses(conn, P2, "lisinopril", [1, 0, 0, 0, 0], date(2026, 3, 1))
 
 
-def test_sweep_is_idempotent_and_scoped(pg_db):
+def _assess(er):
+    return rules.assess({"er_visit_30d": er}, {"er_visit_30d": True}, THRESHOLDS)
+
+
+def test_sweep_baseline_changes_and_outreach(pg_db):
     _seed(pg_db)
     store, run = SqlAlertStore(), pg_db.run
-    high = rules.assess({"er_visit_30d": 0.3}, {"er_visit_30d": True}, THRESHOLDS)
-    low = rules.assess({"er_visit_30d": 0.01}, {"er_visit_30d": True}, THRESHOLDS)
+    assert store.data_anchor() == date(2026, 5, 20)
+    runs = {(r["patient_id"], r["medication_name"]): r for r in store.missed_runs([P1, P2])}
+    assert runs[(P1, "furosemide")]["missed"] == 12 and runs[(P1, "furosemide")]["run_start"] == date(2026, 5, 7)
+    assert runs[(P2, "lisinopril")]["last_miss"] == date(2026, 3, 5)
 
-    first = rules.sweep(store, {P1: high, P2: low, P3: high}, "v1")
-    # P3 has no care team; P2 is low on first sight; P1 high plus the furosemide outreach item
-    assert sorted((a["kind"], a["route_role"]) for a in first["created"]) == [("missed_doses", "nurse"),
-                                                                              ("risk_change", "physician")]
-    assert rules.sweep(store, {P1: high, P2: low, P3: high}, "v1")["created"] == []
+    first = rules.sweep(store, {P1: _assess(0.9), P2: _assess(0.01), P3: _assess(0.9)}, "v1")
+    # first sight raises no risk alert; P3 has no care team; P1's recent run is one outreach item, P2's old run none
+    assert [(a["kind"], a["route_role"]) for a in first["created"]] == [("missed_doses", "nurse")]
+    assert first["first_seen"] == 2
+    assert rules.sweep(store, {P1: _assess(0.9), P2: _assess(0.01), P3: _assess(0.9)}, "v1")["created"] == []
+
+    # a real change raises exactly one alert
+    changed = rules.sweep(store, {P1: _assess(0.9), P2: _assess(0.5)}, "v1")
+    assert [(a["severity"], a["route_role"]) for a in changed["created"]] == [("moderate", "nurse")]
+
     # a stale state loses: nothing is written
     assert store.apply_level(P1, {"level": "low", "seq": 0}, "moderate", "v1",
-                             rules.risk_alert(P1, {"level": "low", "seq": 0}, high, "v1")) is False
+                             rules.risk_alert(P1, {"level": "low", "seq": 0}, _assess(0.5), "v1")) is False
     with pg_db.sync.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM care_alerts")).scalar() == 2
 
-    # the physician on P1's team sees its alert; the nurse of another patient sees nothing
-    mine = run(store.list_for(username="dr.a", role="physician", all_patients=False, limit=50,
-                              include_acknowledged=False))
-    assert [(a["kind"], a["mrn"]) for a in mine] == [("risk_change", "PC-T1")]
-    assert run(store.list_for(username="rn.b", role="nurse", all_patients=False, limit=50,
+    # the run grows by more misses: still one outreach item
+    with pg_db.sync.begin() as conn:
+        med = conn.execute(text("SELECT medication_id FROM medications WHERE patient_id = :p"), {"p": P1}).scalar()
+        conn.execute(text("INSERT INTO adherence_events (event_id, patient_id, medication_id, medication_name, "
+                          "event_date, taken) VALUES (gen_random_uuid(), :p, :m, 'furosemide', '2026-05-19', false)"),
+                     {"p": P1, "m": med})
+    assert rules.sweep(store, {P1: _assess(0.9), P2: _assess(0.5)}, "v1")["created"] == []
+
+    # scoping: the nurse of P2 sees the moderate alert, the nurse of P1 sees the outreach item, the physician none
+    assert run(store.list_for(username="dr.a", role="physician", all_patients=False, limit=50,
                               include_acknowledged=False)) == []
-    outreach = run(store.list_for(username="rn.a", role="nurse", all_patients=False, limit=50,
+    p1_nurse = run(store.list_for(username="rn.a", role="nurse", all_patients=False, limit=50,
                                   include_acknowledged=False))
-    assert outreach[0]["details"]["missed_in_a_row"] == 3
+    assert [(a["kind"], a["mrn"]) for a in p1_nurse] == [("missed_doses", "PC-T1")]
+    p2_nurse = run(store.list_for(username="rn.b", role="nurse", all_patients=False, limit=50,
+                                  include_acknowledged=False))
+    assert [(a["kind"], a["mrn"]) for a in p2_nurse] == [("risk_change", "PC-T2")]
     assert len(run(store.list_for(username="admin", role="admin", all_patients=True, limit=50,
                                   include_acknowledged=False))) == 2
 
     # acknowledged once, by the routed role on the care team only
-    alert_id = mine[0]["id"]
+    alert_id = p2_nurse[0]["id"]
     assert run(store.acknowledge(alert_id, username="rn.a", role="nurse")) is None
-    assert run(store.acknowledge(alert_id, username="dr.a", role="physician"))["id"] == alert_id
-    assert run(store.acknowledge(alert_id, username="dr.a", role="physician")) is None
+    assert run(store.acknowledge(alert_id, username="rn.b", role="nurse"))["id"] == alert_id
+    assert run(store.acknowledge(alert_id, username="rn.b", role="nurse")) is None
 
     # a drop to low goes to the coordinator queue
-    later = rules.sweep(store, {P1: low}, "v1")
+    later = rules.sweep(store, {P2: _assess(0.01)}, "v1")
     assert [(a["severity"], a["route_role"]) for a in later["created"]] == [("low", "coordinator")]

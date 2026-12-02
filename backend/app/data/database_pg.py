@@ -756,7 +756,7 @@ def audit_row(a, mrn: str | None, actor_mrn: str | None) -> dict:
 # a role name, counts, a flag and a UUID).
 AUDIT_DETAIL_KEYS = {"outcome", "status", "method", "rows_returned", "model_version", "run_id", "trigger", "state",
                      "aggregate", "window_start", "budget", "role", "care_team_count", "pending_count", "same_team",
-                     "invite_id"}
+                     "invite_id", "levels", "by_kind", "level_changes", "first_seen"}
 
 
 async def get_dashboard_stats() -> dict:

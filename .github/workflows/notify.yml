@@ -23,7 +23,7 @@ concurrency:
 jobs:
   notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       OPS_TOKEN: ${{ secrets.OPS_TOKEN }}
       API_BASE: ${{ vars.API_BASE }}
@@ -54,9 +54,12 @@ jobs:
           PY
 
       # FR-3.3.4: in-app care-team alerts (no email or push). Idempotent: an unchanged population adds nothing.
+      # always(): a failed /ops/notify does not stop the alerts. One retry of at most 100 s each stays inside the
+      # step's own 4 minutes, and the job's 10.
       - name: Evaluate care-team alerts
-        if: env.OPS_TOKEN != '' && env.API_BASE != ''
+        if: always() && env.OPS_TOKEN != '' && env.API_BASE != ''
+        timeout-minutes: 4
         run: |
-          curl -sS --fail-with-body --retry 2 --retry-all-errors --max-time 120 -X POST \
+          curl -sS --fail-with-body --retry 1 --retry-all-errors --max-time 100 -X POST \
             -H "Authorization: Bearer $OPS_TOKEN" "${API_BASE%/}/ops/alerts/evaluate" -o alerts.json
-          python3 -c "import json, os; r = json.load(open('alerts.json')); open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(f\"\\n## Care-team alerts\\n\\nAssessed {r.get('assessed')}, level changes {r.get('level_changes')}, created {r.get('created')} {r.get('by_kind')}.\\n\")"
+          python3 -c "import json, os; r = json.load(open('alerts.json')); open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write(f\"\\n## Care-team alerts\\n\\nAssessed {r.get('assessed')} {r.get('levels')}, first seen {r.get('first_seen')}, level changes {r.get('level_changes')}, created {r.get('created')} {r.get('by_kind')}.\\n\")"
