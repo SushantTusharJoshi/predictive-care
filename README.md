@@ -295,6 +295,14 @@ assessment and written policies.
   risk sort after a deploy or retrain waits for that scoring. The rows follow the same rules as before: only the
   admin's rows carry risk numbers, and the admin's rows stay MRN only.
 
+  Two more sorts (FR-3.3.1), each for the roles that already see the value: `sort_by=adherence_rate_90d` (the
+  90-day adherence rate the models read, from the same cached live features; `view_adherence`: physician, nurse,
+  pharmacist) and `sort_by=trust_score` (each medication's latest trust score, the lowest per patient;
+  `view_trust_scores`: physician). Other roles get 403, patients without a value come last, and the list page offers
+  each option only to a role that holds it. The risk band is not on physician rows: a test pins that a physician's
+  list request runs no model (the admins-only decision above), so showing a band needs that decision changed or
+  stored nightly scores (NFR-4.4.2, not built).
+
   Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
   the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
   the caller's scope gets 403, the same answer as a patient that does not exist, and the audit middleware logs it as
@@ -952,7 +960,8 @@ re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooz
 NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
 forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; FR-3.1.3 a 95% interval per calibrated
 prediction on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
-`NOTIFY_DOSE_TIERS` (off by default); FR-3.3.2 follow-up window and visit type from the requested target and band.
+`NOTIFY_DOSE_TIERS` (off by default); FR-3.3.2 follow-up window and visit type from the requested target and band; FR-3.3.1 adherence and trust
+sorts on the patient list.
 
 ## Known limits
 

@@ -27,7 +27,10 @@ const RISK_SORTS = [
   { value: 'care_need_30d', label: 'Care need risk, 30 days' },
   { value: 'care_need_90d', label: 'Care need risk, 90 days' },
 ];
-const ALL_SORTS = [...SORTS, ...RISK_SORTS];
+// FR-3.3.1: adherence (view_adherence) and trust score (view_trust_scores), each only for a role that holds it
+const ADHERENCE_SORT = { value: 'adherence_rate_90d', label: 'Doses taken, last 90 days' };
+const TRUST_SORT = { value: 'trust_score', label: 'Trust score (lowest medication)' };
+const ALL_SORTS = [...SORTS, ADHERENCE_SORT, TRUST_SORT, ...RISK_SORTS];
 const PAGE_SIZE = 50;
 
 // Filters, sort and page live in the page URL so a view can be bookmarked and the Back button restores it. The
@@ -67,6 +70,7 @@ function PatientsPage() {
   const [failed, setFailed] = useState(false);
   const latest = useRef(0);
   const [riskSorts, setRiskSorts] = useState(false);
+  const [perms, setPerms] = useState<string[]>([]);
   const pagerId = useId();
 
   useEffect(() => {
@@ -76,7 +80,10 @@ function PatientsPage() {
   }, []);
 
   useEffect(() => {
-    loadMe().then(me => setRiskSorts((me.permissions || []).includes('view_predictions'))).catch(() => {});
+    loadMe().then(me => {
+      setRiskSorts((me.permissions || []).includes('view_predictions'));
+      setPerms(me.permissions || []);
+    }).catch(() => {});
   }, []);
 
   const fetchPatients = useCallback(async () => {
@@ -166,7 +173,10 @@ function PatientsPage() {
               </Field>
               <Field label="Sort by">
                 <Select value={sortBy} onChange={e => { setSortBy(e.target.value); setPage(1); }}>
-                  {(riskSorts || RISK_SORTS.some(r => r.value === sortBy) ? ALL_SORTS : SORTS)
+                  {[...SORTS,
+                    ...(perms.includes('view_adherence') || sortBy === ADHERENCE_SORT.value ? [ADHERENCE_SORT] : []),
+                    ...(perms.includes('view_trust_scores') || sortBy === TRUST_SORT.value ? [TRUST_SORT] : []),
+                    ...(riskSorts || RISK_SORTS.some(r => r.value === sortBy) ? RISK_SORTS : [])]
                     .map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
                 </Select>
               </Field>

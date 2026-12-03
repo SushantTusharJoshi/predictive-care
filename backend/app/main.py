@@ -37,6 +37,7 @@ from app.data.database_pg import (
     get_patient_refills,
     get_upcoming_visits,
     init_db,
+    latest_trust_by_patient,
     list_pending_recommendations,
     log_audit,
     log_hitl_action,
@@ -378,10 +379,13 @@ async def list_patients(
     user=Depends(require_role(roles_with("view_patients"))),
 ):
     by_risk = sort_by in LABEL_WINDOW_DAYS   # FR-3.3.1: a model target
-    if (sort_by not in SORTABLE_COLUMNS and not by_risk) or sort_dir not in SORT_DIRECTIONS:
+    by_value = sort_by in VALUE_SORTS        # FR-3.3.1: adherence or trust score
+    if (sort_by not in SORTABLE_COLUMNS and not by_risk and not by_value) or sort_dir not in SORT_DIRECTIONS:
         raise HTTPException(400, "Unsupported sort_by or sort_dir")
     if by_risk and user["role"] not in roles_with("view_predictions"):
         raise HTTPException(403, "Your role cannot sort patients by model risk")
+    if by_value and user["role"] not in roles_with(VALUE_SORTS[sort_by][0]):
+        raise HTTPException(403, f"Your role cannot sort patients by {VALUE_SORTS[sort_by][1]}")
     scope = vis.scope_filter(user)
     if not vis.sees(user["role"], "identity"):
         # PC-R1: de-identified roles search by MRN only and cannot order by name
@@ -393,6 +397,9 @@ async def list_patients(
         if not (MODELS.get(sort_by) or {}).get("model") or not FEATURE_COLS:
             raise HTTPException(503, "Models not loaded")
         result = await _risk_sorted_page(q, archetype, page, page_size, sort_by, sort_dir, scope)
+    elif by_value:
+        values = await (_adherence_values() if sort_by == "adherence_rate_90d" else latest_trust_by_patient())
+        result = await _value_sorted_page(q, archetype, page, page_size, values, sort_dir, scope, {"by": sort_by})
     else:
         result = await search_patients(q, archetype, page, page_size, sort_by, sort_dir, **scope)
     # DECISION: model risk on the list is shown to admins only
@@ -427,6 +434,9 @@ def _population_scores() -> dict[str, dict[str, float]]:
         return {}
     X = live[list(FEATURE_COLS)]
     scores = {t: m.predict_proba(X)[:, 1] for t, m in models.items()}
+    # FR-3.3.1: the adherence sort reads the same live rows (the model's adherence_rate_90d input)
+    if "adherence_rate_90d" in live.columns:
+        scores["adherence_rate_90d"] = live["adherence_rate_90d"].astype(float).to_numpy()
     return {str(pid): {t: float(scores[t][i]) for t in scores} for i, pid in enumerate(live["patient_id"])}
 
 
@@ -443,18 +453,38 @@ async def _risk_scores() -> dict[str, dict[str, float]]:
 async def _risk_sorted_page(q: str, archetype: str, page: int, page_size: int, target: str, sort_dir: str,
                             scope: dict) -> dict:
     """One page of the caller's patients ordered by one target's score; ties and unscored patients by id."""
-    ids = await search_patient_ids(q, archetype, **scope)
     scores = await _risk_scores()
-    scored = [i for i in ids if target in scores.get(i, {})]
+    values = {i: s[target] for i, s in scores.items() if target in s}
+    return await _value_sorted_page(q, archetype, page, page_size, values, sort_dir, scope, {"target": target})
+
+
+async def _value_sorted_page(q: str, archetype: str, page: int, page_size: int, values: dict[str, float],
+                             sort_dir: str, scope: dict, sort_info: dict) -> dict:
+    """One page of the caller's patients ordered by a value per patient; ties and patients without one by id."""
+    ids = await search_patient_ids(q, archetype, **scope)
+    scored = [i for i in ids if i in values]
     have = set(scored)
     sign = -1 if sort_dir == "desc" else 1
-    scored.sort(key=lambda i: (sign * scores[i][target], i))
+    scored.sort(key=lambda i: (sign * values[i], i))
     ordered = scored + sorted(i for i in ids if i not in have)
     start = (page - 1) * page_size
     total = len(ids)
     return {"patients": await patients_by_ids(ordered[start:start + page_size]), "total": total, "page": page,
             "page_size": page_size, "total_pages": max(1, (total + page_size - 1) // page_size),
-            "sort": {"target": target, "unscored": total - len(scored)}}
+            "sort": {**sort_info, "unscored": total - len(scored)}}
+
+
+# FR-3.3.1: list sorts by a value that is not a model target, each for the roles that may already see it:
+# the 90-day adherence rate the models read (view_adherence) and the lowest latest trust score over the
+# patient's medications (view_trust_scores). Patients without a value sort last.
+VALUE_SORTS = {"adherence_rate_90d": ("view_adherence", "adherence"),
+               "trust_score": ("view_trust_scores", "trust score")}
+
+
+async def _adherence_values() -> dict[str, float]:
+    """{patient_id: adherence_rate_90d} from the cached live features (the same sample and anchor as risk sort)."""
+    return {i: s["adherence_rate_90d"] for i, s in (await _risk_scores()).items() if "adherence_rate_90d" in s}
+
 
 
 def _is_calibrated(data: dict) -> bool | None:
