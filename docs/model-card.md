@@ -174,7 +174,9 @@ The planted rule makes poor adherence a risk factor, so the poor-adherence group
 
 ## Bias audit by demographic group (test slice)
 
-Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64, 65 to 79, 80 and over), gender (from `gender_m`: M, or not M for female or not recorded) and insurance type (`targets.<target>.bias_audit`). Every pair of groups in one dimension whose AUC differs by more than 0.05 is flagged for a bias review; a group needs 20 positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is computed after the model, calibration and threshold are chosen and nothing reads it back, so it changes none of them. The live model above was trained before this report existed, so its numbers come with the next training run. Race and ethnicity are not reported yet.
+Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64, 65 to 79, 80 and over), gender (from `gender_m`: M, or not M for female or not recorded) and insurance type (`targets.<target>.bias_audit`). Every pair of groups in one dimension whose AUC differs by more than 0.05 is flagged for a bias review; a group needs 20 positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is computed after the model, calibration and threshold are chosen and nothing reads it back, so it changes none of them. Race and ethnicity (`patients.race`, `patients.ethnicity`; a missing value is "not recorded") are audit groups too, from the Postgres training frame: they are not model inputs and not in the groups the retrain promotion gate compares, so the gate is unchanged. The in-memory test cohort has no such columns, and the audit then says so (`race_ethnicity`). When any pair is above 0.05 the audit sets `review_needed` and lists each pair in words in `review_flags` (for example "race: black vs white AUC gap 0.0712 is above 0.05, review needed"); that is a flag for a bias remediation review, not a block on promotion.
+
+Status of the live model (20261129T024855Z-a230e92): its `bias_audit` is null for all three targets because it was trained before this report existed, so no pair is flagged or cleared yet; the numbers come with the next training run. No quarterly schedule exists yet.
 
 ## Lifecycle
 
@@ -196,6 +198,6 @@ Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64
 - Synthetic data only; no external or prospective validation; not clinically validated.
 - The feature-outcome link is planted by the documented rule above; recovering it checks the code, not clinical validity.
 - 10,000 synthetic patients with a planted signal; test ROC-AUC 0.62 to 0.66 in the live run (Railway volume file), and no external validation.
-- Fairness is reported by archetype, age band, gender and insurance type (the last three from the next training run on); race and ethnicity are not reported.
+- Fairness is reported by archetype, age band, gender, insurance type, race and ethnicity (all but archetype from the next training run on); an AUC gap above 0.05 is flagged for review, not acted on automatically.
 - Attribution is not causation: a feature with a large SHAP value is not a treatment target.
 - Scores from a target without calibration should not be read as calibrated risks; the app shows them as a rank, not a percent.

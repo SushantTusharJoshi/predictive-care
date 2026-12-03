@@ -140,7 +140,9 @@ of groups in one dimension whose AUC differs by more than 0.05 is flagged for a 
 positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is reporting only: it runs
 after the model, calibration and threshold are chosen and nothing reads it back (a test trains with and without it
 and gets the same choices). The live model was trained before it existed, so its metrics have no `bias_audit` until
-the next training run, and the tab says so. Race and ethnicity are not in the audit yet.
+the next training run, and the tab says so. Race and ethnicity (`patients.race`, `patients.ethnicity`) are audit
+groups from the Postgres training frame (not model inputs, and not in the groups the promotion gate compares, so the
+gate is unchanged); `review_flags` lists each pair above 0.05 in words for the bias review.
 
 ### Real-data benchmark (UCI Diabetes 130-US Hospitals, de-identified)
 
@@ -891,7 +893,7 @@ Each function below has a `# What it does` / `# Catch it` / `# Card` header and 
 |---|---|
 | Synthetic data; the feature-outcome link is planted by a documented rule | Metrics show the pipeline recovers a known signal; nothing here says how the model would do on real patients |
 | Demo cohort of 10,000 synthetic patients | Test ROC-AUC 0.62 to 0.66 on a planted signal; no external validation |
-| Bias audit by archetype, age band, gender and insurance only, and not yet in the live model's metrics | Race and ethnicity not reported; the live numbers appear after the next training run |
+| Bias audit (archetype, age band, gender, insurance, race, ethnicity) not yet in the live model's metrics | The live numbers appear after the next training run; no quarterly schedule yet |
 | Narrative cache and daily caps are in-process; rate limits are too unless `RATE_LIMIT_STORAGE_URI` points at Redis | Each worker counts separately; restarts reset them |
 | Live Bedrock and Guardrails calls unverified; the app's Groq client is stub-tested | Groq prompts were run live only through the CI eval |
 | JWT in `localStorage`, no SSO; two-factor sign-in is opt-in per staff account, not forced | See [SECURITY.md](SECURITY.md) |

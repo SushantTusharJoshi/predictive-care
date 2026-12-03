@@ -107,6 +107,8 @@ SELECT
     p.patient_id::text AS patient_id,
     COALESCE(enc.first_encounter, p.created_at::date) AS patient_time,
     COALESCE(p.adherence_archetype, 'unknown') AS adherence_archetype,  -- group for the fairness report only
+    COALESCE(NULLIF(p.race, ''), 'not recorded') AS race,                -- group for the bias audit only
+    COALESCE(NULLIF(p.ethnicity, ''), 'not recorded') AS ethnicity,      -- group for the bias audit only
     p.age,
     CASE WHEN p.gender = 'M' THEN 1 ELSE 0 END AS gender_m,
     COALESCE(p.bmi, 25.0) AS bmi,
@@ -496,19 +498,40 @@ def auc_disparities(groups: list[dict], max_gap: float = BIAS_AUC_GAP,
             "too_small": sorted(g["group"] for g in groups if g not in stable)}
 
 
+# Race and ethnicity (patients.race, patients.ethnicity) are bias-audit groups only: never model inputs, and not in
+# demographic_groups, which the retrain promotion gate (app.ml.retrain) also reads, so the gate is unchanged.
+AUDIT_ONLY_COLS = ("race", "ethnicity")
+
+
+def audit_only_groups(df: pd.DataFrame) -> dict[str, pd.Series]:
+    """Race and ethnicity groups when the frame has the columns (the Postgres training frame does); a missing or
+    empty value is "not recorded"."""
+    out = {}
+    for c in AUDIT_ONLY_COLS:
+        if c in df.columns:
+            v = df[c].astype("string").str.strip().fillna("")
+            out[c] = v.mask(v == "", "not recorded").astype(str)
+    return out
+
+
 def bias_audit(test: pd.DataFrame, y, p, threshold) -> dict:
-    """NFR-4.1.5: per-group rates and AUC by archetype, age band, gender and insurance type on the test slice,
-    with every pair of stable groups whose AUC differs by more than BIAS_AUC_GAP flagged for review."""
+    """NFR-4.1.5: per-group rates and AUC by archetype, age band, gender, insurance type and, when the frame has
+    them, race and ethnicity on the test slice, with every pair of stable groups whose AUC differs by more than
+    BIAS_AUC_GAP flagged for a bias remediation review (review_flags says which, in words)."""
     dims = {}
-    for name, groups in demographic_groups(test).items():
+    for name, groups in {**demographic_groups(test), **audit_only_groups(test)}.items():
         report = fairness_by_group(groups, y, p, threshold, by=name)
         for g in report["groups"]:
             g["auc_stable"] = (g["roc_auc"] is not None and g["positives"] >= MIN_GROUP_FOR_AUC
                                and g["n"] - g["positives"] >= MIN_GROUP_FOR_AUC)
         dims[name] = {**report, **auc_disparities(report["groups"])}
+    flags = [f"{name}: {pair['groups'][0]} vs {pair['groups'][1]} AUC gap {pair['gap']:.4f} is above "
+             f"{BIAS_AUC_GAP}, review needed" for name, d in dims.items() for pair in d["flagged"]]
     return {"slice": "test", "threshold": round(float(threshold), 4), "max_auc_gap": BIAS_AUC_GAP,
             "min_cases_for_stable_auc": MIN_GROUP_FOR_AUC, "dimensions": dims,
-            "review_needed": any(d["flagged"] for d in dims.values()),
+            "review_needed": bool(flags), "review_flags": flags,
+            "race_ethnicity": ("reported" if any(c in dims for c in AUDIT_ONLY_COLS)
+                               else "not in this frame (no race or ethnicity column)"),
             "note": "Reporting only: computed after the model, calibration and threshold were chosen."}
 
 
