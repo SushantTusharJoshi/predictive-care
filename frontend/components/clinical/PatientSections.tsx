@@ -119,13 +119,17 @@ function ModelRisk({ info }: { info: any }) {
   return <RiskBadge level={info.risk_level} value={pct} />;
 }
 
-function Factors({ name, features }: { name: string; features: any[] }) {
-  const top = features.slice(0, 5);
+// FR-3.4.4: the top 5 factors in plain words with their percent contribution, from the API's `explanation`
+// (app/ml/explain.py). An older response without it falls back to the raw SHAP rows.
+function Factors({ name, features, explanation }: { name: string; features: any[]; explanation?: any }) {
+  const factors: any[] | null = Array.isArray(explanation?.factors) ? explanation.factors : null;
+  const top = factors ?? features.slice(0, 5);
   const max = Math.max(...top.map(f => Math.abs(Number(f.shap_value) || 0)), 1e-9);
   const columns: Column<any>[] = [
-    { key: 'feature', header: 'Factor', rowHeader: true, minWidth: 160, render: f => featureLabel(f.feature) },
+    { key: 'feature', header: 'Factor', rowHeader: true, minWidth: 160, render: f => f.label || featureLabel(f.feature) },
     { key: 'effect', header: 'Effect', minWidth: 120, render: f => (Number(f.shap_value) > 0 ? 'Raises risk' : 'Lowers risk') },
-    { key: 'shap', header: 'Contribution', numeric: true,
+    ...(factors ? [{ key: 'pct', header: 'Share', numeric: true, render: (f: any) => `${num(f.contribution_pct)}%` }] : []),
+    { key: 'shap', header: factors ? 'SHAP value' : 'Contribution', numeric: true,
       render: f => `${Number(f.shap_value) > 0 ? '+' : ''}${num(f.shap_value, 3)}` },
     { key: 'bar', header: <span className="sr-only">Size of the effect</span>, minWidth: 120, render: f => {
       const v = Number(f.shap_value) || 0;
@@ -137,9 +141,23 @@ function Factors({ name, features }: { name: string; features: any[] }) {
       );
     } },
   ];
+  const caption = factors
+    ? `Top ${factors.length} factors behind the ${targetLabel(name)} score (share of their combined SHAP effect)`
+    : `What moved the ${targetLabel(name)} score (SHAP values)`;
   return (
-    <DataTable caption={`What moved the ${targetLabel(name)} score (SHAP values)`} rows={top} rowKey={f => f.feature}
-      maxHeight={null} columns={columns} emptyTitle="No factor breakdown for this score." />
+    <Stack gap={2}>
+      <DataTable caption={caption} rows={top} rowKey={f => f.feature} maxHeight={null} columns={columns}
+        emptyTitle="No factor breakdown for this score." />
+      {factors && (
+        <p className="cl-source">
+          {factors.length > 0
+            ? `${factors.map(f => `${f.label || featureLabel(f.feature)} (${num(f.contribution_pct)}%)`).join(', ')}. `
+            : ''}
+          Shares add up to 100% across these factors, which carry {num(explanation.top5_share_of_all_pct, 1)}% of the
+          model's total SHAP effect for this patient. SHAP shows what moved the score, not what causes the outcome.
+        </p>
+      )}
+    </Stack>
   );
 }
 
@@ -206,7 +224,9 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
                   {info.model_version && <div><dt>Model version</dt><dd>{info.model_version}</dd></div>}
                 </dl>
               )}
-              {Array.isArray(info.top_features) && <Factors name={name} features={info.top_features} />}
+              {Array.isArray(info.top_features) && (
+                <Factors name={name} features={info.top_features} explanation={info.explanation} />
+              )}
               {canExplain && !info.error && (
                 <div>
                   <Button icon="file" onClick={() => onNarrative(name)}

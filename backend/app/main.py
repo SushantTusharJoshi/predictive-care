@@ -49,6 +49,7 @@ from app.data.database_pg import (
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
 from app.ml.drift import LABEL_WINDOW_DAYS
+from app.ml.explain import top_factors
 from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
@@ -1107,6 +1108,7 @@ def _predict_with_shap(features: dict) -> dict:
             row = _feature_row(features)
             prob = float(model.predict_proba(row)[0, 1])
             top_features = []
+            explanation = None
             if explainer:
                 sv = explainer.shap_values(row)
                 if isinstance(sv, list): sv = sv[1]
@@ -1114,6 +1116,8 @@ def _predict_with_shap(features: dict) -> dict:
                 indexed = sorted(zip(fc, vals, strict=False), key=lambda x: abs(x[1]), reverse=True)
                 top_features = [{"feature": f, "shap_value": round(float(v), 4),
                                  "value": lower.get(f.lower(), 0)} for f, v in indexed[:8]]
+                # FR-3.4.4: top 5 in plain language with a percent contribution (app.ml.explain)
+                explanation = top_factors(fc, vals, features)
             threshold = float(getattr(model, "threshold", 0.5))
             calibrated = bool(getattr(model, "calibrator", None))
             percentile = model.percentile(prob) if hasattr(model, "percentile") else None
@@ -1123,6 +1127,7 @@ def _predict_with_shap(features: dict) -> dict:
                 "percentile": percentile,
                 **risk_label(prob, calibrated, percentile),
                 "top_features": top_features,
+                "explanation": explanation,
                 "threshold": round(threshold, 4),
                 "flagged": prob >= threshold,
                 "model_version": MODEL_INFO["version"],

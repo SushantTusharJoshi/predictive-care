@@ -187,6 +187,7 @@ Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64
 ## Explanations
 
 - Each prediction returns its top 8 features by absolute SHAP value. Trees use exact TreeSHAP (the libraries' native contribution output, checked against `shap.TreeExplainer` in the tests); the baseline uses linear SHAP with the training mean as background; the ensemble averages its members.
+- FR-3.4.4: each prediction also returns `explanation` (`backend/app/ml/explain.py`): the top 5 factors with a plain label, the direction and `contribution_pct`, each factor's share of the summed absolute SHAP of those 5 (whole percents that add up to 100), plus `top5_share_of_all_pct`, the part of the absolute SHAP over all 17 features those 5 carry. The clinician patient page shows this table. The de-identified admin view drops it, as it drops `top_features`. The template narrative is unchanged.
 - SHAP explains the uncalibrated log-odds. Calibration is a monotone map applied afterwards, so it does not flip the direction of any feature.
 - An LLM narrative is shown only if every feature it names is in that patient's top SHAP features, in the same direction and size order; otherwise the template is shown (see the README).
 
