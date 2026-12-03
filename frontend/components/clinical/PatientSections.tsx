@@ -219,6 +219,14 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
             <Stack gap={4}>
               {info.error ? <Alert tone="warning" role={null}>This score is not available: {info.error}</Alert> : (
                 <dl className="ui-dl">
+                  {/* FR-3.1.3: 95% interval from the model's held-out reliability table (backend/app/ml/intervals.py) */}
+                  {info.interval?.available && (
+                    <div><dt>95% interval</dt><dd className="ui-tabular">
+                      {(Number(info.interval.low) * 100).toFixed(1)}% to {(Number(info.interval.high) * 100).toFixed(1)}%
+                      <span className="ui-text-secondary"> (from {num(info.interval.bin_n)} test patients scored {
+                        info.interval.bin}; they had {(Number(info.interval.bin_observed_rate) * 100).toFixed(1)}%)</span>
+                    </dd></div>
+                  )}
                   {info.threshold != null && (
                     <div><dt>Flag threshold</dt><dd className="ui-tabular">{(Number(info.threshold) * 100).toFixed(1)}%</dd></div>
                   )}

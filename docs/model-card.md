@@ -35,8 +35,8 @@ Postgres labels nest as their definitions do.
   serving only through `FEATURE_COLS` or `TARGETS` and a retrain that passes the promotion gate.
 - Not built: the next-illness top 3 model (FR-3.1.5), condition, season, surgery and lab-trend inputs (FR-3.1.2), a
   stacked meta-learner (NFR-4.1.3), nightly batch scoring (NFR-4.4.2) and a quarterly bias-audit schedule.
-- In PR #125, not yet deployed: the top 5 factors with a percent share per prediction (FR-3.4.4) and race and
-  ethnicity in the bias audit with review flags (NFR-4.1.5). Neither changes the live model, its thresholds or the
+- In PR #125, not yet deployed: the top 5 factors with a percent share per prediction (FR-3.4.4), a 95% interval per
+  calibrated prediction (FR-3.1.3), and race and ethnicity in the bias audit with review flags (NFR-4.1.5). Neither changes the live model, its thresholds or the
   promotion gate.
 
 Intended use: a portfolio demo of a time-honest training pipeline, calibration, explanations and a clinician gate. Not intended for any real patient.
@@ -206,6 +206,7 @@ Status of the live model (20261129T024855Z-a230e92): its `bias_audit` is null fo
 
 - Each prediction returns its top 8 features by absolute SHAP value. Trees use exact TreeSHAP (the libraries' native contribution output, checked against `shap.TreeExplainer` in the tests); the baseline uses linear SHAP with the training mean as background; the ensemble averages its members.
 - FR-3.4.4: each prediction also returns `explanation` (`backend/app/ml/explain.py`): the top 5 factors with a plain label, the direction and `contribution_pct`, each factor's share of the summed absolute SHAP of those 5 (whole percents that add up to 100), plus `top5_share_of_all_pct`, the part of the absolute SHAP over all 17 features those 5 carry. The clinician patient page shows this table. The de-identified admin view drops it, as it drops `top_features`. The template narrative is unchanged.
+- FR-3.1.3 interval: each calibrated prediction returns `interval` (`backend/app/ml/intervals.py`), a Wilson 95% interval for the predicted rate p with n = the test-slice patients in p's bin of the model's stored reliability table (`targets.<target>.test.reliability`, ten equal-width bins); a bin with fewer than 30 patients is widened by neighbouring bins until the window has 30. It also returns the window's observed rate and whether that rate is inside the interval. It reads the stored table only: the live model, its calibration, thresholds and selection are unchanged. An uncalibrated score gets no interval, and a model whose metrics lack the table says so. This is the precision of a rate measured on that many held-out patients, not a per-patient model uncertainty (no bootstrap of the model is stored). Only the three live horizons have one; 7-day and 14-day predictions are not served.
 - SHAP explains the uncalibrated log-odds. Calibration is a monotone map applied afterwards, so it does not flip the direction of any feature.
 - An LLM narrative is shown only if every feature it names is in that patient's top SHAP features, in the same direction and size order; otherwise the template is shown (see the README).
 

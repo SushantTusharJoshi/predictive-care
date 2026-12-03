@@ -180,6 +180,19 @@ describe('patient record', () => {
     expect(screen.getByText(/carry 87.5% of the/)).toBeTruthy();
   });
 
+  it('shows the 95% interval of each calibrated score (FR-3.1.3)', async () => {
+    const predictions = { er_visit_30d: { probability: 0.0078, risk_level: 'low', calibrated: true, threshold: 0.077,
+      flagged: false, top_features: [], interval: { available: true, level: 0.95, low: 0.0012, high: 0.0187,
+        bin: '0.0-0.1', bin_n: 1830, bin_observed_rate: 0.021, observed_in_interval: false, method: 'Wilson' } },
+      care_need_90d: { probability: 0.4, risk_level: 'moderate', calibrated: false, top_features: [],
+        interval: { available: false, reason: 'uncalibrated score' } } };
+    await openRecord('physician', { ...DETAIL, predictions });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Risk predictions' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: 'Risk predictions' }));
+    expect(screen.getAllByText('95% interval').length).toBe(1);
+    expect(screen.getByText(/0\.1% to 1\.9%/).textContent).toContain('from 1,830 test patients scored 0.0-0.1; they had 2.1%');
+  });
+
   it('shows units and an above-threshold word on vitals', async () => {
     const vitals = [{ vital_id: 'v1', vital_date: '2026-11-01', systolic_bp: 152, diastolic_bp: 90, heart_rate: 71,
       temperature: 98.6, spo2: 97, weight_lbs: 180.4 }];

@@ -931,7 +931,8 @@ What is live, what is a candidate and what is not built:
 Changed in PR #125 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
 re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
 NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
-forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score.
+forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; FR-3.1.3 a 95% interval per calibrated
+prediction on /predict and the risk card (method in the model card).
 
 ## Known limits
 

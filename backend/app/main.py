@@ -50,6 +50,7 @@ from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
 from app.ml.drift import LABEL_WINDOW_DAYS
 from app.ml.explain import top_factors
+from app.ml.intervals import prediction_interval
 from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
@@ -93,6 +94,7 @@ METRICS = {}
 KNN_INDEX = None
 MODEL_INFO = {"version": None, "sha256": None, "as_of": None, "source": None}
 DRIFT_BASELINE = {}
+RELIABILITY = {}   # FR-3.1.3: per target, the test-slice reliability table from metrics.json (app.ml.intervals)
 RETRAINER = None
 
 
@@ -139,6 +141,9 @@ def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     METRICS.update(metrics_view(metrics))
     DRIFT_BASELINE.clear()
     DRIFT_BASELINE.update(metrics.get("drift_baseline") or {})
+    RELIABILITY.clear()
+    RELIABILITY.update({t: (info.get("test") or {}).get("reliability") or []
+                        for t, info in (metrics.get("targets") or {}).items()})
     KNN_INDEX = bundle.get("knn")
     data = metrics.get("data") or {}
     MODEL_INFO.update(version=manifest["version"], sha256=manifest["sha256"], as_of=data.get("as_of"),
@@ -1128,6 +1133,7 @@ def _predict_with_shap(features: dict) -> dict:
                 **risk_label(prob, calibrated, percentile),
                 "top_features": top_features,
                 "explanation": explanation,
+                "interval": prediction_interval(prob, RELIABILITY.get(name), calibrated),
                 "threshold": round(threshold, 4),
                 "flagged": prob >= threshold,
                 "model_version": MODEL_INFO["version"],
