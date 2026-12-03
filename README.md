@@ -887,6 +887,37 @@ Each function below has a `# What it does` / `# Catch it` / `# Card` header and 
 | Planted risk | [data/rearrange_outcomes.py](backend/app/data/rearrange_outcomes.py) `planted_risk` | Documented rule from pre-index features only ([card](docs/cards/planted-risk.md)) |
 | Rearrange | [data/rearrange_outcomes.py](backend/app/data/rearrange_outcomes.py) `rearrange_encounters` | Seeded weighted draw moves acute types; rows and counts kept ([card](docs/cards/rearrange-outcomes.md)) |
 
+## Requirements status (acceptance re-run of 2026-12-03)
+
+Source: the staging acceptance re-run of 2026-12-03 against `PredictiveCare_Requirements_v2.md`, 37 FR and NFR rows,
+checked live on staging (API and site) at backend commit a7905ca, before main 3398605 reached staging. Counts:
+4 PASS, 1 PASS (tests only), 22 PARTIAL, 1 FAIL, 8 NOT BUILT, 1 not checked.
+
+| Class | Rows |
+|---|---|
+| PASS | FR-3.2.5 archetypes, FR-3.3.3 no auto-scheduling with a logged decision, FR-3.4.1 never acts on its own, NFR-4.4.3 on-demand scoring under 500 ms |
+| PASS (tests only) | NFR-4.1.4 drift (PSI, KS, AUC drop): unit tests; the live values need the machine token |
+| PARTIAL | FR-3.1.1, FR-3.1.3, FR-3.1.4, FR-3.2.1, FR-3.2.2, FR-3.2.3, FR-3.2.4, FR-3.3.1, FR-3.3.2, FR-3.3.4, FR-3.4.2, FR-3.4.3, FR-3.4.4, NFR-4.1.1, NFR-4.1.3, NFR-4.1.5, NFR-4.2.1, NFR-4.2.2, NFR-4.2.3, NFR-4.3.1, NFR-4.3.2, NFR-4.4.1 |
+| FAIL | NFR-4.1.2 model quality targets (test ROC-AUC 0.656 care need 30d against 0.78, 0.652 ER against 0.75) |
+| NOT BUILT | FR-3.1.2 condition, season, surgery and lab-trend inputs; FR-3.1.5 next-illness top 3; FR-3.3.5 caregiver portal; NFR-4.3.3 GovCloud hosting; NFR-4.4.2 nightly batch scoring; NFR-4.5.1 FHIR R4; NFR-4.5.2 HL7 v2 ADT; NFR-4.5.3 CDS Hooks |
+| not checked | NFR-4.4.4 uptime (needs long-term monitoring) |
+
+What is live, what is a candidate and what is not built:
+
+- Live model (staging `20261129T024855Z-a230e92`; production reported `20261130T203047Z-nogit` on 2026-12-02): three
+  targets, `er_visit_30d` (LightGBM), `care_need_30d` and `care_need_90d` (logistic regression), on the 17 features in
+  `train.FEATURE_COLS`. `/health` and `/models/metrics` are the source for the version and its numbers.
+- Candidates in code, never served: the 7-day and 14-day labels (`app/ml/horizons.py`), the history inputs
+  `prior_er_12m`, `prior_acute_12m`, `severity_index` and the appointment input `missed_appts_90d`
+  (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`), the fixed-average tree ensemble, and the simulated
+  `appointment_history`, `wearable_daily` and `sdoh_events` tables. None is in `FEATURE_COLS` or `/predict`.
+- Not built: the eight NOT BUILT rows above, a stacked meta-learner (NFR-4.1.3), outcome and device components of the
+  trust score (FR-3.2.3), push and SMS channels (email only), automated corroboration of a low-trust Yes (FR-3.2.4).
+
+Changed in PR #125 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
+re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
+NFR-4.1.5 race and ethnicity groups and review flags in the bias audit.
+
 ## Known limits
 
 | Limit | Impact |

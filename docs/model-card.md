@@ -23,6 +23,22 @@ first-event day drawn uniformly in [0, 30)) the rates are 5.05% (`care_need_7d`)
 `er_visit_30d` and `care_need_30d` independently, so there an ER label is not a subset of the care-need one; the
 Postgres labels nest as their definitions do.
 
+## Status: live, candidate, not built (acceptance re-run of 2026-12-03, staging)
+
+- Live: the three targets above, one model each on the 17 features in `train.FEATURE_COLS` (staging
+  `20261129T024855Z-a230e92`: er_visit_30d LightGBM 0.652, care_need_30d logistic regression 0.656, care_need_90d
+  logistic regression 0.659 test ROC-AUC). The re-run marked NFR-4.1.2 (quality targets 0.78 and 0.75) FAIL,
+  NFR-4.1.1 (tree models primary) PARTIAL because trees win on 1 of 3 targets, NFR-4.1.5 (bias audit) PARTIAL because
+  the live metrics have no `bias_audit` yet, and NFR-4.1.4 (drift) PASS on tests only.
+- Candidates, never served: the 7-day and 14-day labels above, the history inputs `prior_er_12m`, `prior_acute_12m`,
+  `severity_index`, the appointment input `missed_appts_90d`, and the fixed-average tree ensemble. A candidate reaches
+  serving only through `FEATURE_COLS` or `TARGETS` and a retrain that passes the promotion gate.
+- Not built: the next-illness top 3 model (FR-3.1.5), condition, season, surgery and lab-trend inputs (FR-3.1.2), a
+  stacked meta-learner (NFR-4.1.3), nightly batch scoring (NFR-4.4.2) and a quarterly bias-audit schedule.
+- In PR #125, not yet deployed: the top 5 factors with a percent share per prediction (FR-3.4.4) and race and
+  ethnicity in the bias audit with review flags (NFR-4.1.5). Neither changes the live model, its thresholds or the
+  promotion gate.
+
 Intended use: a portfolio demo of a time-honest training pipeline, calibration, explanations and a clinician gate. Not intended for any real patient.
 
 ## Data
