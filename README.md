@@ -406,6 +406,13 @@ The tab may be empty on the static synthetic demo data: the trust score reads th
 (`CURRENT_DATE`), and that computation is unchanged, so a record whose doses all lie further in the past has no trust
 score to name.
 
+Trust score weights (FR-3.2.3, `WEIGHTS` in [services/trust_score.py](backend/app/services/trust_score.py)): 0.25 x the
+90-day rate, 0.15 x the 60-day rate, 0.15 x the 30-day rate, 0.20 x the response pattern and 0.25 x the refill
+alignment, minus the 0.15 yes-streak penalty, clipped to 0 to 1. The 60-day rate (`rate_60d`, now also in
+`components`) took 0.15 of the 90-day rate's former 0.40, so a score moves by 0.15 x (60-day rate - 90-day rate):
+not at all when the two rates are equal, at most 0.15. Scores are recomputed, so a stored score changes on its next
+computation; the demo patients' new values were not measured here (no staging access from this change), only bounded.
+
 ### Unverified dose answers
 
 FR-3.2.4. A "Yes" from a patient whose trust score for that medication is below `TRUST_UNVERIFIED_THRESHOLD`
@@ -924,7 +931,7 @@ What is live, what is a candidate and what is not built:
 Changed in PR #125 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
 re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
 NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
-forms on the clinician patient page.
+forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score.
 
 ## Known limits
 

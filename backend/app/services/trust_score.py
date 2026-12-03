@@ -48,6 +48,21 @@ def streak_penalty(streak: int) -> float:
     return STREAK_PENALTY if streak >= STREAK_SUSPICIOUS else 0.0
 
 
+# FR-3.2.3 weights of the composite (they add up to 1.0, before the streak penalty). The three rolling rates share the
+# 0.55 the 90-day and 30-day rates had before the 60-day rate was added (0.40 and 0.15), so a patient whose rates are
+# equal keeps the same score; otherwise the score moves by 0.15 x (rate_60d - rate_90d), at most 0.15.
+WEIGHTS = {"rate_90d": 0.25, "rate_60d": 0.15, "rate_30d": 0.15, "response_pattern": 0.20, "refill_alignment": 0.25}
+assert abs(sum(WEIGHTS.values()) - 1.0) < 1e-9
+
+
+def composite_score(rate_90d: float, rate_60d: float, rate_30d: float, response_pattern: float,
+                    refill_alignment: float, penalty: float = 0.0) -> float:
+    """The weighted trust score from its 0 to 1 components minus the yes-streak penalty, clipped to 0 to 1."""
+    score = (WEIGHTS["rate_90d"] * rate_90d + WEIGHTS["rate_60d"] * rate_60d + WEIGHTS["rate_30d"] * rate_30d
+             + WEIGHTS["response_pattern"] * response_pattern + WEIGHTS["refill_alignment"] * refill_alignment) - penalty
+    return max(0.0, min(1.0, score))
+
+
 def classify(score: float, latency_variance: float = 0) -> str:
     """FR-3.2.5 adherence archetypes."""
     if score >= THRESHOLD_HIGH:
@@ -185,15 +200,9 @@ async def compute_trust_score(patient_id: str, medication_name: str) -> dict:
         # Yes-streak penalty: a long unbroken run of YES is suspicious (auto-tapping)
         penalty = streak_penalty(streak)
 
-        # Weighted composite
-        score = (
-            0.40 * historical_rate +
-            0.20 * response_pattern +
-            0.25 * refill_alignment +
-            0.15 * float(r.rate_30d)
-        ) - penalty
-
-        score = max(0.0, min(1.0, score))
+        # Weighted composite (WEIGHTS)
+        score = composite_score(historical_rate, float(r.rate_60d), float(r.rate_30d), response_pattern,
+                                refill_alignment, penalty)
         classification = classify(score, latency_var)
 
         components = {
@@ -201,6 +210,7 @@ async def compute_trust_score(patient_id: str, medication_name: str) -> dict:
             "response_pattern": round(response_pattern, 3),
             "refill_alignment": round(refill_alignment, 3),
             "rate_30d": round(float(r.rate_30d), 3),
+            "rate_60d": round(float(r.rate_60d), 3),
             "yes_streak": streak,
             "streak_penalty": round(penalty, 3),
             "refill_ratio": round(refill_ratio, 3),
