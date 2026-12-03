@@ -490,8 +490,10 @@ for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/m
 
 1. Enrol: `POST /auth/mfa/enroll/start {password}` asks for the current password again (a wrong one counts toward
    the same per-username failure limit as `/auth/login`: 5 in 5 minutes block both), then returns a new secret as
-   text and as an `otpauth://` link for an authenticator app (no QR image: the page shows the setup key) and an
-   `enrolment_id`. `POST /auth/mfa/enroll/confirm {enrolment_id, code}` checks one code against the latest start
+   text and as an `otpauth://` link for an authenticator app, and an `enrolment_id`. The page draws a QR code of
+   that link in the browser ([components/QrCode.tsx](frontend/components/QrCode.tsx), the MIT `qrcode` package,
+   pinned; the secret is never sent to another service), with the setup key and an "Open in authenticator app"
+   link below it. `POST /auth/mfa/enroll/confirm {enrolment_id, code}` checks one code against the latest start
    only; then two-factor is on, the answer carries 10 one-time recovery codes, shown once, and a new session token:
    the account's session version goes up, so every older session of that account ends.
 2. Sign in: `/auth/login` with the right password answers `{"mfa_required": true, "mfa_token": ...}` for an

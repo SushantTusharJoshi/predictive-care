@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../../components/Nav';
+import { QrCode } from '../../../components/QrCode';
 import {
   Alert, Badge, Button, Card, ErrorSummary, errorFor, Field, Input, PageContainer, PageHeader, Skeleton, Stack,
   type FormError,
@@ -207,8 +208,9 @@ export default function TwoFactorPage() {
     body = (
       <Card title="Add PredictiveCare to your authenticator app">
         <Stack gap={4}>
-          <p>In your authenticator app, add an account with this setup key (time based, 6 digits, 30 seconds),
-            or open the link on the phone that has the app.</p>
+          <p>Scan this QR code with your authenticator app. Or add an account with the setup key below (time based,
+            6 digits, 30 seconds), or open the link on the phone that has the app.</p>
+          <QrCode value={setup.otpauth_uri} label="QR code to add PredictiveCare to your authenticator app" />
           <p>Setup key: <code data-testid="mfa-secret">{setup.secret.replace(/(.{4})/g, '$1 ').trim()}</code></p>
           <p><a href={setup.otpauth_uri}>Open in authenticator app</a></p>
           {errorBox}
