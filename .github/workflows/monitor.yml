@@ -6,6 +6,8 @@
 #   needs: secrets.OPS_TOKEN (same value as the API's OPS_TOKEN), vars.API_BASE (https://... no trailing path)
 #   on drift: opens or updates the one open issue labelled `drift`, then runs retrain.yml,
 #             which starts POST /ops/retrain and waits for the verified result.
+#   retrain gate: when the promotion gate kept out the last 3 retrains in a row (`retrain_gate` in the report), the
+#            summary says so and the job adds a warning; it opens no issue and starts no retrain.
 #   storage: every run writes the database volume estimate to the job summary; at `alert` (90% or more)
 #            it opens or updates the one open issue labelled `storage`. Storage never triggers a retrain.
 # Skips with a notice when the secret or the variable is missing.
@@ -97,6 +99,12 @@ jobs:
                         f"{sim.get('first_day')} to {sim.get('last_day')}, drift scale "
                         f"{(sim.get('drift') or {}).get('scale')}. Live rows dated from {sim.get('origin')} on are "
                         "simulated, outcomes included."]
+          gate = r.get("retrain_gate") or {}
+          if gate.get("repeated"):
+              lines += ["", f"### Retrains kept out by the promotion gate: {gate.get('in_a_row')} in a row", "",
+                        gate.get("message", ""), "",
+                        "The live model is not being replaced. GET /ops/retrain has each run's reasons."]
+              print(f"::warning::{gate.get('message', '')}")
           body = "\n".join(lines)
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write(body + "\n")
           open("issue.md", "w").write(body + f"\n\nRun: {os.environ['GITHUB_SERVER_URL']}/"

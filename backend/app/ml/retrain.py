@@ -9,7 +9,9 @@ are restored, so a restart still loads the old model.
 
 The result of every run is kept in memory and in retrain-status.json in MODEL_DIR
 (the Railway volume), so GET /ops/retrain survives a restart. A run cut off by a
-restart is reported as failed.
+restart is reported as failed. The status also keeps the last HISTORY_KEPT finished
+runs (`history`: run id, trigger, outcome) and `gate_rejections`: how many runs in a
+row the promotion gate kept out, `repeated` from REPEATED_REJECTIONS on.
 
 Promotion gate (PC-F6, owner decision 2026-12-02: every retrain): whenever a current
 model exists, a candidate replaces it only when `promotion_gate` passes on the
@@ -49,10 +51,39 @@ logger = logging.getLogger(__name__)
 STATUS_FILE = "retrain-status.json"
 RESTORE = (artifacts.MANIFEST, "metrics.json")
 BIAS_GAP_WIDENING = 0.01   # most a group pair's AUC gap may widen against the current model
+HISTORY_KEPT = 10          # finished runs kept in the status (`history`), newest last
+REPEATED_REJECTIONS = 3    # this many gate rejections in a row is called out in the status and the monitor summary
 
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _outcome(result: dict) -> str:
+    """How a finished run ended, for the history: promoted, kept_out (by the promotion gate), pinned or failed."""
+    if result.get("state") != "succeeded":
+        return "failed"
+    if result.get("swapped"):
+        return "promoted"
+    return "kept_out" if (result.get("promotion") or {}).get("promote") is False else "pinned"
+
+
+def gate_rejections(history: list[dict]) -> dict:
+    """The promotion gate's rejections in a row, counted back from the latest finished run. `repeated` when the last
+    REPEATED_REJECTIONS runs were all kept out: retraining keeps producing models the gate refuses, so the live model
+    is ageing and a person should look at the reasons."""
+    in_a_row = 0
+    for run in reversed(history):
+        if run.get("outcome") != "kept_out":
+            break
+        in_a_row += 1
+    out = {"in_a_row": in_a_row, "repeated": in_a_row >= REPEATED_REJECTIONS, "threshold": REPEATED_REJECTIONS}
+    if out["repeated"]:
+        runs = ", ".join(str(r.get("run_id")) for r in history[-in_a_row:])
+        out["message"] = (f"The promotion gate kept out the last {in_a_row} retrains in a row (runs {runs}), so the "
+                          "live model has not changed. Latest reasons: "
+                          + ("; ".join(history[-1].get("reasons") or []) or "not recorded"))
+    return out
 
 
 def snapshot(model_dir: Path | str) -> dict[str, bytes]:
@@ -195,6 +226,9 @@ class Retrainer:
             return {"state": "idle"}
         if status.get("state") == "running":
             status.update(state="failed", error="interrupted by a restart", finished_at=None)
+            status["history"] = (status.get("history") or [])[-(HISTORY_KEPT - 1):] + [
+                {"run_id": status.get("run_id"), "trigger": status.get("trigger"), "finished_at": None,
+                 "outcome": "failed"}]
         return status
 
     def _save_status(self):
@@ -205,7 +239,8 @@ class Retrainer:
             logger.warning("Could not write %s (%s)", STATUS_FILE, type(e).__name__)
 
     def status(self) -> dict:
-        return {**self._status, "running": self._lock.locked()}
+        return {**self._status, "running": self._lock.locked(),
+                "gate_rejections": gate_rejections(self._status.get("history") or [])}
 
     def start(self, trigger: str = "api") -> dict | None:
         """Start a run in a background thread, or return None if one is running."""
@@ -213,7 +248,8 @@ class Retrainer:
             return None
         self._status = {"state": "running", "run_id": uuid.uuid4().hex[:12], "trigger": trigger,
                         "started_at": _now(), "finished_at": None, "previous_version": self.current_version(),
-                        "new_version": None, "verified": None, "swapped": False, "error": None}
+                        "new_version": None, "verified": None, "swapped": False, "error": None,
+                        "history": list(self._status.get("history") or [])}
         self._save_status()
         self.thread = threading.Thread(target=self._run, name="retrain", daemon=True)
         self.thread.start()
@@ -274,6 +310,11 @@ class Retrainer:
             result.update(state="failed", verified=False, error=f"{type(e).__name__}: {str(e)[:300]}")
         finally:
             self._status = {**self._status, **result, "finished_at": _now()}
+            run = {"run_id": self._status["run_id"], "trigger": self._status.get("trigger"),
+                   "finished_at": self._status["finished_at"], "outcome": _outcome(self._status)}
+            if run["outcome"] == "kept_out":
+                run["reasons"] = list(self._status["promotion"].get("reasons") or [])
+            self._status["history"] = (self._status.get("history") or [])[-(HISTORY_KEPT - 1):] + [run]
             self._save_status()
             logger.info("Retrain %s: %s (%s -> %s)", self._status["run_id"], self._status["state"],
                         self._status["previous_version"], self._status.get("new_version"))

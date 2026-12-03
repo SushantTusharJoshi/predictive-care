@@ -75,7 +75,13 @@ with engine.connect() as conn:
     ids = provenance.simulated_ids(conn, "encounters")          # every simulated id of a table, both forms
 ```
 
-To leave simulated rows out of a query on an existing table, exclude `simulated_ids(conn, table)`. A
+To leave simulated rows out of a query on an existing table, exclude `simulated_ids(conn, table)`. For a page of
+rows, `simulated_among(conn, table, ids)` answers the same for just those ids (it reads the ledger, `sim_rows` for
+those ids, and those patients' rows on those days only). The patient record uses it: every row of
+`recent_adherence`, `vitals` and `encounters` in `GET /patients/{id}` and `GET /patients/me`, and of `refills`, has
+`simulated` (true or false; left out only if provenance cannot be read, which is logged), and the clinician patient page (`/patient/[id]`) and the
+pharmacy view show a "Simulated" label on those rows (the dose chart says how many of its reports are simulated).
+The new tables (`appointment_history`, `wearable_daily`, `sdoh_events`) are not shown on any page yet. A
 `seeded-ids` day finds exactly as many simulated rows per table as its ledger `counts` say (a test checks it), so a
 foreign row is never counted and a simulated one never missed. `python -m app.sim.clinic status` (and the
 `simulation` section of `/ops/drift`) gives the number of days in each form.

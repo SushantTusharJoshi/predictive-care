@@ -395,6 +395,31 @@ async def patients_by_ids(ids: list[str]) -> list[dict]:
     return [by_id[i] for i in ids if i in by_id]
 
 
+async def _simulated_rows(session, ids_by_table: dict[str, list]) -> dict[str, set] | None:
+    """Which of these rows the simulated clinic wrote (app/sim/clinic.py), per table, from app.sim.provenance: a
+    record shows a "Simulated" label on them. Inside a savepoint, so a failure leaves the session usable; then None
+    (logged) and the rows carry no flag."""
+    from app.sim import provenance
+
+    def work(sync_session):
+        conn = sync_session.connection()
+        return {t: provenance.simulated_among(conn, t, ids) for t, ids in ids_by_table.items()}
+
+    try:
+        async with session.begin_nested():
+            return await session.run_sync(work)
+    except Exception:
+        logger.exception("Could not tell simulated rows apart for a patient record")
+        return None
+
+
+def _flag(row: dict, sim: dict[str, set] | None, table: str, row_id) -> dict:
+    """`simulated`: True for a row the simulated clinic wrote, False otherwise; left out when it could not be told."""
+    if sim is not None:
+        row["simulated"] = uuid_mod.UUID(str(row_id)) in sim[table]
+    return row
+
+
 async def get_patient_detail(patient_id: str) -> dict | None:
     try:
         pid = uuid_mod.UUID(patient_id)
@@ -460,6 +485,10 @@ async def get_patient_detail(patient_id: str) -> dict | None:
         email = (await session.execute(
             select(PatientAccount.email).where(PatientAccount.patient_id == pid))).scalar()
 
+        sim = await _simulated_rows(session, {"adherence_events": [a.event_id for a in recent_adherence],
+                                              "vitals": [v.vital_id for v in vitals],
+                                              "encounters": [e.encounter_id for e in encounters]})
+
         return {
             "patient_id": str(patient.patient_id), "mrn": patient.mrn, "email": email,
             "first_name": patient.first_name, "last_name": patient.last_name,
@@ -475,10 +504,10 @@ async def get_patient_detail(patient_id: str) -> dict | None:
             "diagnoses": [_diag_dict(d) for d in patient.diagnoses],
             "medications": [_med_dict(m) for m in patient.medications],
             "adherence_summary": adh_summary,
-            "recent_adherence": [_adh_dict(a) for a in recent_adherence],
+            "recent_adherence": [_flag(_adh_dict(a), sim, "adherence_events", a.event_id) for a in recent_adherence],
             "labs": [_lab_dict(l) for l in labs],
-            "vitals": [_vital_dict(v) for v in vitals],
-            "encounters": [_enc_dict(e) for e in encounters],
+            "vitals": [_flag(_vital_dict(v), sim, "vitals", v.vital_id) for v in vitals],
+            "encounters": [_flag(_enc_dict(e), sim, "encounters", e.encounter_id) for e in encounters],
             "trust_scores": [_trust_dict(t) for t in trust_scores],
         }
 
@@ -995,10 +1024,13 @@ async def get_patient_refills(patient_id: str, limit: int = 20) -> list[dict]:
     async with get_session() as session:
         result = await session.execute(select(PharmacyRefill).where(PharmacyRefill.patient_id == pid)
                                        .order_by(desc(PharmacyRefill.refill_date)).limit(limit))
-        return [{"medication_name": r.medication_name, "refill_date": str(r.refill_date),
-                 "supply_days": r.supply_days, "expected_gap_days": r.expected_gap_days,
-                 "actual_gap_days": r.actual_gap_days, "pharmacy_name": r.pharmacy_name}
-                for r in result.scalars()]
+        refills = result.scalars().all()
+        sim = await _simulated_rows(session, {"pharmacy_refills": [r.refill_id for r in refills]})
+        return [_flag({"medication_name": r.medication_name, "refill_date": str(r.refill_date),
+                       "supply_days": r.supply_days, "expected_gap_days": r.expected_gap_days,
+                       "actual_gap_days": r.actual_gap_days, "pharmacy_name": r.pharmacy_name},
+                      sim, "pharmacy_refills", r.refill_id)
+                for r in refills]
 
 
 INVENTORY_SQL = """
