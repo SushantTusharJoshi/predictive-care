@@ -3,8 +3,10 @@ simulator itself; no existing table or column is changed.
 
     sim_days             the ledger: one row per simulated day (the day, the first simulated day `origin`, the seed,
                          the drift settings and the row counts it wrote). A day in the ledger is never simulated again.
-    sim_rows             provenance for rows the simulator adds to existing tables (adherence_events, encounters,
-                         vitals, pharmacy_refills), which have no provenance column: one row per simulated row id.
+    sim_rows             provenance for rows the simulator added to existing tables (adherence_events, encounters,
+                         vitals, pharmacy_refills), which have no provenance column: one row per simulated row id,
+                         for days written before the seeded-ids form. New days add nothing here; their rows are
+                         recomputed from the ledger's seed (app.sim.provenance).
     appointment_history  booked visits and whether the patient came (attended or missed); an attended visit names the
                          encounter it produced. `source` is 'simulated' for every row the simulator writes.
     wearable_daily       a simulated wearables feed: daily steps, resting heart rate and sleep hours. `source` is
@@ -79,7 +81,7 @@ class SdohEvent(Base):
 
 SIM_TABLES = (SimDay.__table__, SimRow.__table__, AppointmentHistory.__table__, WearableDaily.__table__,
               SdohEvent.__table__)
-# Existing tables the simulator adds rows to; every such row id goes to sim_rows
+# Existing tables the simulator adds rows to; app.sim.provenance tells their simulated rows apart
 EXISTING_TABLES = {"adherence_events": "event_id", "encounters": "encounter_id", "vitals": "vital_id",
                    "pharmacy_refills": "refill_id"}
 

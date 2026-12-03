@@ -30,20 +30,49 @@ simulation starts, and no `create_patient` row in the audit log (that route alwa
 
 | Table | Rows | Provenance |
 |---|---|---|
-| `adherence_events` | dose self-reports: taken or not, taken time, response latency, channel | listed in `sim_rows` |
-| `pharmacy_refills` | refills when the supply plus the patient's usual gap has run out | listed in `sim_rows` |
-| `vitals` | about every 30 days, for patients that have vitals | listed in `sim_rows` |
-| `encounters` | ER and urgent care visits (the outcomes), and the attended booked visits | listed in `sim_rows` |
+| `adherence_events` | dose self-reports: taken or not, taken time, response latency, channel | seeded id (`app.sim.provenance`) |
+| `pharmacy_refills` | refills when the supply plus the patient's usual gap has run out | seeded id (`app.sim.provenance`) |
+| `vitals` | about every 30 days, for patients that have vitals | seeded id (`app.sim.provenance`) |
+| `encounters` | ER and urgent care visits (the outcomes), and the attended booked visits | seeded id (`app.sim.provenance`) |
 | `appointment_history` (new) | booked office or telehealth visits, `attended` or `missed`; an attended one names its encounter | `source = 'simulated'` |
 | `wearable_daily` (new) | simulated wearables feed: steps, resting heart rate, sleep hours (40% of patients) | `source = 'simulated'` |
 | `sdoh_events` (new) | a new social risk factor a patient gains (the SDOH shift) | `source = 'simulated'` |
 | `sim_days` (new) | the ledger: one row per simulated day with the seed, the drift settings, the calibration and the row counts | |
-| `sim_rows` (new) | one row per simulated row id in the four existing tables | |
+| `sim_rows` (new) | one row per simulated row id in the four existing tables, for days written before the seeded-id form only; new days add nothing here | |
 
 Add-only: no existing row is updated or deleted, and no existing column changes (the new tables come from
 `create_all`, at API startup or on the simulator's first run). `patients.n_sdoh_risks` is never updated; a new
-social risk factor lives in `sdoh_events`. To leave simulated rows out of a query on an existing table, exclude
-the ids in `sim_rows`, for example `WHERE encounter_id NOT IN (SELECT row_id FROM sim_rows)`.
+social risk factor lives in `sdoh_events`.
+
+## Provenance in the existing tables
+
+The four existing tables have no provenance column. A simulated row's id is `draws.row_ids(seed, stream, day,
+key, extra)`: a hash of the ledger's seed, the table's stream, the simulated day and the patient (for a refill the
+patient and the medication, for a dose report also the medication's position). Ids are not contiguous, so ranges
+would not work, and the UUID version (8) alone is not exact: an app or import id can be version 8 too (a test adds
+md5 ids on simulated days, some of them version 8). The row already holds the patient, the medication and its date
+(always the simulated day), and the ledger holds the seed and the day, so the id can be recomputed and compared.
+
+Each ledger row says which form its day used, in `sim_days.config` key `provenance`:
+
+| Form | Days | Stored per simulated day |
+|---|---|---|
+| `rows` (or no `provenance` key) | days written before this form; kept and read as written, never rewritten | one `sim_rows` row per simulated row |
+| `seeded-ids` | every new day, and every day on a database that had none | nothing beyond the ledger row (seed and per-table counts) |
+
+One helper answers both forms, for docs, tests and ad hoc checks:
+
+```python
+from app.sim import provenance
+with engine.connect() as conn:
+    provenance.is_simulated(conn, "encounters", encounter_id)   # one row: True or False
+    ids = provenance.simulated_ids(conn, "encounters")          # every simulated id of a table, both forms
+```
+
+To leave simulated rows out of a query on an existing table, exclude `simulated_ids(conn, table)`. A
+`seeded-ids` day finds exactly as many simulated rows per table as its ledger `counts` say (a test checks it), so a
+foreign row is never counted and a simulated one never missed. `python -m app.sim.clinic status` (and the
+`simulation` section of `/ops/drift`) gives the number of days in each form.
 
 Seeded and idempotent: every draw is a hash of (seed, stream, day, patient), not the next number of a shared
 generator (`app/sim/draws.py`), and row ids are derived the same way (UUID version 8). Each day is written in one

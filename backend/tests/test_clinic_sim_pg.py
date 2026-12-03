@@ -99,9 +99,20 @@ def _digest(engine, table: str, where: str = "TRUE") -> tuple[int, str]:
             f"FROM {table} t WHERE {where}")).one())
 
 
+def _in(col: str, ids) -> str:
+    return f"{col} IN ({', '.join(repr(str(i)) for i in ids)})" if ids else "FALSE"
+
+
+def _sim_ids(engine, table: str) -> set:
+    from app.sim import provenance
+
+    with engine.connect() as conn:
+        return provenance.simulated_ids(conn, table)
+
+
 def _simulated(engine) -> dict:
-    """Every simulated row, per table (sim_rows for the existing tables, the new tables whole)."""
-    out = {t: _digest(engine, t, f"{col} IN (SELECT row_id FROM sim_rows)") for t, col in EXISTING.items()}
+    """Every simulated row, per table (app.sim.provenance for the existing tables, the new tables whole)."""
+    out = {t: _digest(engine, t, _in(col, _sim_ids(engine, t))) for t, col in EXISTING.items()}
     out.update({t: _digest(engine, t) for t in NEW_TABLES})
     return out
 
@@ -134,11 +145,12 @@ def test_add_only_with_provenance_and_sign_up_patients_left_alone(small):
         before = {t: _digest(engine, t) for t in (*EXISTING, *UNTOUCHED)}
         summary = clinic.advance(engine, to=SMALL_END + timedelta(days=60))
         assert summary["origin"] <= str(SMALL_END + timedelta(days=1)) and summary["days_written"] >= 60
+        sim = {t: _sim_ids(engine, t) for t in EXISTING}
         for table, col in EXISTING.items():
-            # every row that was there is unchanged and still there; every added row is listed in sim_rows
-            assert _digest(engine, table, f"{col} NOT IN (SELECT row_id FROM sim_rows)") == before[table], table
+            # every row that was there is unchanged and still there; every added row is told apart as simulated
+            assert _digest(engine, table, f"NOT ({_in(col, sim[table])})") == before[table], table
             with engine.connect() as conn:
-                n_sim = conn.execute(text("SELECT COUNT(*) FROM sim_rows WHERE table_name = :t"), {"t": table}).scalar()
+                n_sim = len(sim[table])
                 n_now = conn.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar()
             assert n_sim > 0 and n_now == before[table][0] + n_sim, table
         for table in UNTOUCHED:
@@ -149,13 +161,12 @@ def test_add_only_with_provenance_and_sign_up_patients_left_alone(small):
                 assert sources in (["simulated"], []), table
             assert conn.execute(text("SELECT COUNT(*) FROM appointment_history")).scalar() > 0
             assert conn.execute(text("SELECT COUNT(*) FROM wearable_daily")).scalar() > 0
-            listed = conn.execute(text("SELECT COUNT(*) FROM sim_rows")).scalar()
-            assert listed == sum(conn.execute(text(f"SELECT COUNT(*) FROM {t} WHERE {c} IN "
-                                                   "(SELECT row_id FROM sim_rows)")).scalar()
+            listed = sum(len(v) for v in sim.values())
+            assert listed == sum(conn.execute(text(f"SELECT COUNT(*) FROM {t} WHERE {_in(c, sim[t])}")).scalar()
                                  for t, c in EXISTING.items())
             for table in (*EXISTING, *NEW_TABLES):
                 assert conn.execute(text(f"SELECT COUNT(*) FROM {table} WHERE patient_id = CAST(:p AS uuid) "
-                                         + (f"AND {EXISTING[table]} IN (SELECT row_id FROM sim_rows)"
+                                         + (f"AND {_in(EXISTING[table], sim[table])}"
                                             if table in EXISTING else "")), {"p": signup}).scalar() == 0, table
             # an attended visit is an encounter of the same day and type; a missed one is not
             bad = conn.execute(text(
@@ -206,6 +217,124 @@ def test_split_runs_write_the_same_rows_as_one_run(small):
     # sdoh_events may be empty this short (about 2 expected); the others are not
     assert all(one_run[t][0] > 0 for t in (*EXISTING, "appointment_history", "wearable_daily"))
     assert one_run["adherence_events"][0] > 1000
+
+
+def _ledger_counts(engine, form: str | None = None) -> dict:
+    from app.sim import provenance
+
+    out = {t: 0 for t in EXISTING}
+    with engine.connect() as conn:
+        for config, counts in conn.execute(text("SELECT config, counts FROM sim_days")).all():
+            if form is None or provenance.day_form(config) == form:
+                counts = counts if isinstance(counts, dict) else json.loads(counts)
+                for t in EXISTING:
+                    out[t] += int(counts.get(t, 0))
+    return out
+
+
+def _foreign_rows_on_simulated_days(engine, first: date, last: date) -> dict:
+    """App-recorded rows dated on simulated days, for simulated patients, with ids the simulator never makes (md5
+    ids, a few of them version 8 by chance, so the UUID version alone would not tell them apart)."""
+    import hashlib
+
+    sql = {"adherence_events": "INSERT INTO adherence_events (event_id, patient_id, medication_name, event_date, taken) "
+                               "VALUES (:i, CAST(:p AS uuid), 'metformin', :d, true)",
+           "encounters": "INSERT INTO encounters (encounter_id, patient_id, encounter_date, encounter_type) "
+                         "VALUES (:i, CAST(:p AS uuid), :d, 'office')",
+           "vitals": "INSERT INTO vitals (vital_id, patient_id, vital_date) VALUES (:i, CAST(:p AS uuid), :d)",
+           "pharmacy_refills": "INSERT INTO pharmacy_refills (refill_id, patient_id, medication_name, refill_date) "
+                               "VALUES (:i, CAST(:p AS uuid), 'metformin', :d)"}
+    out = {t: set() for t in sql}
+    with engine.begin() as conn:
+        pids = conn.execute(text("SELECT patient_id::text FROM patients WHERE source <> 'signup' "
+                                 "ORDER BY patient_id LIMIT 3")).scalars().all()
+        for table, stmt in sql.items():
+            for p in pids:
+                d = first
+                while d <= last:
+                    i = uuid.UUID(hashlib.md5(f"{table}{p}{d}".encode()).hexdigest())
+                    conn.execute(text(stmt), {"i": i, "p": p, "d": d})
+                    out[table].add(i)
+                    d += timedelta(days=1)
+    return out
+
+
+def test_new_days_add_no_per_row_provenance_and_provenance_stays_exact(small):
+    from app.sim import clinic, provenance
+
+    end = SMALL_END + timedelta(days=30)
+    with _copy(small) as engine:
+        before = {t: _digest(engine, t) for t in EXISTING}
+        summary = clinic.advance(engine, to=end)
+        foreign = _foreign_rows_on_simulated_days(engine, SMALL_END + timedelta(days=1), end)
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT COUNT(*) FROM sim_rows")).scalar() == 0
+            forms = {provenance.day_form(c) for c in conn.execute(text("SELECT config FROM sim_days")).scalars()}
+        assert forms == {provenance.FORM_SEEDED}
+        counts = _ledger_counts(engine)
+        for table, col in EXISTING.items():
+            sim = _sim_ids(engine, table)
+            # exactly the rows the ledger says it wrote, none of the app's rows, and everything else unchanged
+            assert len(sim) == counts[table] == summary["rows"][table] > 0, table
+            assert not sim & foreign[table] and len(foreign[table]) == 3 * 30, table
+            with engine.connect() as conn:
+                assert _digest(engine, table, f"NOT ({_in(col, sim)}) AND NOT ({_in(col, foreign[table])})") \
+                    == before[table], table
+                some = sorted(sim)[:5]
+                assert all(provenance.is_simulated(conn, table, i) for i in some), table
+                assert not any(provenance.is_simulated(conn, table, i) for i in foreign[table]), table
+                old = conn.execute(text(f"SELECT {col} FROM {table} LIMIT 5")).scalars().all()
+                assert not any(provenance.is_simulated(conn, table, i) for i in old if i not in sim), table
+                assert not provenance.is_simulated(conn, table, uuid.uuid4())
+
+
+def test_old_form_days_are_still_read_and_new_days_use_the_compact_form(small, monkeypatch):
+    from app.sim import clinic, provenance
+
+    mid, end = SMALL_END + timedelta(days=15), SMALL_END + timedelta(days=30)
+    with _copy(small) as engine:
+        clinic.advance(engine, to=end)
+        one_run = _simulated(engine)
+    with _copy(small) as engine:
+        with monkeypatch.context() as mp:     # days written before the compact form: one sim_rows row per row
+            mp.setattr(clinic, "PROVENANCE_FORM", provenance.FORM_ROWS)
+            clinic.advance(engine, to=mid)
+        with engine.connect() as conn:
+            listed = conn.execute(text("SELECT COUNT(*), MAX(sim_day) FROM sim_rows")).one()
+        clinic.advance(engine, to=end)
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT COUNT(*), MAX(sim_day) FROM sim_rows")).one() == listed
+            assert listed[0] == sum(_ledger_counts(engine, provenance.FORM_ROWS).values()) > 0
+            assert str(listed[1]) == str(mid)
+            forms = dict(conn.execute(text("SELECT day, config FROM sim_days")).all())
+            assert {d for d, c in forms.items() if provenance.day_form(c) == provenance.FORM_ROWS} \
+                == {d for d in forms if d <= mid}
+            assert all(provenance.day_form(c) == provenance.FORM_SEEDED for d, c in forms.items() if d > mid)
+            n_old = sum(1 for d in forms if d <= mid)
+            old_id = conn.execute(text("SELECT row_id FROM sim_rows LIMIT 1")).scalar()
+            old_table = conn.execute(text("SELECT table_name FROM sim_rows LIMIT 1")).scalar()
+            assert provenance.is_simulated(conn, old_table, old_id)
+            status = clinic.status(engine)
+        assert status["provenance"] == {provenance.FORM_ROWS: n_old, provenance.FORM_SEEDED: 15} and n_old >= 15
+        # the same rows, told apart as simulated, as one run written in the compact form only
+        assert _simulated(engine) == one_run
+
+
+def test_provenance_written_per_simulated_day_does_not_grow_with_the_rows(small):
+    """Rows written to provenance per day: the ledger row only, whatever the cohort writes that day."""
+    from app.sim import clinic
+
+    with _copy(small) as engine:
+        def written():
+            with engine.connect() as conn:
+                return (conn.execute(text("SELECT COUNT(*) FROM sim_rows")).scalar()
+                        + conn.execute(text("SELECT COUNT(*) FROM sim_days")).scalar())
+        clinic.advance(engine, to=SMALL_END + timedelta(days=10))
+        after_ten = written()
+        summary = clinic.advance(engine, to=SMALL_END + timedelta(days=20))
+        assert sum(summary["rows"].get(t, 0) for t in EXISTING) > 20 * len(EXISTING)
+        assert (written() - after_ten) / summary["days_written"] <= len(EXISTING)
+        assert written() - after_ten == summary["days_written"]
 
 
 def test_refuses_the_future_and_another_seed(small):
