@@ -138,3 +138,9 @@ def test_the_ops_token_is_never_printed(env, capsys):
     run(env, [], alerts=(500, {"detail": "boom"}))
     out = capsys.readouterr()
     assert "ops-token-test" not in out.out + out.err
+
+
+def test_a_proxy_503_is_retried_once(env):
+    calls = []
+    assert run(env, [], alerts=(503, {"detail": "Application failed to respond"}), calls=calls) == 1
+    assert calls.count(("POST", "/ops/alerts/evaluate")) == 2

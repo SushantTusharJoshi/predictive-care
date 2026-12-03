@@ -2,7 +2,7 @@
 
     OPS_JOB=notify    POST /ops/notify (reminders that are due; each goes out once), then
                       POST /ops/alerts/evaluate (in-app care-team alerts, FR-3.3.4; idempotent). Each runs even
-                      when the other fails; a 503 "Models not loaded" from the sweep is logged as a skip
+                      when the other fails; a 503 "Models not loaded" or a 429 from the sweep is logged as a skip
     OPS_JOB=monitor   GET /ops/drift; on `drift`, starts a retrain (trigger=drift) and waits for it
     OPS_JOB=retrain   POST /ops/retrain?trigger=schedule and waits for the verified result
 
@@ -36,10 +36,8 @@ def log(line: str) -> None:
     LAST_LINES.append(line)
 
 
-def call(method: str, path: str, timeout: int = 300, retries: int = 3,
-         final: tuple[int, ...] = ()) -> tuple[int, dict]:
-    """One request with the machine token; retries network errors and 5xx (not the statuses in `final`),
-    returns (status, json body)."""
+def call(method: str, path: str, timeout: int = 300, retries: int = 3) -> tuple[int, dict]:
+    """One request with the machine token; retries network errors and 5xx, returns (status, json body)."""
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(f"{API}{path}", method=method,
                                      headers={"Authorization": f"Bearer {TOKEN}", "User-Agent": "ops-cron"})
@@ -47,7 +45,7 @@ def call(method: str, path: str, timeout: int = 300, retries: int = 3,
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.status, json.load(r)
         except urllib.error.HTTPError as e:
-            if e.code < 500 or e.code in final or attempt == retries:
+            if e.code < 500 or attempt == retries:
                 body = e.read()[:300].decode(errors="replace")
                 return e.code, {"detail": body}
         except (urllib.error.URLError, TimeoutError) as e:
@@ -70,7 +68,11 @@ def reminders() -> None:
 def care_alerts() -> None:
     """The 15-minute care-team alert sweep. A 503 "Models not loaded" (nothing to score yet) and a 429 (the token's
     5/minute shared with notify.yml, so another caller just ran this idempotent sweep) are skips, not failures."""
-    code, r = call("POST", "/ops/alerts/evaluate", timeout=100, retries=2, final=(503,))
+    code, r = call("POST", "/ops/alerts/evaluate", timeout=100, retries=1)
+    if code >= 500 and "Models not loaded" not in str(r.get("detail")):  # e.g. the proxy during a redeploy: once more
+        log("POST /ops/alerts/evaluate attempt 1 failed; retrying")
+        time.sleep(5)
+        code, r = call("POST", "/ops/alerts/evaluate", timeout=100, retries=1)
     if code == 503 and "Models not loaded" in str(r.get("detail")):
         log("alerts skipped: models not loaded")
         return
