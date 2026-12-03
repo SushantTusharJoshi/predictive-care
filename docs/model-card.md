@@ -11,6 +11,18 @@
 | `care_need_30d` | an ER, inpatient or urgent-care encounter in the 30 days after the index date |
 | `care_need_90d` | the same, over 90 days |
 
+Candidate targets, not trained yet and not served (FR-3.1.1 and FR-3.1.3, [ml/horizons.py](../backend/app/ml/horizons.py)):
+`care_need_7d`, `care_need_14d` (ER, inpatient or urgent care in [index, index+7d) and [index, index+14d)),
+`er_visit_7d` and `er_visit_14d` (ER only). Same definitions as the live labels over shorter windows, the same 17
+features from before the index date, and the same training code per target (`train.train_target`):
+`python -m app.ml.horizons --source postgres --out DIR` trains them and writes only `DIR/horizons-postgres.json`
+(never a model file, `current.json` or `metrics.json`). `load_postgres` puts the index date 90 days before the data's
+end, so both windows have closed. On the in-memory test cohort (20,000 patients; each positive 30-day label gets a
+first-event day drawn uniformly in [0, 30)) the rates are 5.05% (`care_need_7d`), 9.73% (`care_need_14d`), 5.49%
+(`er_visit_7d`) and 11.22% (`er_visit_14d`), against 20.57% and 23.72% for the 30-day labels. That cohort draws
+`er_visit_30d` and `care_need_30d` independently, so there an ER label is not a subset of the care-need one; the
+Postgres labels nest as their definitions do.
+
 Intended use: a portfolio demo of a time-honest training pipeline, calibration, explanations and a clinician gate. Not intended for any real patient.
 
 ## Data

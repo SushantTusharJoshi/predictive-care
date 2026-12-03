@@ -55,6 +55,7 @@ FEATURE_COLS = [
 # Never features: labels, or columns derived from the outcome window
 LEAKY_FEATURES = {
     "er_visits_1y", "er_visit_30d", "care_need_90d", "care_need_30d",
+    "care_need_7d", "care_need_14d", "er_visit_7d", "er_visit_14d",   # candidate labels (app/ml/horizons.py)
     "arch_excellent", "arch_good", "arch_moderate", "arch_poor", "arch_erratic",
     "adherence_archetype",
 }

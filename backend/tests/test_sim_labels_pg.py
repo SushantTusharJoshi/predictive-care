@@ -24,31 +24,6 @@ def _pinned(day: date):
     return Pinned
 
 
-@pytest.fixture()
-def cohort_db(pg_fresh_url, monkeypatch):
-    """An empty database that app.data.database_pg points at (both engines), filled the way the simulator tests fill
-    one: the generator creates its own tables (no init_db, as in tests/test_clinic_sim_pg.py)."""
-    from sqlalchemy import create_engine
-    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-    from sqlalchemy.pool import NullPool
-
-    import app.data.database_pg as db
-    from tests.conftest import pg_urls
-
-    urls = pg_urls(pg_fresh_url.render_as_string(hide_password=False))
-    async_engine = create_async_engine(urls.async_url, poolclass=NullPool)
-    sync_engine = create_engine(urls.sync_url, poolclass=NullPool)
-    monkeypatch.setattr(db, "_async_engine", async_engine)
-    monkeypatch.setattr(db, "_async_session_factory",
-                        async_sessionmaker(async_engine, class_=AsyncSession, expire_on_commit=False))
-    monkeypatch.setattr(db, "_sync_engine", sync_engine)
-    monkeypatch.setattr(db, "_sync_session_factory", None)
-    try:
-        yield sync_engine
-    finally:
-        sync_engine.dispose()
-
-
 def _generate(n: int, end: date):
     from app.data import ingest_synthea
 
