@@ -1,0 +1,700 @@
+{
+  "mode": "missed",
+  "data": {
+    "source": "postgres",
+    "as_of": "2026-12-02",
+    "index_date": "2026-09-03",
+    "patient_time": "first recorded encounter (falls back to created_at)",
+    "feature_window": "events before the index date",
+    "label_windows": {
+      "er_visit_30d": "ER visit in [index, index+30d)",
+      "care_need_30d": "ER, inpatient or urgent care in [index, index+30d)",
+      "care_need_90d": "ER, inpatient or urgent care in [index, index+90d)"
+    },
+    "n_patients": 10000
+  },
+  "split": {
+    "method": "time-ordered by patient_time (app.ml.train.time_split)",
+    "fractions": [
+      0.7,
+      0.1,
+      0.2
+    ],
+    "train": 7000,
+    "calibration": 1000,
+    "test": 2000
+  },
+  "appointment_features": [
+    "missed_appts_90d"
+  ],
+  "coverage": {
+    "table": "appointment_history (simulated clinic only)",
+    "simulated_days": {
+      "first": "2026-08-22",
+      "last": "2026-12-02",
+      "count": 103
+    },
+    "first_appointment": "2026-08-22",
+    "all_rows": {
+      "patients": 4476,
+      "appointments": 6872,
+      "missed": 1192
+    },
+    "feature_window": [
+      "2026-06-05",
+      "2026-09-03"
+    ],
+    "window_days_with_appointment_history": 12,
+    "window_days": 90,
+    "slices": {
+      "train": {
+        "patients": 7000,
+        "with_an_appointment_in_window": 544,
+        "with_a_missed_appointment_in_window": 78,
+        "appointments_in_window": 562,
+        "missed_in_window": 79
+      },
+      "calibration": {
+        "patients": 1000,
+        "with_an_appointment_in_window": 68,
+        "with_a_missed_appointment_in_window": 12,
+        "appointments_in_window": 70,
+        "missed_in_window": 12
+      },
+      "test": {
+        "patients": 2000,
+        "with_an_appointment_in_window": 110,
+        "with_a_missed_appointment_in_window": 17,
+        "appointments_in_window": 116,
+        "missed_in_window": 18
+      }
+    }
+  },
+  "targets": {
+    "er_visit_30d": {
+      "before": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "bmi",
+          "smoker",
+          "n_sdoh_risks",
+          "insurance_medicaid",
+          "insurance_medicare",
+          "insurance_private",
+          "insurance_uninsured",
+          "n_diagnoses",
+          "n_active_meds",
+          "adherence_rate_90d",
+          "adherence_rate_1y_ago",
+          "adherence_trend",
+          "avg_response_latency",
+          "avg_sbp",
+          "avg_hr"
+        ],
+        "positives": {
+          "train": 364,
+          "calibration": 41,
+          "test": 65
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.8639,
+            "calibration_roc_auc_95": [
+              0.8145,
+              0.9018
+            ],
+            "test_roc_auc": 0.8439,
+            "test_roc_auc_95": [
+              0.8004,
+              0.8866
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.8566,
+            "calibration_roc_auc_95": [
+              0.8122,
+              0.8959
+            ],
+            "test_roc_auc": 0.8321,
+            "test_roc_auc_95": [
+              0.7838,
+              0.8732
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.8348,
+            "calibration_roc_auc_95": [
+              0.7777,
+              0.8844
+            ],
+            "test_roc_auc": 0.8193,
+            "test_roc_auc_95": [
+              0.7743,
+              0.8642
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.8469,
+            "calibration_roc_auc_95": [
+              0.7942,
+              0.8922
+            ],
+            "test_roc_auc": 0.8277,
+            "test_roc_auc_95": [
+              0.7796,
+              0.8706
+            ]
+          }
+        },
+        "selected": "logreg",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "sigmoid",
+        "selected_test_roc_auc_raw": 0.8439,
+        "selected_test_roc_auc": 0.8439,
+        "selected_test_roc_auc_95": [
+          0.8004,
+          0.8866
+        ],
+        "distinct_test_scores_after_calibration": 1999
+      },
+      "after": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "bmi",
+          "smoker",
+          "n_sdoh_risks",
+          "insurance_medicaid",
+          "insurance_medicare",
+          "insurance_private",
+          "insurance_uninsured",
+          "n_diagnoses",
+          "n_active_meds",
+          "adherence_rate_90d",
+          "adherence_rate_1y_ago",
+          "adherence_trend",
+          "avg_response_latency",
+          "avg_sbp",
+          "avg_hr",
+          "missed_appts_90d"
+        ],
+        "positives": {
+          "train": 364,
+          "calibration": 41,
+          "test": 65
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.8644,
+            "calibration_roc_auc_95": [
+              0.8145,
+              0.9025
+            ],
+            "test_roc_auc": 0.8435,
+            "test_roc_auc_95": [
+              0.8001,
+              0.8865
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.8527,
+            "calibration_roc_auc_95": [
+              0.8051,
+              0.8904
+            ],
+            "test_roc_auc": 0.8215,
+            "test_roc_auc_95": [
+              0.7703,
+              0.8652
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.846,
+            "calibration_roc_auc_95": [
+              0.7934,
+              0.8887
+            ],
+            "test_roc_auc": 0.8182,
+            "test_roc_auc_95": [
+              0.7683,
+              0.8592
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.8512,
+            "calibration_roc_auc_95": [
+              0.7992,
+              0.891
+            ],
+            "test_roc_auc": 0.8219,
+            "test_roc_auc_95": [
+              0.7698,
+              0.8656
+            ]
+          }
+        },
+        "selected": "logreg",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "sigmoid",
+        "selected_test_roc_auc_raw": 0.8435,
+        "selected_test_roc_auc": 0.8435,
+        "selected_test_roc_auc_95": [
+          0.8001,
+          0.8865
+        ],
+        "distinct_test_scores_after_calibration": 2000
+      },
+      "after_minus_before_roc_auc_95": {
+        "logreg": [
+          -0.0007,
+          -0.0001
+        ],
+        "xgboost": [
+          -0.0236,
+          0.001
+        ],
+        "lightgbm": [
+          -0.0119,
+          0.0121
+        ],
+        "ensemble": [
+          -0.0136,
+          0.0014
+        ],
+        "selected": [
+          -0.0007,
+          -0.0001
+        ]
+      },
+      "ceiling": {
+        "what": "the planted rule's risk itself, scored on the test patients (no training)",
+        "test_roc_auc": 0.8575,
+        "test_roc_auc_95": [
+          0.8149,
+          0.894
+        ]
+      },
+      "single_feature_train_roc_auc": {
+        "missed_appts_90d": 0.4999
+      }
+    },
+    "care_need_90d": {
+      "before": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "bmi",
+          "smoker",
+          "n_sdoh_risks",
+          "insurance_medicaid",
+          "insurance_medicare",
+          "insurance_private",
+          "insurance_uninsured",
+          "n_diagnoses",
+          "n_active_meds",
+          "adherence_rate_90d",
+          "adherence_rate_1y_ago",
+          "adherence_trend",
+          "avg_response_latency",
+          "avg_sbp",
+          "avg_hr"
+        ],
+        "positives": {
+          "train": 1807,
+          "calibration": 225,
+          "test": 385
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.7474,
+            "calibration_roc_auc_95": [
+              0.7168,
+              0.7888
+            ],
+            "test_roc_auc": 0.7164,
+            "test_roc_auc_95": [
+              0.689,
+              0.7443
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.7529,
+            "calibration_roc_auc_95": [
+              0.7251,
+              0.7887
+            ],
+            "test_roc_auc": 0.7045,
+            "test_roc_auc_95": [
+              0.6784,
+              0.7313
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.7487,
+            "calibration_roc_auc_95": [
+              0.718,
+              0.7857
+            ],
+            "test_roc_auc": 0.708,
+            "test_roc_auc_95": [
+              0.683,
+              0.7342
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.7515,
+            "calibration_roc_auc_95": [
+              0.7233,
+              0.7869
+            ],
+            "test_roc_auc": 0.7067,
+            "test_roc_auc_95": [
+              0.6811,
+              0.7314
+            ]
+          }
+        },
+        "selected": "xgboost",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "sigmoid",
+        "selected_test_roc_auc_raw": 0.7045,
+        "selected_test_roc_auc": 0.7045,
+        "selected_test_roc_auc_95": [
+          0.6784,
+          0.7313
+        ],
+        "distinct_test_scores_after_calibration": 2000
+      },
+      "after": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "bmi",
+          "smoker",
+          "n_sdoh_risks",
+          "insurance_medicaid",
+          "insurance_medicare",
+          "insurance_private",
+          "insurance_uninsured",
+          "n_diagnoses",
+          "n_active_meds",
+          "adherence_rate_90d",
+          "adherence_rate_1y_ago",
+          "adherence_trend",
+          "avg_response_latency",
+          "avg_sbp",
+          "avg_hr",
+          "missed_appts_90d"
+        ],
+        "positives": {
+          "train": 1807,
+          "calibration": 225,
+          "test": 385
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.7472,
+            "calibration_roc_auc_95": [
+              0.7168,
+              0.7889
+            ],
+            "test_roc_auc": 0.7161,
+            "test_roc_auc_95": [
+              0.6887,
+              0.7439
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.7512,
+            "calibration_roc_auc_95": [
+              0.7205,
+              0.7876
+            ],
+            "test_roc_auc": 0.7066,
+            "test_roc_auc_95": [
+              0.6813,
+              0.7324
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.7495,
+            "calibration_roc_auc_95": [
+              0.7186,
+              0.7878
+            ],
+            "test_roc_auc": 0.705,
+            "test_roc_auc_95": [
+              0.68,
+              0.7322
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.7512,
+            "calibration_roc_auc_95": [
+              0.7213,
+              0.7885
+            ],
+            "test_roc_auc": 0.7067,
+            "test_roc_auc_95": [
+              0.6811,
+              0.733
+            ]
+          }
+        },
+        "selected": "xgboost",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "sigmoid",
+        "selected_test_roc_auc_raw": 0.7066,
+        "selected_test_roc_auc": 0.7066,
+        "selected_test_roc_auc_95": [
+          0.6813,
+          0.7324
+        ],
+        "distinct_test_scores_after_calibration": 2000
+      },
+      "after_minus_before_roc_auc_95": {
+        "logreg": [
+          -0.0008,
+          0.0005
+        ],
+        "xgboost": [
+          -0.0035,
+          0.0066
+        ],
+        "lightgbm": [
+          -0.0089,
+          0.0026
+        ],
+        "ensemble": [
+          -0.0042,
+          0.0032
+        ],
+        "selected": [
+          -0.0035,
+          0.0066
+        ]
+      },
+      "ceiling": {
+        "what": "the planted rule's risk itself, scored on the test patients (no training)",
+        "test_roc_auc": 0.7296,
+        "test_roc_auc_95": [
+          0.7051,
+          0.7555
+        ]
+      },
+      "single_feature_train_roc_auc": {
+        "missed_appts_90d": 0.4996
+      }
+    },
+    "care_need_30d": {
+      "before": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "bmi",
+          "smoker",
+          "n_sdoh_risks",
+          "insurance_medicaid",
+          "insurance_medicare",
+          "insurance_private",
+          "insurance_uninsured",
+          "n_diagnoses",
+          "n_active_meds",
+          "adherence_rate_90d",
+          "adherence_rate_1y_ago",
+          "adherence_trend",
+          "avg_response_latency",
+          "avg_sbp",
+          "avg_hr"
+        ],
+        "positives": {
+          "train": 705,
+          "calibration": 86,
+          "test": 135
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.7319,
+            "calibration_roc_auc_95": [
+              0.6723,
+              0.7884
+            ],
+            "test_roc_auc": 0.7101,
+            "test_roc_auc_95": [
+              0.6616,
+              0.7578
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.7012,
+            "calibration_roc_auc_95": [
+              0.6474,
+              0.7554
+            ],
+            "test_roc_auc": 0.6747,
+            "test_roc_auc_95": [
+              0.6269,
+              0.7185
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.7007,
+            "calibration_roc_auc_95": [
+              0.6444,
+              0.7582
+            ],
+            "test_roc_auc": 0.6774,
+            "test_roc_auc_95": [
+              0.6284,
+              0.7212
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.7035,
+            "calibration_roc_auc_95": [
+              0.6506,
+              0.7583
+            ],
+            "test_roc_auc": 0.6782,
+            "test_roc_auc_95": [
+              0.6297,
+              0.7232
+            ]
+          }
+        },
+        "selected": "logreg",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "sigmoid",
+        "selected_test_roc_auc_raw": 0.7101,
+        "selected_test_roc_auc": 0.7101,
+        "selected_test_roc_auc_95": [
+          0.6616,
+          0.7578
+        ],
+        "distinct_test_scores_after_calibration": 2000
+      },
+      "after": {
+        "feature_cols": [
+          "age",
+          "gender_m",
+          "bmi",
+          "smoker",
+          "n_sdoh_risks",
+          "insurance_medicaid",
+          "insurance_medicare",
+          "insurance_private",
+          "insurance_uninsured",
+          "n_diagnoses",
+          "n_active_meds",
+          "adherence_rate_90d",
+          "adherence_rate_1y_ago",
+          "adherence_trend",
+          "avg_response_latency",
+          "avg_sbp",
+          "avg_hr",
+          "missed_appts_90d"
+        ],
+        "positives": {
+          "train": 705,
+          "calibration": 86,
+          "test": 135
+        },
+        "candidates": {
+          "logreg": {
+            "calibration_roc_auc": 0.732,
+            "calibration_roc_auc_95": [
+              0.6715,
+              0.7881
+            ],
+            "test_roc_auc": 0.7095,
+            "test_roc_auc_95": [
+              0.661,
+              0.757
+            ]
+          },
+          "xgboost": {
+            "calibration_roc_auc": 0.7092,
+            "calibration_roc_auc_95": [
+              0.655,
+              0.7648
+            ],
+            "test_roc_auc": 0.675,
+            "test_roc_auc_95": [
+              0.63,
+              0.7179
+            ]
+          },
+          "lightgbm": {
+            "calibration_roc_auc": 0.6932,
+            "calibration_roc_auc_95": [
+              0.6363,
+              0.7429
+            ],
+            "test_roc_auc": 0.6708,
+            "test_roc_auc_95": [
+              0.6224,
+              0.7185
+            ]
+          },
+          "ensemble": {
+            "calibration_roc_auc": 0.7029,
+            "calibration_roc_auc_95": [
+              0.65,
+              0.7572
+            ],
+            "test_roc_auc": 0.6743,
+            "test_roc_auc_95": [
+              0.6262,
+              0.7224
+            ]
+          }
+        },
+        "selected": "logreg",
+        "selected_by": "ROC-AUC on the calibration slice",
+        "calibration": "sigmoid",
+        "selected_test_roc_auc_raw": 0.7095,
+        "selected_test_roc_auc": 0.7095,
+        "selected_test_roc_auc_95": [
+          0.661,
+          0.757
+        ],
+        "distinct_test_scores_after_calibration": 1999
+      },
+      "after_minus_before_roc_auc_95": {
+        "logreg": [
+          -0.001,
+          -0.0002
+        ],
+        "xgboost": [
+          -0.0108,
+          0.0137
+        ],
+        "lightgbm": [
+          -0.0185,
+          0.0103
+        ],
+        "ensemble": [
+          -0.0117,
+          0.0046
+        ],
+        "selected": [
+          -0.001,
+          -0.0002
+        ]
+      },
+      "ceiling": {
+        "what": "the planted rule's risk itself, scored on the test patients (no training)",
+        "test_roc_auc": 0.709,
+        "test_roc_auc_95": [
+          0.6639,
+          0.75
+        ]
+      },
+      "single_feature_train_roc_auc": {
+        "missed_appts_90d": 0.5001
+      }
+    }
+  },
+  "created_at": "2026-12-03T17:20:21+00:00"
+}

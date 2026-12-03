@@ -101,6 +101,8 @@ def _appointment_coverage(df, info, train, cal, test) -> dict:
     return {"table": "appointment_history (simulated clinic only)",
             "simulated_days": {"first": str(sim[0]), "last": str(sim[1]), "count": int(sim[2])},
             "first_appointment": str(first.date()) if pd.notna(first) else None,
+            "all_rows": {"patients": int(appts["patient_id"].nunique()), "appointments": len(appts),
+                         "missed": int((appts["status"] == "missed").sum())},
             "feature_window": [str(start.date()), str(idx.date())],
             "window_days_with_appointment_history": covered, "window_days": tr.MISSED_APPT_DAYS,
             "slices": {"train": per_slice(train), "calibration": per_slice(cal), "test": per_slice(test)}}
