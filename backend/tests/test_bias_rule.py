@@ -1,6 +1,7 @@
 """The promotion gate's bias rule setting: today's pair rule stays the default, the softer max_gap_interval rule is
 opt-in (PROMOTION_BIAS_RULE) and blocks only when the whole interval of the widening is above BIAS_GAP_WIDENING."""
 import numpy as np
+import pytest
 
 from app.ml import retrain
 from tests.test_override_labels import _Fixed, _gate_frame, _score
@@ -26,6 +27,8 @@ class TestRuleSetting:
         monkeypatch.setenv("PROMOTION_BIAS_RULE", "max_gap_interval")
         assert _gate(p, p, test, rounds=20)["bias_rule"] == "max_gap_interval"
         assert _gate(p, p, test, rule="pair")["bias_rule"] == "pair"
+        with pytest.raises(ValueError):
+            _gate(p, p, test, rule="Pair")                                          # explicit and unknown: refused
 
 
 class TestMaxGapInterval:
@@ -65,3 +68,20 @@ class TestMaxGapInterval:
         assert a == retrain.max_gap_widening(test, y, cand, cur, stable, rounds=30)
         same = retrain.max_gap_widening(test, y, cur, cur, stable, rounds=30)
         assert all(d["widened_by"] == 0 and d["widened_by_95"] == [0.0, 0.0] for d in same.values())
+
+    def test_a_group_that_loses_a_class_is_skipped(self):
+        y = np.array([0, 1, 0, 1, 0, 1])
+        p = np.array([0.1, 0.9, 0.2, 0.6, 0.7, 0.3])
+        masks = {"a": np.array([1, 1, 0, 0, 0, 0], bool), "b": np.array([0, 0, 1, 1, 0, 0], bool),
+                 "c": np.array([0, 0, 0, 0, 1, 1], bool)}
+        assert retrain._max_gap(y, p, masks) == 1.0                              # AUCs 1, 1 and 0
+        w = np.array([1, 1, 1, 1, 1, 0])                                         # group c keeps only a negative
+        assert retrain._max_gap(y, p, masks, w) == 0.0
+        w = np.array([1, 1, 0, 1, 1, 0])                                         # only group a has both classes
+        assert retrain._max_gap(y, p, masks, w) is None
+
+    def test_a_dimension_with_one_stable_group_is_not_compared(self):
+        test, y, noise = _gate_frame()
+        p = _score(y, noise, 1.0)
+        stable = {("gender", "M"): 0.7}
+        assert retrain.max_gap_widening(test, y, p, p, stable, rounds=5) == {}

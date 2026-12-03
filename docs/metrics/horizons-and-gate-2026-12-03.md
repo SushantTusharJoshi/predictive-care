@@ -12,9 +12,11 @@ Local setup, the same as [fr-3-1-4-features.md](fr-3-1-4-features.md) (PR #118):
 Postgres 16 database (10,000 patients from `generate_fallback(10000)` with the generator's clock pinned to
 2026-08-21, then `rearrange_outcomes` unchanged, seed 20261127), the live time split 70/10/20 (7,000 / 1,000 / 2,000
 patients by `patient_time`). Selection and calibration use the calibration (validation) slice only, with the live
-rule (best calibration-slice ROC-AUC, then isotonic or sigmoid by cross-validated Brier). The test slice is read once
-for the report. Every interval is a 95% bootstrap over test patients (200 rounds); "after minus before" is paired
-on the same resampled patients. The ceiling is the planted rule's own risk (`rearrange_outcomes.planted_risk`, from
+rule (best calibration-slice ROC-AUC, then isotonic or sigmoid by cross-validated Brier). In steps 1 and 2 the test slice
+is read once, for the report; nothing on it feeds selection or calibration. Step 3 then scores the same test slice
+for every gate decision, as the live gate does. Every interval is a 95% patient bootstrap (200 rounds) over the
+slice it describes (calibration-slice intervals over calibration patients, the rest over test patients); "after
+minus before" is paired on the same resampled patients. The ceiling is the planted rule's own risk (`rearrange_outcomes.planted_risk`, from
 the pre-index inputs the rule read) scored on the test patients with no training.
 
 ## 1. The 7 and 14-day targets (FR-3.1.1)
@@ -228,11 +230,15 @@ to stay under a larger bound as well (for example 0.05), compare only dimensions
 a narrow interval, or score the gate on a bigger held-out slice.
 
 The setting: `PROMOTION_BIAS_RULE` (environment), `pair` by default; `max_gap_interval` turns on the softer rule.
-Any other value, or none, keeps `pair` (`app.ml.retrain.bias_rule`). `promotion_gate` records the rule it used as
-`bias_rule` in `promotion`. Tests: `backend/tests/test_bias_rule.py` (default and typo keep `pair`; a large clear
+Any other value, or none, keeps `pair` (`app.ml.retrain.bias_rule`); a rule passed to `promotion_gate` in code
+must be one of the two (anything else raises). `promotion_gate` records the rule it used as `bias_rule` in
+`promotion`, and under the softer rule lists in `not_judged` any dimension for which no bootstrap round kept two
+groups with both classes (such a dimension does not block). Tests: `backend/tests/test_bias_rule.py` (default and typo keep `pair`; a large clear
 widening still blocks under the softer rule; a widening just over 0.01 with a wide interval blocks today and passes
-the softer rule; the AUC check is the same under both; the interval is seeded and paired). The existing gate tests
-in `test_override_labels.py` are unchanged and pass.
+the softer rule; the AUC check is the same under both; the interval is seeded and paired; a group that loses a
+class in a resample is skipped; a dimension with one stable group is not compared). The existing gate tests in
+`test_override_labels.py` pass unchanged, now with `PROMOTION_BIAS_RULE` cleared for them so a shell setting cannot
+switch their rule.
 
 ## Not done
 

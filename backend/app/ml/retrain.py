@@ -182,13 +182,14 @@ def _max_gap(y, p, masks: dict[str, np.ndarray], w=None) -> float | None:
 
 
 def max_gap_widening(test: pd.DataFrame, y, p_c, p_i, stable: dict, rounds: int = BIAS_BOOTSTRAP_ROUNDS,
-                     seed: int = 42) -> dict[str, dict]:
+                     seed: int | None = None) -> dict[str, dict]:
     """Per dimension with two or more stable groups: the largest AUC gap of each model and the candidate's widening
     (candidate minus current), with a paired 95% bootstrap interval over test rows (one row per patient), both
     models scored on the same resampled rows. stable: the (dimension, group) keys of _group_aucs."""
-    from app.ml.train import demographic_groups
+    from app.ml.train import SEED, demographic_groups
 
     y, p_c, p_i = np.asarray(y), np.asarray(p_c), np.asarray(p_i)
+    seed = SEED if seed is None else seed
     groups = {dim: np.asarray(g).astype(str) for dim, g in demographic_groups(test).items()}
     rng = np.random.default_rng(seed)
     out = {}
@@ -218,11 +219,14 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
     rule: the bias check, `pair` or `max_gap_interval`; None reads PROMOTION_BIAS_RULE (default `pair`).
     Every comparison uses unrounded ROC-AUCs and gaps; the report shows them rounded."""
     override_targets = set(override_targets)
-    rule = rule if rule in BIAS_RULES else bias_rule()
+    if rule is None:
+        rule = bias_rule()
+    elif rule not in BIAS_RULES:
+        raise ValueError(f"unknown bias rule {rule!r}; one of {BIAS_RULES}")
     bias_text = (f"no bias-audit group pair's AUC gap wider by more than {BIAS_GAP_WIDENING}" if rule == "pair" else
-                 "per dimension, the largest bias-audit AUC gap between stable groups not wider than the current "
-                 f"model's by more than {BIAS_GAP_WIDENING} with the whole paired 95% bootstrap interval "
-                 f"({rounds} rounds) of the widening")
+                 "per dimension, the largest bias-audit AUC gap between stable groups, candidate minus current: "
+                 f"blocked only when the whole paired 95% bootstrap interval ({rounds} rounds) of the widening is "
+                 f"above {BIAS_GAP_WIDENING}")
     out = {"applied": True, "slice": "test (observed outcomes, no override rows)",
            "decided_on": "the candidate's test slice: the promote decision read it, so for a promoted model the test "
                          "metrics also took part in choosing it and are no longer an untouched estimate",
@@ -263,6 +267,8 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
         shared = sorted(set(gaps_c) & set(gaps_i))
         if rule == "max_gap_interval":
             entry["max_gap_by_dimension"] = widening = max_gap_widening(test, y, p_c, p_i, aucs_c, rounds)
+            entry["not_judged"] = [f"{dim}: no bootstrap round kept two groups with both classes"
+                                   for dim, w in widening.items() if w["widened_by_95"] is None]
             for dim, w in widening.items():
                 if w["widened_by_95"] is not None and w["widened_by_95"][0] > BIAS_GAP_WIDENING:
                     entry["bias_widened"].append({"dimension": dim, **{k: _round6(v) for k, v in w.items()}})
