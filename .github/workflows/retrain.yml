@@ -72,6 +72,9 @@ jobs:
           for k in ("run_id", "trigger", "started_at", "finished_at", "previous_version", "new_version",
                     "verified", "swapped", "note", "error"):
               lines.append(f"| {k} | {s.get(k)} |")
+          gate = s.get("gate_rejections") or {}
+          if gate.get("repeated"):
+              lines += ["", f"Kept out {gate.get('in_a_row')} times in a row: {gate.get('message', '')}"]
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")
           if s["state"] != "succeeded" or s.get("verified") is not True:
               print(f"::error::retrain {s['state']}, verified={s.get('verified')}: {s.get('error')}")

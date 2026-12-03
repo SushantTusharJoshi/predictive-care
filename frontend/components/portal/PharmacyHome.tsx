@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { RecordRefillDialog } from '../clinical/RecordDialogs';
+import { isSimulated, SimulatedBadge } from '../clinical/Simulated';
 import { api, isForbidden } from '../../lib/api';
 import { can, type Me } from '../../lib/roles';
 import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
@@ -250,7 +251,7 @@ function InventoryTable({ inventory }: { inventory: Inventory[] }) {
 
 type MedRow = {
   key: string; name: string; stopped: boolean; adherence: number | null; lastRefill: string | null;
-  daysLate: number | null; nextDue: string | null; status: RefillStatus; overdueDays: number;
+  lastRefillSimulated: boolean; daysLate: number | null; nextDue: string | null; status: RefillStatus; overdueDays: number;
 };
 type RefillStatus = 'overdue' | 'due_soon' | 'no_refill' | 'on_track' | 'stopped';
 
@@ -290,6 +291,7 @@ function PatientMeds({ patient, canFlag, canRecord, onRecorded }:
     return {
       key: m.medication_id || m.medication_name, name: m.medication_name, stopped: m.active === false,
       adherence: adherence[m.medication_name] ?? null, lastRefill: r ? r.refill_date : null,
+      lastRefillSimulated: isSimulated(r),
       daysLate: late ? r.actual_gap_days - r.expected_gap_days : r ? 0 : null,
       nextDue, status, overdueDays: left != null && left < 0 ? -left : 0,
     };
@@ -314,7 +316,7 @@ function PatientMeds({ patient, canFlag, canRecord, onRecorded }:
     { key: 'last', header: 'Last refill', minWidth: 130,
       render: m => (m.lastRefill ? (
         <Stack gap={1}>
-          <span>{m.lastRefill}</span>
+          <span>{m.lastRefill}{m.lastRefillSimulated && <> <SimulatedBadge /></>}</span>
           <span className="ui-text-sm ui-text-secondary">{m.daysLate ? `${plural(m.daysLate, 'day')} late` : 'On time'}</span>
         </Stack>
       ) : '-') },

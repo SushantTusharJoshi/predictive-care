@@ -997,6 +997,17 @@ def _drift_report() -> dict:
     return {**out, **report, "flags": flags, "alert": bool(flags), "n_live": len(live)}
 
 
+def _retrain_gate() -> dict | None:
+    """The promotion gate's rejections in a row (GET /ops/retrain `gate_rejections`), for the monitor summary. None
+    when the retrain status cannot be read: the drift report never fails because of it."""
+    try:
+        gate = get_retrainer().status().get("gate_rejections")
+    except Exception:
+        logger.exception("Retrain status unavailable for the drift report")
+        return None
+    return gate if isinstance(gate, dict) else None
+
+
 @app.get("/ops/drift")
 @limiter.limit("10/minute")
 async def ops_drift(request: Request, ops=Depends(require_ops_token)):
@@ -1004,6 +1015,7 @@ async def ops_drift(request: Request, ops=Depends(require_ops_token)):
     if not MODELS or not FEATURE_COLS:
         raise HTTPException(503, "Models not loaded")
     report = await asyncio.to_thread(_drift_report)
+    report["retrain_gate"] = _retrain_gate()
     await log_audit(ops["username"], ops["role"], "view_drift", "ops/drift",
                     details={"status": report["status"], "model_version": report["model_version"]})
     return report

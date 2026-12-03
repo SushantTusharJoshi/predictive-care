@@ -7,6 +7,7 @@ import {
   useChartDrawIn, NOT_ENOUGH_DATA, type Column, type IconName, type Tone,
 } from '../ui';
 import { featureLabel, formatDate, formatTime, num, pretty, sentence, sexLabel, targetLabel, withUnit } from './format';
+import { isSimulated, SimulatedBadge } from './Simulated';
 
 export type Lazy = { status: 'idle' | 'loading' | 'error' } | { status: 'ok'; data: any };
 
@@ -91,7 +92,9 @@ export function OverviewSection({ patient }: { patient: any }) {
         <DataTable caption="Recent encounters (latest 8)" rows={(patient.encounters || []).slice(0, 8)}
           rowKey={(e: any) => e.encounter_id} maxHeight={null} emptyTitle="No encounters on file for this patient."
           columns={[
-            { key: 'encounter_date', header: 'Date', rowHeader: true, minWidth: 128, render: (e: any) => formatDate(e.encounter_date) },
+            { key: 'encounter_date', header: 'Date', rowHeader: true, minWidth: 128, render: (e: any) => (
+              <>{formatDate(e.encounter_date)}{isSimulated(e) && <> <SimulatedBadge /></>}</>
+            ) },
             { key: 'encounter_type', header: 'Type', render: (e: any) => sentence(e.encounter_type) || '-' },
             { key: 'chief_complaint', header: 'Reason', render: (e: any) => sentence(e.chief_complaint) || '-' },
           ]} />
@@ -256,11 +259,16 @@ export function AdherenceSection({ patient }: { patient: any }) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, v]) => ({ date: formatDate(date).replace(/, \d{4}$/, ''), rate: Math.round(v.taken / v.total * 100) }));
   const dates = Object.keys(dailyMap).sort();
+  const simulatedDoses = recent.filter(isSimulated).length;
 
   return (
     <Stack gap={6}>
       <Card title="Doses taken per day, last 30 days"
         description={dates.length ? `${formatDate(dates[0])} to ${formatDate(dates[dates.length - 1])}` : undefined}>
+        {simulatedDoses > 0 && (
+          <p data-testid="simulated-doses"><SimulatedBadge /> {num(simulatedDoses)} of {num(recent.length)} dose
+            reports in this window are simulated.</p>
+        )}
         {chartData.length === 0 ? (
           <EmptyState title="No dose events in the last 30 days for this patient." />
         ) : (
@@ -587,7 +595,9 @@ export function LabsSection({ patient }: { patient: any }) {
       {'vitals' in patient && (
         <DataTable caption="Recent vitals (latest 12), newest first" rows={vitals} rowKey={(v: any) => v.vital_id}
           emptyTitle="No vitals on file for this patient." columns={[
-            { key: 'vital_date', header: 'Date', rowHeader: true, minWidth: 128, render: (v: any) => formatDate(v.vital_date) },
+            { key: 'vital_date', header: 'Date', rowHeader: true, minWidth: 128, render: (v: any) => (
+              <>{formatDate(v.vital_date)}{isSimulated(v) && <> <SimulatedBadge /></>}</>
+            ) },
             { key: 'systolic_bp', header: 'Systolic BP', numeric: true, render: (v: any) => (
               <>{withUnit(v.systolic_bp, 'mmHg')}{v.systolic_bp > 140 && <> <Badge tone="warning">Above 140</Badge></>}</>
             ) },

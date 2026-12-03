@@ -490,8 +490,10 @@ for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/m
 
 1. Enrol: `POST /auth/mfa/enroll/start {password}` asks for the current password again (a wrong one counts toward
    the same per-username failure limit as `/auth/login`: 5 in 5 minutes block both), then returns a new secret as
-   text and as an `otpauth://` link for an authenticator app (no QR image: the page shows the setup key) and an
-   `enrolment_id`. `POST /auth/mfa/enroll/confirm {enrolment_id, code}` checks one code against the latest start
+   text and as an `otpauth://` link for an authenticator app, and an `enrolment_id`. The page draws a QR code of
+   that link in the browser ([components/QrCode.tsx](frontend/components/QrCode.tsx), the MIT `qrcode` package,
+   pinned; the secret is never sent to another service), with the setup key and an "Open in authenticator app"
+   link below it. `POST /auth/mfa/enroll/confirm {enrolment_id, code}` checks one code against the latest start
    only; then two-factor is on, the answer carries 10 one-time recovery codes, shown once, and a new session token:
    the account's session version goes up, so every older session of that account ends.
 2. Sign in: `/auth/login` with the right password answers `{"mfa_required": true, "mfa_token": ...}` for an
@@ -669,8 +671,12 @@ the hash check, and its hash must equal the one training computed. Only then are
 (no restart, `/health` shows the new `model_version`). If anything fails, the previous `current.json` and
 `metrics.json` are put back, so a restart still loads the old model. `GET /ops/retrain` returns the last run
 (`state`, `previous_version`, `new_version`, `verified`, `swapped`, `error`); it is also kept in
-`retrain-status.json` on the volume, and a run cut off by a restart reads as failed. With `MODEL_VERSION` pinned the
-new model is verified but not swapped. One run per process: keep the API at one worker (the Dockerfile runs one).
+`retrain-status.json` on the volume, and a run cut off by a restart reads as failed. It also keeps the last 10
+finished runs (`history`: run id, trigger, outcome `promoted`, `kept_out`, `pinned` or `failed`, and the gate's
+reasons for a kept-out run) and `gate_rejections`: how many runs in a row the promotion gate kept out. From 3 in a
+row it is `repeated` with a plain `message`; `GET /ops/drift` carries the same as `retrain_gate`, and the monitor
+and retrain workflows' job summaries print it (a notice only: it opens no issue and starts no retrain). With
+`MODEL_VERSION` pinned the new model is verified but not swapped. One run per process: keep the API at one worker (the Dockerfile runs one).
 
 PC-F6, clinician overrides ([ml/feedback.py](backend/app/ml/feedback.py)). Each training run scores the patients
 behind the overrides with the new model and records the agreement in `metrics.json` (`override_feedback`, with the

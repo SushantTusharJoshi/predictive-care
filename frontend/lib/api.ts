@@ -2,12 +2,20 @@ const API = process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:8000';
 
 export function apiBase() { return API; }
 
+// Calls where a 401 is the answer itself (a wrong password at sign-in, a wrong code at the code step), not an expired
+// session: the page shows the message, so these neither clear the stored session nor leave the page. Every other
+// 401 still signs out. The enrol and disable checks on /account/two-factor answer a wrong password or code with 400,
+// which never signs out, so a 401 there only means the session ended. (The code step posts with publicApi, which
+// never redirects; /auth/mfa/verify is listed so any caller of api() gets the same.)
+export const ANSWERED_401 = new Set(['/auth/login', '/auth/mfa/verify']);
+
 export async function api(path: string, opts?: RequestInit) {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...opts?.headers as Record<string, string> };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const r = await fetch(`${API}${path}`, { ...opts, headers, cache: 'no-store' });
+  if (r.status === 401 && ANSWERED_401.has(path.split('?')[0])) throw new ApiError(401, await r.text());
   if (r.status === 401) {
     if (typeof window !== 'undefined') {
       localStorage.clear();

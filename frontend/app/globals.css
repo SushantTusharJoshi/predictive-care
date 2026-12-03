@@ -294,3 +294,13 @@ input:focus, select:focus { border-color: var(--color-accent); }
 }
 .nav-link:hover { color: var(--color-text); background: var(--color-surface-sunken); }
 .nav-link.active { color: var(--color-accent); background: var(--color-accent-subtle); }
+
+/* Two-factor setup QR code (components/QrCode.tsx): fixed black on white in both themes so a phone camera reads it;
+   shrinks to fit a narrow card, never wider than its container. */
+.pc-qr {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+}

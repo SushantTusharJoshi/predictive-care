@@ -99,14 +99,18 @@ def planted_risk_for(patient_ids, index_date) -> pd.Series:
 def run_synthetic(args) -> dict:
     df, info = tr.load_postgres()
     hist = tr.load_history(df["patient_id"], info["index_date"])
+    appts = tr.load_appointments(df["patient_id"], info["index_date"])
     df = df.merge(hist, left_on="patient_id", right_index=True, how="left")
-    df[tr.FEATURE_COLS + tr.HISTORY_FEATURE_COLS] = df[tr.FEATURE_COLS + tr.HISTORY_FEATURE_COLS].astype(float).fillna(0)
+    df = df.merge(appts, left_on="patient_id", right_index=True, how="left")
+    cols = tr.FEATURE_COLS + tr.HISTORY_FEATURE_COLS + tr.APPOINTMENT_FEATURE_COLS
+    df[cols] = df[cols].astype(float).fillna(0)
     train, cal, test = tr.time_split(df)
     risk = planted_risk_for(test["patient_id"], info["index_date"]).to_numpy()
     out = {"mode": "synthetic", "data": {**info, "n_patients": len(df)},
            "split": {"method": "time-ordered by patient_time (app.ml.train.time_split)", "fractions": list(tr.SPLIT),
                      "train": len(train), "calibration": len(cal), "test": len(test)},
-           "history_features": tr.HISTORY_FEATURE_COLS, "targets": {}}
+           "history_features": tr.HISTORY_FEATURE_COLS, "appointment_features": tr.APPOINTMENT_FEATURE_COLS,
+           "targets": {}}
     for target in tr.TARGETS:
         y = test[target].astype(int).to_numpy()
         res = {"ceiling": {"what": "the planted rule's risk itself, scored on the test patients (no training)",
@@ -114,6 +118,11 @@ def run_synthetic(args) -> dict:
         res.update(before_after(train, cal, test, target, tr.FEATURE_COLS, tr.FEATURE_COLS + tr.HISTORY_FEATURE_COLS))
         hist_only = {c: _auc(train[target].astype(int), train[c]) for c in tr.HISTORY_FEATURE_COLS}
         res["single_feature_train_roc_auc"] = hist_only
+        # missed appointments (from the simulated clinic's appointment_history) on their own, next to the live set
+        res["missed_appointments"] = before_after(train, cal, test, target, tr.FEATURE_COLS,
+                                                  tr.FEATURE_COLS + tr.APPOINTMENT_FEATURE_COLS)
+        res["missed_appointments"]["single_feature_train_roc_auc"] = {
+            c: _auc(train[target].astype(int), train[c]) for c in tr.APPOINTMENT_FEATURE_COLS}
         out["targets"][target] = res
         logger.info("%s: ceiling %s, before %s %s, after %s %s", target, res["ceiling"]["test_roc_auc"],
                     res["before"]["selected"], res["before"]["selected_test_roc_auc"], res["after"]["selected"],
