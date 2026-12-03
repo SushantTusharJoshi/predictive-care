@@ -34,7 +34,7 @@ def world(monkeypatch):
         "patients": [dict(ROWS[p]) for p in (A, B)], "total": 2, "page": 1, "page_size": 50, "total_pages": 1}))
     monkeypatch.setattr(m, "patients_by_ids", AsyncMock(side_effect=lambda page: [dict(ROWS[p]) for p in page]))
     monkeypatch.setattr(m, "get_patient_features", AsyncMock(side_effect=lambda pid: {"age": AGES.get(pid, 40)}))
-    monkeypatch.setattr(m, "latest_trust_by_patient", AsyncMock(return_value=dict(TRUST)))
+    monkeypatch.setattr(m, "latest_trust_by_patient", AsyncMock(side_effect=lambda ids: {i: TRUST[i] for i in ids if i in TRUST}))
     monkeypatch.setattr(m, "log_audit", AsyncMock())
     yield
     patch.stopall()
@@ -104,5 +104,7 @@ def test_latest_trust_by_patient_takes_each_medications_latest_then_the_lowest(p
             conn.execute(text("INSERT INTO trust_scores (patient_id, medication_name, score, classification, computed_at) "
                               "VALUES (:p, :m, :s, 'x', :t)"),
                          {"p": pid, "m": med, "s": score, "t": now - timedelta(hours=age_h)})
-    out = pg_db.run(db.latest_trust_by_patient())
+    out = pg_db.run(db.latest_trust_by_patient([str(p1), str(p2)]))
     assert out[str(p1)] == pytest.approx(0.7) and out[str(p2)] == pytest.approx(0.5)
+    assert set(pg_db.run(db.latest_trust_by_patient([str(p2)]))) == {str(p2)}   # only the patients asked for
+    assert pg_db.run(db.latest_trust_by_patient([])) == {}

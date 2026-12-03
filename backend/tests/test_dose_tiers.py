@@ -90,6 +90,25 @@ def test_tiers_cross_midnight_both_ways():
                                          for r in parts["log"].rows.values()}
 
 
+def test_a_new_york_evening_dose_answered_after_utc_midnight_gets_no_missed_email():
+    # 20:00 in New York on Dec 3 is 01:00 UTC on Dec 4. A Yes at 20:02 New York time is stored with the server's
+    # date (date.today() on the host), here the Dec 4 date. The tiers must look the dose up on that same clock.
+    answered_at = datetime(2026, 12, 4, 1, 2, tzinfo=UTC)
+    service, parts = make([dose(t1="20:00", answered=[answered_at.astimezone().date()])], tz="America/New_York")
+    report = run(service, datetime(2026, 12, 4, 1, 12, tzinfo=UTC))   # 20:12 New York, the missed-dose moment
+    assert "missed" not in refs(parts)
+    assert [m.subject for m in parts["sender"].sent] == ["Dose reminder from PredictiveCare"]   # dose-time only
+    assert report.sent == 1
+
+
+def test_answers_are_read_only_when_the_tiers_are_on():
+    on, on_parts = make([dose()])
+    run(on, at(8, 0))
+    off, off_parts = make([dose()], tiers=False)
+    run(off, at(8, 0))
+    assert on_parts["source"].with_answers_calls == [True] and off_parts["source"].with_answers_calls == [False]
+
+
 def test_dose_times_are_read_in_notify_timezone():
     service, parts = make([dose()], tz="America/New_York")
     assert run(service, at(7, 45)).sent == 0          # 02:45 in New York
@@ -140,7 +159,11 @@ def test_answered_days_come_from_adherence_events(pg_db):
             conn.execute(text("INSERT INTO adherence_events (event_id, patient_id, medication_name, event_date, taken, "
                               "patient_response) VALUES (:e, :p, 'metformin', CURRENT_DATE - :d, :t, :r)"),
                          {"e": uuid.uuid4(), "p": pid, "d": d, "t": taken, "r": resp})
-    [med] = [m for m in pg_db.run(SqlNotificationSource().dose_schedules()) if m.patient_id == str(pid)]
+    [med] = [m for m in pg_db.run(SqlNotificationSource().dose_schedules(with_answers=True))
+             if m.patient_id == str(pid)]
+    # with the tiers off the subquery is not run at all
+    [plain] = [m for m in pg_db.run(SqlNotificationSource().dose_schedules()) if m.patient_id == str(pid)]
+    assert plain.answered_days == frozenset()
     today = date.today()
     # a No and a Yes are answers; a snooze is not
     assert med.answered_days == frozenset({today, today - timedelta(days=2)})

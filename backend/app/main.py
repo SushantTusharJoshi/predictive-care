@@ -398,8 +398,8 @@ async def list_patients(
             raise HTTPException(503, "Models not loaded")
         result = await _risk_sorted_page(q, archetype, page, page_size, sort_by, sort_dir, scope)
     elif by_value:
-        values = await (_adherence_values() if sort_by == "adherence_rate_90d" else latest_trust_by_patient())
-        result = await _value_sorted_page(q, archetype, page, page_size, values, sort_dir, scope, {"by": sort_by})
+        values_for = _adherence_values if sort_by == "adherence_rate_90d" else latest_trust_by_patient
+        result = await _value_sorted_page(q, archetype, page, page_size, values_for, sort_dir, scope, {"by": sort_by})
     else:
         result = await search_patients(q, archetype, page, page_size, sort_by, sort_dir, **scope)
     # DECISION: model risk on the list is shown to admins only
@@ -453,15 +453,17 @@ async def _risk_scores() -> dict[str, dict[str, float]]:
 async def _risk_sorted_page(q: str, archetype: str, page: int, page_size: int, target: str, sort_dir: str,
                             scope: dict) -> dict:
     """One page of the caller's patients ordered by one target's score; ties and unscored patients by id."""
-    scores = await _risk_scores()
-    values = {i: s[target] for i, s in scores.items() if target in s}
-    return await _value_sorted_page(q, archetype, page, page_size, values, sort_dir, scope, {"target": target})
+    async def values_for(_ids):
+        return {i: s[target] for i, s in (await _risk_scores()).items() if target in s}
+    return await _value_sorted_page(q, archetype, page, page_size, values_for, sort_dir, scope, {"target": target})
 
 
-async def _value_sorted_page(q: str, archetype: str, page: int, page_size: int, values: dict[str, float],
-                             sort_dir: str, scope: dict, sort_info: dict) -> dict:
-    """One page of the caller's patients ordered by a value per patient; ties and patients without one by id."""
+async def _value_sorted_page(q: str, archetype: str, page: int, page_size: int, values_for, sort_dir: str,
+                             scope: dict, sort_info: dict) -> dict:
+    """One page of the caller's patients ordered by a value per patient (values_for(ids) -> {id: value}); ties and
+    patients without a value by id."""
     ids = await search_patient_ids(q, archetype, **scope)
+    values = await values_for(ids)
     scored = [i for i in ids if i in values]
     have = set(scored)
     sign = -1 if sort_dir == "desc" else 1
@@ -481,7 +483,7 @@ VALUE_SORTS = {"adherence_rate_90d": ("view_adherence", "adherence"),
                "trust_score": ("view_trust_scores", "trust score")}
 
 
-async def _adherence_values() -> dict[str, float]:
+async def _adherence_values(_ids=None) -> dict[str, float]:
     """{patient_id: adherence_rate_90d} from the cached live features (the same sample and anchor as risk sort)."""
     return {i: s["adherence_rate_90d"] for i, s in (await _risk_scores()).items() if "adherence_rate_90d" in s}
 
@@ -869,6 +871,11 @@ async def create_recommendation(request: Request, patient_id: str, body: Schedul
     preds = _predict(features)
     if not preds: raise HTTPException(400, "Cannot generate without features/models")
     requested = body.prediction_type if body else None
+    sees_risk = vis.sees(user["role"], "predictions")
+    if requested is not None and not sees_risk:
+        # the window and visit type follow the target's band, so a chosen target would let a role without model
+        # risk (the coordinator) learn each target's band by asking for each one
+        raise HTTPException(403, "Your role cannot choose a model target for a follow-up")
     if requested is not None and requested not in preds:
         raise HTTPException(404, "No prediction for this type")
     target = requested or max(preds.items(), key=lambda x: x[1])[0]
@@ -879,6 +886,10 @@ async def create_recommendation(request: Request, patient_id: str, body: Schedul
         plan.window_end)
     await log_audit(user["username"], user["role"], "create_schedule_rec", patient_id, patient_id=patient_id,
                     details={"prediction_type": target, "requested": requested is not None, "risk_band": plan.risk_band})
+    if not sees_risk:
+        # no score, band, target or percentage for a role without the predictions group (visibility.py)
+        return {**result, "visit_type": plan.visit_type, "window_start": str(plan.window_start),
+                "window_end": str(plan.window_end)}
     return {**result, **plan.as_dict()}
 
 

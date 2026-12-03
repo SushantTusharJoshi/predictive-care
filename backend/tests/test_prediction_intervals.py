@@ -1,56 +1,66 @@
-"""FR-3.1.3: a 95% interval per calibrated prediction, from the model's stored test-slice reliability table."""
+"""FR-3.1.3: per calibrated prediction, the observed outcome rate of held-out patients with similar scores and its
+Wilson 95% interval, from the model's stored test-slice reliability table."""
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from app.ml import intervals as iv
 from app.ml import train as tr
 
-REL = [{"bin": "0.0-0.1", "n": 250, "mean_predicted": 0.04, "observed_rate": 0.044},
-       {"bin": "0.1-0.2", "n": 30, "mean_predicted": 0.14, "observed_rate": 0.4}]
+
+def _rel(**bins):
+    """Reliability rows: bin label -> (n, observed_rate)."""
+    return [{"bin": b, "n": n, "observed_rate": r} for b, (n, r) in bins.items()]
 
 
 def test_wilson_matches_the_textbook_values():
-    lo, hi = iv.wilson(0.5, 100)
+    lo, hi = iv.wilson(50, 100)
     assert (round(lo, 4), round(hi, 4)) == (0.4038, 0.5962)
-    lo, hi = iv.wilson(0.0, 50)
+    lo, hi = iv.wilson(0, 50)
     assert lo == 0.0 and round(hi, 4) == 0.0713
 
 
-def test_bin_labels_match_the_reliability_table():
-    assert iv.bin_label(0.0) == "0.0-0.1" and iv.bin_label(0.0999) == "0.0-0.1"
-    assert iv.bin_label(0.1) == "0.1-0.2" and iv.bin_label(1.0) == "0.9-1.0"
-    # the same labels app.ml.train.reliability writes
-    rows, _ = tr.reliability([0, 1, 0, 1], [0.05, 0.15, 0.55, 0.95])
-    assert [r["bin"] for r in rows] == ["0.0-0.1", "0.1-0.2", "0.5-0.6", "0.9-1.0"]
+def test_bins_match_train_reliability_including_the_exact_edges():
+    probs = [0.0, 0.0999, 0.1, 0.3, 0.7, 0.95, 1.0]
+    rows, _ = tr.reliability([0] * len(probs), probs)
+    expected = sorted({r["bin"] for r in rows})
+    assert sorted({iv.bin_label(iv.bin_index(p)) for p in probs}) == expected
+    # 0.3 and 0.7 sit on float edges (linspace gives 0.30000000000000004): each lands where training puts it
+    for p in (0.3, 0.7):
+        [row], _ = tr.reliability([0], [p])
+        assert iv.bin_label(iv.bin_index(p)) == row["bin"]
+    edges = np.linspace(0, 1, 11)
+    for p in (0.3, 0.7, 0.5, 0.0, 1.0):
+        assert iv.bin_index(p) == int(np.clip(np.digitize(p, edges[1:-1]), 0, 9))
 
 
-def test_interval_contains_the_prediction_and_narrows_with_more_patients():
-    small = iv.prediction_interval(0.15, REL)
-    big = iv.prediction_interval(0.05, REL)
-    for out, p in ((small, 0.15), (big, 0.05)):
-        assert out["available"] and out["level"] == 0.95 and out["low"] <= p <= out["high"]
-    assert (small["bin"], small["bin_n"], big["bin_n"]) == ("0.1-0.2", 30, 250)
-    assert small["high"] - small["low"] > big["high"] - big["low"]
-    assert small["observed_in_interval"] is False and big["observed_in_interval"] is True
-    assert "Wilson" in big["method"]
+def test_the_block_is_the_bins_observed_rate_with_its_interval():
+    rel = _rel(**{"0.0-0.1": (1830, 0.03), "0.3-0.4": (180, 0.3111)})
+    low = iv.prediction_interval(0.005, rel)
+    assert low["available"] and low["n"] == 1830 and low["observed_rate"] == round(55 / 1830, 4)
+    assert low["low"] <= low["observed_rate"] <= low["high"]
+    # two patients in the same bin get the same block, whatever their own score
+    assert iv.prediction_interval(0.09, rel) == low
+    mid = iv.prediction_interval(0.33, rel)
+    assert (mid["n"], mid["bin"], mid["observed_rate"]) == (180, "0.3-0.4", round(56 / 180, 4))
+    assert (round(mid["low"], 2), round(mid["high"], 2)) == (0.25, 0.38)
+    assert "observed_in_interval" not in mid and "Wilson" in mid["method"]
 
 
-def test_a_sparse_bin_is_widened_by_its_neighbours():
-    # nobody scored 0.5-0.6 on the test slice: the window grows down to the 0.1-0.2 bin (30 patients)
-    out = iv.prediction_interval(0.55, REL)
-    assert out["available"] and out["bin"] == "0.1-0.6" and out["bin_n"] == 30
-    assert out["low"] <= 0.55 <= out["high"]
-    sparse = [{"bin": "0.0-0.1", "n": 5, "observed_rate": 0.0}, {"bin": "0.1-0.2", "n": 40, "observed_rate": 0.1}]
-    out = iv.prediction_interval(0.05, sparse)
-    assert out["bin"] == "0.0-0.2" and out["bin_n"] == 45
-    assert out["bin_observed_rate"] == round(4 / 45, 4)
+def test_a_sparse_bin_joins_its_adjacent_bins_only():
+    rel = _rel(**{"0.1-0.2": (40, 0.1), "0.2-0.3": (5, 0.2), "0.3-0.4": (10, 0.3)})
+    out = iv.prediction_interval(0.25, rel)
+    assert out["bin"] == "0.1-0.4" and out["n"] == 55 and out["observed_rate"] == round((4 + 1 + 3) / 55, 4)
+    # far bins are never pooled: a high score with only far-away neighbours gets no block
+    far = _rel(**{"0.1-0.2": (40, 0.1), "0.9-1.0": (8, 0.9)})
+    out = iv.prediction_interval(0.95, far)
+    assert out["available"] is False and out["reason"].startswith("too few similar patients")
 
 
-def test_no_interval_without_calibration_data_or_for_an_uncalibrated_score():
-    assert iv.prediction_interval(0.5, [{"bin": "0.0-0.1", "n": 10, "observed_rate": 0.1}])["available"] is False
+def test_no_block_without_calibration_data_or_for_an_uncalibrated_score():
     assert iv.prediction_interval(0.05, None)["available"] is False
-    out = iv.prediction_interval(0.05, REL, calibrated=False)
+    out = iv.prediction_interval(0.05, _rel(**{"0.0-0.1": (300, 0.04)}), calibrated=False)
     assert out["available"] is False and "uncalibrated" in out["reason"]
 
 
@@ -62,7 +72,7 @@ def trained(tmp_path_factory):
     return metrics, model_dir
 
 
-def test_predict_returns_the_interval_and_leaves_the_model_alone(trained):
+def test_predict_returns_the_block_and_leaves_the_model_alone(trained):
     import app.main as m
     metrics, model_dir = trained
     with patch.object(m.settings, "model_dir", str(model_dir)):
@@ -75,13 +85,14 @@ def test_predict_returns_the_interval_and_leaves_the_model_alone(trained):
         for t, pred in preds.items():
             assert pred["probability"] == round(before[t], 4)   # the score is the model's, unchanged
             out = pred["interval"]
-            if pred["calibrated"]:
-                assert out["available"], (t, out, pred["probability"])
-                assert out["low"] <= pred["probability"] <= out["high"]
+            if pred["calibrated"] and out["available"]:
                 lo, hi = (float(x) for x in out["bin"].split("-"))
+                assert lo <= pred["probability"] <= hi
                 rel = metrics["targets"][t]["test"]["reliability"]
-                assert out["bin_n"] == sum(r["n"] for r in rel if lo <= float(r["bin"].split("-")[0]) < hi)
-                assert out["bin_n"] >= iv.MIN_BIN_N
+                assert out["n"] == sum(r["n"] for r in rel if lo <= float(r["bin"].split("-")[0]) < hi)
+                assert out["n"] >= iv.MIN_BIN_N and out["low"] <= out["observed_rate"] <= out["high"]
+            elif pred["calibrated"]:
+                assert out["reason"].startswith("too few similar patients")
             else:
                 assert out["available"] is False
             assert pred["threshold"] == round(m.MODELS[t]["model"].threshold, 4)

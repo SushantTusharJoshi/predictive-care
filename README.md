@@ -53,8 +53,10 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   ([services/recommendation_window.py](backend/app/services/recommendation_window.py)): ER high, urgent clinic in 1
   to 3 days; ER moderate or low, primary care in 3 to 7 or 7 to 14 days; 30-day care need high, moderate, low,
   primary care in 1 to 7 or 3 to 14 days or a telehealth check-in in 7 to 30; 90-day care need, primary care in 7 to
-  30 or 30 to 60 days or a telehealth check-in in 30 to 90. The reply carries the band, window and rule. It stays
-  pending until a clinician decides. No specialty is chosen yet.
+  30 or 30 to 60 days or a telehealth check-in in 30 to 90. For a role that sees predictions (physician) the reply
+  carries the target, score, band, window and rule; a role without them (the coordinator) gets only the
+  recommendation id, status, visit type and window, and may not name a target (403), since the window would reveal
+  that target's band. It stays pending until a clinician decides. No specialty is chosen yet.
 - Every access to patient data, allowed or refused, is counted in audit_log (patient, search, stats, prediction,
   schedule, approvals, oversight, prescriptions, care-team alerts and `/audit` routes), with an `outcome` field; refusals under a
   flood share aggregated rows with a count. Enforced by tests.
@@ -150,7 +152,8 @@ after the model, calibration and threshold are chosen and nothing reads it back 
 and gets the same choices). The live model was trained before it existed, so its metrics have no `bias_audit` until
 the next training run, and the tab says so. Race and ethnicity (`patients.race`, `patients.ethnicity`) are audit
 groups from the Postgres training frame (not model inputs, and not in the groups the promotion gate compares, so the
-gate is unchanged); `review_flags` lists each pair above 0.05 in words for the bias review.
+gate is unchanged); `review_flags` lists each pair above 0.05 in words for the bias review. A race or ethnicity group
+under 11 patients shows its name only ("fewer than 11"): no counts or rates (small-cell suppression).
 
 ### Real-data benchmark (UCI Diabetes 130-US Hospitals, de-identified)
 
@@ -299,9 +302,12 @@ assessment and written policies.
   90-day adherence rate the models read, from the same cached live features; `view_adherence`: physician, nurse,
   pharmacist) and `sort_by=trust_score` (each medication's latest trust score, the lowest per patient;
   `view_trust_scores`: physician). Other roles get 403, patients without a value come last, and the list page offers
-  each option only to a role that holds it. The risk band is not on physician rows: a test pins that a physician's
-  list request runs no model (the admins-only decision above), so showing a band needs that decision changed or
-  stored nightly scores (NFR-4.4.2, not built).
+  each option only to a role that holds it. The adherence sort reads the same cached population scoring as the risk
+  sort, so on a cold cache (after a deploy or retrain) its first request runs that scoring, models included, and
+  waits for it; no model output reaches the reply. The trust sort reads only the listed patients' `trust_scores`
+  rows (indexed by patient and medication, not by time). The risk band is not on physician rows: a test pins that a
+  physician's plain list request runs no model (the admins-only decision above), so showing a band needs that
+  decision changed or stored nightly scores (NFR-4.4.2, not built).
 
   Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
   the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
@@ -426,8 +432,15 @@ Trust score weights (FR-3.2.3, `WEIGHTS` in [services/trust_score.py](backend/ap
 90-day rate, 0.15 x the 60-day rate, 0.15 x the 30-day rate, 0.20 x the response pattern and 0.25 x the refill
 alignment, minus the 0.15 yes-streak penalty, clipped to 0 to 1. The 60-day rate (`rate_60d`, now also in
 `components`) took 0.15 of the 90-day rate's former 0.40, so a score moves by 0.15 x (60-day rate - 90-day rate):
-not at all when the two rates are equal, at most 0.15. Scores are recomputed, so a stored score changes on its next
-computation; the demo patients' new values were not measured here (no staging access from this change), only bounded.
+not at all when the two rates are equal, at most 0.15. The 0.6 (low-trust Yes, FR-3.2.4) and 0.85 cut-offs are
+unchanged, but a score near one can cross it. Measured on a local cohort from the generator (`ingest_synthea
+--fallback --max-patients 300 --no-rearrange`: 300 patients, 613 patient-medication pairs with doses in the last 90
+days), old against new weights: 2 pairs fall below 0.6 and 1 rises above it; 6 fall below 0.85 and 4 rise above
+it; the largest change is 0.027 and the mean change is 0.000. The staging and production patients were not measured.
+A stored score keeps the old weights until it is recomputed, which happens only when someone with
+`view_trust_scores` opens the patient's trust scores (`GET /patients/{id}/trust-scores`, the record's "Trust and
+adherence pattern" tab); the low-trust Yes check and the trust-score sort read the latest stored score, so until then
+they mix scores under both weightings.
 
 ### Unverified dose answers
 
@@ -958,8 +971,8 @@ What is live, what is a candidate and what is not built:
 Changed in PR #125 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
 re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
 NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
-forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; FR-3.1.3 a 95% interval per calibrated
-prediction on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
+forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; FR-3.1.3 the outcome rate of held-out
+patients with similar scores, with its 95% interval, on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
 `NOTIFY_DOSE_TIERS` (off by default); FR-3.3.2 follow-up window and visit type from the requested target and band; FR-3.3.1 adherence and trust
 sorts on the patient list.
 

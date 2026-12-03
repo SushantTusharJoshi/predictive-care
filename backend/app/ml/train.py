@@ -503,6 +503,20 @@ def auc_disparities(groups: list[dict], max_gap: float = BIAS_AUC_GAP,
 AUDIT_ONLY_COLS = ("race", "ethnicity")
 
 
+MIN_CELL = 11   # race and ethnicity groups smaller than this show no counts or rates (small-cell suppression)
+SUPPRESSED_FIELDS = ("n", "positives", "observed_rate", "mean_predicted", "flagged_rate", "recall",
+                     "false_positive_rate", "roc_auc")
+
+
+def _suppress_small_cells(groups: list[dict]) -> None:
+    """A race or ethnicity group under MIN_CELL patients keeps its name only, marked "fewer than 11". Such a group is
+    already too small for a stable AUC (MIN_GROUP_FOR_AUC), so no flagged pair is affected."""
+    for g in groups:
+        if g["n"] < MIN_CELL:
+            g.update({k: None for k in SUPPRESSED_FIELDS})
+            g["suppressed"] = f"fewer than {MIN_CELL}"
+
+
 def audit_only_groups(df: pd.DataFrame) -> dict[str, pd.Series]:
     """Race and ethnicity groups when the frame has the columns (the Postgres training frame does); a missing or
     empty value is "not recorded"."""
@@ -525,6 +539,8 @@ def bias_audit(test: pd.DataFrame, y, p, threshold) -> dict:
             g["auc_stable"] = (g["roc_auc"] is not None and g["positives"] >= MIN_GROUP_FOR_AUC
                                and g["n"] - g["positives"] >= MIN_GROUP_FOR_AUC)
         dims[name] = {**report, **auc_disparities(report["groups"])}
+        if name in AUDIT_ONLY_COLS:
+            _suppress_small_cells(dims[name]["groups"])
     flags = [f"{name}: {pair['groups'][0]} vs {pair['groups'][1]} AUC gap {pair['gap']:.4f} is above "
              f"{BIAS_AUC_GAP}, review needed" for name, d in dims.items() for pair in d["flagged"]]
     return {"slice": "test", "threshold": round(float(threshold), 4), "max_auc_gap": BIAS_AUC_GAP,

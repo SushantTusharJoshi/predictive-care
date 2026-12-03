@@ -65,7 +65,8 @@ class InMemorySource:
     async def approved_appointments(self, start, end) -> list[AppointmentDue]:
         return [a for a in self.appointments if start <= a.visit_date <= end]
 
-    async def dose_schedules(self) -> list[DoseSchedule]:
+    async def dose_schedules(self, with_answers: bool = False) -> list[DoseSchedule]:
+        self.with_answers_calls = getattr(self, "with_answers_calls", []) + [with_answers]
         return list(self.doses)
 
     async def snoozed_doses(self, since) -> list:

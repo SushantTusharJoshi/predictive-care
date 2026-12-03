@@ -180,17 +180,21 @@ describe('patient record', () => {
     expect(screen.getByText(/carry 87.5% of the/)).toBeTruthy();
   });
 
-  it('shows the 95% interval of each calibrated score (FR-3.1.3)', async () => {
-    const predictions = { er_visit_30d: { probability: 0.0078, risk_level: 'low', calibrated: true, threshold: 0.077,
-      flagged: false, top_features: [], interval: { available: true, level: 0.95, low: 0.0012, high: 0.0187,
-        bin: '0.0-0.1', bin_n: 1830, bin_observed_rate: 0.021, observed_in_interval: false, method: 'Wilson' } },
+  it('shows how often held-out patients with similar scores had the outcome (FR-3.1.3)', async () => {
+    const predictions = { er_visit_30d: { probability: 0.33, risk_level: 'low', calibrated: true, threshold: 0.077,
+      flagged: true, top_features: [], interval: { available: true, level: 0.95, observed_rate: 0.3111, low: 0.2475,
+        high: 0.3827, n: 180, bin: '0.3-0.4', method: 'Wilson' } },
+      care_need_30d: { probability: 0.95, risk_level: 'high', calibrated: true, top_features: [],
+        interval: { available: false, reason: 'too few similar patients (fewer than 30 held-out patients scored 0.8 to 1.0)' } },
       care_need_90d: { probability: 0.4, risk_level: 'moderate', calibrated: false, top_features: [],
         interval: { available: false, reason: 'uncalibrated score' } } };
     await openRecord('physician', { ...DETAIL, predictions });
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Risk predictions' })).toBeTruthy());
     fireEvent.click(screen.getByRole('tab', { name: 'Risk predictions' }));
-    expect(screen.getAllByText('95% interval').length).toBe(1);
-    expect(screen.getByText(/0\.1% to 1\.9%/).textContent).toContain('from 1,830 test patients scored 0.0-0.1; they had 2.1%');
+    expect(screen.getAllByText('Patients with similar scores').length).toBe(2);
+    expect(screen.getByText(/31% had the outcome/).textContent).toBe('31% had the outcome (95%: 25-38%, n=180)');
+    expect(screen.getByText(/^Too few similar patients/)).toBeTruthy();
+    expect(screen.queryByText(/uncalibrated score/i)).toBeNull();
   });
 
   it('shows units and an above-threshold word on vitals', async () => {

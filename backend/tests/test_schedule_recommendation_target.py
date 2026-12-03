@@ -81,3 +81,41 @@ def test_a_target_without_a_score_is_404(client):
     resp, create = _post(client, {"prediction_type": "care_need_30d"}, preds={"er_visit_30d": 0.1})
     assert resp.status_code == 404
     create.assert_not_awaited()
+
+
+# ━━━ the reply follows the caller's visibility: no score, band, target or percentage for the coordinator ━━━
+
+def _post_as(client, username, body, preds=PREDS):
+    import app.main as m
+    create = AsyncMock(return_value={"recommendation_id": "r1", "status": "pending"})
+    token = login(client, username).json()["token"]
+    with patch("app.main.get_patient_features", new=AsyncMock(return_value={"x": 1})), \
+            patch.dict(m.MODELS, {t: object() for t in preds}), \
+            patch("app.main._predict", return_value=dict(preds)), \
+            patch("app.main.create_scheduling_recommendation", new=create), \
+            patch("app.main.log_audit", new=AsyncMock()):
+        resp = client.post("/patients/p1/schedule-recommendation", headers=auth_header(token), json=body)
+    return resp, create
+
+
+def test_coordinator_reply_has_no_score_band_target_or_percent(client):
+    resp, _ = _post_as(client, "coordinator", None)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert set(body) == {"recommendation_id", "status", "visit_type", "window_start", "window_end"}
+    assert "%" not in resp.text and "0.8025" not in resp.text and "high" not in resp.text
+
+
+@pytest.mark.parametrize("target", sorted(PREDS))
+def test_coordinator_cannot_probe_a_target(client, target):
+    resp, create = _post_as(client, "coordinator", {"prediction_type": target})
+    assert resp.status_code == 403
+    create.assert_not_awaited()
+    assert str(PREDS[target]) not in resp.text and "band" not in resp.text
+
+
+def test_physician_reply_keeps_target_band_and_rule(client):
+    resp, _ = _post_as(client, "physician", {"prediction_type": "care_need_90d"})
+    body = resp.json()
+    assert body["prediction_type"] == "care_need_90d" and body["predicted_probability"] == 0.8025
+    assert body["risk_band"] == "high" and "80.2%" in body["rule"]

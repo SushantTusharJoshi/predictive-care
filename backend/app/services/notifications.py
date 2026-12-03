@@ -161,7 +161,7 @@ class DoseSchedule:
     dosage: str | None
     reminder_time_1: str | None
     reminder_time_2: str | None
-    answered_days: frozenset = frozenset()   # dates with a Yes or No for this medication (FR-3.2.1 tiers)
+    answered_days: frozenset = frozenset()   # server dates with a Yes or No for this medication (FR-3.2.1 tiers)
 
 
 @dataclass(frozen=True)
@@ -186,8 +186,9 @@ class NotificationSource(Protocol):
         """Approved visits whose visit date is in [start, end], for patients with a verified email."""
         ...
 
-    async def dose_schedules(self) -> list[DoseSchedule]:
-        """Active medications with a reminder time, for patients with a verified email."""
+    async def dose_schedules(self, with_answers: bool = False) -> list[DoseSchedule]:
+        """Active medications with a reminder time, for patients with a verified email; with_answers fills
+        answered_days (the server dates with a Yes or No for that medication)."""
         ...
 
     async def snoozed_doses(self, since: datetime) -> list[SnoozedDose]:
@@ -352,7 +353,8 @@ class NotificationService:
 
     async def _doses(self, now: datetime, report: NotifyReport) -> None:
         local_now = now.astimezone(self.tz)
-        schedules = await self.source.dose_schedules()
+        # answered_days are read only for the tiers (NOTIFY_DOSE_TIERS); the dose-time email does not need them
+        schedules = await (self.source.dose_schedules(with_answers=True) if self.tiers else self.source.dose_schedules())
         prefs = await self.preferences.get_many({s.patient_id for s in schedules})
         due = []
         for med in schedules:
@@ -400,8 +402,11 @@ class NotificationService:
                 # the dose may be tomorrow (a 15-minute reminder before midnight) or yesterday (a missed alert after it)
                 for day in (local_now.date() + timedelta(days=1), local_now.date(), local_now.date() - timedelta(days=1)):
                     dose_at = datetime.combine(day, at, tzinfo=self.tz)
+                    # answers are stored on the server's date (adherence_events.event_date = date.today() when the
+                    # answer is recorded), so the dose is looked up on the server's date of its own moment
+                    answered = dose_at.astimezone().date() in med.answered_days
                     for tier, start, end in DOSE_TIERS:
-                        if dose_at + start <= now < dose_at + end and day not in med.answered_days:
+                        if dose_at + start <= now < dose_at + end and not answered:
                             due.append((dose_at + start, med, slot, day, tier, at))
         for _when, med, slot, day, tier, at in sorted(due, key=lambda d: (d[0], d[1].medication_id, d[2], d[4])):
             if not prefs.get(med.patient_id, Preferences()).dose_emails:

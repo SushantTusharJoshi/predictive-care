@@ -385,19 +385,24 @@ async def search_patient_ids(q: str = "", archetype: str = "", care_team_of: str
         return [str(pid) for pid in rows.scalars()]
 
 
-# FR-3.3.1 trust sort: each medication's latest trust score, then the lowest of those per patient
+# FR-3.3.1 trust sort: each medication's latest trust score, then the lowest of those per patient. Only the caller's
+# listed patients are read (ix_trust_patient_med); there is no index on computed_at, so each patient's rows are sorted.
 _LATEST_TRUST_SQL = text("""
 SELECT t.patient_id::text AS pid, MIN(t.score) AS score
 FROM (SELECT DISTINCT ON (patient_id, medication_name) patient_id, score
-      FROM trust_scores ORDER BY patient_id, medication_name, computed_at DESC) t
+      FROM trust_scores WHERE patient_id = ANY(CAST(:ids AS uuid[]))
+      ORDER BY patient_id, medication_name, computed_at DESC) t
 GROUP BY t.patient_id
 """)
 
 
-async def latest_trust_by_patient() -> dict[str, float]:
-    """{patient_id: the lowest latest trust score over the patient's medications}; patients without one are absent."""
+async def latest_trust_by_patient(ids: list[str]) -> dict[str, float]:
+    """{patient_id: the lowest latest trust score over the patient's medications} for these patients; patients
+    without one are absent."""
+    if not ids:
+        return {}
     async with get_session() as session:
-        rows = (await session.execute(_LATEST_TRUST_SQL)).all()
+        rows = (await session.execute(_LATEST_TRUST_SQL, {"ids": list(ids)})).all()
     return {r.pid: float(r.score) for r in rows if r.score is not None}
 
 

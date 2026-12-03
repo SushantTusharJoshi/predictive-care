@@ -144,3 +144,18 @@ class TestRaceAndEthnicity:
         df = self._frame().assign(age=50)
         stable, _ = _group_aucs(df, df.y.to_numpy(), df.p.to_numpy())
         assert {dim for dim, _ in stable} == {"age_band"}
+
+    def test_race_groups_under_11_patients_show_no_counts_or_rates(self):
+        df = pd.concat([self._frame(), pd.DataFrame({"race": ["native_american"] * 7, "ethnicity": "hispanic",
+                                                     "y": [1, 0, 0, 1, 0, 0, 0], "p": [0.9, 0.1] * 3 + [0.2]})],
+                       ignore_index=True)
+        audit = tr.bias_audit(df, df.y, df.p, 0.5)
+        small = next(g for g in audit["dimensions"]["race"]["groups"] if g["group"] == "native_american")
+        assert small["suppressed"] == "fewer than 11"
+        assert all(small[k] is None for k in tr.SUPPRESSED_FIELDS)
+        big = next(g for g in audit["dimensions"]["race"]["groups"] if g["group"] == "white")
+        assert "suppressed" not in big and big["n"] == 400
+        assert "native_american" in audit["dimensions"]["race"]["too_small"]
+        # the other dimensions are reported as before
+        assert all("suppressed" not in g for d in ("ethnicity",) for g in audit["dimensions"][d]["groups"]
+                   if g["n"] >= tr.MIN_CELL)

@@ -176,7 +176,7 @@ function FairnessByArchetype({ metrics }: { metrics: any }) {
 
 // NFR-4.1.5: the same rates and ROC-AUC by age band, gender and insurance type (plus archetype pairs), with every
 // pair of groups whose AUC differs by more than the audit's gap flagged for a bias review. From metrics.json.
-type AuditGroup = Group & { auc_stable?: boolean };
+type AuditGroup = Group & { auc_stable?: boolean; suppressed?: string };
 type AuditPair = { groups: [string, string]; auc: [number, number]; gap: number; flagged: boolean };
 type AuditDim = { by: string; groups: AuditGroup[]; pairs: AuditPair[]; flagged: AuditPair[]; too_small: string[] };
 type Audit = { max_auc_gap: number; min_cases_for_stable_auc: number; review_needed: boolean; dimensions: Record<string, AuditDim> };
@@ -188,8 +188,9 @@ const DIMENSION_LABEL: Record<string, string> = {
 
 const BIAS_GROUP_COLUMNS: Column<AuditGroup>[] = [
   { key: 'group', header: 'Group', minWidth: 140, rowHeader: true },
-  { key: 'n', header: 'Patients', numeric: true },
-  { key: 'positives', header: 'Positives', numeric: true },
+  // race and ethnicity groups under 11 patients come with no counts or rates (small-cell suppression)
+  { key: 'n', header: 'Patients', numeric: true, render: g => g.suppressed ?? g.n },
+  { key: 'positives', header: 'Positives', numeric: true, render: g => (g.suppressed ? '-' : g.positives) },
   { key: 'flagged', header: 'Flagged', numeric: true, render: g => pct(g.flagged_rate) },
   { key: 'recall', header: 'Recall', numeric: true, render: g => pct(g.recall) },
   { key: 'fpr', header: 'False positive rate', numeric: true, minWidth: 120, render: g => pct(g.false_positive_rate) },
