@@ -1,6 +1,8 @@
 """Calls the API's /ops endpoints from Railway cron services, so they do not depend on GitHub's scheduler.
 
-    OPS_JOB=notify    POST /ops/notify (reminders that are due; each goes out once)
+    OPS_JOB=notify    POST /ops/notify (reminders that are due; each goes out once), then
+                      POST /ops/alerts/evaluate (in-app care-team alerts, FR-3.3.4; idempotent). Each runs even
+                      when the other fails; a 503 "Models not loaded" or a 429 from the sweep is logged as a skip
     OPS_JOB=monitor   GET /ops/drift; on `drift`, starts a retrain (trigger=drift) and waits for it
     OPS_JOB=retrain   POST /ops/retrain?trigger=schedule and waits for the verified result
 
@@ -54,13 +56,49 @@ def call(method: str, path: str, timeout: int = 300, retries: int = 3) -> tuple[
     raise AssertionError("unreachable")
 
 
-def notify() -> None:
+def reminders() -> None:
     code, r = call("POST", "/ops/notify", timeout=120)
     if code != 200:
         raise SystemExit(f"POST /ops/notify returned {code}: {r.get('detail')}")
     keys = ("sent", "already_sent", "skipped_reserved", "skipped_preference", "failed", "sent_today", "cap",
             "cap_reached")
     log("notify " + " ".join(f"{k}={r.get(k)}" for k in keys))
+
+
+def care_alerts() -> None:
+    """The 15-minute care-team alert sweep. A 503 "Models not loaded" (nothing to score yet) and a 429 (the token's
+    5/minute shared with notify.yml, so another caller just ran this idempotent sweep) are skips, not failures."""
+    code, r = call("POST", "/ops/alerts/evaluate", timeout=100, retries=1)
+    if code >= 500 and "Models not loaded" not in str(r.get("detail")):  # e.g. the proxy during a redeploy: once more
+        log("POST /ops/alerts/evaluate attempt 1 failed; retrying")
+        time.sleep(5)
+        code, r = call("POST", "/ops/alerts/evaluate", timeout=100, retries=1)
+    if code == 503 and "Models not loaded" in str(r.get("detail")):
+        log("alerts skipped: models not loaded")
+        return
+    if code == 429:
+        log("alerts skipped: rate limited (the sweep just ran from another caller)")
+        return
+    if code != 200:
+        raise SystemExit(f"POST /ops/alerts/evaluate returned {code}: {r.get('detail')}")
+    log("alerts " + " ".join(f"{k}={r.get(k)}" for k in ("assessed", "level_changes", "first_seen", "created"))
+        + f" by_kind={json.dumps(r.get('by_kind') or {}, sort_keys=True)}")
+
+
+def notify() -> None:
+    """Reminders, then the alert sweep; one failing does not stop the other, and either failing fails the job."""
+    errors = []
+    for step in (reminders, care_alerts):
+        try:
+            step()
+        except SystemExit as e:
+            if e.code not in (None, 0):
+                errors.append(e.code if isinstance(e.code, str) else f"{step.__name__} exit code {e.code}")
+        except Exception as e:  # a dropped connection or a non-JSON body must not skip the other step
+            traceback.print_exc()
+            errors.append(f"{step.__name__}: {type(e).__name__} (unexpected)")
+    if errors:
+        raise SystemExit("; ".join(errors))
 
 
 def retrain(trigger: str) -> None:

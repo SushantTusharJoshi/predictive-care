@@ -200,7 +200,7 @@ The monitor workflow's summary script gives `status=drift`, `alert=true` on the 
 `as_of` 2026-12-02; the drift check against it reads `ok` with no KS flag, and its AUC check waits for the new
 windows to close (2027-01-01 for the 30-day targets).
 
-## Railway cron service (to add; not created by this change)
+## Railway cron service
 
 | Setting | Value |
 |---|---|

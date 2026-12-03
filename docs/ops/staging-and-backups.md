@@ -369,7 +369,7 @@ The GitHub workflows stay as a backup.
 
 | Service | `OPS_JOB` | Railway schedule (UTC) | Calls | GitHub backup |
 |---|---|---|---|---|
-| `ops-notify` | `notify` | `7,22,37,52 * * * *` | `POST /ops/notify` | `notify.yml`, every 15 minutes |
+| `ops-notify` | `notify` | `7,22,37,52 * * * *` | `POST /ops/notify`, then `POST /ops/alerts/evaluate` (care-team alerts; each runs even if the other fails; a 503 `Models not loaded` or a 429 is logged as a skip) | `notify.yml`, every 15 minutes |
 | `ops-monitor` | `monitor` | `5 6 * * *` | `GET /ops/drift`; on `drift`, `POST /ops/retrain?trigger=drift` and wait | `monitor.yml`, 06:17 |
 | `ops-retrain` | `retrain` | `29 7 * * 1` (Mondays) | `POST /ops/retrain?trigger=schedule`, then poll `GET /ops/retrain` up to 90 minutes | `retrain.yml`, Mondays 07:41 |
 
@@ -392,6 +392,18 @@ ended `EXITED` and logged `notify sent=0 already_sent=0 ... failed=0 cap=250 cap
 `drift status=ok model=20261128T015035Z-nogit n_live=10000 drifting=- storage=unknown (storage query failed (TypeError))`;
 the storage section of `/ops/drift` fails in production today, which this change does not touch. `ops-retrain` was not
 run by hand (it would retrain production); its code was checked against a local stub of the API.
+
+### Staging and the clinic simulator
+
+| Service | Environment | Schedule (UTC) | What it runs |
+|---|---|---|---|
+| `ops-notify-staging` | staging | `7,22,37,52 * * * *` | `ops.py` with `OPS_JOB=notify` against the staging API (staging's API is set to `EMAIL_PROVIDER=console`, so reminders are logged, not sent; the service has no Brevo key, so a failure is logged without an email; as set on 2026-12-03) |
+| `clinic-sim` | staging (production after the staging check) | `40 5 * * *` | `python -m app.sim.clinic daily` from `backend/` (the API's Dockerfile, GitHub `main`): writes yesterday's simulated day before the 06:05 drift check; a day already in the ledger is skipped |
+
+`clinic-sim` variables: `DATABASE_URL=${{predictive-care-api.DATABASE_URL}}`,
+`DATABASE_URL_SYNC=${{predictive-care.DATABASE_URL}}`, `ENVIRONMENT=production`, `CLINIC_SIM_ENABLED=true` (on this
+service only; the API never sets it). See [the simulator](clinic-sim.md#railway-cron-service).
+Checked on 2026-12-03: a manual staging run exited in 2 s with `days_written 0`, `already_simulated_through 2026-12-02`.
 
 ### The other repositories (proposed, not set up)
 
