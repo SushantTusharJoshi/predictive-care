@@ -74,6 +74,17 @@ To leave simulated rows out of a query on an existing table, exclude `simulated_
 foreign row is never counted and a simulated one never missed. `python -m app.sim.clinic status` (and the
 `simulation` section of `/ops/drift`) gives the number of days in each form.
 
+Measured locally (2026-12-02, Postgres 16, 2,000 generated patients, 30 simulated days, the same rows in both runs:
+73,130 dose reports, 550 encounters, 2,034 vitals, 1,980 refills):
+
+| Form | `sim_rows` rows | `sim_rows` size | `sim_days` size | Database size |
+|---|---|---|---|---|
+| `rows` | 77,694 | 9,207,808 bytes (8.8 MB) | 73,728 bytes | 1,115,823,127 bytes |
+| `seeded-ids` | 0 | 16,384 bytes (the empty table and its index) | 73,728 bytes | 1,106,631,703 bytes |
+
+Provenance storage for those 30 days drops from 9.28 MB (`sim_rows` plus `sim_days`) to 0.09 MB (`sim_days`
+only, which both forms write), 99%. Recomputing all 77,694 simulated ids with `simulated_ids` took 3.1 seconds.
+
 Seeded and idempotent: every draw is a hash of (seed, stream, day, patient), not the next number of a shared
 generator (`app/sim/draws.py`), and row ids are derived the same way (UUID version 8). Each day is written in one
 transaction with its ledger row; a day in the ledger is never simulated again. A run holds a Postgres advisory
@@ -191,7 +202,11 @@ connections (the lock and the work), inside the `DB_CONNECTION_RESERVE` of 10. B
 `python -m app.sim.clinic catchup --dry-run` and then `python -m app.sim.clinic catchup` once from that service.
 Sizes scale with the cohort: for production's 10,000 patients expect about 1.3 million dose reports and roughly
 0.5 GB for the catch-up from 2026-08-22, then about 5 MB a day (about 1.7 GB a year) against the 5,000 MB volume
-limit the storage check reports on.
+limit the storage check reports on. Those figures include per-row provenance: staging's 103-day catch-up for
+10,000 patients wrote 1,336,192 `sim_rows` rows, 149 MB. With the `seeded-ids` form that part is no longer
+written (measured above: 77,694 rows, 8.8 MB, for 30 days and 2,000 patients, down to nothing beyond the ledger),
+so expect about 149 MB less for production's catch-up and about 1.4 MB a day less after it. Staging keeps its
+149 MB of old-form rows; its new days add none.
 
 What follows on production: the next drift check sees the drift, opens the drift issue and starts a retrain on the
 simulated data through the existing path; the weekly retrain trains on it too. That changes the live model through
