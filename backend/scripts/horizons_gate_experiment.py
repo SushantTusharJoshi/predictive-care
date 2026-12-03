@@ -3,6 +3,8 @@
     cd backend
     python -I scripts/horizons_gate_experiment.py horizons   # FR-3.1.1: the four candidate horizons + ceiling
     python -I scripts/horizons_gate_experiment.py missed     # missed_appts_90d, before and after (simulated clinic DB)
+    python -I scripts/horizons_gate_experiment.py gate       # today's gate rule and the softer one on those candidates
+    python -I scripts/horizons_gate_experiment.py gate --inputs history   # the same on PR #118's history inputs
 
 Local Postgres only (DATABASE_URL_SYNC). Nothing here changes the live pipeline: no model file, current.json or
 metrics.json is written, and `python -m app.ml.train` still trains app.ml.train.TARGETS on FEATURE_COLS. Selection
@@ -29,9 +31,11 @@ import fr314_experiment as fx  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from app.ml import horizons as hz  # noqa: E402
+from app.ml import retrain  # noqa: E402
 from app.ml import train as tr  # noqa: E402
 
 logger = logging.getLogger("horizons_gate_experiment")
+ALGORITHMS = ("logreg", "xgboost", "lightgbm", "ensemble")
 
 
 def _capture(store: dict):
@@ -108,20 +112,24 @@ def _appointment_coverage(df, info, train, cal, test) -> dict:
             "slices": {"train": per_slice(train), "calibration": per_slice(cal), "test": per_slice(test)}}
 
 
-def load_missed_frame():
+# the candidate inputs the gate can compare: step 2's missed appointments, or PR #118's history inputs
+INPUTS = {"missed": tr.APPOINTMENT_FEATURE_COLS, "history": tr.HISTORY_FEATURE_COLS}
+
+
+def load_frame(inputs="missed"):
     df, info = tr.load_postgres()
-    appts = tr.load_appointments(df["patient_id"], info["index_date"])
-    df = df.merge(appts, left_on="patient_id", right_index=True, how="left")
-    cols = tr.FEATURE_COLS + tr.APPOINTMENT_FEATURE_COLS
+    load_extra = tr.load_appointments if inputs == "missed" else tr.load_history
+    df = df.merge(load_extra(df["patient_id"], info["index_date"]), left_on="patient_id", right_index=True, how="left")
+    cols = tr.FEATURE_COLS + INPUTS[inputs]
     df[cols] = df[cols].astype(float).fillna(0)
     return df, info
 
 
-def missed_models(train, cal, test, target) -> tuple[dict, dict]:
-    """before (FEATURE_COLS) and after (+ missed_appts_90d): the report and the fitted candidates of each."""
+def missed_models(train, cal, test, target, extra=tr.APPOINTMENT_FEATURE_COLS) -> tuple[dict, dict]:
+    """before (FEATURE_COLS) and after (+ extra, default missed_appts_90d): the report and the fitted candidates."""
     before_models, after_models = {}, {}
     b, sb = fx.evaluate(train, cal, test, tr.FEATURE_COLS, target, _capture(before_models))
-    a, sa = fx.evaluate(train, cal, test, tr.FEATURE_COLS + tr.APPOINTMENT_FEATURE_COLS, target,
+    a, sa = fx.evaluate(train, cal, test, tr.FEATURE_COLS + list(extra), target,
                         _capture(after_models))
     report = {"before": b, "after": a, "after_minus_before_roc_auc_95": fx.compare(test, target, sb, sa)}
     return report, {"before": dict(before_models), "after": dict(after_models),
@@ -129,7 +137,7 @@ def missed_models(train, cal, test, target) -> tuple[dict, dict]:
 
 
 def run_missed(args) -> dict:
-    df, info = load_missed_frame()
+    df, info = load_frame("missed")
     train, cal, test = tr.time_split(df)
     risk = fx.planted_risk_for(test["patient_id"], info["index_date"]).to_numpy()
     out = {"mode": "missed", "data": {**info, "n_patients": len(df)},
@@ -149,16 +157,64 @@ def run_missed(args) -> dict:
     return out
 
 
+# ━━━ step 3: the promotion gate's bias rule, today's and the softer one ━━━
+
+def run_gate(args) -> dict:
+    df, info = load_frame(args.inputs)
+    train, cal, test = tr.time_split(df)
+    models = {t: missed_models(train, cal, test, t, INPUTS[args.inputs])[1] for t in tr.TARGETS}
+    # the incumbent: what the live rule would serve before the new input (the selected, calibrated model per target)
+    incumbent = {t: {"model": m["before"][m["selected"]["before"]]} for t, m in models.items()}
+    candidates = {f"after {a}": {t: {"model": m["after"][a]} for t, m in models.items()} for a in ALGORITHMS}
+    candidates["after selected"] = {t: {"model": m["after"][m["selected"]["after"]]} for t, m in models.items()}
+    out = {"mode": "gate", "inputs": INPUTS[args.inputs], "data": {**info, "n_patients": len(df)},
+           "incumbent": {t: f"before (FEATURE_COLS), {m['selected']['before']}, calibrated" for t, m in models.items()},
+           "candidates": {k: (f"FEATURE_COLS + {', '.join(INPUTS[args.inputs])}, " +
+                              ("the selected model per target, calibrated" if k == "after selected" else
+                               f"{k.removeprefix('after ')} as fitted (calibrated only where it is the selected model)"))
+                          for k in candidates},
+           "selected_after": {t: m["selected"]["after"] for t, m in models.items()},
+           "rules": {"pair (today)": f"no stable group pair's AUC gap wider than the current model's by more than "
+                                     f"{retrain.BIAS_GAP_WIDENING} (point estimate)",
+                     "max_gap_interval (softer)": "per dimension, the largest gap between stable groups; block only "
+                                                  "when the 95% bootstrap interval of its widening lies wholly above "
+                                                  f"{retrain.BIAS_GAP_WIDENING}"},
+           "bootstrap_rounds": args.rounds, "results": {}}
+    for name, cand in candidates.items():
+        today = retrain.promotion_gate(cand, incumbent, test, override_targets=(), rule="pair")
+        soft = retrain.promotion_gate(cand, incumbent, test, override_targets=(), rule="max_gap_interval",
+                                      rounds=args.rounds)
+        auc_reasons = [r for r in today["reasons"] if "ROC-AUC" in r or "one class" in r]
+        today_bias = [r for r in today["reasons"] if r not in auc_reasons]
+        soft_bias = [r for r in soft["reasons"] if r not in auc_reasons]
+        out["results"][name] = {
+            "pair (today)": {"promote": today["promote"], "bias_check_passes": not today_bias,
+                             "bias_blocks": today_bias},
+            "max_gap_interval (softer)": {"promote": soft["promote"], "bias_check_passes": not soft_bias,
+                                          "bias_blocks": soft_bias,
+                                          "widening": {t: e.get("max_gap_by_dimension") for t, e in
+                                                       soft["targets"].items()}},
+            "auc_check_blocks": auc_reasons,
+            "per_target": {t: {k: today["targets"][t].get(k) for k in ("candidate_roc_auc", "current_roc_auc",
+                                                                       "positives", "max_gap_widening")}
+                           for t in today["targets"]}}
+        logger.info("%s: today %s, softer %s", name, today["promote"], soft["promote"])
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("mode", choices=["horizons", "missed"])
+    ap.add_argument("mode", choices=["horizons", "missed", "gate"])
+    ap.add_argument("--rounds", type=int, default=retrain.BIAS_BOOTSTRAP_ROUNDS, help="gate bootstrap rounds")
+    ap.add_argument("--inputs", choices=list(INPUTS), default="missed", help="gate: the candidates' added inputs")
     ap.add_argument("--out", help="output directory (default docs/metrics)")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    result = {"horizons": run_horizons, "missed": run_missed}[args.mode](args)
+    result = {"horizons": run_horizons, "missed": run_missed, "gate": run_gate}[args.mode](args)
     result["created_at"] = datetime.now(UTC).isoformat(timespec="seconds")
     out_dir = Path(args.out) if args.out else REPO / "docs" / "metrics"
-    path = out_dir / f"{args.mode}-2026-12-03.json"
+    name = "gate-history" if args.mode == "gate" and args.inputs == "history" else args.mode
+    path = out_dir / f"{name}-2026-12-03.json"
     path.write_text(json.dumps(result, indent=2, default=str) + "\n")
     logger.info("wrote %s", path)
     return result
