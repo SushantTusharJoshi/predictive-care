@@ -42,10 +42,21 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
 - A logistic regression baseline next to XGBoost, LightGBM and their ensemble, with the decision threshold chosen on
   held-out data.
 - Versioned model files that the API refuses to load if their sha256 does not match.
-- SHAP explanations for every prediction, and LLM narratives that are shown only if they agree with that SHAP output.
+- SHAP explanations for every prediction (the top 5 factors in plain words with a percent share, FR-3.4.4), and LLM
+  narratives that are shown only if they agree with that SHAP output.
 - A medication trust score and tiered reminders (15 minutes, 5 minutes, due, 10 minutes missed).
 - A clinician gate: the system recommends, a physician or nurse on the patient's care team approves on the Approvals
   page. The admin never approves or overrides; demo caregivers act with their full role unless `DEMO_READ_ONLY=true`.
+- Follow-up suggestions (FR-3.3.2): `POST /patients/{id}/schedule-recommendation` takes an optional
+  `{"prediction_type": ...}` (one of the three targets; anything else is a 422, a target with no score a 404) and
+  otherwise uses the highest-probability target. Visit type and window come from that target and its risk band
+  ([services/recommendation_window.py](backend/app/services/recommendation_window.py)): ER high, urgent clinic in 1
+  to 3 days; ER moderate or low, primary care in 3 to 7 or 7 to 14 days; 30-day care need high, moderate, low,
+  primary care in 1 to 7 or 3 to 14 days or a telehealth check-in in 7 to 30; 90-day care need, primary care in 7 to
+  30 or 30 to 60 days or a telehealth check-in in 30 to 90. For a role that sees predictions (physician) the reply
+  carries the target, score, band, window and rule; a role without them (the coordinator) gets only the
+  recommendation id, status, visit type and window, and may not name a target (403), since the window would reveal
+  that target's band. It stays pending until a clinician decides. No specialty is chosen yet.
 - Every access to patient data, allowed or refused, is counted in audit_log (patient, search, stats, prediction,
   schedule, approvals, oversight, prescriptions, care-team alerts and `/audit` routes), with an `outcome` field; refusals under a
   flood share aggregated rows with a count. Enforced by tests.
@@ -139,7 +150,10 @@ of groups in one dimension whose AUC differs by more than 0.05 is flagged for a 
 positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is reporting only: it runs
 after the model, calibration and threshold are chosen and nothing reads it back (a test trains with and without it
 and gets the same choices). The live model was trained before it existed, so its metrics have no `bias_audit` until
-the next training run, and the tab says so. Race and ethnicity are not in the audit yet.
+the next training run, and the tab says so. Race and ethnicity (`patients.race`, `patients.ethnicity`) are audit
+groups from the Postgres training frame (not model inputs, and not in the groups the promotion gate compares, so the
+gate is unchanged); `review_flags` lists each pair above 0.05 in words for the bias review. A race or ethnicity group
+under 11 patients shows its name only ("fewer than 11"): no counts or rates (small-cell suppression).
 
 ### Real-data benchmark (UCI Diabetes 130-US Hospitals, de-identified)
 
@@ -284,6 +298,17 @@ assessment and written policies.
   risk sort after a deploy or retrain waits for that scoring. The rows follow the same rules as before: only the
   admin's rows carry risk numbers, and the admin's rows stay MRN only.
 
+  Two more sorts (FR-3.3.1), each for the roles that already see the value: `sort_by=adherence_rate_90d` (the
+  90-day adherence rate the models read, from the same cached live features; `view_adherence`: physician, nurse,
+  pharmacist) and `sort_by=trust_score` (each medication's latest trust score, the lowest per patient;
+  `view_trust_scores`: physician). Other roles get 403, patients without a value come last, and the list page offers
+  each option only to a role that holds it. The adherence sort reads the same cached population scoring as the risk
+  sort, so on a cold cache (after a deploy or retrain) its first request runs that scoring, models included, and
+  waits for it; no model output reaches the reply. The trust sort reads only the listed patients' `trust_scores`
+  rows (indexed by patient and medication, not by time). The risk band is not on physician rows: a test pins that a
+  physician's plain list request runs no model (the admins-only decision above), so showing a band needs that
+  decision changed or stored nightly scores (NFR-4.4.2, not built).
+
   Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
   the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
   the caller's scope gets 403, the same answer as a patient that does not exist, and the audit middleware logs it as
@@ -403,6 +428,20 @@ The tab may be empty on the static synthetic demo data: the trust score reads th
 (`CURRENT_DATE`), and that computation is unchanged, so a record whose doses all lie further in the past has no trust
 score to name.
 
+Trust score weights (FR-3.2.3, `WEIGHTS` in [services/trust_score.py](backend/app/services/trust_score.py)): 0.25 x the
+90-day rate, 0.15 x the 60-day rate, 0.15 x the 30-day rate, 0.20 x the response pattern and 0.25 x the refill
+alignment, minus the 0.15 yes-streak penalty, clipped to 0 to 1. The 60-day rate (`rate_60d`, now also in
+`components`) took 0.15 of the 90-day rate's former 0.40, so a score moves by 0.15 x (60-day rate - 90-day rate):
+not at all when the two rates are equal, at most 0.15. The 0.6 (low-trust Yes, FR-3.2.4) and 0.85 cut-offs are
+unchanged, but a score near one can cross it. Measured on a local cohort from the generator (`ingest_synthea
+--fallback --max-patients 300 --no-rearrange`: 300 patients, 613 patient-medication pairs with doses in the last 90
+days), old against new weights: 2 pairs fall below 0.6 and 1 rises above it; 6 fall below 0.85 and 4 rise above
+it; the largest change is 0.027 and the mean change is 0.000. The staging and production patients were not measured.
+A stored score keeps the old weights until it is recomputed, which happens only when someone with
+`view_trust_scores` opens the patient's trust scores (`GET /patients/{id}/trust-scores`, the record's "Trust and
+adherence pattern" tab); the low-trust Yes check and the trust-score sort read the latest stored score, so until then
+they mix scores under both weightings.
+
 ### Unverified dose answers
 
 FR-3.2.4. A "Yes" from a patient whose trust score for that medication is below `TRUST_UNVERIFIED_THRESHOLD`
@@ -433,7 +472,9 @@ counted as missed: it stores a `dose_snoozes` row (new table) whose re-reminder 
 reminder schedule shows the dose as `snoozed` with a `snooze_10min` reminder at that time, and a patient who opted
 in to dose emails gets the dose email once more, on the first `/ops/notify` run from that time until 45 minutes
 after it (so the email can come up to one scheduler interval late), unless the dose was answered that day or the
-medication is no longer active.
+medication is no longer active. The `snooze_10min` time and the SNOOZE reply's `remind_at_time` are in
+`NOTIFY_TIMEZONE`, the clock the dose times are read in (not the server's UTC), and the patient page shows that time
+("We will remind you again in 10 minutes, at 8:05 AM."). `remind_at` stays an ISO time in UTC.
 
 ---
 
@@ -678,6 +719,13 @@ row it is `repeated` with a plain `message`; `GET /ops/drift` carries the same a
 and retrain workflows' job summaries print it (a notice only: it opens no issue and starts no retrain). With
 `MODEL_VERSION` pinned the new model is verified but not swapped. One run per process: keep the API at one worker (the Dockerfile runs one).
 
+FR-3.4.2 and FR-3.4.3 on the page: each risk card on the clinician patient page has "Rate this score" (correct,
+partially correct or incorrect, optional reason, `POST /patients/{id}/feedback`) and "Override this score" (an
+estimate from 0 to 100 percent sent as 0 to 1, a reason of at least 5 characters, `POST /patients/{id}/override`),
+shown only to a role with `override_predictions` (physicians; not nurses, admins or a read-only demo). Missing or
+invalid input and the API's 422 detail show in the form; the saved rating or override shows after the save. The model
+score itself does not change.
+
 PC-F6, clinician overrides ([ml/feedback.py](backend/app/ml/feedback.py)). Each training run scores the patients
 behind the overrides with the new model and records the agreement in `metrics.json` (`override_feedback`, with the
 rule and the count). Below 200 overrides (`MIN_OVERRIDES_FOR_LABELS`) that is all they do: training reads none of
@@ -746,6 +794,16 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
   window start; 09:00 in `NOTIFY_TIMEZONE`). Visit type and dates only. On by default.
 - Dose reminders: medication name and dose at `reminder_time_1` / `reminder_time_2`, once per dose per day, within
   45 minutes of the time. Off until the patient turns them on at `/notifications`.
+- Dose reminder tiers (FR-3.2.1, `NOTIFY_DOSE_TIERS=true`, off by default): one email 15 minutes before the dose time
+  (sent from T-15 until T-5), one 5 minutes before (T-5 until T), the dose-time email above, and a missed-dose email
+  10 minutes after (T+10 until 45 minutes later) only while the dose has no Yes or No that day. The before-dose tiers
+  stop once the dose is answered. Each tier is claimed once in `notification_log` (`ref_id`
+  `<medication>:<slot>:w15`, `:w5`, `:missed`; the dose-time claim keeps its old key), and a run sends only the
+  tiers whose own window it falls in, so a late run skips a tier instead of sending several at once. With the
+  15-minute schedule below some tiers are skipped; the true 15 and 5 minute timing needs `/ops/notify` every 5
+  minutes. Turning both on is an owner decision: a dose can then take four emails against `NOTIFY_DAILY_CAP` (250 a
+  day), and no cron schedule was changed here. Email only: the push, SMS and care-team copies of the requirement are
+  not built (care-team alerts for repeated misses come from the alert sweep, see [Care-team alerts](#care-team-alerts)).
 - Only verified addresses get mail; reserved and demo domains (`example.com`, `example.org`, `example.net`, `*.test`,
   `*.invalid`, `*.example`, `*.localhost`, `*.local`) never do. Every reminder has a signed unsubscribe link.
 - [notify.yml](.github/workflows/notify.yml) calls `POST /ops/notify` (machine token) every 15 minutes. Each send is
@@ -755,6 +813,7 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
 |---|---|---|
 | `NOTIFY_DAILY_CAP` | `250` | Reminder emails per UTC day; the run stops cleanly at the cap. Brevo's free plan allows 300 emails a day, so 250 leaves room for sign-up and reset mail, which is not counted here. |
 | `NOTIFY_TIMEZONE` | `UTC` | IANA zone for reminder times and the 09:00 visit time |
+| `NOTIFY_DOSE_TIERS` | off | `true` adds the 15 and 5 minute reminders and the missed-dose email (FR-3.2.1) |
 | `NOTIFY_APP_URL` | `http://localhost:3000` | Frontend base for the portal and unsubscribe links |
 | `NOTIFY_SIGNING_KEY` | `JWT_SECRET` | Secret for unsubscribe links (a derived key either way) |
 | `PASSWORD_RESET_URL` | `http://localhost:3000/reset-password/confirm` | Link base in reset emails |
@@ -882,13 +941,48 @@ Each function below has a `# What it does` / `# Catch it` / `# Card` header and 
 | Planted risk | [data/rearrange_outcomes.py](backend/app/data/rearrange_outcomes.py) `planted_risk` | Documented rule from pre-index features only ([card](docs/cards/planted-risk.md)) |
 | Rearrange | [data/rearrange_outcomes.py](backend/app/data/rearrange_outcomes.py) `rearrange_encounters` | Seeded weighted draw moves acute types; rows and counts kept ([card](docs/cards/rearrange-outcomes.md)) |
 
+## Requirements status (acceptance re-run of 2026-12-03)
+
+Source: the staging acceptance re-run of 2026-12-03 against `PredictiveCare_Requirements_v2.md`, 37 FR and NFR rows,
+checked live on staging (API and site) at backend commit a7905ca, before main 3398605 reached staging. Counts:
+4 PASS, 1 PASS (tests only), 22 PARTIAL, 1 FAIL, 8 NOT BUILT, 1 not checked.
+
+| Class | Rows |
+|---|---|
+| PASS | FR-3.2.5 archetypes, FR-3.3.3 no auto-scheduling with a logged decision, FR-3.4.1 never acts on its own, NFR-4.4.3 on-demand scoring under 500 ms |
+| PASS (tests only) | NFR-4.1.4 drift (PSI, KS, AUC drop): unit tests; the live values need the machine token |
+| PARTIAL | FR-3.1.1, FR-3.1.3, FR-3.1.4, FR-3.2.1, FR-3.2.2, FR-3.2.3, FR-3.2.4, FR-3.3.1, FR-3.3.2, FR-3.3.4, FR-3.4.2, FR-3.4.3, FR-3.4.4, NFR-4.1.1, NFR-4.1.3, NFR-4.1.5, NFR-4.2.1, NFR-4.2.2, NFR-4.2.3, NFR-4.3.1, NFR-4.3.2, NFR-4.4.1 |
+| FAIL | NFR-4.1.2 model quality targets (test ROC-AUC 0.656 care need 30d against 0.78, 0.652 ER against 0.75) |
+| NOT BUILT | FR-3.1.2 condition, season, surgery and lab-trend inputs; FR-3.1.5 next-illness top 3; FR-3.3.5 caregiver portal; NFR-4.3.3 GovCloud hosting; NFR-4.4.2 nightly batch scoring; NFR-4.5.1 FHIR R4; NFR-4.5.2 HL7 v2 ADT; NFR-4.5.3 CDS Hooks |
+| not checked | NFR-4.4.4 uptime (needs long-term monitoring) |
+
+What is live, what is a candidate and what is not built:
+
+- Live model (staging `20261129T024855Z-a230e92`; production reported `20261130T203047Z-nogit` on 2026-12-02): three
+  targets, `er_visit_30d` (LightGBM), `care_need_30d` and `care_need_90d` (logistic regression), on the 17 features in
+  `train.FEATURE_COLS`. `/health` and `/models/metrics` are the source for the version and its numbers.
+- Candidates in code, never served: the 7-day and 14-day labels (`app/ml/horizons.py`), the history inputs
+  `prior_er_12m`, `prior_acute_12m`, `severity_index` and the appointment input `missed_appts_90d`
+  (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`), the fixed-average tree ensemble, and the simulated
+  `appointment_history`, `wearable_daily` and `sdoh_events` tables. None is in `FEATURE_COLS` or `/predict`.
+- Not built: the eight NOT BUILT rows above, a stacked meta-learner (NFR-4.1.3), outcome and device components of the
+  trust score (FR-3.2.3), push and SMS channels (email only), automated corroboration of a low-trust Yes (FR-3.2.4).
+
+Changed in PR #125 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
+re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
+NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
+forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; FR-3.1.3 the outcome rate of held-out
+patients with similar scores, with its 95% interval, on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
+`NOTIFY_DOSE_TIERS` (off by default); FR-3.3.2 follow-up window and visit type from the requested target and band; FR-3.3.1 adherence and trust
+sorts on the patient list.
+
 ## Known limits
 
 | Limit | Impact |
 |---|---|
 | Synthetic data; the feature-outcome link is planted by a documented rule | Metrics show the pipeline recovers a known signal; nothing here says how the model would do on real patients |
 | Demo cohort of 10,000 synthetic patients | Test ROC-AUC 0.62 to 0.66 on a planted signal; no external validation |
-| Bias audit by archetype, age band, gender and insurance only, and not yet in the live model's metrics | Race and ethnicity not reported; the live numbers appear after the next training run |
+| Bias audit (archetype, age band, gender, insurance, race, ethnicity) not yet in the live model's metrics | The live numbers appear after the next training run; no quarterly schedule yet |
 | Narrative cache and daily caps are in-process; rate limits are too unless `RATE_LIMIT_STORAGE_URI` points at Redis | Each worker counts separately; restarts reset them |
 | Live Bedrock and Guardrails calls unverified; the app's Groq client is stub-tested | Groq prompts were run live only through the CI eval |
 | JWT in `localStorage`, no SSO; two-factor sign-in is opt-in per staff account, not forced | See [SECURITY.md](SECURITY.md) |

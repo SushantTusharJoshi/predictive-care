@@ -190,8 +190,12 @@ def redact_predictions(predictions, role: str):
     """The admin sees probabilities and flags, not SHAP features (they carry vitals and clinical values)."""
     if not policy_for(role).deidentified or not isinstance(predictions, dict):
         return predictions
-    return {name: ({k: v for k, v in p.items() if k != "top_features"} if isinstance(p, dict) else p)
+    return {name: ({k: v for k, v in p.items() if k not in SHAP_KEYS} if isinstance(p, dict) else p)
             for name, p in predictions.items()}
+
+
+# top_features and the FR-3.4.4 explanation (app.ml.explain) both carry the patient's input values
+SHAP_KEYS = frozenset({"top_features", "explanation"})
 
 
 RECOMMENDATION_RISK_FIELDS = {"prediction_type", "predicted_probability"}

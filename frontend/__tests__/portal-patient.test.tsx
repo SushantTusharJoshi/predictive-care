@@ -214,4 +214,21 @@ describe('dose answer details', () => {
       { medication_name: 'metformin', response: 'SNOOZE' },
     ]);
   });
+
+  it('shows the snooze re-reminder time in the same clock as the dose times', async () => {
+    resetMe();
+    signIn('patient');
+    stubFetch({
+      '/patients/me': { ...RECORD, adherence_summary: [] },
+      '/patients/me/prescriptions': { uploads: [] },
+      // the API sends remind_at_time in NOTIFY_TIMEZONE, the clock the reminder_time values are in
+      [`/patients/${OWN_ID}/respond`]: { status: 'snoozed', taken: false, remind_in_minutes: 10, remind_at_time: '08:05',
+        remind_at: '2026-12-03T13:05:00+00:00' },
+    });
+    render(<PatientHome />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remind me later: metformin' }));
+    expect(await screen.findByText('Recorded: Remind me later. We will remind you again in 10 minutes, at 8:05 AM.'))
+      .toBeTruthy();
+    expect(screen.queryByText(/1:05 PM/)).toBeNull();
+  });
 });

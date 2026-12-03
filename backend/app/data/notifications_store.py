@@ -78,14 +78,22 @@ WHERE r.status = 'approved' AND a.email IS NOT NULL AND a.email_verified_at IS N
 ORDER BY visit_date, r.recommendation_id
 """)
 
-_DOSES = text("""
-SELECT m.medication_id, m.patient_id, m.medication_name, m.dosage, m.reminder_time_1, m.reminder_time_2, a.email
+_DOSES_SQL = """
+SELECT m.medication_id, m.patient_id, m.medication_name, m.dosage, m.reminder_time_1, m.reminder_time_2, a.email{answers}
 FROM medications m
 JOIN patient_accounts a ON a.patient_id = m.patient_id
 WHERE m.active IS TRUE AND a.email IS NOT NULL AND a.email_verified_at IS NOT NULL
   AND (m.reminder_time_1 IS NOT NULL OR m.reminder_time_2 IS NOT NULL)
 ORDER BY m.medication_id
-""")
+"""
+_DOSES = text(_DOSES_SQL.format(answers=""))
+# answered_days (FR-3.2.1 tiers, read only when they are on): the recent days with a Yes or No (or a recorded taken
+# dose) for this medication, as stored (event_date is the server's date when the answer was recorded)
+_DOSES_WITH_ANSWERS = text(_DOSES_SQL.format(answers=""",
+       ARRAY(SELECT DISTINCT e.event_date FROM adherence_events e
+             WHERE e.patient_id = m.patient_id AND e.medication_name = m.medication_name
+               AND e.event_date >= CURRENT_DATE - 3
+               AND (e.patient_response IN ('YES', 'NO') OR e.taken IS TRUE)) AS answered_days"""))
 
 
 # Only for a medication still active, and only while the dose has no answer yet: a Yes or No for that medication on
@@ -113,12 +121,13 @@ class SqlNotificationSource:
                                email=r.email, visit_type=r.visit_type, visit_date=r.visit_date,
                                window_start=r.window_start, window_end=r.window_end) for r in rows]
 
-    async def dose_schedules(self) -> list[DoseSchedule]:
+    async def dose_schedules(self, with_answers: bool = False) -> list[DoseSchedule]:
         async with get_session() as session:
-            rows = (await session.execute(_DOSES)).all()
+            rows = (await session.execute(_DOSES_WITH_ANSWERS if with_answers else _DOSES)).all()
         return [DoseSchedule(medication_id=str(r.medication_id), patient_id=str(r.patient_id), email=r.email,
                              medication_name=r.medication_name, dosage=r.dosage,
-                             reminder_time_1=r.reminder_time_1, reminder_time_2=r.reminder_time_2) for r in rows]
+                             reminder_time_1=r.reminder_time_1, reminder_time_2=r.reminder_time_2,
+                             answered_days=frozenset(getattr(r, "answered_days", None) or ())) for r in rows]
 
 
     async def snoozed_doses(self, since: datetime) -> list[SnoozedDose]:

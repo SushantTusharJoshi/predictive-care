@@ -37,6 +37,7 @@ from app.data.database_pg import (
     get_patient_refills,
     get_upcoming_visits,
     init_db,
+    latest_trust_by_patient,
     list_pending_recommendations,
     log_audit,
     log_hitl_action,
@@ -49,6 +50,8 @@ from app.data.database_pg import (
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
 from app.ml.drift import LABEL_WINDOW_DAYS
+from app.ml.explain import top_factors
+from app.ml.intervals import prediction_interval
 from app.ml.sufficiency import insufficient
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
@@ -76,6 +79,7 @@ from app.services.create_patient import create_patient
 from app.services.narratives import longitudinal_narrative_result, risk_label, shap_narrative_result
 from app.services.oversight import MIN_REASON_CHARS
 from app.services.rate_limit import RATE_LIMITED_BODY, READ, client_ip, ip_key, limiter, rate_limited
+from app.services.recommendation_window import visit_window
 from app.services.reminders import (
     check_missed_doses,
     get_patient_reminder_schedule,
@@ -92,6 +96,7 @@ METRICS = {}
 KNN_INDEX = None
 MODEL_INFO = {"version": None, "sha256": None, "as_of": None, "source": None}
 DRIFT_BASELINE = {}
+RELIABILITY = {}   # FR-3.1.3: per target, the test-slice reliability table from metrics.json (app.ml.intervals)
 RETRAINER = None
 
 
@@ -138,6 +143,9 @@ def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     METRICS.update(metrics_view(metrics))
     DRIFT_BASELINE.clear()
     DRIFT_BASELINE.update(metrics.get("drift_baseline") or {})
+    RELIABILITY.clear()
+    RELIABILITY.update({t: (info.get("test") or {}).get("reliability") or []
+                        for t, info in (metrics.get("targets") or {}).items()})
     KNN_INDEX = bundle.get("knn")
     data = metrics.get("data") or {}
     MODEL_INFO.update(version=manifest["version"], sha256=manifest["sha256"], as_of=data.get("as_of"),
@@ -371,10 +379,13 @@ async def list_patients(
     user=Depends(require_role(roles_with("view_patients"))),
 ):
     by_risk = sort_by in LABEL_WINDOW_DAYS   # FR-3.3.1: a model target
-    if (sort_by not in SORTABLE_COLUMNS and not by_risk) or sort_dir not in SORT_DIRECTIONS:
+    by_value = sort_by in VALUE_SORTS        # FR-3.3.1: adherence or trust score
+    if (sort_by not in SORTABLE_COLUMNS and not by_risk and not by_value) or sort_dir not in SORT_DIRECTIONS:
         raise HTTPException(400, "Unsupported sort_by or sort_dir")
     if by_risk and user["role"] not in roles_with("view_predictions"):
         raise HTTPException(403, "Your role cannot sort patients by model risk")
+    if by_value and user["role"] not in roles_with(VALUE_SORTS[sort_by][0]):
+        raise HTTPException(403, f"Your role cannot sort patients by {VALUE_SORTS[sort_by][1]}")
     scope = vis.scope_filter(user)
     if not vis.sees(user["role"], "identity"):
         # PC-R1: de-identified roles search by MRN only and cannot order by name
@@ -386,6 +397,9 @@ async def list_patients(
         if not (MODELS.get(sort_by) or {}).get("model") or not FEATURE_COLS:
             raise HTTPException(503, "Models not loaded")
         result = await _risk_sorted_page(q, archetype, page, page_size, sort_by, sort_dir, scope)
+    elif by_value:
+        values_for = _adherence_values if sort_by == "adherence_rate_90d" else latest_trust_by_patient
+        result = await _value_sorted_page(q, archetype, page, page_size, values_for, sort_dir, scope, {"by": sort_by})
     else:
         result = await search_patients(q, archetype, page, page_size, sort_by, sort_dir, **scope)
     # DECISION: model risk on the list is shown to admins only
@@ -420,6 +434,9 @@ def _population_scores() -> dict[str, dict[str, float]]:
         return {}
     X = live[list(FEATURE_COLS)]
     scores = {t: m.predict_proba(X)[:, 1] for t, m in models.items()}
+    # FR-3.3.1: the adherence sort reads the same live rows (the model's adherence_rate_90d input)
+    if "adherence_rate_90d" in live.columns:
+        scores["adherence_rate_90d"] = live["adherence_rate_90d"].astype(float).to_numpy()
     return {str(pid): {t: float(scores[t][i]) for t in scores} for i, pid in enumerate(live["patient_id"])}
 
 
@@ -436,18 +453,40 @@ async def _risk_scores() -> dict[str, dict[str, float]]:
 async def _risk_sorted_page(q: str, archetype: str, page: int, page_size: int, target: str, sort_dir: str,
                             scope: dict) -> dict:
     """One page of the caller's patients ordered by one target's score; ties and unscored patients by id."""
+    async def values_for(_ids):
+        return {i: s[target] for i, s in (await _risk_scores()).items() if target in s}
+    return await _value_sorted_page(q, archetype, page, page_size, values_for, sort_dir, scope, {"target": target})
+
+
+async def _value_sorted_page(q: str, archetype: str, page: int, page_size: int, values_for, sort_dir: str,
+                             scope: dict, sort_info: dict) -> dict:
+    """One page of the caller's patients ordered by a value per patient (values_for(ids) -> {id: value}); ties and
+    patients without a value by id."""
     ids = await search_patient_ids(q, archetype, **scope)
-    scores = await _risk_scores()
-    scored = [i for i in ids if target in scores.get(i, {})]
+    values = await values_for(ids)
+    scored = [i for i in ids if i in values]
     have = set(scored)
     sign = -1 if sort_dir == "desc" else 1
-    scored.sort(key=lambda i: (sign * scores[i][target], i))
+    scored.sort(key=lambda i: (sign * values[i], i))
     ordered = scored + sorted(i for i in ids if i not in have)
     start = (page - 1) * page_size
     total = len(ids)
     return {"patients": await patients_by_ids(ordered[start:start + page_size]), "total": total, "page": page,
             "page_size": page_size, "total_pages": max(1, (total + page_size - 1) // page_size),
-            "sort": {"target": target, "unscored": total - len(scored)}}
+            "sort": {**sort_info, "unscored": total - len(scored)}}
+
+
+# FR-3.3.1: list sorts by a value that is not a model target, each for the roles that may already see it:
+# the 90-day adherence rate the models read (view_adherence) and the lowest latest trust score over the
+# patient's medications (view_trust_scores). Patients without a value sort last.
+VALUE_SORTS = {"adherence_rate_90d": ("view_adherence", "adherence"),
+               "trust_score": ("view_trust_scores", "trust score")}
+
+
+async def _adherence_values(_ids=None) -> dict[str, float]:
+    """{patient_id: adherence_rate_90d} from the cached live features (the same sample and anchor as risk sort)."""
+    return {i: s["adherence_rate_90d"] for i, s in (await _risk_scores()).items() if "adherence_rate_90d" in s}
+
 
 
 def _is_calibrated(data: dict) -> bool | None:
@@ -812,20 +851,46 @@ class OverrideRequest(BaseModel):
         return value
 
 
+class ScheduleRecommendationRequest(BaseModel):
+    # FR-3.3.2: the target the clinician asks about; without one, the highest-probability target
+    prediction_type: str | None = None
+
+    @field_validator("prediction_type")
+    @classmethod
+    def _target(cls, value: str | None) -> str | None:
+        return None if value is None else _known_target(value)
+
+
 @app.post("/patients/{patient_id}/schedule-recommendation")
 @limiter.limit("30/minute")
-async def create_recommendation(request: Request, patient_id: str,
+async def create_recommendation(request: Request, patient_id: str, body: ScheduleRecommendationRequest | None = None,
     user=Depends(require_role(roles_with("create_recommendations"), permission="create_recommendations"))):
     patient_id = await vis.authorize_patient(user, patient_id)
     features = await get_patient_features(patient_id)
     if not features or not MODELS: raise HTTPException(400, "Cannot generate without features/models")
     preds = _predict(features)
-    top = max(preds.items(), key=lambda x: x[1]) if preds else ("unknown", 0)
+    if not preds: raise HTTPException(400, "Cannot generate without features/models")
+    requested = body.prediction_type if body else None
+    sees_risk = vis.sees(user["role"], "predictions")
+    if requested is not None and not sees_risk:
+        # the window and visit type follow the target's band, so a chosen target would let a role without model
+        # risk (the coordinator) learn each target's band by asking for each one
+        raise HTTPException(403, "Your role cannot choose a model target for a follow-up")
+    if requested is not None and requested not in preds:
+        raise HTTPException(404, "No prediction for this type")
+    target = requested or max(preds.items(), key=lambda x: x[1])[0]
+    # FR-3.3.2: visit type and window from the target and its risk band (app/services/recommendation_window.py)
+    plan = visit_window(target, preds[target], date.today())
     result = await create_scheduling_recommendation(
-        patient_id, top[0], top[1], "follow_up",
-        date.today() + timedelta(days=3), date.today() + timedelta(days=14))
-    await log_audit(user["username"], user["role"], "create_schedule_rec", patient_id, patient_id=patient_id)
-    return result
+        patient_id, plan.prediction_type, plan.predicted_probability, plan.visit_type, plan.window_start,
+        plan.window_end)
+    await log_audit(user["username"], user["role"], "create_schedule_rec", patient_id, patient_id=patient_id,
+                    details={"prediction_type": target, "requested": requested is not None, "risk_band": plan.risk_band})
+    if not sees_risk:
+        # no score, band, target or percentage for a role without the predictions group (visibility.py)
+        return {**result, "visit_type": plan.visit_type, "window_start": str(plan.window_start),
+                "window_end": str(plan.window_end)}
+    return {**result, **plan.as_dict()}
 
 
 @app.get("/schedule/pending")
@@ -1107,6 +1172,7 @@ def _predict_with_shap(features: dict) -> dict:
             row = _feature_row(features)
             prob = float(model.predict_proba(row)[0, 1])
             top_features = []
+            explanation = None
             if explainer:
                 sv = explainer.shap_values(row)
                 if isinstance(sv, list): sv = sv[1]
@@ -1114,6 +1180,8 @@ def _predict_with_shap(features: dict) -> dict:
                 indexed = sorted(zip(fc, vals, strict=False), key=lambda x: abs(x[1]), reverse=True)
                 top_features = [{"feature": f, "shap_value": round(float(v), 4),
                                  "value": lower.get(f.lower(), 0)} for f, v in indexed[:8]]
+                # FR-3.4.4: top 5 in plain language with a percent contribution (app.ml.explain)
+                explanation = top_factors(fc, vals, features)
             threshold = float(getattr(model, "threshold", 0.5))
             calibrated = bool(getattr(model, "calibrator", None))
             percentile = model.percentile(prob) if hasattr(model, "percentile") else None
@@ -1123,6 +1191,8 @@ def _predict_with_shap(features: dict) -> dict:
                 "percentile": percentile,
                 **risk_label(prob, calibrated, percentile),
                 "top_features": top_features,
+                "explanation": explanation,
+                "interval": prediction_interval(prob, RELIABILITY.get(name), calibrated),
                 "threshold": round(threshold, 4),
                 "flagged": prob >= threshold,
                 "model_version": MODEL_INFO["version"],

@@ -155,6 +155,48 @@ describe('patient record', () => {
     expect(screen.queryByText('Diagnoses')).toBeNull();
   });
 
+  it('shows the top 5 factors in plain words with their percent share (FR-3.4.4)', async () => {
+    const factors = [
+      { feature: 'avg_sbp', label: 'Average systolic blood pressure', shap_value: 0.4, direction: 'raises', contribution_pct: 40 },
+      { feature: 'adherence_rate_90d', label: 'Doses taken in the last 90 days', shap_value: -0.25, direction: 'lowers', contribution_pct: 25 },
+      { feature: 'age', label: 'Age', shap_value: 0.15, direction: 'raises', contribution_pct: 15 },
+      { feature: 'bmi', label: 'Body mass index (BMI)', shap_value: 0.12, direction: 'raises', contribution_pct: 12 },
+      { feature: 'avg_hr', label: 'Average heart rate', shap_value: -0.08, direction: 'lowers', contribution_pct: 8 },
+    ];
+    const predictions = { er_visit_30d: { probability: 0.3, risk_level: 'high', calibrated: true, threshold: 0.1,
+      flagged: true, top_features: factors.map(({ feature, shap_value }) => ({ feature, shap_value })),
+      explanation: { factors, basis: 'share of the absolute SHAP values of the top 5 factors', top5_share_of_all_pct: 87.5 } } };
+    await openRecord('physician', { ...DETAIL, predictions });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Risk predictions' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: 'Risk predictions' }));
+    const table = screen.getByRole('table', { name: /top 5 factors behind the/i });
+    const rows = within(table).getAllByRole('rowheader').map(r => r.textContent);
+    expect(rows).toEqual(['Average systolic blood pressure', 'Doses taken in the last 90 days', 'Age',
+      'Body mass index (BMI)', 'Average heart rate']);
+    expect(within(table).getByRole('columnheader', { name: 'Share' })).toBeTruthy();
+    expect(table.textContent).toContain('40%');
+    expect(table.textContent).toContain('Lowers risk');
+    expect(screen.getByText(/Average systolic blood pressure \(40%\), Doses taken in the last 90 days \(25%\)/)).toBeTruthy();
+    expect(screen.getByText(/carry 87.5% of the/)).toBeTruthy();
+  });
+
+  it('shows how often held-out patients with similar scores had the outcome (FR-3.1.3)', async () => {
+    const predictions = { er_visit_30d: { probability: 0.33, risk_level: 'low', calibrated: true, threshold: 0.077,
+      flagged: true, top_features: [], interval: { available: true, level: 0.95, observed_rate: 0.3111, low: 0.2475,
+        high: 0.3827, n: 180, bin: '0.3-0.4', method: 'Wilson' } },
+      care_need_30d: { probability: 0.95, risk_level: 'high', calibrated: true, top_features: [],
+        interval: { available: false, reason: 'too few similar patients (fewer than 30 held-out patients scored 0.8 to 1.0)' } },
+      care_need_90d: { probability: 0.4, risk_level: 'moderate', calibrated: false, top_features: [],
+        interval: { available: false, reason: 'uncalibrated score' } } };
+    await openRecord('physician', { ...DETAIL, predictions });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Risk predictions' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: 'Risk predictions' }));
+    expect(screen.getAllByText('Patients with similar scores').length).toBe(2);
+    expect(screen.getByText(/31% had the outcome/).textContent).toBe('31% had the outcome (95%: 25-38%, n=180)');
+    expect(screen.getByText(/^Too few similar patients/)).toBeTruthy();
+    expect(screen.queryByText(/uncalibrated score/i)).toBeNull();
+  });
+
   it('shows units and an above-threshold word on vitals', async () => {
     const vitals = [{ vital_id: 'v1', vital_date: '2026-11-01', systolic_bp: 152, diastolic_bp: 90, heart_rate: 71,
       temperature: 98.6, spo2: 97, weight_lbs: 180.4 }];

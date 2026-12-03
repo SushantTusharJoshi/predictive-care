@@ -98,3 +98,64 @@ class TestReportingOnly:
             a, b = with_audit["targets"][t], without["targets"][t]
             assert a["selected"] == b["selected"] and a["calibration"] == b["calibration"]
             assert a["test"]["threshold"] == b["test"]["threshold"] and a["test"]["roc_auc"] == b["test"]["roc_auc"]
+
+
+class TestRaceAndEthnicity:
+    """The data has patients.race and patients.ethnicity; they are audit groups only, never inputs or gate groups."""
+
+    def _frame(self, seed=3, n=400):
+        rng = np.random.default_rng(seed)
+        rows = []
+        for race, sharp in (("white", True), ("black", False)):
+            y = (rng.random(n) < 0.3).astype(int)
+            p = np.clip(rng.random(n) * 0.5 + (0.45 * y if sharp else 0.05 * y), 0, 1)
+            rows.append(pd.DataFrame({"race": race, "ethnicity": rng.choice(["hispanic", "non-hispanic"], n),
+                                      "y": y, "p": p}))
+        return pd.concat(rows, ignore_index=True)
+
+    def test_race_gap_above_005_is_flagged_for_review_in_words(self):
+        df = self._frame()
+        audit = tr.bias_audit(df, df.y, df.p, 0.5)
+        race = audit["dimensions"]["race"]
+        assert race["flagged"] and race["flagged"][0]["gap"] > 0.05
+        assert audit["review_needed"] is True and audit["race_ethnicity"] == "reported"
+        assert any(f.startswith("race: ") and "above 0.05, review needed" in f for f in audit["review_flags"])
+        assert "ethnicity" in audit["dimensions"]
+
+    def test_missing_race_is_not_recorded(self):
+        df = pd.DataFrame({"race": ["white", None, ""], "ethnicity": ["hispanic", " ", None]})
+        g = tr.audit_only_groups(df)
+        assert list(g["race"]) == ["white", "not recorded", "not recorded"]
+        assert list(g["ethnicity"]) == ["hispanic", "not recorded", "not recorded"]
+
+    def test_without_the_columns_the_audit_says_so(self):
+        df = _frame()
+        audit = tr.bias_audit(df, df.y, df.p, 0.5)
+        assert "race" not in audit["dimensions"]
+        assert audit["race_ethnicity"].startswith("not in this frame")
+
+    def test_never_a_model_input_and_not_a_gate_group(self):
+        assert not set(tr.AUDIT_ONLY_COLS) & set(tr.FEATURE_COLS)
+        assert set(tr.demographic_groups(self._frame())) == set()   # the promotion gate reads only these
+        assert "AS race" in tr.POSTGRES_SQL and "AS ethnicity" in tr.POSTGRES_SQL
+
+    def test_promotion_gate_groups_ignore_race(self):
+        from app.ml.retrain import _group_aucs
+        df = self._frame().assign(age=50)
+        stable, _ = _group_aucs(df, df.y.to_numpy(), df.p.to_numpy())
+        assert {dim for dim, _ in stable} == {"age_band"}
+
+    def test_race_groups_under_11_patients_show_no_counts_or_rates(self):
+        df = pd.concat([self._frame(), pd.DataFrame({"race": ["native_american"] * 7, "ethnicity": "hispanic",
+                                                     "y": [1, 0, 0, 1, 0, 0, 0], "p": [0.9, 0.1] * 3 + [0.2]})],
+                       ignore_index=True)
+        audit = tr.bias_audit(df, df.y, df.p, 0.5)
+        small = next(g for g in audit["dimensions"]["race"]["groups"] if g["group"] == "native_american")
+        assert small["suppressed"] == "fewer than 11"
+        assert all(small[k] is None for k in tr.SUPPRESSED_FIELDS)
+        big = next(g for g in audit["dimensions"]["race"]["groups"] if g["group"] == "white")
+        assert "suppressed" not in big and big["n"] == 400
+        assert "native_american" in audit["dimensions"]["race"]["too_small"]
+        # the other dimensions are reported as before
+        assert all("suppressed" not in g for d in ("ethnicity",) for g in audit["dimensions"][d]["groups"]
+                   if g["n"] >= tr.MIN_CELL)

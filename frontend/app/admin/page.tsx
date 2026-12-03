@@ -176,19 +176,21 @@ function FairnessByArchetype({ metrics }: { metrics: any }) {
 
 // NFR-4.1.5: the same rates and ROC-AUC by age band, gender and insurance type (plus archetype pairs), with every
 // pair of groups whose AUC differs by more than the audit's gap flagged for a bias review. From metrics.json.
-type AuditGroup = Group & { auc_stable?: boolean };
+type AuditGroup = Group & { auc_stable?: boolean; suppressed?: string };
 type AuditPair = { groups: [string, string]; auc: [number, number]; gap: number; flagged: boolean };
 type AuditDim = { by: string; groups: AuditGroup[]; pairs: AuditPair[]; flagged: AuditPair[]; too_small: string[] };
 type Audit = { max_auc_gap: number; min_cases_for_stable_auc: number; review_needed: boolean; dimensions: Record<string, AuditDim> };
 
 const DIMENSION_LABEL: Record<string, string> = {
   age_band: 'Age band', gender: 'Gender', insurance_type: 'Insurance type', adherence_archetype: 'Adherence archetype',
+  race: 'Race', ethnicity: 'Ethnicity',
 };
 
 const BIAS_GROUP_COLUMNS: Column<AuditGroup>[] = [
   { key: 'group', header: 'Group', minWidth: 140, rowHeader: true },
-  { key: 'n', header: 'Patients', numeric: true },
-  { key: 'positives', header: 'Positives', numeric: true },
+  // race and ethnicity groups under 11 patients come with no counts or rates (small-cell suppression)
+  { key: 'n', header: 'Patients', numeric: true, render: g => g.suppressed ?? g.n },
+  { key: 'positives', header: 'Positives', numeric: true, render: g => (g.suppressed ? '-' : g.positives) },
   { key: 'flagged', header: 'Flagged', numeric: true, render: g => pct(g.flagged_rate) },
   { key: 'recall', header: 'Recall', numeric: true, render: g => pct(g.recall) },
   { key: 'fpr', header: 'False positive rate', numeric: true, minWidth: 120, render: g => pct(g.false_positive_rate) },
@@ -201,7 +203,7 @@ function DemographicAudit({ metrics }: { metrics: any }) {
   const targets = Object.entries(metrics || {}).filter(([, info]: [string, any]) => info?.bias_audit?.dimensions) as [string, any][];
   if (!targets.length) {
     return (
-      <Card title="Model performance by age band, gender and insurance">
+      <Card title="Model performance by age band, gender, insurance, race and ethnicity">
         <p className="ui-text-secondary">
           Computed on the test slice when a model is trained. The loaded model was trained before this report existed,
           so it shows here after the next training run.
@@ -211,7 +213,7 @@ function DemographicAudit({ metrics }: { metrics: any }) {
   }
   const first: Audit = targets[0][1].bias_audit;
   return (
-    <Card title="Model performance by age band, gender and insurance"
+    <Card title="Model performance by age band, gender, insurance, race and ethnicity"
       description={`Test slice of synthetic demo data. Two groups whose ROC-AUC differs by more than ${first.max_auc_gap} are flagged for a bias review; a group needs ${first.min_cases_for_stable_auc} positives and ${first.min_cases_for_stable_auc} negatives for a stable AUC and is not compared otherwise. Reporting only: the model, its calibration and its threshold do not change.`}>
       <Stack gap={6}>
         {targets.map(([name, info]) => {
@@ -233,7 +235,7 @@ function DemographicAudit({ metrics }: { metrics: any }) {
               ) : (
                 <p>No pair of groups with a stable AUC differs by more than {audit.max_auc_gap}.</p>
               )}
-              {['age_band', 'gender', 'insurance_type'].filter(d => audit.dimensions[d]).map(d => (
+              {['age_band', 'gender', 'insurance_type', 'race', 'ethnicity'].filter(d => audit.dimensions[d]).map(d => (
                 <DataTable key={d} caption={`${words(name)}: ${DIMENSION_LABEL[d]}, threshold ${info.bias_audit.threshold}`}
                   columns={BIAS_GROUP_COLUMNS} rows={audit.dimensions[d].groups} rowKey={g => g.group} maxHeight={null}
                   emptyTitle="No groups in this run" />

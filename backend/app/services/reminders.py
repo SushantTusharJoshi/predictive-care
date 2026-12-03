@@ -15,6 +15,7 @@ from app.config import get_settings
 from app.data.database_pg import get_session
 from app.data.models_adherence import SNOOZE_MINUTES, UNVERIFIED_FLAG, DoseSnooze, DoseVerification
 from app.data.models_pg import AdherenceEvent, ReminderLog
+from app.services.notifications import notify_timezone
 
 logger = logging.getLogger(__name__)
 
@@ -248,7 +249,8 @@ async def _snooze(patient_id: str, medication_name: str) -> dict:
             {"pid": patient_id, "med": medication_name}
         )
     return {"status": "snoozed", "taken": False, "response": "SNOOZE",
-            "remind_at": remind_at.replace(tzinfo=UTC).isoformat(), "remind_in_minutes": SNOOZE_MINUTES}
+            "remind_at": remind_at.replace(tzinfo=UTC).isoformat(), "remind_at_time": _local_hhmm(remind_at),
+            "remind_in_minutes": SNOOZE_MINUTES}
 
 
 async def check_missed_doses(patient_id: str) -> dict:
@@ -293,10 +295,13 @@ def _fmt(t: time) -> str:
 
 
 def _local_midnight_utc() -> datetime:
-    """Today's local midnight as a naive UTC datetime (dose_snoozes stores naive UTC)."""
-    return datetime.combine(date.today(), time(0)).astimezone(UTC).replace(tzinfo=None)
+    """Today's midnight in NOTIFY_TIMEZONE as a naive UTC datetime (dose_snoozes stores naive UTC)."""
+    tz = notify_timezone()
+    midnight = datetime.combine(datetime.now(tz).date(), time(0), tzinfo=tz)
+    return midnight.astimezone(UTC).replace(tzinfo=None)
 
 
 def _local_hhmm(naive_utc: datetime) -> str:
-    """A naive UTC datetime as local HH:MM, like the dose times in the schedule."""
-    return naive_utc.replace(tzinfo=UTC).astimezone().strftime("%H:%M")
+    """A naive UTC datetime as HH:MM in NOTIFY_TIMEZONE, the clock the dose times are read in (FR-3.2.2).
+    The server's own zone (UTC on the host) is never used, so a snooze shows next to its dose time."""
+    return naive_utc.replace(tzinfo=UTC).astimezone(notify_timezone()).strftime("%H:%M")

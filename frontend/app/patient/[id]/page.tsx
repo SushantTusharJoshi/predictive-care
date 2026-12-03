@@ -140,7 +140,8 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
     ) },
     ...(canViewPredictions ? [{ id: 'predictions', label: 'Risk predictions', content: (
       <PredictionsSection patient={patient} loadedAt={loadedAt} narrative={narrative} onNarrative={loadNarrative}
-        canExplain={can(me, 'view_shap')} canSuggest={can(me, 'create_recommendations')} onRetry={loadPatient} />
+        canExplain={can(me, 'view_shap')} canSuggest={can(me, 'create_recommendations')}
+        canReview={can(me, 'override_predictions')} onRetry={loadPatient} />
     ) }] : []),
     ...(hasAdherence ? [{ id: 'adherence', label: 'Adherence', content: <AdherenceSection patient={patient} /> }] : []),
     ...(canViewTrust ? [{ id: 'trust', label: 'Trust and adherence pattern', onSelect: () => trust.load(),

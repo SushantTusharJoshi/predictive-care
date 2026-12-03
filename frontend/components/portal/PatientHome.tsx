@@ -127,7 +127,9 @@ export default function PatientHome() {
         method: 'POST', body: JSON.stringify({ medication_name: medication, response, ...(reason ? { reason } : {}) }),
       });
       setAnswers(a => ({ ...a, [medication]: res?.status === 'snoozed'
-        ? `Recorded: ${label}. We will remind you again in ${res.remind_in_minutes || 10} minutes.`
+        // remind_at_time is in the same clock as the reminder times above (NOTIFY_TIMEZONE), never server UTC
+        ? `Recorded: ${label}. We will remind you again in ${res.remind_in_minutes || 10} minutes`
+          + `${res.remind_at_time ? `, at ${clock(res.remind_at_time)}` : ''}.`
         : `Recorded: ${label}` }));
       if (reason) setReasons(r => ({ ...r, [medication]: '' }));
       // goal 2: the taken and missed counts below update right after the answer (no loading flash)

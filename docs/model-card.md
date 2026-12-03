@@ -23,6 +23,22 @@ first-event day drawn uniformly in [0, 30)) the rates are 5.05% (`care_need_7d`)
 `er_visit_30d` and `care_need_30d` independently, so there an ER label is not a subset of the care-need one; the
 Postgres labels nest as their definitions do.
 
+## Status: live, candidate, not built (acceptance re-run of 2026-12-03, staging)
+
+- Live: the three targets above, one model each on the 17 features in `train.FEATURE_COLS` (staging
+  `20261129T024855Z-a230e92`: er_visit_30d LightGBM 0.652, care_need_30d logistic regression 0.656, care_need_90d
+  logistic regression 0.659 test ROC-AUC). The re-run marked NFR-4.1.2 (quality targets 0.78 and 0.75) FAIL,
+  NFR-4.1.1 (tree models primary) PARTIAL because trees win on 1 of 3 targets, NFR-4.1.5 (bias audit) PARTIAL because
+  the live metrics have no `bias_audit` yet, and NFR-4.1.4 (drift) PASS on tests only.
+- Candidates, never served: the 7-day and 14-day labels above, the history inputs `prior_er_12m`, `prior_acute_12m`,
+  `severity_index`, the appointment input `missed_appts_90d`, and the fixed-average tree ensemble. A candidate reaches
+  serving only through `FEATURE_COLS` or `TARGETS` and a retrain that passes the promotion gate.
+- Not built: the next-illness top 3 model (FR-3.1.5), condition, season, surgery and lab-trend inputs (FR-3.1.2), a
+  stacked meta-learner (NFR-4.1.3), nightly batch scoring (NFR-4.4.2) and a quarterly bias-audit schedule.
+- In PR #125, not yet deployed: the top 5 factors with a percent share per prediction (FR-3.4.4), the outcome rate of held-out
+  patients with similar scores, with its 95% interval (FR-3.1.3), and race and ethnicity in the bias audit with review flags (NFR-4.1.5). Neither changes the live model, its thresholds or the
+  promotion gate.
+
 Intended use: a portfolio demo of a time-honest training pipeline, calibration, explanations and a clinician gate. Not intended for any real patient.
 
 ## Data
@@ -174,7 +190,9 @@ The planted rule makes poor adherence a risk factor, so the poor-adherence group
 
 ## Bias audit by demographic group (test slice)
 
-Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64, 65 to 79, 80 and over), gender (from `gender_m`: M, or not M for female or not recorded) and insurance type (`targets.<target>.bias_audit`). Every pair of groups in one dimension whose AUC differs by more than 0.05 is flagged for a bias review; a group needs 20 positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is computed after the model, calibration and threshold are chosen and nothing reads it back, so it changes none of them. The live model above was trained before this report existed, so its numbers come with the next training run. Race and ethnicity are not reported yet.
+Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64, 65 to 79, 80 and over), gender (from `gender_m`: M, or not M for female or not recorded) and insurance type (`targets.<target>.bias_audit`). Every pair of groups in one dimension whose AUC differs by more than 0.05 is flagged for a bias review; a group needs 20 positives and 20 negatives for a stable AUC and is marked, not compared, otherwise. It is computed after the model, calibration and threshold are chosen and nothing reads it back, so it changes none of them. Race and ethnicity (`patients.race`, `patients.ethnicity`; a missing value is "not recorded") are audit groups too, from the Postgres training frame: they are not model inputs and not in the groups the retrain promotion gate compares, so the gate is unchanged. The in-memory test cohort has no such columns, and the audit then says so (`race_ethnicity`). When any pair is above 0.05 the audit sets `review_needed` and lists each pair in words in `review_flags` (for example "race: black vs white AUC gap 0.0712 is above 0.05, review needed"); that is a flag for a bias remediation review, not a block on promotion. A race or ethnicity group under 11 patients is reported by name only, marked "fewer than 11", with no counts or rates.
+
+Status of the live model (20261129T024855Z-a230e92): its `bias_audit` is null for all three targets because it was trained before this report existed, so no pair is flagged or cleared yet; the numbers come with the next training run. No quarterly schedule exists yet.
 
 ## Lifecycle
 
@@ -187,6 +205,8 @@ Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64
 ## Explanations
 
 - Each prediction returns its top 8 features by absolute SHAP value. Trees use exact TreeSHAP (the libraries' native contribution output, checked against `shap.TreeExplainer` in the tests); the baseline uses linear SHAP with the training mean as background; the ensemble averages its members.
+- FR-3.4.4: each prediction also returns `explanation` (`backend/app/ml/explain.py`): the top 5 factors with a plain label, the direction and `contribution_pct`, each factor's share of the summed absolute SHAP of those 5 (whole percents that add up to 100), plus `top5_share_of_all_pct`, the part of the absolute SHAP over all 17 features those 5 carry. The clinician patient page shows this table. The de-identified admin view drops it, as it drops `top_features`. The template narrative is unchanged.
+- FR-3.1.3 similar patients: each calibrated prediction returns `interval` (`backend/app/ml/intervals.py`): among held-out test patients in the same score bin of the model's stored reliability table (`targets.<target>.test.reliability`, ten equal-width bins cut exactly as training cuts them), the observed outcome rate k/n and its Wilson 95% interval, shown on the risk card as "Patients with similar scores: 31% had the outcome (95%: 25-38%, n=180)". It is an interval for that group's outcome rate, not for the patient's own risk, and every patient in a bin gets the same one. A bin with fewer than 30 patients is joined with its two adjacent bins only; if that is still fewer than 30, the card says "too few similar patients" rather than pooling scores further away. It reads the stored table only: the live model, its calibration, thresholds and selection are unchanged. An uncalibrated score gets none, and a model whose metrics lack the table says so. Only the three live horizons have one; 7-day and 14-day predictions are not served.
 - SHAP explains the uncalibrated log-odds. Calibration is a monotone map applied afterwards, so it does not flip the direction of any feature.
 - An LLM narrative is shown only if every feature it names is in that patient's top SHAP features, in the same direction and size order; otherwise the template is shown (see the README).
 
@@ -195,6 +215,6 @@ Each run also reports the same rates and ROC-AUC by age band (under 45, 45 to 64
 - Synthetic data only; no external or prospective validation; not clinically validated.
 - The feature-outcome link is planted by the documented rule above; recovering it checks the code, not clinical validity.
 - 10,000 synthetic patients with a planted signal; test ROC-AUC 0.62 to 0.66 in the live run (Railway volume file), and no external validation.
-- Fairness is reported by archetype, age band, gender and insurance type (the last three from the next training run on); race and ethnicity are not reported.
+- Fairness is reported by archetype, age band, gender, insurance type, race and ethnicity (all but archetype from the next training run on); an AUC gap above 0.05 is flagged for review, not acted on automatically.
 - Attribution is not causation: a feature with a large SHAP value is not a treatment target.
 - Scores from a target without calibration should not be read as calibrated risks; the app shows them as a rank, not a percent.

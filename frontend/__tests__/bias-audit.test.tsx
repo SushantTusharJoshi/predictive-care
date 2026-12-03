@@ -46,4 +46,20 @@ describe('bias audit by demographic group', () => {
     renderAdmin({ care_need_90d: { auc: 0.66 } });
     expect((await screen.findByText(/after the next training run/)).textContent).toContain('trained before this report existed');
   });
+
+  it('shows race and ethnicity groups and flags a race pair above the gap', async () => {
+    const audit = { ...AUDIT, dimensions: { ...AUDIT.dimensions,
+      race: { by: 'race', groups: [group('white', 0.70, true), group('black', 0.62, true)],
+        pairs: [{ groups: ['black', 'white'], auc: [0.62, 0.70], gap: 0.08, flagged: true }],
+        flagged: [{ groups: ['black', 'white'], auc: [0.62, 0.70], gap: 0.08, flagged: true }], too_small: [] },
+      ethnicity: { by: 'ethnicity', groups: [group('hispanic', 0.66, true), { ...group('not recorded', null, false), n: null,
+        positives: null, flagged_rate: null, recall: null, false_positive_rate: null, suppressed: 'fewer than 11' }],
+        pairs: [], flagged: [], too_small: ['not recorded'] } } };
+    renderAdmin({ care_need_90d: { auc: 0.66, bias_audit: audit } });
+    expect(await screen.findByText(/Bias review: 2 pairs above the AUC gap/)).toBeTruthy();
+    expect(screen.getByText('Race: black (0.62) and white (0.7), gap 0.08')).toBeTruthy();
+    expect(screen.getByRole('table', { name: /care need 90d: Race/ })).toBeTruthy();
+    const eth = screen.getByRole('table', { name: /care need 90d: Ethnicity/ });
+    expect(eth.textContent).toContain('fewer than 11');
+  });
 });
