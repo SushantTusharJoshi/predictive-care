@@ -78,6 +78,7 @@ from app.services.create_patient import create_patient
 from app.services.narratives import longitudinal_narrative_result, risk_label, shap_narrative_result
 from app.services.oversight import MIN_REASON_CHARS
 from app.services.rate_limit import RATE_LIMITED_BODY, READ, client_ip, ip_key, limiter, rate_limited
+from app.services.recommendation_window import visit_window
 from app.services.reminders import (
     check_missed_doses,
     get_patient_reminder_schedule,
@@ -818,20 +819,37 @@ class OverrideRequest(BaseModel):
         return value
 
 
+class ScheduleRecommendationRequest(BaseModel):
+    # FR-3.3.2: the target the clinician asks about; without one, the highest-probability target
+    prediction_type: str | None = None
+
+    @field_validator("prediction_type")
+    @classmethod
+    def _target(cls, value: str | None) -> str | None:
+        return None if value is None else _known_target(value)
+
+
 @app.post("/patients/{patient_id}/schedule-recommendation")
 @limiter.limit("30/minute")
-async def create_recommendation(request: Request, patient_id: str,
+async def create_recommendation(request: Request, patient_id: str, body: ScheduleRecommendationRequest | None = None,
     user=Depends(require_role(roles_with("create_recommendations"), permission="create_recommendations"))):
     patient_id = await vis.authorize_patient(user, patient_id)
     features = await get_patient_features(patient_id)
     if not features or not MODELS: raise HTTPException(400, "Cannot generate without features/models")
     preds = _predict(features)
-    top = max(preds.items(), key=lambda x: x[1]) if preds else ("unknown", 0)
+    if not preds: raise HTTPException(400, "Cannot generate without features/models")
+    requested = body.prediction_type if body else None
+    if requested is not None and requested not in preds:
+        raise HTTPException(404, "No prediction for this type")
+    target = requested or max(preds.items(), key=lambda x: x[1])[0]
+    # FR-3.3.2: visit type and window from the target and its risk band (app/services/recommendation_window.py)
+    plan = visit_window(target, preds[target], date.today())
     result = await create_scheduling_recommendation(
-        patient_id, top[0], top[1], "follow_up",
-        date.today() + timedelta(days=3), date.today() + timedelta(days=14))
-    await log_audit(user["username"], user["role"], "create_schedule_rec", patient_id, patient_id=patient_id)
-    return result
+        patient_id, plan.prediction_type, plan.predicted_probability, plan.visit_type, plan.window_start,
+        plan.window_end)
+    await log_audit(user["username"], user["role"], "create_schedule_rec", patient_id, patient_id=patient_id,
+                    details={"prediction_type": target, "requested": requested is not None, "risk_band": plan.risk_band})
+    return {**result, **plan.as_dict()}
 
 
 @app.get("/schedule/pending")

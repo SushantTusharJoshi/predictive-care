@@ -47,6 +47,14 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
 - A medication trust score and tiered reminders (15 minutes, 5 minutes, due, 10 minutes missed).
 - A clinician gate: the system recommends, a physician or nurse on the patient's care team approves on the Approvals
   page. The admin never approves or overrides; demo caregivers act with their full role unless `DEMO_READ_ONLY=true`.
+- Follow-up suggestions (FR-3.3.2): `POST /patients/{id}/schedule-recommendation` takes an optional
+  `{"prediction_type": ...}` (one of the three targets; anything else is a 422, a target with no score a 404) and
+  otherwise uses the highest-probability target. Visit type and window come from that target and its risk band
+  ([services/recommendation_window.py](backend/app/services/recommendation_window.py)): ER high, urgent clinic in 1
+  to 3 days; ER moderate or low, primary care in 3 to 7 or 7 to 14 days; 30-day care need high, moderate, low,
+  primary care in 1 to 7 or 3 to 14 days or a telehealth check-in in 7 to 30; 90-day care need, primary care in 7 to
+  30 or 30 to 60 days or a telehealth check-in in 30 to 90. The reply carries the band, window and rule. It stays
+  pending until a clinician decides. No specialty is chosen yet.
 - Every access to patient data, allowed or refused, is counted in audit_log (patient, search, stats, prediction,
   schedule, approvals, oversight, prescriptions, care-team alerts and `/audit` routes), with an `outcome` field; refusals under a
   flood share aggregated rows with a count. Enforced by tests.
@@ -944,7 +952,7 @@ re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooz
 NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
 forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; FR-3.1.3 a 95% interval per calibrated
 prediction on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
-`NOTIFY_DOSE_TIERS` (off by default).
+`NOTIFY_DOSE_TIERS` (off by default); FR-3.3.2 follow-up window and visit type from the requested target and band.
 
 ## Known limits
 
