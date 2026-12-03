@@ -17,6 +17,13 @@ dose time until DOSE_WINDOW later. Content: medication name and dose, and a link
 A dose the patient snoozed (dose_snoozes) gets the same email once more, from its re-reminder time (10 minutes
 after the snooze) until DOSE_WINDOW later, so it goes out on the first run after that time.
 
+FR-3.2.1 tiers (NOTIFY_DOSE_TIERS=true, off by default because a dose can then take up to four emails against the daily
+cap): a reminder 15 minutes before the dose time (sent from T-15 until T-5), one 5 minutes before (from T-5 until T),
+the dose-time email above, and a missed-dose email 10 minutes after (from T+10 until DOSE_WINDOW later) only while the
+dose has no Yes or No for that day. A tier is sent once (its own claim) and only inside its own window, so a late run
+skips a tier whose moment has passed instead of sending several at once. The before-dose tiers are skipped once the
+dose is answered. True 15 and 5 minute timing needs a scheduler that runs every 5 minutes.
+
 Every email carries a signed unsubscribe link. Log lines carry email_ref pseudonyms, never addresses or tokens.
 """
 from __future__ import annotations
@@ -45,6 +52,10 @@ DEFAULT_DAILY_CAP = 250
 APPOINTMENT_LEAD = timedelta(hours=24)
 APPOINTMENT_HOUR = time(9, 0)
 DOSE_WINDOW = timedelta(minutes=45)  # the cron runs every 15 minutes; GitHub may start it late
+# FR-3.2.1 tiers: (name, start offset from the dose time, end offset); "missed" also needs the dose unanswered
+DOSE_TIERS = (("w15", timedelta(minutes=-15), timedelta(minutes=-5)),
+              ("w5", timedelta(minutes=-5), timedelta(0)),
+              ("missed", timedelta(minutes=10), timedelta(minutes=10) + DOSE_WINDOW))
 DEFAULT_APP_URL = "http://localhost:3000"
 DISCLAIMER = ("PredictiveCare is a synthetic demo: this message is about demo data, not real medical care, "
               "and is not medical advice.")
@@ -69,6 +80,12 @@ def daily_cap(env: Mapping[str, str] | None = None) -> int:
     except ValueError:
         return DEFAULT_DAILY_CAP
     return max(0, value)
+
+
+def dose_tiers_enabled(env: Mapping[str, str] | None = None) -> bool:
+    """NOTIFY_DOSE_TIERS=true turns on the 15 and 5 minute reminders and the missed-dose email (FR-3.2.1)."""
+    env = os.environ if env is None else env
+    return (env.get("NOTIFY_DOSE_TIERS") or "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def notify_timezone(env: Mapping[str, str] | None = None) -> ZoneInfo:
@@ -144,6 +161,7 @@ class DoseSchedule:
     dosage: str | None
     reminder_time_1: str | None
     reminder_time_2: str | None
+    answered_days: frozenset = frozenset()   # dates with a Yes or No for this medication (FR-3.2.1 tiers)
 
 
 @dataclass(frozen=True)
@@ -232,6 +250,27 @@ def build_dose_email(to: str, medication_name: str, dosage: str | None, portal_l
     return VerificationEmail(to=to, subject="Dose reminder from PredictiveCare", text=text, link=unsubscribe_link)
 
 
+TIER_LINES = {
+    "w15": "Reminder: your dose of {dose} is due at {at}, in 15 minutes.",
+    "w5": "Reminder: your dose of {dose} is due at {at}, in 5 minutes.",
+    "missed": "Missed dose: we have no answer yet for your {at} dose of {dose}.",
+}
+TIER_SUBJECTS = {"w15": "Dose in 15 minutes", "w5": "Dose in 5 minutes", "missed": "Missed dose"}
+
+
+def build_tier_email(tier: str, to: str, medication_name: str, dosage: str | None, dose_at: str, portal_link: str,
+                     unsubscribe_link: str) -> VerificationEmail:
+    dose = f"{medication_name} {dosage}".strip() if dosage else medication_name
+    text = (
+        f"{TIER_LINES[tier].format(dose=dose, at=dose_at)}\n\n"
+        f"Tell us whether you took it: {portal_link}\n\n"
+        f"{DISCLAIMER}\n\n"
+        f"Stop dose reminders: {unsubscribe_link}\n"
+    )
+    return VerificationEmail(to=to, subject=f"{TIER_SUBJECTS[tier]} (PredictiveCare)", text=text,
+                             link=unsubscribe_link)
+
+
 def parse_hhmm(value: str | None) -> time | None:
     try:
         hours, minutes = (value or "").strip().split(":")[:2]
@@ -265,8 +304,9 @@ class _CapReached(Exception):
 class NotificationService:
     def __init__(self, source: NotificationSource, log: NotificationLogStore, preferences: PreferenceStore,
                  sender: EmailSender, signer: UnsubscribeSigner, app_url: str = DEFAULT_APP_URL,
-                 cap: int = DEFAULT_DAILY_CAP, tz: ZoneInfo | None = None):
+                 cap: int = DEFAULT_DAILY_CAP, tz: ZoneInfo | None = None, tiers: bool = False):
         self.source, self.log, self.preferences, self.sender, self.signer = source, log, preferences, sender, signer
+        self.tiers = tiers
         self.app_url = app_url.rstrip("/")
         self.cap = cap
         self.tz = tz or ZoneInfo("UTC")
@@ -332,6 +372,8 @@ class NotificationService:
                                        self.unsubscribe_link(med.patient_id, KIND_DOSE))
             await self._deliver(KIND_DOSE, med.patient_id, f"{med.medication_id}:{slot}", day.isoformat(),
                                 message, now, report)
+        if self.tiers:
+            await self._dose_tiers(now, local_now, schedules, prefs, report)
         # FR-3.2.2: a snoozed dose is reminded once more, from its remind_at until DOSE_WINDOW later
         snoozes = await self.source.snoozed_doses(now - DOSE_WINDOW)
         snooze_prefs = await self.preferences.get_many({s.patient_id for s in snoozes})
@@ -344,6 +386,30 @@ class NotificationService:
             message = build_dose_email(sn.email, sn.medication_name, sn.dosage, self.portal_link(),
                                        self.unsubscribe_link(sn.patient_id, KIND_DOSE))
             await self._deliver(KIND_DOSE, sn.patient_id, f"snooze:{sn.snooze_id}", sn.remind_at.date().isoformat(),
+                                message, now, report)
+
+    async def _dose_tiers(self, now: datetime, local_now: datetime, schedules: list[DoseSchedule], prefs: dict,
+                          report: NotifyReport) -> None:
+        """FR-3.2.1: each tier of each dose once, only inside its own window (DOSE_TIERS)."""
+        due = []
+        for med in schedules:
+            for slot, raw in ((1, med.reminder_time_1), (2, med.reminder_time_2)):
+                at = parse_hhmm(raw)
+                if at is None:
+                    continue
+                # the dose may be tomorrow (a 15-minute reminder before midnight) or yesterday (a missed alert after it)
+                for day in (local_now.date() + timedelta(days=1), local_now.date(), local_now.date() - timedelta(days=1)):
+                    dose_at = datetime.combine(day, at, tzinfo=self.tz)
+                    for tier, start, end in DOSE_TIERS:
+                        if dose_at + start <= now < dose_at + end and day not in med.answered_days:
+                            due.append((dose_at + start, med, slot, day, tier, at))
+        for _when, med, slot, day, tier, at in sorted(due, key=lambda d: (d[0], d[1].medication_id, d[2], d[4])):
+            if not prefs.get(med.patient_id, Preferences()).dose_emails:
+                report.skipped_preference += 1
+                continue
+            message = build_tier_email(tier, med.email, med.medication_name, med.dosage, at.strftime("%H:%M"),
+                                       self.portal_link(), self.unsubscribe_link(med.patient_id, KIND_DOSE))
+            await self._deliver(KIND_DOSE, med.patient_id, f"{med.medication_id}:{slot}:{tier}", day.isoformat(),
                                 message, now, report)
 
     async def _deliver(self, kind: str, patient_id: str, ref_id: str, window_key: str, message: VerificationEmail,

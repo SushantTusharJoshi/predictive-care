@@ -765,6 +765,16 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
   window start; 09:00 in `NOTIFY_TIMEZONE`). Visit type and dates only. On by default.
 - Dose reminders: medication name and dose at `reminder_time_1` / `reminder_time_2`, once per dose per day, within
   45 minutes of the time. Off until the patient turns them on at `/notifications`.
+- Dose reminder tiers (FR-3.2.1, `NOTIFY_DOSE_TIERS=true`, off by default): one email 15 minutes before the dose time
+  (sent from T-15 until T-5), one 5 minutes before (T-5 until T), the dose-time email above, and a missed-dose email
+  10 minutes after (T+10 until 45 minutes later) only while the dose has no Yes or No that day. The before-dose tiers
+  stop once the dose is answered. Each tier is claimed once in `notification_log` (`ref_id`
+  `<medication>:<slot>:w15`, `:w5`, `:missed`; the dose-time claim keeps its old key), and a run sends only the
+  tiers whose own window it falls in, so a late run skips a tier instead of sending several at once. With the
+  15-minute schedule below some tiers are skipped; the true 15 and 5 minute timing needs `/ops/notify` every 5
+  minutes. Turning both on is an owner decision: a dose can then take four emails against `NOTIFY_DAILY_CAP` (250 a
+  day), and no cron schedule was changed here. Email only: the push, SMS and care-team copies of the requirement are
+  not built (care-team alerts for repeated misses come from the alert sweep, see [Care-team alerts](#care-team-alerts)).
 - Only verified addresses get mail; reserved and demo domains (`example.com`, `example.org`, `example.net`, `*.test`,
   `*.invalid`, `*.example`, `*.localhost`, `*.local`) never do. Every reminder has a signed unsubscribe link.
 - [notify.yml](.github/workflows/notify.yml) calls `POST /ops/notify` (machine token) every 15 minutes. Each send is
@@ -774,6 +784,7 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
 |---|---|---|
 | `NOTIFY_DAILY_CAP` | `250` | Reminder emails per UTC day; the run stops cleanly at the cap. Brevo's free plan allows 300 emails a day, so 250 leaves room for sign-up and reset mail, which is not counted here. |
 | `NOTIFY_TIMEZONE` | `UTC` | IANA zone for reminder times and the 09:00 visit time |
+| `NOTIFY_DOSE_TIERS` | off | `true` adds the 15 and 5 minute reminders and the missed-dose email (FR-3.2.1) |
 | `NOTIFY_APP_URL` | `http://localhost:3000` | Frontend base for the portal and unsubscribe links |
 | `NOTIFY_SIGNING_KEY` | `JWT_SECRET` | Secret for unsubscribe links (a derived key either way) |
 | `PASSWORD_RESET_URL` | `http://localhost:3000/reset-password/confirm` | Link base in reset emails |
@@ -932,7 +943,8 @@ Changed in PR #125 (in code, not on staging until it is merged and deployed; the
 re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
 NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
 forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; FR-3.1.3 a 95% interval per calibrated
-prediction on /predict and the risk card (method in the model card).
+prediction on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
+`NOTIFY_DOSE_TIERS` (off by default).
 
 ## Known limits
 

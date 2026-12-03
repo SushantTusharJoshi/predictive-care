@@ -8,7 +8,7 @@
                                          so a mail scanner that opens the link changes nothing
 
 The service is built on first use from the environment (Postgres stores, EMAIL_PROVIDER sender,
-NOTIFY_DAILY_CAP, NOTIFY_TIMEZONE, NOTIFY_APP_URL, NOTIFY_SIGNING_KEY or JWT_SECRET).
+NOTIFY_DAILY_CAP, NOTIFY_TIMEZONE, NOTIFY_DOSE_TIERS, NOTIFY_APP_URL, NOTIFY_SIGNING_KEY or JWT_SECRET).
 """
 import logging
 from datetime import UTC, datetime
@@ -27,6 +27,7 @@ from app.services.notifications import (
     Preferences,
     app_url_from_env,
     daily_cap,
+    dose_tiers_enabled,
     notify_timezone,
     signer_from_env,
 )
@@ -52,7 +53,7 @@ def build_default_service() -> NotificationService:
     return NotificationService(source=SqlNotificationSource(), log=SqlNotificationLog(),
                                preferences=SqlPreferenceStore(), sender=sender_from_env(),
                                signer=signer_from_env(), app_url=app_url_from_env(),
-                               cap=daily_cap(), tz=notify_timezone())
+                               cap=daily_cap(), tz=notify_timezone(), tiers=dose_tiers_enabled())
 
 
 def get_notification_service() -> NotificationService:

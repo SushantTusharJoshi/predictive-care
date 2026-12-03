@@ -78,8 +78,13 @@ WHERE r.status = 'approved' AND a.email IS NOT NULL AND a.email_verified_at IS N
 ORDER BY visit_date, r.recommendation_id
 """)
 
+# answered_days (FR-3.2.1 tiers): the recent days with a Yes or No (or a recorded taken dose) for this medication
 _DOSES = text("""
-SELECT m.medication_id, m.patient_id, m.medication_name, m.dosage, m.reminder_time_1, m.reminder_time_2, a.email
+SELECT m.medication_id, m.patient_id, m.medication_name, m.dosage, m.reminder_time_1, m.reminder_time_2, a.email,
+       ARRAY(SELECT DISTINCT e.event_date FROM adherence_events e
+             WHERE e.patient_id = m.patient_id AND e.medication_name = m.medication_name
+               AND e.event_date >= CURRENT_DATE - 2
+               AND (e.patient_response IN ('YES', 'NO') OR e.taken IS TRUE)) AS answered_days
 FROM medications m
 JOIN patient_accounts a ON a.patient_id = m.patient_id
 WHERE m.active IS TRUE AND a.email IS NOT NULL AND a.email_verified_at IS NOT NULL
@@ -118,7 +123,8 @@ class SqlNotificationSource:
             rows = (await session.execute(_DOSES)).all()
         return [DoseSchedule(medication_id=str(r.medication_id), patient_id=str(r.patient_id), email=r.email,
                              medication_name=r.medication_name, dosage=r.dosage,
-                             reminder_time_1=r.reminder_time_1, reminder_time_2=r.reminder_time_2) for r in rows]
+                             reminder_time_1=r.reminder_time_1, reminder_time_2=r.reminder_time_2,
+                             answered_days=frozenset(r.answered_days or ())) for r in rows]
 
 
     async def snoozed_doses(self, since: datetime) -> list[SnoozedDose]:
