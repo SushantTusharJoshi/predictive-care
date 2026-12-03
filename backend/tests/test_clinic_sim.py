@@ -49,6 +49,26 @@ class TestDraws:
 
 
 class TestDriftSchedule:
+    def test_the_id_scheme_is_frozen(self):
+        """app.sim.provenance recognises seeded-ids days by recomputing ids: these values must never change
+        (a change needs a new draws.ID_SCHEME)."""
+        assert draws.ID_SCHEME == 1
+        assert draws.ID_STREAM == {"adherence_events": "adherence", "encounters": "encounter", "vitals": "vital",
+                                   "pharmacy_refills": "refill"}
+        keys = draws.patient_keys(["0f6c1a2e-3b4d-4c5e-8f60-718293a4b5c6"])
+        assert int(keys[0]) == 9226868125887756696
+        assert int(clinic._name_key("metformin")) == 16729873783553670341
+        refill_keys = keys ^ clinic._name_key("metformin")
+        day = date(2026, 9, 1)
+        expected = {"adherence_events": "a4cdecf6-d659-8d1b-ba2e-ee033e4fbb62",
+                    "encounters": "630de3d6-7e29-886f-aabc-6f9c5da077c4",
+                    "vitals": "b8f78b16-5c60-8c9a-a245-591aff17f5c6",
+                    "pharmacy_refills": "dd889c9e-5706-8a7f-95b8-02b686847a0b"}
+        for table, stream in draws.ID_STREAM.items():
+            k = refill_keys if table == "pharmacy_refills" else keys
+            got = draws.row_ids(20261202, stream, day, k, 1 if table == "adherence_events" else 0)[0]
+            assert str(got) == expected[table], table
+
     def test_seasonal_dip_is_zero_at_the_data_end_and_deepest_at_the_low(self):
         d = clinic.Drift()
         assert clinic.seasonal_dip(date(2026, 8, 22), d) == 0.0           # 125 days before 25 December

@@ -69,6 +69,14 @@ def integers(seed: int, stream: str, day: date | None, keys: np.ndarray, low: in
     return low + np.floor(uniform(seed, stream, day, keys, extra) * (high - low + 1)).astype(np.int64)
 
 
+# FROZEN: app.sim.provenance recognises simulated rows of seeded-ids days by recomputing their ids, so row_ids, bits,
+# _scalar_key, _splitmix, patient_keys, clinic._name_key and ID_STREAM must stay byte-for-byte the same.
+# tests/test_clinic_sim.py pins their outputs. A change needs a new ID_SCHEME and provenance code for it.
+ID_SCHEME = 1
+ID_STREAM = {"adherence_events": "adherence", "encounters": "encounter", "vitals": "vital",
+             "pharmacy_refills": "refill"}
+
+
 def row_ids(seed: int, stream: str, day: date, keys: np.ndarray, extra: int = 0) -> list[uuid.UUID]:
     """Deterministic row ids (UUID version 8, the RFC 9562 version for custom ids), one per key."""
     hi = bits(seed, stream + ":id-hi", day, keys, extra)

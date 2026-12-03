@@ -14,8 +14,10 @@ vitals (vitals), booked visits that are attended or missed (appointment_history;
 a simulated wearables feed (wearable_daily) and outcome visits, ER and urgent care (encounters), which close the
 30 and 90 day label windows. Outcomes come from app.sim.truth, never from the model.
 
-Add-only: no existing row is updated or deleted. Every row added to an existing table is listed in sim_rows (those
-tables have no provenance column); the new tables carry source = 'simulated'. Seeded and idempotent: every draw is a
+Add-only: no existing row is updated or deleted. Every row added to an existing table can be told apart (those
+tables have no provenance column): its id is a hash of the ledger's seed, the day and the patient, recomputed by
+app.sim.provenance.is_simulated (days written before that are listed in sim_rows); the new tables carry
+source = 'simulated'. Seeded and idempotent: every draw is a
 hash of (seed, stream, day, patient), see app.sim.draws, and every simulated day is written in one transaction
 together with its ledger row in sim_days. A day already in the ledger is never simulated again, so running the same
 day twice adds nothing. Days run in order from the day after the data's last original encounter (`origin`); a run
@@ -66,7 +68,7 @@ from sqlalchemy import text
 from app.data.ingest_synthea import ARCHETYPE_RATES, PHARMACIES, SDOH_FACTORS
 from app.data.models_pg import AdherenceEvent, Encounter, PharmacyRefill, Vital
 from app.data.rearrange_outcomes import _FEATURES_SQL as ORIGIN_FEATURES_SQL
-from app.sim import draws
+from app.sim import draws, provenance
 from app.sim.models import (
     SIMULATED,
     AppointmentHistory,
@@ -81,6 +83,9 @@ from app.sim.truth import hidden_risk, solve_tau, threshold_probability
 logger = logging.getLogger(__name__)
 
 DEFAULT_SEED = 20261202
+# How a new day records which rows of the existing tables it wrote (app.sim.provenance). Days already in the ledger
+# keep the form they were written with; FORM_ROWS here only writes old-form days for the tests that read them.
+PROVENANCE_FORM = provenance.FORM_SEEDED
 LOCK_KEY = 2026120201          # pg_advisory_lock key: one simulator run at a time
 ACUTE_TYPES = ("er", "inpatient", "urgent_care")
 COMPLAINTS = ["routine_checkup", "medication_review", "chest_pain", "shortness_of_breath",
@@ -139,7 +144,7 @@ def decline(day: date, origin: date, drift: Drift) -> float:
     return drift.scale * drift.decline_per_year * max((day - origin).days, 0) / 365.0
 
 
-def _name_key(name: str) -> np.uint64:
+def _name_key(name: str) -> np.uint64:   # FROZEN: part of the refill id (see draws.ID_SCHEME)
     return np.uint64(int.from_bytes(hashlib.blake2b(name.encode(), digest_size=8).digest(), "little"))
 
 
@@ -235,6 +240,7 @@ def find_origin(conn, has_ledger: bool = True, given: date | None = None) -> dat
         "WHERE COALESCE(p.source, 'synthetic') <> 'signup'")).scalar()
     if last is None:
         return None
+    # Only reached with an empty ledger, so any simulated rows are old-form ones in sim_rows
     not_simulated = "WHERE vital_id NOT IN (SELECT row_id FROM sim_rows)" if conn.execute(
         text("SELECT to_regclass('sim_rows')")).scalar() is not None else ""
     ingested = conn.execute(text(f"SELECT MAX(vital_date) FROM vitals {not_simulated}")).scalar()
@@ -384,7 +390,7 @@ def simulate_day(s: State, day: date) -> dict[str, list[dict]]:
     missed = draws.uniform(seed, "missed", day, keys) < np.clip(
         MISSED_PER_NON_ADHERENCE * (1 - propensity) + BARRIER_MISSED * new_sdoh, 0, 0.95)
     complaint = draws.integers(seed, "complaint", day, keys, 0, len(COMPLAINTS) - 1)
-    enc_ids = draws.row_ids(seed, "encounter", day, keys)
+    enc_ids = draws.row_ids(seed, draws.ID_STREAM["encounters"], day, keys)
     appt_ids = draws.row_ids(seed, "appointment", day, keys)
     for i in np.flatnonzero(visit):
         if acute[i]:
@@ -420,7 +426,7 @@ def simulate_day(s: State, day: date) -> dict[str, list[dict]]:
         conf = np.clip(base + 0.1 * draws.normal(seed, "confidence", day, keys, j), 0, 1)
         alert = draws.uniform(seed, "missed-alert", day, keys, j) < 0.9
         verified = draws.uniform(seed, "verified", day, keys, j) < 0.05
-        ids = draws.row_ids(seed, "adherence", day, keys, j)
+        ids = draws.row_ids(seed, draws.ID_STREAM["adherence_events"], day, keys, j)
         for i in np.flatnonzero(has):
             ok = bool(took[i])
             rows["adherence_events"].append({
@@ -444,7 +450,7 @@ def simulate_day(s: State, day: date) -> dict[str, list[dict]]:
         temp, spo2 = draws.normal(seed, "temp", day, keys), draws.normal(seed, "spo2", day, keys)
         weight = draws.normal(seed, "weight", day, keys)
         gap = draws.integers(seed, "vital-gap-after", None, draws.mix(keys, np.full(len(keys), day.toordinal())), -5, 5)
-        ids = draws.row_ids(seed, "vital", day, keys)
+        ids = draws.row_ids(seed, draws.ID_STREAM["vitals"], day, keys)
         for i in np.flatnonzero(due):
             rows["vitals"].append({"vital_id": ids[i], "patient_id": pids[i], "vital_date": day,
                                    "systolic_bp": int(sbp[i]), "diastolic_bp": int(dbp[i]), "heart_rate": int(hr[i]),
@@ -467,7 +473,7 @@ def simulate_day(s: State, day: date) -> dict[str, list[dict]]:
         fill = due_ord <= day.toordinal()
         if fill.any():
             pharmacy = draws.integers(seed, "pharmacy", day, r["key"].to_numpy(), 0, len(PHARMACIES) - 1)
-            ids = draws.row_ids(seed, "refill", day, r["key"].to_numpy())
+            ids = draws.row_ids(seed, draws.ID_STREAM["pharmacy_refills"], day, r["key"].to_numpy())
             for k in np.flatnonzero(fill):
                 supply = int(r.at[k, "supply_days"])
                 rows["pharmacy_refills"].append({
@@ -507,18 +513,21 @@ _ID_COLUMN = {"adherence_events": "event_id", "encounters": "encounter_id", "vit
 
 
 def write_day(conn, day: date, s: State, rows: dict[str, list[dict]]) -> dict:
-    """Insert one day's rows, their sim_rows provenance and the ledger row, in the caller's transaction."""
+    """Insert one day's rows and the ledger row, in the caller's transaction. Provenance for the existing tables is
+    the ledger row itself (seeded-ids, see app.sim.provenance): no row per simulated row."""
     for name, table in _TABLES.items():
         if rows[name]:
             conn.execute(table.insert(), rows[name])
-    provenance = [{"row_id": r[col], "table_name": name, "sim_day": day}
+    if PROVENANCE_FORM == provenance.FORM_ROWS:      # the per-row form of days written before seeded-ids
+        listed = [{"row_id": r[col], "table_name": name, "sim_day": day}
                   for name, col in _ID_COLUMN.items() for r in rows[name]]
-    if provenance:
-        conn.execute(SimRow.__table__.insert(), provenance)
+        if listed:
+            conn.execute(SimRow.__table__.insert(), listed)
     counts = {k: len(v) for k, v in rows.items()}
     conn.execute(SimDay.__table__.insert(), [{
         "day": day, "origin": s.origin, "seed": s.config.seed, "counts": counts,
-        "config": {**s.config.as_dict(), "calibration": s.calibration}}])
+        "config": {**s.config.as_dict(), "calibration": s.calibration, "provenance": PROVENANCE_FORM,
+                   "id_scheme": draws.ID_SCHEME}}])
     return counts
 
 
@@ -618,7 +627,10 @@ def status(engine) -> dict | None:
     return {"active": True, "origin": str(rows[0][1]), "first_day": str(rows[0][0]), "last_day": str(rows[-1][0]),
             "days": len(rows), "seed": rows[-1][2], "drift": cfg.get("drift"), "rows": totals,
             "note": "rows dated from origin on are simulated by app.sim.clinic: new tables carry source "
-                    "'simulated', rows in existing tables are listed in sim_rows"}
+                    "'simulated', rows in existing tables are listed in sim_rows (days before seeded-ids) or "
+                    "recomputed from the seed (app.sim.provenance)",
+            "provenance": {f: sum(1 for r in rows if provenance.day_form(r[3]) == f)
+                           for f in (provenance.FORM_ROWS, provenance.FORM_SEEDED)}}
 
 
 def status_section(engine=None) -> dict:

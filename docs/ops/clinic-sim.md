@@ -30,20 +30,66 @@ simulation starts, and no `create_patient` row in the audit log (that route alwa
 
 | Table | Rows | Provenance |
 |---|---|---|
-| `adherence_events` | dose self-reports: taken or not, taken time, response latency, channel | listed in `sim_rows` |
-| `pharmacy_refills` | refills when the supply plus the patient's usual gap has run out | listed in `sim_rows` |
-| `vitals` | about every 30 days, for patients that have vitals | listed in `sim_rows` |
-| `encounters` | ER and urgent care visits (the outcomes), and the attended booked visits | listed in `sim_rows` |
+| `adherence_events` | dose self-reports: taken or not, taken time, response latency, channel | seeded id (`app.sim.provenance`) |
+| `pharmacy_refills` | refills when the supply plus the patient's usual gap has run out | seeded id (`app.sim.provenance`) |
+| `vitals` | about every 30 days, for patients that have vitals | seeded id (`app.sim.provenance`) |
+| `encounters` | ER and urgent care visits (the outcomes), and the attended booked visits | seeded id (`app.sim.provenance`) |
 | `appointment_history` (new) | booked office or telehealth visits, `attended` or `missed`; an attended one names its encounter | `source = 'simulated'` |
 | `wearable_daily` (new) | simulated wearables feed: steps, resting heart rate, sleep hours (40% of patients) | `source = 'simulated'` |
 | `sdoh_events` (new) | a new social risk factor a patient gains (the SDOH shift) | `source = 'simulated'` |
 | `sim_days` (new) | the ledger: one row per simulated day with the seed, the drift settings, the calibration and the row counts | |
-| `sim_rows` (new) | one row per simulated row id in the four existing tables | |
+| `sim_rows` (new) | one row per simulated row id in the four existing tables, for days written before the seeded-id form only; new days add nothing here | |
 
 Add-only: no existing row is updated or deleted, and no existing column changes (the new tables come from
 `create_all`, at API startup or on the simulator's first run). `patients.n_sdoh_risks` is never updated; a new
-social risk factor lives in `sdoh_events`. To leave simulated rows out of a query on an existing table, exclude
-the ids in `sim_rows`, for example `WHERE encounter_id NOT IN (SELECT row_id FROM sim_rows)`.
+social risk factor lives in `sdoh_events`.
+
+## Provenance in the existing tables
+
+The four existing tables have no provenance column. A simulated row's id is `draws.row_ids(seed, stream, day,
+key, extra)`: a hash of the ledger's seed, the table's stream, the simulated day and the patient (for a refill the
+patient and the medication, for a dose report also the medication's position). Ids are not contiguous, so ranges
+would not work, and the UUID version (8) alone is not exact: an app or import id can be version 8 too (a test adds
+md5 ids on simulated days, some of them version 8). The row already holds the patient, the medication and its date
+(always the simulated day), and the ledger holds the seed and the day, so the id can be recomputed and compared.
+
+Each ledger row says which form its day used, in `sim_days.config` key `provenance`:
+
+| Form | Days | Stored per simulated day |
+|---|---|---|
+| `rows` (or no `provenance` key) | days written before this form; kept and read as written, never rewritten | one `sim_rows` row per simulated row |
+| `seeded-ids` | every new day, and every day on a database that had none | nothing beyond the ledger row (seed and per-table counts) |
+
+The id code is frozen: `draws.row_ids`, `bits`, `_scalar_key`, `patient_keys`, `clinic._name_key` and the stream
+names in `draws.ID_STREAM` must stay byte-for-byte the same, and `tests/test_clinic_sim.py` pins their outputs.
+Each `seeded-ids` ledger row also records `id_scheme` (now 1); provenance refuses, with a clear error, to recompute
+a day whose `id_scheme` it does not know. Changing the id code means a new `ID_SCHEME` and code that still reads
+the old one.
+
+One helper answers both forms, for docs, tests and ad hoc checks:
+
+```python
+from app.sim import provenance
+with engine.connect() as conn:
+    provenance.is_simulated(conn, "encounters", encounter_id)   # one row: True or False
+    ids = provenance.simulated_ids(conn, "encounters")          # every simulated id of a table, both forms
+```
+
+To leave simulated rows out of a query on an existing table, exclude `simulated_ids(conn, table)`. A
+`seeded-ids` day finds exactly as many simulated rows per table as its ledger `counts` say (a test checks it), so a
+foreign row is never counted and a simulated one never missed. `python -m app.sim.clinic status` (and the
+`simulation` section of `/ops/drift`) gives the number of days in each form.
+
+Measured locally (2026-12-02, Postgres 16, 2,000 generated patients, 30 simulated days, the same rows in both runs:
+73,130 dose reports, 550 encounters, 2,034 vitals, 1,980 refills):
+
+| Form | `sim_rows` rows | `sim_rows` size | `sim_days` size | Database size |
+|---|---|---|---|---|
+| `rows` | 77,694 | 9,207,808 bytes (8.8 MB) | 73,728 bytes | 1,115,823,127 bytes |
+| `seeded-ids` | 0 | 16,384 bytes (the empty table and its index) | 73,728 bytes | 1,106,631,703 bytes |
+
+Provenance storage for those 30 days drops from 9.28 MB (`sim_rows` plus `sim_days`) to 0.09 MB (`sim_days`
+only, which both forms write), 99%. Recomputing all 77,694 simulated ids with `simulated_ids` took 3.1 seconds.
 
 Seeded and idempotent: every draw is a hash of (seed, stream, day, patient), not the next number of a shared
 generator (`app/sim/draws.py`), and row ids are derived the same way (UUID version 8). Each day is written in one
@@ -162,7 +208,11 @@ connections (the lock and the work), inside the `DB_CONNECTION_RESERVE` of 10. B
 `python -m app.sim.clinic catchup --dry-run` and then `python -m app.sim.clinic catchup` once from that service.
 Sizes scale with the cohort: for production's 10,000 patients expect about 1.3 million dose reports and roughly
 0.5 GB for the catch-up from 2026-08-22, then about 5 MB a day (about 1.7 GB a year) against the 5,000 MB volume
-limit the storage check reports on.
+limit the storage check reports on. Those figures include per-row provenance: staging's 103-day catch-up for
+10,000 patients wrote 1,336,192 `sim_rows` rows, 149 MB. With the `seeded-ids` form that part is no longer
+written (measured above: 77,694 rows, 8.8 MB, for 30 days and 2,000 patients, down to nothing beyond the ledger),
+so expect about 149 MB less for production's catch-up and about 1.4 MB a day less after it. Staging keeps its
+149 MB of old-form rows; its new days add none.
 
 What follows on production: the next drift check sees the drift, opens the drift issue and starts a retrain on the
 simulated data through the existing path; the weekly retrain trains on it too. That changes the live model through
