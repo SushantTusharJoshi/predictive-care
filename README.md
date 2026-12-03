@@ -683,6 +683,13 @@ row it is `repeated` with a plain `message`; `GET /ops/drift` carries the same a
 and retrain workflows' job summaries print it (a notice only: it opens no issue and starts no retrain). With
 `MODEL_VERSION` pinned the new model is verified but not swapped. One run per process: keep the API at one worker (the Dockerfile runs one).
 
+FR-3.4.2 and FR-3.4.3 on the page: each risk card on the clinician patient page has "Rate this score" (correct,
+partially correct or incorrect, optional reason, `POST /patients/{id}/feedback`) and "Override this score" (an
+estimate from 0 to 100 percent sent as 0 to 1, a reason of at least 5 characters, `POST /patients/{id}/override`),
+shown only to a role with `override_predictions` (physicians; not nurses, admins or a read-only demo). Missing or
+invalid input and the API's 422 detail show in the form; the saved rating or override shows after the save. The model
+score itself does not change.
+
 PC-F6, clinician overrides ([ml/feedback.py](backend/app/ml/feedback.py)). Each training run scores the patients
 behind the overrides with the new model and records the agreement in `metrics.json` (`override_feedback`, with the
 rule and the count). Below 200 overrides (`MIN_OVERRIDES_FOR_LABELS`) that is all they do: training reads none of
@@ -916,7 +923,8 @@ What is live, what is a candidate and what is not built:
 
 Changed in PR #125 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
 re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
-NFR-4.1.5 race and ethnicity groups and review flags in the bias audit.
+NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
+forms on the clinician patient page.
 
 ## Known limits
 

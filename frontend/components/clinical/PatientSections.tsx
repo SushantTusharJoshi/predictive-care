@@ -7,6 +7,7 @@ import {
   useChartDrawIn, NOT_ENOUGH_DATA, type Column, type IconName, type Tone,
 } from '../ui';
 import { featureLabel, formatDate, formatTime, num, pretty, sentence, sexLabel, targetLabel, withUnit } from './format';
+import { OverridePrediction, RatePrediction } from './PredictionReview';
 import { isSimulated, SimulatedBadge } from './Simulated';
 
 export type Lazy = { status: 'idle' | 'loading' | 'error' } | { status: 'ok'; data: any };
@@ -161,9 +162,10 @@ function Factors({ name, features, explanation }: { name: string; features: any[
   );
 }
 
-export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, canExplain, canSuggest, onRetry }:
+export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, canExplain, canSuggest, canReview = false,
+  onRetry }:
   { patient: any; loadedAt: Date | null; narrative: any; onNarrative: (t: string) => void; canExplain: boolean;
-    canSuggest: boolean; onRetry: () => void }) {
+    canSuggest: boolean; canReview?: boolean; onRetry: () => void }) {
   const preds = patient.predictions || {};
   const [queued, setQueued] = useState<{ ok: boolean; text: string } | null>(null);
   const [queueing, setQueueing] = useState(false);
@@ -234,6 +236,18 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
                     Explain this score in plain words
                   </Button>
                 </div>
+              )}
+              {/* FR-3.4.3 and FR-3.4.2: only for a role with override_predictions; the API enforces the same */}
+              {canReview && !info.error && Number.isFinite(Number(info.probability)) && (patient.patient_id) && (
+                <Grid min="md" gap={6}>
+                  <Card title="Rate this score" titleAs="h3">
+                    <RatePrediction patientId={patient.patient_id} target={name} />
+                  </Card>
+                  <Card title="Override this score" titleAs="h3"
+                    description="Your estimate and reason are kept with the record. The model score is not changed.">
+                    <OverridePrediction patientId={patient.patient_id} target={name} probability={Number(info.probability)} />
+                  </Card>
+                </Grid>
               )}
             </Stack>
           </Card>
