@@ -107,9 +107,31 @@ def test_a_reminder_failure_still_runs_the_sweep(env, capsys):
 
 def test_both_failing_reports_both(env):
     sent = []
-    assert run(env, sent, notify=(401, {"detail": "x"}), alerts=(429, {"detail": "slow down"})) == 1
+    assert run(env, sent, notify=(401, {"detail": "x"}), alerts=(500, {"detail": "boom"})) == 1
     text = json.loads(sent[0].data)["textContent"]
-    assert "/ops/notify returned 401" in text and "/ops/alerts/evaluate returned 429" in text
+    assert "/ops/notify returned 401" in text and "/ops/alerts/evaluate returned 500" in text
+
+
+def test_models_not_loaded_is_not_retried(env):
+    calls = []
+    assert run(env, [], alerts=(503, {"detail": "Models not loaded"}), calls=calls) == 0
+    assert calls.count(("POST", "/ops/alerts/evaluate")) == 1
+
+
+def test_rate_limited_sweep_is_a_skip(env, capsys):
+    sent = []
+    assert run(env, sent, alerts=(429, {"detail": "slow down"})) == 0
+    assert "alerts skipped: rate limited" in capsys.readouterr().out
+    assert sent == []
+
+
+def test_an_unexpected_reminder_error_still_runs_the_sweep(env, capsys):
+    import http.client
+    calls, sent = [], []
+    assert run(env, sent, notify=(http.client.RemoteDisconnected("closed"), None), calls=calls) == 1
+    assert ("POST", "/ops/alerts/evaluate") in calls
+    assert "alerts assessed=10" in capsys.readouterr().out
+    assert "reminders: RemoteDisconnected (unexpected)" in json.loads(sent[0].data)["textContent"]
 
 
 def test_the_ops_token_is_never_printed(env, capsys):

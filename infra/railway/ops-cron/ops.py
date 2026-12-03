@@ -36,8 +36,10 @@ def log(line: str) -> None:
     LAST_LINES.append(line)
 
 
-def call(method: str, path: str, timeout: int = 300, retries: int = 3) -> tuple[int, dict]:
-    """One request with the machine token; retries network errors and 5xx, returns (status, json body)."""
+def call(method: str, path: str, timeout: int = 300, retries: int = 3,
+         final: tuple[int, ...] = ()) -> tuple[int, dict]:
+    """One request with the machine token; retries network errors and 5xx (not the statuses in `final`),
+    returns (status, json body)."""
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(f"{API}{path}", method=method,
                                      headers={"Authorization": f"Bearer {TOKEN}", "User-Agent": "ops-cron"})
@@ -45,7 +47,7 @@ def call(method: str, path: str, timeout: int = 300, retries: int = 3) -> tuple[
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.status, json.load(r)
         except urllib.error.HTTPError as e:
-            if e.code < 500 or attempt == retries:
+            if e.code < 500 or e.code in final or attempt == retries:
                 body = e.read()[:300].decode(errors="replace")
                 return e.code, {"detail": body}
         except (urllib.error.URLError, TimeoutError) as e:
@@ -66,10 +68,14 @@ def reminders() -> None:
 
 
 def care_alerts() -> None:
-    """The 15-minute care-team alert sweep. A 503 means the API has no models loaded yet: nothing to score, a skip."""
-    code, r = call("POST", "/ops/alerts/evaluate", timeout=100, retries=2)
+    """The 15-minute care-team alert sweep. A 503 "Models not loaded" (nothing to score yet) and a 429 (the token's
+    5/minute shared with notify.yml, so another caller just ran this idempotent sweep) are skips, not failures."""
+    code, r = call("POST", "/ops/alerts/evaluate", timeout=100, retries=2, final=(503,))
     if code == 503 and "Models not loaded" in str(r.get("detail")):
         log("alerts skipped: models not loaded")
+        return
+    if code == 429:
+        log("alerts skipped: rate limited (the sweep just ran from another caller)")
         return
     if code != 200:
         raise SystemExit(f"POST /ops/alerts/evaluate returned {code}: {r.get('detail')}")
@@ -86,6 +92,9 @@ def notify() -> None:
         except SystemExit as e:
             if e.code not in (None, 0):
                 errors.append(e.code if isinstance(e.code, str) else f"{step.__name__} exit code {e.code}")
+        except Exception as e:  # a dropped connection or a non-JSON body must not skip the other step
+            traceback.print_exc()
+            errors.append(f"{step.__name__}: {type(e).__name__} (unexpected)")
     if errors:
         raise SystemExit("; ".join(errors))
 
