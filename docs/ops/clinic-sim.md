@@ -60,6 +60,12 @@ Each ledger row says which form its day used, in `sim_days.config` key `provenan
 | `rows` (or no `provenance` key) | days written before this form; kept and read as written, never rewritten | one `sim_rows` row per simulated row |
 | `seeded-ids` | every new day, and every day on a database that had none | nothing beyond the ledger row (seed and per-table counts) |
 
+The id code is frozen: `draws.row_ids`, `bits`, `_scalar_key`, `patient_keys`, `clinic._name_key` and the stream
+names in `draws.ID_STREAM` must stay byte-for-byte the same, and `tests/test_clinic_sim.py` pins their outputs.
+Each `seeded-ids` ledger row also records `id_scheme` (now 1); provenance refuses, with a clear error, to recompute
+a day whose `id_scheme` it does not know. Changing the id code means a new `ID_SCHEME` and code that still reads
+the old one.
+
 One helper answers both forms, for docs, tests and ad hoc checks:
 
 ```python

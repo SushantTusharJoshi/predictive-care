@@ -76,8 +76,8 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   synthetic patients forward one day at a time after the data's end, add-only and seeded: dose reports, refills,
   vitals, booked visits attended or missed, a simulated wearables feed and outcome visits (ER, urgent care) drawn
   from the planted rule above, never from the model, with a modest documented drift (a seasonal adherence dip, a
-  gradual decline and a slow SDOH shift). Simulated rows in existing tables are listed in `sim_rows`; the new tables
-  carry `source = 'simulated'`.
+  gradual decline and a slow SDOH shift). Simulated rows in existing tables are told apart by `app.sim.provenance`
+  (seeded ids; days written before that are listed in `sim_rows`); the new tables carry `source = 'simulated'`.
 
 ### Splits, models, calibration
 

@@ -144,7 +144,7 @@ def decline(day: date, origin: date, drift: Drift) -> float:
     return drift.scale * drift.decline_per_year * max((day - origin).days, 0) / 365.0
 
 
-def _name_key(name: str) -> np.uint64:
+def _name_key(name: str) -> np.uint64:   # FROZEN: part of the refill id (see draws.ID_SCHEME)
     return np.uint64(int.from_bytes(hashlib.blake2b(name.encode(), digest_size=8).digest(), "little"))
 
 
@@ -240,6 +240,7 @@ def find_origin(conn, has_ledger: bool = True, given: date | None = None) -> dat
         "WHERE COALESCE(p.source, 'synthetic') <> 'signup'")).scalar()
     if last is None:
         return None
+    # Only reached with an empty ledger, so any simulated rows are old-form ones in sim_rows
     not_simulated = "WHERE vital_id NOT IN (SELECT row_id FROM sim_rows)" if conn.execute(
         text("SELECT to_regclass('sim_rows')")).scalar() is not None else ""
     ingested = conn.execute(text(f"SELECT MAX(vital_date) FROM vitals {not_simulated}")).scalar()
@@ -389,7 +390,7 @@ def simulate_day(s: State, day: date) -> dict[str, list[dict]]:
     missed = draws.uniform(seed, "missed", day, keys) < np.clip(
         MISSED_PER_NON_ADHERENCE * (1 - propensity) + BARRIER_MISSED * new_sdoh, 0, 0.95)
     complaint = draws.integers(seed, "complaint", day, keys, 0, len(COMPLAINTS) - 1)
-    enc_ids = draws.row_ids(seed, "encounter", day, keys)
+    enc_ids = draws.row_ids(seed, draws.ID_STREAM["encounters"], day, keys)
     appt_ids = draws.row_ids(seed, "appointment", day, keys)
     for i in np.flatnonzero(visit):
         if acute[i]:
@@ -425,7 +426,7 @@ def simulate_day(s: State, day: date) -> dict[str, list[dict]]:
         conf = np.clip(base + 0.1 * draws.normal(seed, "confidence", day, keys, j), 0, 1)
         alert = draws.uniform(seed, "missed-alert", day, keys, j) < 0.9
         verified = draws.uniform(seed, "verified", day, keys, j) < 0.05
-        ids = draws.row_ids(seed, "adherence", day, keys, j)
+        ids = draws.row_ids(seed, draws.ID_STREAM["adherence_events"], day, keys, j)
         for i in np.flatnonzero(has):
             ok = bool(took[i])
             rows["adherence_events"].append({
@@ -449,7 +450,7 @@ def simulate_day(s: State, day: date) -> dict[str, list[dict]]:
         temp, spo2 = draws.normal(seed, "temp", day, keys), draws.normal(seed, "spo2", day, keys)
         weight = draws.normal(seed, "weight", day, keys)
         gap = draws.integers(seed, "vital-gap-after", None, draws.mix(keys, np.full(len(keys), day.toordinal())), -5, 5)
-        ids = draws.row_ids(seed, "vital", day, keys)
+        ids = draws.row_ids(seed, draws.ID_STREAM["vitals"], day, keys)
         for i in np.flatnonzero(due):
             rows["vitals"].append({"vital_id": ids[i], "patient_id": pids[i], "vital_date": day,
                                    "systolic_bp": int(sbp[i]), "diastolic_bp": int(dbp[i]), "heart_rate": int(hr[i]),
@@ -472,7 +473,7 @@ def simulate_day(s: State, day: date) -> dict[str, list[dict]]:
         fill = due_ord <= day.toordinal()
         if fill.any():
             pharmacy = draws.integers(seed, "pharmacy", day, r["key"].to_numpy(), 0, len(PHARMACIES) - 1)
-            ids = draws.row_ids(seed, "refill", day, r["key"].to_numpy())
+            ids = draws.row_ids(seed, draws.ID_STREAM["pharmacy_refills"], day, r["key"].to_numpy())
             for k in np.flatnonzero(fill):
                 supply = int(r.at[k, "supply_days"])
                 rows["pharmacy_refills"].append({
@@ -525,7 +526,8 @@ def write_day(conn, day: date, s: State, rows: dict[str, list[dict]]) -> dict:
     counts = {k: len(v) for k, v in rows.items()}
     conn.execute(SimDay.__table__.insert(), [{
         "day": day, "origin": s.origin, "seed": s.config.seed, "counts": counts,
-        "config": {**s.config.as_dict(), "calibration": s.calibration, "provenance": PROVENANCE_FORM}}])
+        "config": {**s.config.as_dict(), "calibration": s.calibration, "provenance": PROVENANCE_FORM,
+                   "id_scheme": draws.ID_SCHEME}}])
     return counts
 
 

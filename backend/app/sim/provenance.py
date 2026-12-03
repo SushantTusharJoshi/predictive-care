@@ -33,8 +33,7 @@ ID_COLUMN = {"adherence_events": "event_id", "encounters": "encounter_id", "vita
              "pharmacy_refills": "refill_id"}
 DATE_COLUMN = {"adherence_events": "event_date", "encounters": "encounter_date", "vitals": "vital_date",
                "pharmacy_refills": "refill_date"}
-STREAM = {"adherence_events": "adherence", "encounters": "encounter", "vitals": "vital",
-          "pharmacy_refills": "refill"}
+STREAM = draws.ID_STREAM
 
 
 def day_form(config) -> str:
@@ -48,7 +47,16 @@ def _seeded_days(conn, on: date | None = None) -> list[tuple[date, int]]:
         return []
     rows = conn.execute(text("SELECT day, seed, config FROM sim_days" + (" WHERE day = :d" if on else "")
                              + " ORDER BY day"), {"d": on} if on else {}).all()
-    return [(r[0], r[1]) for r in rows if day_form(r[2]) == FORM_SEEDED]
+    out = []
+    for day, seed, config in rows:
+        if day_form(config) != FORM_SEEDED:
+            continue
+        cfg = config if isinstance(config, dict) else json.loads(config)
+        if cfg.get("id_scheme", draws.ID_SCHEME) != draws.ID_SCHEME:
+            raise ValueError(f"sim_days {day} uses id_scheme {cfg.get('id_scheme')}; this code recomputes only "
+                             f"id_scheme {draws.ID_SCHEME}, so it cannot tell that day's simulated rows apart")
+        out.append((day, seed))
+    return out
 
 
 def _matches(seed: int, table: str, day: date, frame: pd.DataFrame) -> np.ndarray:
@@ -63,10 +71,12 @@ def _matches(seed: int, table: str, day: date, frame: pd.DataFrame) -> np.ndarra
     ids = [uuid.UUID(str(v)) for v in frame["row_id"]]
     if table != "adherence_events":
         return np.array([a == b for a, b in zip(ids, draws.row_ids(seed, STREAM[table], day, keys), strict=True)])
-    # a patient's dose reports of a day are j = 0, 1, ... (one per medication), so j stays below their row count
+    # j is the medication's position in the patient's list, so it stays below the most distinct medications any
+    # patient has on that day (each simulated report names one of them, all on the day)
     found = np.zeros(len(frame), dtype=bool)
-    for j in range(int(frame.groupby("patient_id")["row_id"].transform("size").max())):
-        found |= np.array([a == b for a, b in zip(ids, draws.row_ids(seed, "adherence", day, keys, j), strict=True)])
+    for j in range(int(frame.groupby("patient_id")["medication_name"].nunique(dropna=False).max())):
+        found |= np.array([a == b for a, b in zip(ids, draws.row_ids(seed, STREAM[table], day, keys, j),
+                                                  strict=True)])
     return found
 
 
@@ -85,8 +95,14 @@ def simulated_on(conn, table: str, day: date, seed: int) -> set[uuid.UUID]:
     return {uuid.UUID(v) for v in frame["row_id"][_matches(seed, table, day, frame)]}
 
 
+def _check(table: str) -> None:
+    if table not in ID_COLUMN:
+        raise ValueError(f"{table} is not one of {sorted(ID_COLUMN)}")
+
+
 def simulated_ids(conn, table: str) -> set[uuid.UUID]:
     """Every simulated row id of an existing table: sim_rows for rows-form days, recomputed for seeded-ids days."""
+    _check(table)
     out: set[uuid.UUID] = set()
     if conn.execute(text("SELECT to_regclass('sim_rows')")).scalar() is not None:
         out |= {uuid.UUID(str(v)) for v in conn.execute(
@@ -98,8 +114,7 @@ def simulated_ids(conn, table: str) -> set[uuid.UUID]:
 
 def is_simulated(conn, table: str, row_id) -> bool:
     """Whether the row `row_id` of an existing table was written by the simulator."""
-    if table not in ID_COLUMN:
-        raise ValueError(f"{table} is not one of {sorted(ID_COLUMN)}")
+    _check(table)
     if conn.execute(text("SELECT to_regclass('sim_rows')")).scalar() is not None and conn.execute(
             text("SELECT 1 FROM sim_rows WHERE row_id = CAST(:r AS uuid) AND table_name = :t"),
             {"r": str(row_id), "t": table}).first():

@@ -271,6 +271,10 @@ def test_new_days_add_no_per_row_provenance_and_provenance_stays_exact(small):
             assert conn.execute(text("SELECT COUNT(*) FROM sim_rows")).scalar() == 0
             forms = {provenance.day_form(c) for c in conn.execute(text("SELECT config FROM sim_days")).scalars()}
         assert forms == {provenance.FORM_SEEDED}
+        with engine.connect() as conn:
+            schemes = {json.loads(c).get("id_scheme") if isinstance(c, str) else c.get("id_scheme")
+                       for c in conn.execute(text("SELECT config FROM sim_days")).scalars()}
+        assert schemes == {1}
         counts = _ledger_counts(engine)
         for table, col in EXISTING.items():
             sim = _sim_ids(engine, table)
@@ -335,6 +339,24 @@ def test_provenance_written_per_simulated_day_does_not_grow_with_the_rows(small)
         assert sum(summary["rows"].get(t, 0) for t in EXISTING) > 20 * len(EXISTING)
         assert (written() - after_ten) / summary["days_written"] <= len(EXISTING)
         assert written() - after_ten == summary["days_written"]
+
+
+def test_a_seeded_day_with_an_unknown_id_scheme_is_refused(small):
+    from app.sim import provenance
+    from app.sim.models import ensure_schema
+
+    with _copy(small) as engine:
+        ensure_schema(engine)
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO sim_days (day, origin, seed, config, counts) VALUES (:d, :d, 1, "
+                              "CAST(:c AS json), CAST('{}' AS json))"),
+                         {"d": SMALL_END + timedelta(days=1),
+                          "c": json.dumps({"provenance": provenance.FORM_SEEDED, "id_scheme": 2})})
+        with engine.connect() as conn:
+            with pytest.raises(ValueError, match="id_scheme 2"):
+                provenance.simulated_ids(conn, "encounters")
+            with pytest.raises(ValueError, match="not one of"):
+                provenance.simulated_ids(conn, "patients")
 
 
 def test_refuses_the_future_and_another_seed(small):
