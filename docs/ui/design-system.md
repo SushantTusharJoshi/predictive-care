@@ -160,6 +160,10 @@ around every role home.
   (`/patient/[id]` is "Patient record" for everyone).
 - Idle timeout: the frontend has no idle timer today (a session ends when the JWT expires, after
   `JWT_EXPIRE_HOURS`, and the next call gets 401), so there is no idle warning yet.
+- A 401 from `api()` (`lib/api.ts`) means the session ended: it clears the stored session and goes back to sign-in.
+  Two calls are the exception (`ANSWERED_401`): `/auth/login` (wrong password) and `/auth/mfa/verify` (wrong code),
+  where the 401 is the answer, so the page shows the message and keeps what was typed. The enrol and disable checks on
+  `/account/two-factor` answer a wrong password or code with 400, which never signs out.
 
 Layout helpers in `ui.css` (the `Stack`, `Cluster` and `Grid` components use the first three): `ui-stack`
 (vertical gap), `ui-cluster` (wrapping row), `ui-grid` (equal columns), `ui-dl` (label over value grid),
