@@ -288,6 +288,8 @@ assessment and written policies.
   | admin | all, de-identified | MRN, age, gender, insurance, race, ethnicity, BMI, smoker, SDOH count and factors, archetype, risk probabilities; `/stats`, `/audit`, `/oversight`, `/models/metrics`, `/staff/invites`, and `GET /schedule/pending` de-identified (MRN and risk only) | `flag_decisions`, `view_audit`, `invite_staff`; never approves, rejects or overrides |
   | patient | own record only | own MRN, name, date of birth, contact, age, gender, insurance, medications, adherence, upcoming visits (`/patients/me`) | `record_responses` for own doses |
 
+  The coordinator's visit window shows urgency by design; scores, bands and percents stay hidden.
+
   `/stats` (totals and model metrics, no patient rows) is limited to physician, nurse and admin.
 
   `GET /patients` sorts by a column (`sort_by` from an allowlist) or, for the roles that see model risk (physician
@@ -751,7 +753,10 @@ clinician's judgment, not an outcome:
   if, on its held-out test slice (observed outcomes), every target trained with override labels has a higher ROC-AUC
   than the current model's, no other target's is lower, and no pair of groups in the bias audit has an AUC gap more
   than 0.01 wider than the current model's (AUCs and gaps compared unrounded; groups below 20 positives or 20
-  negatives are listed in `groups_too_small`, not compared). Agreement with overrides plays no part. `promotion` in
+  negatives are listed in `groups_too_small`, not compared). `PROMOTION_BIAS_RULE=max_gap_interval` swaps that pair
+  check for a softer one under test (largest gap per dimension, blocked only when its paired 95% bootstrap interval
+  of the widening is wholly above 0.01); unset or any other value keeps the pair check, see
+  [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Agreement with overrides plays no part. `promotion` in
   `metrics.json` notes that the decision read the test slice, so a promoted model's test numbers are no longer an
   untouched estimate. Otherwise the candidate is written
   only under its version (`current.json` and `metrics.json` are never written for it), nothing is swapped, and `GET /ops/retrain`

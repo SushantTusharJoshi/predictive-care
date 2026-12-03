@@ -477,6 +477,11 @@ def _score(y, noise, signal):
 
 
 class TestBiasGate:
+    @pytest.fixture(autouse=True)
+    def _todays_rule(self, monkeypatch):
+        """These tests pin today's pair rule; a PROMOTION_BIAS_RULE in the shell must not switch them."""
+        monkeypatch.delenv("PROMOTION_BIAS_RULE", raising=False)
+
     def test_a_better_auc_with_a_wider_group_gap_is_blocked(self):
         test, y, noise = _gate_frame()
         noisy = _score(y, noise, 1.0)
