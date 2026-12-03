@@ -55,7 +55,9 @@ signal, not that it would work on real patients.
 Ceiling: the planted risk itself, scored on the test patients with no training, shows how well the planted rule
 ranks the outcome. It is not a strict upper bound, because the label also depends on how many visits each patient
 has. The ceiling and the FR-3.1.4 candidate inputs (prior ER and acute visits, a Charlson-style severity index; not
-in the live model) are reported in [metrics/fr-3-1-4-features.md](metrics/fr-3-1-4-features.md).
+in the live model) are reported in [metrics/fr-3-1-4-features.md](metrics/fr-3-1-4-features.md). Missed
+appointments in the 90 days before the index date (`missed_appts_90d`, from the simulated clinic's
+`appointment_history`) is a candidate input too, not trained yet and not in the live model.
 
 ## Training (one script: `python -m app.ml.train`)
 

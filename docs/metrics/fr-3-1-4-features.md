@@ -19,10 +19,23 @@ inputs. Added, as candidates (`app.ml.train.HISTORY_FEATURE_COLS`), all from row
 | `prior_acute_12m` | ER, inpatient and urgent-care encounters in the same window (the care_need label's types) |
 | `severity_index` | Charlson-style weight sum over diagnoses with onset before the index date, divided by 5: congestive heart failure 1, chronic pulmonary disease 1 (COPD or asthma, once), renal disease 2 (every CKD row read as moderate or severe), diabetes without end-organ damage 1 ([Charlson et al., 1987](https://doi.org/10.1016/0021-9681(87)90171-8)). The generator's other conditions are not in the index and weigh 0. Range 0.0 to 1.0. |
 
-Missed appointments in the last 90 days: skipped. The appointment history comes from branch `live/clinic-sim`,
-which was not on GitHub during this run, and by its design it writes appointments only for simulated days after the
-data's end, so no patient has an appointment row before this cohort's index date (2026-05-23) and the feature
-would be 0 for everyone.
+Missed appointments in the last 90 days: skipped in the run below. The appointment history comes from branch
+`live/clinic-sim`, which was not on GitHub during this run, and by its design it writes appointments only for
+simulated days after the data's end, so no patient has an appointment row before this cohort's index date
+(2026-05-23) and the feature would be 0 for everyone.
+
+Added since (2026-12-03), as a candidate, not trained yet: `missed_appts_90d` (`app.ml.train.APPOINTMENT_FEATURE_COLS`,
+`appointment_features` and `load_appointments`), the booked visits with status `missed` in `appointment_history`
+dated in the 90 days before the index date (index - 90 days included, the index date itself excluded). A database
+without the table (the simulated clinic never ran) gives 0 for every patient. It is not in `FEATURE_COLS`, so
+training, serving and drift are unchanged. `fr314_experiment.py synthetic` now also reports it per target under
+`missed_appointments` (live set before, live set plus `missed_appts_90d` after, and its single-feature AUC). What it
+can show depends on the data: `load_postgres` puts the index date 90 days before the latest encounter, and the
+simulator writes appointments only for simulated days, so the 90-day window is covered only where it overlaps
+simulated days (about 12 of 90 days after a catch-up from 2026-08-22 to 2026-12-02; the whole window once the clinic
+has run 180 days). Leakage: `backend/tests/test_missed_appointments.py` adds missed and attended visits on and after
+the index date and requires an identical result, a builder that reads into the label window fails that check, and
+Postgres tests check the loading query.
 
 Leakage: `backend/tests/test_fr314_features.py` rebuilds the features after adding ER, inpatient and urgent-care
 visits and new diagnoses on and after the index date and requires an identical result; a builder that counts ER

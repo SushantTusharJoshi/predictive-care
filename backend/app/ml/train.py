@@ -237,6 +237,51 @@ def load_history(patient_ids, index_date, engine=None) -> pd.DataFrame:
     return history_features(patient_ids, enc, dx, index_date)
 
 
+# ━━━ FR-3.1.4 missed appointments (a candidate only; FEATURE_COLS and the live model do not use it) ━━━
+
+# Booked visits the patient did not come to in the 90 days before the index date, from appointment_history: the
+# simulated clinic (app/sim/clinic.py) writes every booked office or telehealth visit there as `attended` or
+# `missed`. Only rows strictly before the index date are read. Like HISTORY_FEATURE_COLS it is not in FEATURE_COLS,
+# so `python -m app.ml.train`, serving and drift are unchanged; backend/scripts/fr314_experiment.py compares it.
+APPOINTMENT_FEATURE_COLS = ["missed_appts_90d"]
+MISSED_APPT_DAYS = 90
+assert not LEAKY_FEATURES & set(APPOINTMENT_FEATURE_COLS), "label leakage in APPOINTMENT_FEATURE_COLS"
+
+
+def appointment_features(patient_ids, appointments: pd.DataFrame, index_date) -> pd.DataFrame:
+    """APPOINTMENT_FEATURE_COLS per patient from rows strictly before index_date and at most MISSED_APPT_DAYS before
+    it (rows on or after it are ignored). appointments: patient_id, appointment_date, status. No rows: 0."""
+    idx = pd.Timestamp(index_date)
+    out = pd.DataFrame(index=pd.Index(pd.Series(patient_ids).astype(str), name="patient_id"))
+    a = appointments.assign(patient_id=appointments["patient_id"].astype(str),
+                            appointment_date=pd.to_datetime(appointments["appointment_date"]))
+    a = a[(a["appointment_date"] < idx) & (a["appointment_date"] >= idx - pd.Timedelta(days=MISSED_APPT_DAYS))]
+    out["missed_appts_90d"] = (a["status"] == "missed").groupby(a["patient_id"]).sum()
+    return out.fillna(0).astype({"missed_appts_90d": int})
+
+
+_APPOINTMENTS_SQL = """
+SELECT patient_id::text AS patient_id, appointment_date, status FROM appointment_history
+WHERE appointment_date < CAST(:idx AS date) AND appointment_date >= CAST(:idx AS date) - :days
+"""
+
+
+def load_appointments(patient_ids, index_date, engine=None) -> pd.DataFrame:
+    """appointment_features from Postgres; the query reads only rows before the index date as well. A database the
+    simulated clinic never ran on has no appointment_history table: every patient then gets 0."""
+    from sqlalchemy import text
+
+    if engine is None:
+        from app.data.database_pg import get_sync_engine
+        engine = get_sync_engine()
+    with engine.connect() as conn:
+        if conn.execute(text("SELECT to_regclass('appointment_history')")).scalar() is None:
+            rows = pd.DataFrame(columns=["patient_id", "appointment_date", "status"])
+        else:
+            rows = pd.read_sql(text(_APPOINTMENTS_SQL), conn, params={"idx": index_date, "days": MISSED_APPT_DAYS})
+    return appointment_features(patient_ids, rows, index_date)
+
+
 def load_memory(n: int = 2000, seed: int = SEED) -> tuple[pd.DataFrame, dict]:
     """Tiny in-memory synthetic cohort with a known logistic signal (for tests)."""
     rng = np.random.default_rng(seed)
