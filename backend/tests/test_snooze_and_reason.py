@@ -156,3 +156,29 @@ def test_snooze_and_reason_on_postgres(pg_db):
     with pg_db.sync.connect() as conn:
         rows = conn.execute(text("SELECT patient_response, taken, reason_if_no, event_date FROM adherence_events")).all()
     assert [tuple(r) for r in rows] == [("NO", False, "Felt dizzy", date.today())]   # the snooze is not a dose answer
+
+
+# ━━━ the snooze time is shown in the dose times' clock (NOTIFY_TIMEZONE), not the server's UTC ━━━
+
+def test_snooze_time_is_in_the_notify_timezone_not_server_utc(monkeypatch):
+    monkeypatch.setenv("NOTIFY_TIMEZONE", "America/New_York")
+    # 12:55 UTC is 07:55 in New York on 2026-12-03 (EST, UTC-5); the re-reminder at 13:05 UTC reads 08:05
+    assert reminders._local_hhmm(datetime(2026, 12, 3, 13, 5)) == "08:05"
+    monkeypatch.setenv("NOTIFY_TIMEZONE", "UTC")
+    assert reminders._local_hhmm(datetime(2026, 12, 3, 13, 5)) == "13:05"
+
+
+def test_snooze_reply_carries_the_re_reminder_time_in_that_clock(monkeypatch):
+    monkeypatch.setenv("NOTIFY_TIMEZONE", "Asia/Kolkata")
+    result, added = _record(monkeypatch, "SNOOZE")
+    [snooze] = [o for o in added if isinstance(o, DoseSnooze)]
+    expected = snooze.remind_at.replace(tzinfo=UTC).astimezone(ZoneInfo("Asia/Kolkata")).strftime("%H:%M")
+    assert result["remind_at_time"] == expected
+
+
+def test_todays_snoozes_start_at_midnight_in_the_notify_timezone(monkeypatch):
+    monkeypatch.setenv("NOTIFY_TIMEZONE", "America/New_York")
+    start = reminders._local_midnight_utc()
+    local = start.replace(tzinfo=UTC).astimezone(ZoneInfo("America/New_York"))
+    assert (local.hour, local.minute) == (0, 0)
+    assert local.date() == datetime.now(ZoneInfo("America/New_York")).date()

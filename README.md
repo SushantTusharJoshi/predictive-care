@@ -434,7 +434,9 @@ counted as missed: it stores a `dose_snoozes` row (new table) whose re-reminder 
 reminder schedule shows the dose as `snoozed` with a `snooze_10min` reminder at that time, and a patient who opted
 in to dose emails gets the dose email once more, on the first `/ops/notify` run from that time until 45 minutes
 after it (so the email can come up to one scheduler interval late), unless the dose was answered that day or the
-medication is no longer active.
+medication is no longer active. The `snooze_10min` time and the SNOOZE reply's `remind_at_time` are in
+`NOTIFY_TIMEZONE`, the clock the dose times are read in (not the server's UTC), and the patient page shows that time
+("We will remind you again in 10 minutes, at 8:05 AM."). `remind_at` stays an ISO time in UTC.
 
 ---
 
