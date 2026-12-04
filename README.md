@@ -1275,6 +1275,10 @@ HL7 encounter is real data that the features and the serving date (the day after
   variables), `vercel build --prod` and `vercel deploy --prebuilt --prod`, then polls
   https://predictive-care.vercel.app until it answers 200 (up to 10 minutes). The build runs on GitHub, so Vercel's
   GitHub app does not need access to the repo. Two frontend deploys never run at the same time.
+- Both deploy workflows first ask the GitHub API for a successful CI run of that exact commit on a push to `main`
+  (`actions: read`, the workflow's own token) and stop with an error when there is none, so a manual run never
+  deploys a `main` head whose CI has not finished or failed, and a pass on another commit or a pull request does not
+  count. Tests: `backend/tests/test_deploy_ci_gate.py`.
 - GitHub settings for the workflows:
 
   | Workflow | Secrets | Variables |
