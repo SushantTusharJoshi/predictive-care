@@ -31,6 +31,7 @@ from app.services import visibility as vis
 from app.services.auth import effective_permissions, require_role, roles_with
 from app.services.rate_limit import READ, WRITE, limiter
 from app.services.recommendation_rules import VISIT_TYPES
+from app.services.reliance import DecisionTiming, timing_details
 
 router = APIRouter(tags=["approvals"])
 
@@ -44,7 +45,8 @@ COORDINATOR_FIELDS = ("recommendation_id", "patient_id", "mrn", "patient_name", 
                       "scheduled_for", "scheduled_by")
 
 
-class DecisionRequest(BaseModel):
+class DecisionRequest(DecisionTiming):
+    # DecisionTiming: optional rationale_viewed and decision_seconds, kept in the audit row only (app.services.reliance)
     action: Literal["approved", "rejected", "modified"]
     reason_category: str | None = Field(None, max_length=30)
     reason: str = Field("", max_length=2000)
@@ -162,7 +164,7 @@ async def decide(request: Request, rec_id: str, body: DecisionRequest,
     result, patient_id = await apply_decision(user, rec_id, body.action, body.reason, body.reason_category)
     await _audit(user, "decide_recommendation", rec_id, patient_id=patient_id,
                  details={"action": body.action, "reason_category": result["reason_category"],
-                          "resolved_flags": result["resolved_flags"]})
+                          "resolved_flags": result["resolved_flags"], **timing_details(body)})
     return result
 
 

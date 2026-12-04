@@ -98,7 +98,9 @@ describe('override a score (FR-3.4.2)', () => {
     expect(await within(form).findByText(/Override saved: 0\.8% changed to 20\.0%\. Reason: Two ER visits last month\./))
       .toBeTruthy();
     expect(posts(fetchMock, '/patients/pt-1/override')).toEqual([{ prediction_type: 'er_visit_30d',
-      original_value: 0.0078, overridden_value: 0.2, reason: 'Two ER visits last month' }]);
+      original_value: 0.0078, overridden_value: 0.2, reason: 'Two ER visits last month',
+      // research seed (reliance): the risk card was open, the explanation was not (lib/reliance.ts)
+      rationale_viewed: false, decision_seconds: expect.any(Number) }]);
   });
 
   it('shows the server validation error in the form', async () => {

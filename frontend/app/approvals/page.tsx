@@ -9,6 +9,7 @@ import {
   PageHeader, RiskBadge, Select, Skeleton, Stack, Textarea, type Column, type Tone,
 } from '../../components/ui';
 import { api, getRole } from '../../lib/api';
+import { cardOpened, decisionSent, decisionTiming } from '../../lib/reliance';
 
 // PC-F5: the approval queue. Nothing is booked until a physician or nurse on the patient's care team approves.
 // Physicians and nurses see the model risk and decide; approve asks once with the patient and visit named, reject
@@ -65,8 +66,10 @@ function DecisionForm({ item, action, categories, onDone, onCancel }: {
     setBusy(true);
     try {
       await api(`/approvals/${item.recommendation_id}/decision`, {
-        method: 'POST', body: JSON.stringify({ action, reason_category: category, reason: reason.trim() }),
+        method: 'POST', body: JSON.stringify({ action, reason_category: category, reason: reason.trim(),
+          ...decisionTiming(item.patient_id) }),
       });
+      decisionSent(item.patient_id);
       onDone(action === 'rejected' ? `Rejected the ${label(item.visit_type)} visit for ${who(item)}`
         : `Modified the ${label(item.visit_type)} visit for ${who(item)}`);
     } catch { setError('The decision was refused. Nothing was changed; check the reason and try again.'); }
@@ -120,7 +123,10 @@ export default function ApprovalsPage() {
     if (f.risk_band) qs.set('risk_band', f.risk_band);
     if (f.flagged) qs.set('flagged', 'true');
     try {
-      setQueue(await api(`/approvals/queue?${qs}`));
+      const q: Queue = await api(`/approvals/queue?${qs}`);
+      // research seed (reliance): a row on screen starts its decision clock (lib/reliance.ts)
+      if (q?.can_decide) q.items?.forEach(i => cardOpened(i.patient_id));
+      setQueue(q);
     } catch { setLoadError('The approval queue could not be loaded. Check your connection and try again.'); }
     setLoading(false);
   }, []);
@@ -154,7 +160,9 @@ export default function ApprovalsPage() {
     setNotice('');
     setBusy(true);
     try {
-      await api(`/approvals/${approving.recommendation_id}/decision`, { method: 'POST', body: JSON.stringify({ action: 'approved' }) });
+      await api(`/approvals/${approving.recommendation_id}/decision`, { method: 'POST',
+        body: JSON.stringify({ action: 'approved', ...decisionTiming(approving.patient_id) }) });
+      decisionSent(approving.patient_id);
       const item = approving;
       setApproving(null);
       done(`Approved the ${label(item.visit_type)} visit for ${who(item)}`);

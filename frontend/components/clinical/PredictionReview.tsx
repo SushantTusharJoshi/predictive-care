@@ -1,6 +1,7 @@
 'use client';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { ApiError, api, isForbidden } from '../../lib/api';
+import { cardOpened, decisionSent, decisionTiming } from '../../lib/reliance';
 import { Alert, Button, ErrorSummary, Field, Input, Select, Stack, Textarea, errorFor, type FormError } from '../ui';
 import { targetLabel } from './format';
 
@@ -93,6 +94,8 @@ export function OverridePrediction({ patientId, target, probability }:
   const [tries, setTries] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState('');
+  // research seed (reliance): the risk card is on screen, so the decision clock starts (lib/reliance.ts)
+  useEffect(() => { cardOpened(patientId); }, [patientId]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -112,8 +115,9 @@ export function OverridePrediction({ patientId, target, probability }:
     try {
       await api(`/patients/${encodeURIComponent(patientId)}/override`, {
         method: 'POST', body: JSON.stringify({ prediction_type: target, original_value: probability,
-          overridden_value: overridden, reason: reason.trim() }),
+          overridden_value: overridden, reason: reason.trim(), ...decisionTiming(patientId) }),
       });
+      decisionSent(patientId);
       setSaved(`Override saved: ${pct(probability)} changed to ${pct(overridden)}. Reason: ${reason.trim()}. `
         + 'The model score above is unchanged; the override is kept with the record for review and retraining.');
       setErrors([]);
