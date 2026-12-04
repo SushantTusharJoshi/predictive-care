@@ -22,7 +22,7 @@ from starlette.testclient import TestClient
 import app.data.database_pg as _db_mod
 
 ALL_DEMO_ACCOUNTS = ("admin,physician,dr.patel,nurse,rn.williams,coordinator,pharmacist,ph.chen,"
-                     "patient1,patient2,patient3")
+                     "patient1,patient2,patient3,caregiver1")
 
 PG_URL = os.getenv("PC_TEST_DATABASE_URL", "")
 

@@ -21,7 +21,8 @@ DATE_RE = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
 FHIR_CT = "application/fhir+json"
 
 LOGINS = {"physician": "physician", "nurse": "nurse", "coordinator": "coordinator", "pharmacist": "pharmacist",
-          "admin": "admin", "patient": "patient1"}   # each on P1's team, or P1's own login; dr.patel is not
+          "admin": "admin", "patient": "patient1",   # each on P1's team, or P1's own login; dr.patel is not
+          "caregiver": "caregiver1"}   # FR-3.3.5: no patient view at all, so every FHIR read is 403
 CONDITIONS = [{"id": "11111111-1111-1111-1111-111111111111", "condition": "diabetes_type2", "icd10_code": "E11.9",
                "severity": "moderate", "status": "managed", "onset_date": "2019-04-02", "resolved_date": None}]
 MEDS = [{"id": "22222222-2222-2222-2222-222222222222", "medication_name": "Metformin", "rxnorm_code": "860975",
@@ -199,7 +200,14 @@ def test_no_token_is_401_outcome(client, fhir, refusals):
     assert refusals.rows[0]["action"] == "access_unauthenticated"
 
 
-@pytest.mark.parametrize("role", ALL_ROLES)
+def test_caregiver_gets_no_patient_resource(client, fhir):
+    """FR-3.3.5: the caregiver role has no patient view (visibility.py), so the Patient resource is refused too."""
+    token = login(client, LOGINS["caregiver"]).json()["token"]
+    check_outcome(client.get(f"/fhir/Patient/{P1}", headers=auth_header(token)), 403)
+    check_outcome(client.get(f"/fhir/Patient?identifier={MRN[P1]}", headers=auth_header(token)), 403)
+
+
+@pytest.mark.parametrize("role", [r for r in ALL_ROLES if vis.policy_for(r).groups])
 def test_patient_fields_match_the_patient_route(client, fhir, role):
     """A field the role cannot see on GET /patients/{id} is not in its Patient resource, and the reverse."""
     username, ref = LOGINS[role], (MRN[P1] if role == "admin" else P1)

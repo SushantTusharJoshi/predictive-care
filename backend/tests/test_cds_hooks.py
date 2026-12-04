@@ -132,7 +132,7 @@ def test_off_team_patient_is_403(client, hooks):
 
 @pytest.mark.parametrize("role", sorted(set(ALL_ROLES) - set(roles_with("view_predictions"))))
 def test_unauthorised_role_is_403(client, hooks, refusals, role):
-    username = {"patient": "patient1"}.get(role, role)
+    username = {"patient": "patient1", "caregiver": "caregiver1"}.get(role, role)
     resp = _post(client, username)
     assert resp.status_code == 403
     main._predictions_or_reason.assert_not_awaited()

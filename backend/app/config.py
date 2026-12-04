@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # Demo accounts that keep their full role (comma-separated). Every other demo account is view-only for actions.
     # Admin is listed but holds no approve or override permission, so caregivers are the ones who act.
     demo_full_role: str = ("admin,physician,dr.patel,nurse,rn.williams,coordinator,pharmacist,ph.chen,"
-                           "patient1,patient2,patient3")
+                           "patient1,patient2,patient3,caregiver1")
     # JSON object: {"username": {"password_hash": "<bcrypt>", "role": "admin", "name": "..."}}
     auth_users: str = ""
     log_level: str = "info"
