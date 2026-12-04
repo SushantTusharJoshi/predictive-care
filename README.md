@@ -895,6 +895,66 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
 | `NOTIFY_SIGNING_KEY` | `JWT_SECRET` | Secret for unsubscribe links (a derived key either way) |
 | `PASSWORD_RESET_URL` | `http://localhost:3000/reset-password/confirm` | Link base in reset emails |
 
+## FHIR R4 read API (NFR-4.5.1)
+
+Read only (no create, update or delete route), JSON only (`application/fhir+json`), FHIR 4.0.1. Code:
+`backend/app/routers/fhir.py` (routes), `backend/app/services/fhir_resources.py` (mapping),
+`backend/app/data/fhir_store.py` (queries).
+
+| Route | Returns | Roles |
+|---|---|---|
+| `GET /fhir/metadata` | CapabilityStatement | anyone (no patient data, no sign-in) |
+| `GET /fhir/Patient/{id}` | Patient; `id` is the patient UUID or the MRN (the admin uses the MRN) | every role |
+| `GET /fhir/Patient?identifier=<MRN>` | searchset Bundle with that patient | every role |
+| `GET /fhir/Condition?patient=<id>` | diagnoses | physician, nurse |
+| `GET /fhir/Observation?patient=<id>[&category=vital-signs\|laboratory]` | vitals and labs | physician, nurse |
+| `GET /fhir/MedicationRequest?patient=<id>` | medications | physician, nurse, pharmacist, patient (own) |
+
+- Access is the patient routes' access: the same bearer token, care-team scope and field groups
+  (`services/visibility.py`). An off-team or unknown patient is a 403 for every role (the pharmacist, who sees
+  every patient, gets the 403 for an unknown or malformed id too). A Patient resource is built from
+  `redact_record`, so a field a role cannot see on `GET /patients/{id}` is not in it (the pharmacist gets no
+  address or phone; the admin gets the MRN and gender only, with the MRN as the resource id). A resource type
+  outside the role's field groups is a 403 (the roles column above).
+- Each allowed read writes an audit row (`fhir_read_patient`, `fhir_search_condition`, ...), and each refused or
+  failed one a refusal row, as for `/patients`. Errors are OperationOutcome resources, except 429 and 500,
+  which keep the app's own JSON body.
+- Codes: Condition carries the ICD-10-CM code when the row has one, except for synthetic patients: the generator
+  writes a random E10 to E14 placeholder whatever the condition, so their Conditions have `code.text` only.
+  MedicationRequest carries the RxNorm code when the row has one. Vital signs carry the LOINC codes of the FHIR R4 vital signs profile (85354-9 blood pressure
+  panel with 8480-6 and 8462-4, 8867-4 heart rate, 8310-5 temperature in degF, 2708-6 oxygen saturation, 29463-7
+  weight in lb, 8302-2 height in inches), chosen by the vitals column. Labs carry a LOINC code only when
+  `lab_results.loinc_code` is filled; the synthetic generator does not fill it, so synthetic labs have
+  `code.text` (the test name) and no coding. No code is guessed.
+- Every resource has `meta.tag` with its patient's data source (`urn:predictivecare:data-source`), and synthetic
+  patients also the HL7 `HTEST` tag (test health data), so a receiving system can tell demo data apart.
+- Limits: Observation returns the newest 100 vitals rows and 100 lab rows, with no paging, so its Bundle has no
+  `total`. Patient search is by MRN only. No SMART on FHIR or EHR launch yet: the token is the PredictiveCare
+  sign-in token. Encounters, allergies and notes are not exposed.
+
+## CDS Hooks (NFR-4.5.3)
+
+The model's risk bands as cards in an EHR's patient view. Read only. Code: `backend/app/routers/cds_hooks.py`.
+
+| Route | What it does | Roles |
+|---|---|---|
+| `GET /cds-services` | Discovery: one service, `patient-risk`, on the `patient-view` hook | anyone (no patient data, no sign-in) |
+| `POST /cds-services/patient-risk` | Takes `hook`, `hookInstance` and `context.patientId`; returns one card per model target | physician, admin (the roles of `POST /predict/{patient_id}`) |
+
+- A card gives the target, its risk band as on the patient page (a probability band when the score is
+  calibrated, a rank against the training cohort when it is not, never a probability then), the top 5 factors in
+  the plain labels of `app/ml/explain.py` with "raises" or "lowers the score" and their share, and "Clinician
+  decision required". High (or above typical) is a `warning` card, everything else `info`. A patient without
+  enough data gets one `info` card with the reason.
+- FR-3.4.1: cards carry no suggestions, actions or links, and their text passes the narrative rules
+  (`services/narrative_checks.check_rules`: no dosing, diagnosis or causal wording), checked in
+  `backend/tests/test_cds_hooks.py`. Factor labels name inputs, never the patient's values.
+- Access: the care-team scope (off-team or unknown patient: 403), and the admin's redaction (patients by MRN only,
+  bands without factors). Other roles get a 403. Each call writes an audit row (`cds_patient_risk`); refused and
+  failed calls a refusal row.
+- Not yet: the CDS Hooks trust model (an EHR-signed JWT checked against the EHR's keys) and FHIR prefetch; the
+  caller uses a PredictiveCare sign-in token, and the service reads its own database.
+
 ## HL7 v2 ADT ingestion
 
 NFR-4.5.2. ADT A01 (admit), A03 (discharge) and A08 (update) messages become rows in the existing `encounters`
