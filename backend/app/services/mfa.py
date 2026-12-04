@@ -26,6 +26,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import logging
 import secrets
 import time
 from collections.abc import Callable
@@ -34,6 +35,8 @@ import pyotp
 from cryptography.fernet import Fernet, InvalidToken
 
 from app.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 ISSUER = "PredictiveCare"
 MFA_ROLES = ("physician", "nurse", "coordinator", "pharmacist", "admin")   # the same as auth.MFA_ROLES
@@ -75,6 +78,21 @@ def key_configured() -> bool:
         return True
     except MfaKeyMissing:
         return False
+
+
+def warn_if_key_missing(users: dict, environment: str) -> bool:
+    """At startup: two-factor is required for real staff, so without a valid key they can open only the setup page
+    (enrolment answers 503). Logs an error, and returns True, when the key is missing and real staff can sign in:
+    a configured non-demo staff login, or production (invited staff live in the database)."""
+    if key_configured():
+        return False
+    real_staff = sorted(n for n, u in users.items() if u.get("role") in MFA_ROLES and not u.get("demo"))
+    if not real_staff and environment != "production":
+        return False
+    logger.error("MFA_ENCRYPTION_KEY is not set or not valid: two-factor sign-in is required for real staff "
+                 "accounts, so they can open only /account/two-factor and cannot enrol (%d configured staff logins)",
+                 len(real_staff))
+    return True
 
 
 def encrypt_secret(secret: str) -> str:

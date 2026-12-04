@@ -560,7 +560,7 @@ raises one alert, and each new run of misses that reaches outreach raises one it
 ## Two-factor sign-in (staff)
 
 NFR-4.3.2. Real staff accounts (physician, nurse, coordinator, pharmacist and admin: `AUTH_USERS` logins and invited
-staff) can turn on TOTP two-factor sign-in at `/account/two-factor` (linked in the nav for those accounts). Demo
+staff) must turn on TOTP two-factor sign-in at `/account/two-factor` (linked in the nav for those accounts). Demo
 accounts never use it: they keep signing in through the demo email form, unchanged, and the staff routes answer 403
 for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/mfa.py),
 [routers/mfa.py](backend/app/routers/mfa.py), [data/models_mfa.py](backend/app/data/models_mfa.py).
@@ -588,6 +588,20 @@ for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/m
 5. `GET /auth/mfa/status` says whether two-factor applies to the caller and is on; staff roles also see whether the
    key is set.
 
+Required, not opt-in: a real staff account that has not enrolled gets `mfa_enrolment_required: true` from
+`/auth/login` (the sign-in page then opens `/account/two-factor`) and `403` with `detail` "Set up two-factor sign-in
+before using staff pages." (`MFA_SETUP_REQUIRED` in [services/auth.py](backend/app/services/auth.py)) on every
+route except `GET /auth/me` and the `/auth/mfa` routes it needs to set two-factor up (status, enrol start and
+confirm, disable; `require_role(..., mfa_setup=True)`). Admin reset is not among them: an admin must have two-factor
+on to remove someone else's. The check runs on every request, with the same lookup as the session version, so a session from
+before enrolment was required is refused too, and so is an account after it turns two-factor off or an admin resets
+it, until it enrols again. Any page that gets that 403 goes to `/account/two-factor` ([lib/api.ts](frontend/lib/api.ts)).
+Demo accounts and the demo email gate are unchanged and never asked; patients are unchanged. Set `MFA_ENCRYPTION_KEY`
+before deploying this: without it enrolment answers 503, so real staff could open only the setup page; the API logs
+an error at startup in that case (when a non-demo staff login is configured, or in production). Tests:
+[test_mfa_required.py](backend/tests/test_mfa_required.py) and
+[mfa-required.test.tsx](frontend/__tests__/mfa-required.test.tsx).
+
 | Rule | How |
 |---|---|
 | Secret at rest | Fernet (AES-128-CBC with HMAC-SHA256) under `MFA_ENCRYPTION_KEY`, in `staff_mfa.secret_enc`; never stored in the clear |
@@ -601,8 +615,7 @@ for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/m
 Set `MFA_ENCRYPTION_KEY` on the API service (generate one with
 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`). Changing it makes
 every stored secret unreadable, so enrolled staff can sign in only with a recovery code until an admin resets them;
-keep it with the other secrets. The four tables are new (created at startup); no existing table changes. Not done
-yet: enrolment is opt-in, not forced.
+keep it with the other secrets. The four tables are new (created at startup); no existing table changes.
 
 ---
 
@@ -788,8 +801,10 @@ clinician's judgment, not an outcome:
   than the current model's, no other target's is lower, and no pair of groups in the bias audit has an AUC gap more
   than 0.01 wider than the current model's (AUCs and gaps compared unrounded; groups below 20 positives or 20
   negatives are listed in `groups_too_small`, not compared). `PROMOTION_BIAS_RULE=max_gap_interval` swaps that pair
-  check for a softer one under test (largest gap per dimension, blocked only when its paired 95% bootstrap interval
-  of the widening is wholly above 0.01); unset or any other value keeps the pair check, see
+  check for a softer one under test (largest gap per dimension, blocked when its paired 95% bootstrap interval
+  of the widening is wholly above 0.01 or when the widening itself is above `PROMOTION_BIAS_POINT_CAP`, default
+  0.03; groups with fewer than `PROMOTION_BIAS_MIN_POSITIVES` test positives, default 30, are left out and listed in
+  `too_small_to_judge`); unset or any other value keeps the pair check, which reads neither setting, see
   [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Agreement with overrides plays no part. `promotion` in
   `metrics.json` notes that the decision read the test slice, so a promoted model's test numbers are no longer an
   untouched estimate. Otherwise the candidate is written
@@ -906,8 +921,9 @@ HL7 encounter is real data that the features and the serving date (the day after
   `FRONTEND_URL=https://predictive-care.vercel.app`, `DEMO_LOGINS=true` for the public demo, `GROQ_API_KEY`,
   `OPS_TOKEN` for `/ops`, and the pools from [Database connections](#database-connections): `DB_POOL_SIZE=40`,
   `DB_MAX_OVERFLOW=20`, `DB_SYNC_POOL_SIZE=5`, `DB_SYNC_MAX_OVERFLOW=5`. The models volume is mounted at
-  `/app/data/models`, the default `MODEL_DIR`.
-  Optional: `MFA_ENCRYPTION_KEY` (staff two-factor sign-in; without it enrolment is refused), `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
+  `/app/data/models`, the default `MODEL_DIR`. `MFA_ENCRYPTION_KEY` (required whenever real staff sign in:
+  two-factor is required for them, and without the key enrolment is refused, so they can open only the setup page).
+  Optional: `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
   `BEDROCK_DAILY_CAP`, `GUARDRAIL_DAILY_CAP`, `MODEL_S3_URI`, `MODEL_VERSION`, `DRIFT_MAX_PATIENTS`, `TRUST_UNVERIFIED_THRESHOLD` (default 0.6). AWS policy:
   [infra/aws/](infra/aws/README.md).
 - Deploys are automatic: [deploy.yml](.github/workflows/deploy.yml) runs when the CI workflow (lint, test,
@@ -1061,7 +1077,7 @@ sorts on the patient list.
 | Bias audit (archetype, age band, gender, insurance, race, ethnicity) not yet in the live model's metrics | The live numbers appear after the next training run; no quarterly schedule yet |
 | Narrative cache and daily caps are in-process; rate limits are too unless `RATE_LIMIT_STORAGE_URI` points at Redis | Each worker counts separately; restarts reset them |
 | Live Bedrock and Guardrails calls unverified; the app's Groq client is stub-tested | Groq prompts were run live only through the CI eval |
-| JWT in `localStorage`, no SSO; two-factor sign-in is opt-in per staff account, not forced | See [SECURITY.md](SECURITY.md) |
+| JWT in `localStorage`, no SSO | See [SECURITY.md](SECURITY.md) |
 | Ingest uses ORM inserts | Large cohorts (100K patients) take hours to load |
 | Retraining runs inside the API process | Requests slow down while it trains; one worker only, or two runs could overlap |
 | Drift is anchored on the data's latest encounter | On an unchanged synthetic database the check compares a population with itself; the simulated clinic (`app.sim.clinic`) moves the data, with simulated drift and outcomes |
