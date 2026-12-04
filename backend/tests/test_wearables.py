@@ -118,3 +118,10 @@ def test_no_rows_is_an_empty_labelled_answer(client, fakes):
     body = _get(client, "physician").json()
     assert body["readings"] == [] and body["summary"]["days_with_data"] == 0 and body["summary"]["mean_steps"] is None
     assert body["label"] == "Simulated wearable data" and body["sources"][0]["source"] == "simulated"
+
+
+def test_there_is_no_ingest_route():
+    # README: a real device feed is out of scope, so the API reads wearable_daily and never writes it
+    from app.main import app
+    routes = [r for r in app.routes if "wearable" in getattr(r, "path", "")]
+    assert [(r.path, sorted(r.methods)) for r in routes] == [("/patients/{patient_id}/wearables", ["GET"])]

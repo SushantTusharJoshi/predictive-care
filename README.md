@@ -620,6 +620,11 @@ simulator draws steps without reference to doses and almost every day passes 1,0
 the signal to catch, and the 59 pairs moved from low to middle would no longer have their Yes answers held for
 review. A real test needs recorded device data and a measure of true adherence.
 
+Out of scope: an ingest route for a real device feed. Nothing reads from a device or a vendor API today, every
+`wearable_daily` row comes from the simulator, and the API has no write path for it. A real feed would need its own
+consent, device pairing, vendor terms and `source = 'recorded'` rows; the read path and the `Recorded device feed`
+label are ready for those rows.
+
 ---
 
 ## Care-team alerts
