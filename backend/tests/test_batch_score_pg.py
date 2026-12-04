@@ -77,9 +77,9 @@ def test_a_failed_run_keeps_the_previous_scores(pg_db, models):
     before = _scores(pg_db)
     # a patient id that is not in patients: the write fails inside the transaction
     stranger = str(uuid.UUID(int=99))
-    with patch("app.ml.drift.load_live", return_value=_live({P1: 50, stranger: 60})):
-        with pytest.raises(batch_score.BatchScoreFailed) as err:
-            batch_score.run("cli")
+    with (patch("app.ml.drift.load_live", return_value=_live({P1: 50, stranger: 60})),
+          pytest.raises(batch_score.BatchScoreFailed) as err):
+        batch_score.run("cli")
     assert err.value.run["status"] == "failed" and err.value.run["error"] == "IntegrityError"
     assert err.value.run["finished_at"] and err.value.run["rows"] is None
     assert _scores(pg_db) == before and before[0][5] == good["run_id"]

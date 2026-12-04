@@ -104,9 +104,8 @@ def test_a_model_swap_during_the_run_fails_it(world):
         m.MODEL_INFO["version"] = "v2"   # a verified retrain hot-swapped while the run scored
         return out
 
-    with patch.object(m, "_population_scores", side_effect=swap):
-        with pytest.raises(batch_score.BatchScoreFailed) as err:
-            batch_score.run("ops")
+    with patch.object(m, "_population_scores", side_effect=swap), pytest.raises(batch_score.BatchScoreFailed) as err:
+        batch_score.run("ops")
     assert err.value.run["error"] == "the model changed during the run" and world.store.stored is None
 
 
