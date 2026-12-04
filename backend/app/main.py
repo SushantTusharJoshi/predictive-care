@@ -3,6 +3,7 @@ Includes: patient creation, reminder dispatch, trust scoring, HITL, HIPAA audit.
 """
 import asyncio
 import logging
+import threading
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
@@ -47,6 +48,7 @@ from app.data.database_pg import (
     search_patient_ids,
     search_patients,
 )
+from app.data.models_scores import stored_scores_for  # also registers the NFR-4.4.2 score tables for init_db
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
 from app.ml.drift import LABEL_WINDOW_DAYS
@@ -87,6 +89,7 @@ from app.services.reminders import (
     get_patient_reminder_schedule,
     record_patient_response,
 )
+from app.services.risk_bands import band_for
 from app.services.trust_score import compute_all_trust_scores, compute_trust_score, with_archetype
 
 logger = logging.getLogger(__name__)
@@ -418,6 +421,9 @@ async def list_patients(
     else:
         for p in result["patients"]:
             p["risk_scores"], p["risk_calibrated"] = None, None
+    # FR-3.3.1: the nightly stored score per target as a band (no model call), for the roles that see model risk
+    if user["role"] in roles_with("view_predictions"):
+        result["stored_risk_status"] = await _attach_stored_risk(result["patients"])
     result["patients"] = vis.redact_rows(result["patients"], user["role"])
     await log_audit(user["username"], user["role"], "list_patients", f"page={page}")
     return result
@@ -434,12 +440,13 @@ _RISK_CACHE: dict = {"key": None, "at": None, "scores": {}}
 _RISK_LOCK = asyncio.Lock()
 
 
-def _population_scores() -> dict[str, dict[str, float]]:
-    """Runs in a worker thread: {patient_id: {target: score}} for the live sample."""
+def _population_scores(every_patient: bool = False) -> dict[str, dict[str, float]]:
+    """Runs in a worker thread: {patient_id: {target: score}} for the live sample, or for every live patient
+    (the nightly batch, app/ml/batch_score.py, NFR-4.4.2)."""
     from app.ml import drift
 
     models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
-    live = drift.load_live(limit=settings.drift_max_patients)
+    live = drift.load_live(limit=None if every_patient else settings.drift_max_patients)
     if live.empty:
         return {}
     X = live[list(FEATURE_COLS)]
@@ -551,6 +558,26 @@ async def _attach_list_risk(patients: list[dict]) -> None:
     for p, s in zip(patients, scores, strict=True):
         p["risk_scores"] = s or None
         p["risk_calibrated"] = {k: calibrated.get(k) for k in s} if s else None
+
+
+async def _attach_stored_risk(patients: list[dict]) -> str:
+    """Each row's stored nightly scores (app/ml/batch_score.py) as `stored_risk`: {target: {band, calibrated,
+    model_version, scored_at}}, or None when the patient has no stored score yet. The band is the risk cards' band
+    (services/risk_bands.py); a score its model flagged uncalibrated gets no band, as on the patient page.
+    "ok", or "unavailable" when the scores could not be read (every row None then, never a guessed band)."""
+    try:
+        stored = await stored_scores_for([p.get("patient_id") for p in patients])
+        status = "ok"
+    except Exception:
+        logger.exception("Stored scores could not be read for a patient list page")
+        stored, status = {}, "unavailable"
+    for p in patients:
+        s = stored.get(str(p.get("patient_id")))
+        p["stored_risk"] = {t: {"band": None if v["calibrated"] is False else band_for(v["score"]),
+                                "calibrated": v["calibrated"] is not False, "model_version": v["model_version"],
+                                "scored_at": v["scored_at"].isoformat()}
+                            for t, v in sorted(s.items())} if s else None
+    return status
 
 
 @app.get("/search")
@@ -1171,6 +1198,56 @@ async def ops_evaluate_alerts(request: Request, ops=Depends(require_ops_token)):
 
     assessments = await asyncio.to_thread(_alert_assessments)
     return await evaluate(assessments, MODEL_INFO["version"], ops)
+
+
+_BATCH_SCORE: dict = {"thread": None}   # the API's batch scoring thread (one at a time per process)
+
+
+@app.post("/ops/scores/run", status_code=202)
+@limiter.limit("5/minute")
+async def ops_batch_score(request: Request, ops=Depends(require_ops_token)):
+    """NFR-4.4.2: start scoring every live patient for every loaded target (app/ml/batch_score.py) in a background
+    thread. 202 with the run's id; GET /ops/scores/run/{run_id} has its outcome. 409 while one is running here, 503
+    without models, 500 when the run cannot even be recorded."""
+    if not MODELS or not FEATURE_COLS:
+        raise HTTPException(503, "Models not loaded")
+    current = _BATCH_SCORE["thread"]
+    if current is not None and current.is_alive():
+        raise HTTPException(409, "A batch scoring run is already running")
+    from app.ml import batch_score
+
+    try:
+        run_id, version = await asyncio.to_thread(batch_score.start, "ops")
+        result, status = {"run_id": run_id, "trigger": "ops", "status": "running", "model_version": version}, 202
+    except batch_score.BatchScoreFailed as e:
+        result, status = e.run, 500
+    if status == 202:
+        thread = threading.Thread(target=batch_score.execute_in_background, args=(run_id, version),
+                                  name="batch-score", daemon=True)
+        _BATCH_SCORE["thread"] = thread
+        thread.start()
+    await log_audit(ops["username"], ops["role"], "batch_score", "ops/scores",
+                    details={"run_id": result.get("run_id"), "status": result.get("status"),
+                             "model_version": result.get("model_version")})
+    return JSONResponse(status_code=status, content=result)
+
+
+@app.get("/ops/scores/run/{run_id}")
+@limiter.limit("30/minute")
+async def ops_batch_score_status(request: Request, run_id: str, ops=Depends(require_ops_token)):
+    """One batch scoring run's score_runs row: status running, succeeded or failed, with its time and counts."""
+    import uuid as _uuid
+
+    from app.data import models_scores
+
+    try:
+        _uuid.UUID(run_id)
+    except ValueError:
+        raise HTTPException(404, "Run not found") from None
+    row = await asyncio.to_thread(models_scores.get_run, run_id)
+    if row is None:
+        raise HTTPException(404, "Run not found")
+    return row
 
 
 # ━━━ ML helpers ━━━

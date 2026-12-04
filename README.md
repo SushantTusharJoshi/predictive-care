@@ -312,9 +312,18 @@ assessment and written policies.
   each option only to a role that holds it. The adherence sort reads the same cached population scoring as the risk
   sort, so on a cold cache (after a deploy or retrain) its first request runs that scoring, models included, and
   waits for it; no model output reaches the reply. The trust sort reads only the listed patients' `trust_scores`
-  rows (indexed by patient and medication, not by time). The risk band is not on physician rows: a test pins that a
-  physician's plain list request runs no model (the admins-only decision above), so showing a band needs that
-  decision changed or stored nightly scores (NFR-4.4.2, not built).
+  rows (indexed by patient and medication, not by time).
+
+  Risk bands on the list (FR-3.3.1): physician and admin rows carry `stored_risk`, each target's nightly stored
+  score ([Nightly batch scores](#nightly-batch-scores-nfr-442)) as the risk cards' band (high above 0.7, moderate
+  above 0.4, otherwise low, from `services/risk_bands.py`), with the model version and scored time; the reply's
+  `stored_risk_status` is `ok`, or `unavailable` when the scores could not be read. The band is read from
+  `patient_scores` only, so the list runs no model, feature query or population load for it, and the physician's
+  rows still carry no risk numbers. A patient with no stored score gets `stored_risk: null` and the page says "Not
+  scored yet"; a score its model flagged uncalibrated gets no band ("No band (uncalibrated score)"), as on the
+  patient page. The scored date is shown as a UTC date. Nurse, coordinator and pharmacist rows have no `stored_risk` field, and the admin's rows stay MRN
+  only. The patients page shows the column "Nightly risk band" after the name, one band per line, so it reads on
+  a 375 px screen.
 
   Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
   the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
@@ -559,6 +568,45 @@ raises one alert, and each new run of misses that reaches outreach raises one it
 - Limits: the sweep uses the training feature SQL (as drift does), so sign-up patients are not in it yet, and a
   patient the patient page would call "Not enough data yet" is scored on the training defaults. New tables only
   (`care_alerts`, `patient_alert_state`, `care_alert_baseline`, `care_alert_seen`).
+
+---
+
+## Nightly batch scores (NFR-4.4.2)
+
+A batch run scores every live patient for every loaded target with the live model and stores the scores with the
+model version. Job in [ml/batch_score.py](backend/app/ml/batch_score.py), tables in
+[data/models_scores.py](backend/app/data/models_scores.py).
+
+- Entry points: `python -m app.ml.batch_score` (loads the live bundle as the API does, runs once, prints the run
+  as JSON) and `POST /ops/scores/run` (machine token, like the other `/ops/*` routes): 202 with the run id while
+  the run goes on in a background thread of the API, 409 while a run is going in that process, 503 without models.
+  `GET /ops/scores/run/{run_id}` returns that run's row. [batch-score.yml](.github/workflows/batch-score.yml) starts
+  a run every night at 07:30 UTC with the same `OPS_TOKEN` secret and `API_BASE` variable as notify.yml, polls the
+  run every 30 seconds and fails unless it ends `succeeded` within 25 minutes; it skips with a notice when the
+  secret or the variable is missing.
+- One scoring path: the scores come from the list risk sort's own function (`app.main._population_scores`:
+  `drift.load_live` and the loaded models), with the sample cap (`DRIFT_MAX_PATIENTS`) lifted so every patient is
+  scored. The risk sort itself still uses its cached sample.
+- `score_runs` keeps one row per run: trigger (`cli` or `ops`), started and finished time, seconds, status
+  (`running`, `succeeded`, `failed`), model version, patients and rows written, and on failure a fixed reason or
+  the error's type (never patient data). `patient_scores` keeps the latest score per patient and target (score,
+  the model's calibrated flag, model version, scored time, run id), so it stays at patients times targets rows
+  instead of growing that much every night against the database volume limit.
+- Fails loudly: no models, no live patients, a model swapped by a retrain during the run, or any error marks the
+  run `failed` and the CLI exits 1 (the workflow fails on it too). When even the run row cannot be written (the
+  database is down), the CLI exits 1 and the route answers 500, with no row. A run writes all its scores and marks
+  itself succeeded in one transaction, so a failed run leaves the previous scores in place.
+- Audit: one `batch_score` row per started route call (run id, status, model version). New tables only, created
+  at `init_db`.
+- The patient list reads these scores for its risk bands (FR-3.3.1, see the list paragraph under Privacy controls).
+- Limits: it scores the patients the training feature SQL returns, as the alert sweep does, so sign-up patients
+  are never scored (that SQL leaves them out: they are not model data). The route runs the job inside the API
+  process, as retraining does, and holds every live patient's features in memory at once (the risk sort already
+  holds up to `DRIFT_MAX_PATIENTS`); for a much larger cohort run the CLI on its own host. A run whose process
+  stops mid-run (a deploy, say) keeps the status `running`. Old scores are never deleted: a patient the feature SQL
+  no longer returns, or a target no longer served, keeps its last band, with its own model version and date.
+- Measured locally (seeded 10,000-patient cohort, 3 targets, a laptop, own Postgres 16): about 2.8 seconds per
+  run (`score_runs.seconds`, three CLI runs) and 6 seconds for the whole CLI command, against the 4-hour budget.
 
 ---
 
@@ -1150,6 +1198,11 @@ forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; 
 patients with similar scores, with its 95% interval, on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
 `NOTIFY_DOSE_TIERS` (off by default); FR-3.3.2 follow-up window and visit type from the requested target and band; FR-3.3.1 adherence and trust
 sorts on the patient list.
+
+Changed in PR #133 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
+re-run checks them): NFR-4.4.2 nightly batch scoring with stored scores and run times
+([Nightly batch scores](#nightly-batch-scores-nfr-442)); FR-3.3.1 the stored band, model version and scored date on
+physician and admin list rows.
 
 ## Known limits
 

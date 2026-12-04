@@ -56,7 +56,7 @@ FIELD_GROUPS = {
     "vitals": {"vitals"},
     "encounters": {"encounters"},
     "notes": {"notes", "chief_complaint"},
-    "predictions": {"predictions", "risk_scores", "risk_calibrated"},
+    "predictions": {"predictions", "risk_scores", "risk_calibrated", "stored_risk"},
     "model": {"trust_scores", "claim_reliability"},
     "visits": {"upcoming_visits"},
 }
