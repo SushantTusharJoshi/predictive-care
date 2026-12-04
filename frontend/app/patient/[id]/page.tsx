@@ -16,6 +16,7 @@ import { RoleGate } from '../../../components/RoleDenied';
 import { api, isForbidden } from '../../../lib/api';
 import { can, homeFor, type Me } from '../../../lib/roles';
 import { loadMe } from '../../../lib/session';
+import { rationaleViewed } from '../../../lib/reliance';
 
 // A tab's data, fetched the first time the tab opens; `retry` fetches again after a failure.
 function useLazy(path: string) {
@@ -109,6 +110,7 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
 
   const loadNarrative = (predType: string) => {
     setNarrative({ type: predType, loading: true });
+    rationaleViewed(patient.patient_id || id);   // research seed (reliance): sent with the next decision
     api(`/patients/${id}/shap-narrative/${predType}`).then(n => setNarrative({ type: predType, ...n }))
       .catch(() => setNarrative({ type: predType, error: true }));
   };

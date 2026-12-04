@@ -84,6 +84,7 @@ from app.services.narratives import longitudinal_narrative_result, risk_label, s
 from app.services.oversight import MIN_REASON_CHARS
 from app.services.rate_limit import RATE_LIMITED_BODY, READ, client_ip, ip_key, limiter, rate_limited
 from app.services.recommendation_window import visit_window
+from app.services.reliance import DecisionTiming, timing_details
 from app.services.reminders import (
     check_missed_doses,
     get_patient_reminder_schedule,
@@ -848,7 +849,7 @@ async def shap_narrative(request: Request, patient_id: str, prediction_type: str
 
 
 # ━━━ HITL (FR-3.3.3, FR-3.4.2, FR-3.4.3) ━━━
-class ScheduleActionRequest(BaseModel):
+class ScheduleActionRequest(DecisionTiming):
     action: Literal["approved", "rejected", "modified"]
     reason: str = ""
     reason_category: str | None = None
@@ -871,7 +872,7 @@ class FeedbackRequest(BaseModel):
     _target = field_validator("prediction_type")(_known_target)
 
 
-class OverrideRequest(BaseModel):
+class OverrideRequest(DecisionTiming):
     prediction_type: str
     original_value: float = Field(ge=0, le=1)
     overridden_value: float = Field(ge=0, le=1)
@@ -951,7 +952,8 @@ async def action_recommendation(request: Request, rec_id: str, body: ScheduleAct
     # PC-F5: the same rules as POST /approvals/{rec_id}/decision (care team, reason and category, state)
     result, patient_id = await apply_decision(user, rec_id, body.action, body.reason, body.reason_category)
     await log_audit(user["username"], user["role"], "action_schedule_rec", rec_id, patient_id=patient_id,
-                    details={"action": body.action, "reason_category": result["reason_category"]})
+                    details={"action": body.action, "reason_category": result["reason_category"],
+                             **timing_details(body)})
     return result
 
 
@@ -974,7 +976,9 @@ async def override_prediction(request: Request, patient_id: str, body: OverrideR
     await log_hitl_action(patient_id, user["username"], "override_prediction",
         prediction_type=body.prediction_type, original_value=body.original_value,
         overridden_value=body.overridden_value, reason=body.reason)
-    await log_audit(user["username"], user["role"], "override_prediction", patient_id, patient_id=patient_id)
+    # rationale_viewed and decision_seconds go to the audit row only, never to hitl_actions (app.services.reliance)
+    await log_audit(user["username"], user["role"], "override_prediction", patient_id, patient_id=patient_id,
+                    details=timing_details(body) or None)
     return {"status": "override_recorded"}
 
 

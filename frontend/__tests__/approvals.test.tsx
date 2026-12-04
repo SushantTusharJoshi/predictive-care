@@ -88,7 +88,9 @@ describe('approvals page for a physician', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Confirm reject' }));
 
     await waitFor(() => expect(posts(fetchMock)).toEqual([{ path: '/approvals/rec-2/decision', body: {
-      action: 'rejected', reason_category: 'clinical_judgement', reason: 'seen in clinic yesterday' } }]));
+      action: 'rejected', reason_category: 'clinical_judgement', reason: 'seen in clinic yesterday',
+      // research seed (reliance): the row was on screen, the explanation was not opened (lib/reliance.ts)
+      rationale_viewed: false, decision_seconds: expect.any(Number) } }]));
   });
 
   it('approves without a reason after a confirm that names the patient and visit, and can mark a flag reviewed', async () => {
@@ -102,7 +104,8 @@ describe('approvals page for a physician', () => {
     expect(dialog.textContent).toContain('Urgent clinic visit for Ben Okafor (MRN PC-0000002)');
     expect(posts(fetchMock)).toEqual([]);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve visit for Ben Okafor' }));
-    await waitFor(() => expect(posts(fetchMock)[0]).toEqual({ path: '/approvals/rec-2/decision', body: { action: 'approved' } }));
+    await waitFor(() => expect(posts(fetchMock)[0]).toEqual({ path: '/approvals/rec-2/decision', body: { action: 'approved',
+      rationale_viewed: false, decision_seconds: expect.any(Number) } }));
     const flaggedRow = screen.getByText('Ana Lopez').closest('tr')!;
     fireEvent.click(within(flaggedRow).getByRole('button', { name: 'Mark reviewed' }));
     await waitFor(() => expect(posts(fetchMock).map(p => p.path)).toContain('/approvals/flags/7/resolve'));

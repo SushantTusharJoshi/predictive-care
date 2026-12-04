@@ -610,6 +610,43 @@ model version. Job in [ml/batch_score.py](backend/app/ml/batch_score.py), tables
 
 ---
 
+## Research seed: clinician reliance on the model
+
+A small study feature, not part of the FRD. It records what a clinician looked at before deciding, so the team can
+see whether opening the explanation changes how often the model's advice is followed. It changes no model,
+threshold, model selection, promotion gate or demo account.
+
+- Decision metadata. The three clinician decision routes, `POST /approvals/{rec_id}/decision`, the older
+  `POST /schedule/{rec_id}/action` and `POST /patients/{id}/override`, accept two optional fields:
+  `rationale_viewed` (true when the clinician opened the plain-words explanation for that patient before
+  deciding) and `decision_seconds` (0 to 3600, seconds from first opening the patient's risk card or Approvals
+  row to the decision; outside that range the request is refused with 422 and nothing is saved). Both go into
+  the decision's audit row (`audit_log.details`), where these routes already keep the decision metadata (action,
+  reason category), so there is no migration. A client that sends neither field works as before, and its audit row
+  has neither key. Code: [services/reliance.py](backend/app/services/reliance.py).
+- Study data only. Nothing is added to `hitl_actions`, the table the override-label path reads
+  ([ml/feedback.py](backend/app/ml/feedback.py)), so these fields never reach retraining
+  ([test_decision_reliance.py](backend/tests/test_decision_reliance.py) checks it).
+- The frontend ([lib/reliance.ts](frontend/lib/reliance.ts)) starts a patient's clock when the override form on the
+  risk card or the patient's Approvals row is first shown, marks the explanation as viewed when "Explain this score
+  in plain words" is pressed, and sends both fields with the next decision on that patient. It keeps this per
+  patient in the browser tab's sessionStorage, so an explanation opened on the patient page still counts for an
+  approval made in the same tab; a saved decision clears it. Seconds above 3600 are left out instead of sent.
+
+### Research directions (reliance)
+
+- Lane, Boussioux, Ayoubi, Chen, Lin, Spens, Wagh and Wang, "The Narrative AI Advantage? A Field Experiment on
+  Generative AI-Augmented Evaluations of Early-Stage Innovations", Harvard Business School Working Paper 25-001
+  (2024). Showed that evaluators followed an AI's recommendation more often when it came with a written rationale
+  than as a bare verdict, on subjective criteria. We built: a record of whether the explanation was opened before
+  each decision.
+- Guo, Wu, Hartline and Hullman, "A Decision Theoretic Framework for Measuring AI Reliance", ACM FAccT 2024
+  ([arXiv 2401.15356](https://arxiv.org/abs/2401.15356)). Showed that reliance should be measured against whether
+  the AI was right, separating good reliance from over-reliance. We built: the decision fields that make that
+  measurement possible.
+
+---
+
 ## Two-factor sign-in (staff)
 
 NFR-4.3.2. Real staff accounts (physician, nurse, coordinator, pharmacist and admin: `AUTH_USERS` logins and invited
