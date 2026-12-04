@@ -562,6 +562,36 @@ raises one alert, and each new run of misses that reaches outreach raises one it
 
 ---
 
+## Nightly batch scores (NFR-4.4.2)
+
+A batch run scores every live patient for every loaded target with the live model and stores the scores with the
+model version. Job in [ml/batch_score.py](backend/app/ml/batch_score.py), tables in
+[data/models_scores.py](backend/app/data/models_scores.py).
+
+- Entry points: `python -m app.ml.batch_score` (loads the live bundle as the API does, runs once, prints the run
+  as JSON) and `POST /ops/scores/run` (machine token, like the other `/ops/*` routes; 409 while a run is going in
+  that process, 503 without models). [batch-score.yml](.github/workflows/batch-score.yml) calls the route every
+  night at 07:30 UTC with the same `OPS_TOKEN` secret and `API_BASE` variable as notify.yml, and skips with a
+  notice when either is missing. The route answers when the run ends (the workflow waits up to 25 minutes).
+- One scoring path: the scores come from the list risk sort's own function (`app.main._population_scores`:
+  `drift.load_live` and the loaded models), with the sample cap (`DRIFT_MAX_PATIENTS`) lifted so every patient is
+  scored. The risk sort itself still uses its cached sample.
+- `score_runs` keeps one row per run: trigger (`cli` or `ops`), started and finished time, seconds, status
+  (`running`, `succeeded`, `failed`), model version, patients and rows written, and on failure a fixed reason or
+  the error's type (never patient data). `patient_scores` keeps the latest score per patient and target (score,
+  the model's calibrated flag, model version, scored time, run id), so it stays at patients times targets rows
+  instead of growing that much every night against the database volume limit.
+- Fails loudly: no models, no live patients, a model swapped by a retrain during the run, or any error marks the
+  run `failed`, the CLI exits 1 and the route answers 500 with the failed run. A run writes all its scores and
+  marks itself succeeded in one transaction, so a failed run leaves the previous scores in place.
+- Audit: one `batch_score` row per route call (run id, status, model version, rows). New tables only, created at
+  `init_db`.
+- Limits: it scores the patients the training feature SQL returns, as the alert sweep does, so sign-up patients
+  are never scored (that SQL leaves them out: they are not model data). The route runs the job inside the API
+  process (a worker thread), as retraining does.
+
+---
+
 ## Two-factor sign-in (staff)
 
 NFR-4.3.2. Real staff accounts (physician, nurse, coordinator, pharmacist and admin: `AUTH_USERS` logins and invited

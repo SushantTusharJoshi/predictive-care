@@ -47,6 +47,7 @@ from app.data.database_pg import (
     search_patient_ids,
     search_patients,
 )
+from app.data.models_scores import SCORE_TABLES  # noqa: F401  registers the NFR-4.4.2 score tables for init_db
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
 from app.ml.drift import LABEL_WINDOW_DAYS
@@ -434,12 +435,13 @@ _RISK_CACHE: dict = {"key": None, "at": None, "scores": {}}
 _RISK_LOCK = asyncio.Lock()
 
 
-def _population_scores() -> dict[str, dict[str, float]]:
-    """Runs in a worker thread: {patient_id: {target: score}} for the live sample."""
+def _population_scores(every_patient: bool = False) -> dict[str, dict[str, float]]:
+    """Runs in a worker thread: {patient_id: {target: score}} for the live sample, or for every live patient
+    (the nightly batch, app/ml/batch_score.py, NFR-4.4.2)."""
     from app.ml import drift
 
     models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
-    live = drift.load_live(limit=settings.drift_max_patients)
+    live = drift.load_live(limit=None if every_patient else settings.drift_max_patients)
     if live.empty:
         return {}
     X = live[list(FEATURE_COLS)]
@@ -1171,6 +1173,31 @@ async def ops_evaluate_alerts(request: Request, ops=Depends(require_ops_token)):
 
     assessments = await asyncio.to_thread(_alert_assessments)
     return await evaluate(assessments, MODEL_INFO["version"], ops)
+
+
+_BATCH_SCORE_LOCK = asyncio.Lock()
+
+
+@app.post("/ops/scores/run")
+@limiter.limit("5/minute")
+async def ops_batch_score(request: Request, ops=Depends(require_ops_token)):
+    """NFR-4.4.2: score every live patient for every loaded target and store the scores (app/ml/batch_score.py).
+    The run's score_runs row; 500 with the failed row when the run fails, 409 while one is running here."""
+    if not MODELS or not FEATURE_COLS:
+        raise HTTPException(503, "Models not loaded")
+    if _BATCH_SCORE_LOCK.locked():
+        raise HTTPException(409, "A batch scoring run is already running")
+    from app.ml import batch_score
+
+    async with _BATCH_SCORE_LOCK:
+        try:
+            result, status = await asyncio.to_thread(batch_score.run, "ops"), 200
+        except batch_score.BatchScoreFailed as e:
+            result, status = e.run or {"status": "failed"}, 500
+    await log_audit(ops["username"], ops["role"], "batch_score", "ops/scores",
+                    details={"run_id": result.get("run_id"), "status": result.get("status"),
+                             "model_version": result.get("model_version"), "rows_returned": result.get("rows")})
+    return result if status == 200 else JSONResponse(status_code=500, content=result)
 
 
 # ━━━ ML helpers ━━━
