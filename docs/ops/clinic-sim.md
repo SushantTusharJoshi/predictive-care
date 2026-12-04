@@ -81,6 +81,8 @@ those ids, and those patients' rows on those days only). The patient record uses
 `recent_adherence`, `vitals` and `encounters` in `GET /patients/{id}` and `GET /patients/me`, and of `refills`, has
 `simulated` (true or false; left out only if provenance cannot be read, which is logged), and the clinician patient page (`/patient/[id]`) and the
 pharmacy view show a "Simulated" label on those rows (the dose chart says how many of its reports are simulated).
+Each medication's `recent_adherence` in `GET /patients/{id}/reminders` carries the same flag, and the Reminders tab
+labels the dose reports behind "Taken, last 7 days" and "Missed on" the same way, with the same count line.
 The new tables (`appointment_history`, `wearable_daily`, `sdoh_events`) are not shown on any page yet. A
 `seeded-ids` day finds exactly as many simulated rows per table as its ledger `counts` say (a test checks it), so a
 foreign row is never counted and a simulated one never missed. `python -m app.sim.clinic status` (and the

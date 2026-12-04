@@ -24,6 +24,9 @@ const OFF_PASSWORD = 'disable-password';
 const OFF_CODE = 'disable-code';
 const RESET_USER = 'reset-username';
 const RESET_PASSWORD = 'reset-password';
+// The server's answer to a wrong password (WRONG_PASSWORD in backend/app/routers/mfa.py), shown under the password
+// field; any other 400 on the disable form is about the code.
+const WRONG_PASSWORD = 'That password is not right.';
 
 function detailOf(err: unknown): string {
   if (err instanceof ApiError) {
@@ -83,15 +86,17 @@ export default function TwoFactorPage() {
     setAttempt(a => a + 1);
   }
 
-  async function run(action: () => Promise<void>, fieldFor400?: string) {
+  // fieldFor400: the field a 400 belongs under, or a function of the server's message that picks it
+  async function run(action: () => Promise<void>, fieldFor400?: string | ((message: string) => string)) {
     setErrors([]);
     setNotice('');
     setBusy(true);
     try {
       await action();
     } catch (err) {
-      fail(err instanceof ApiError && err.status === 400 && fieldFor400 ? { field: fieldFor400, message: detailOf(err) }
-        : { message: detailOf(err) });
+      const message = detailOf(err);
+      const field = typeof fieldFor400 === 'function' ? fieldFor400(message) : fieldFor400;
+      fail(err instanceof ApiError && err.status === 400 && field ? { field, message } : { message });
     } finally {
       setBusy(false);
     }
@@ -135,7 +140,7 @@ export default function TwoFactorPage() {
       setCodes(null);
       setStatus(s => s && { ...s, enrolled: false, recovery_codes_left: 0 });
       setNotice('Two-factor sign-in is off. Set it up again to use the staff pages.');
-    }, OFF_CODE);
+    }, message => (message === WRONG_PASSWORD ? OFF_PASSWORD : OFF_CODE));
   }
 
   function reset(e: React.FormEvent) {

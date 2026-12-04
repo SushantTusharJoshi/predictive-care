@@ -698,7 +698,7 @@ async def get_medication_reminders(patient_id: str) -> dict:
         meds = meds_result.scalars().all()
 
         seven_days_ago = date.today() - timedelta(days=7)
-        medications = []
+        medications, recent_by_med = [], []
         for med in meds:
             adh_result = await session.execute(
                 select(AdherenceEvent)
@@ -709,6 +709,7 @@ async def get_medication_reminders(patient_id: str) -> dict:
                 )).order_by(AdherenceEvent.event_date)
             )
             recent = adh_result.scalars().all()
+            recent_by_med.append(recent)
             taken_count = sum(1 for a in recent if a.taken)
             total = len(recent) or 1
 
@@ -746,12 +747,16 @@ async def get_medication_reminders(patient_id: str) -> dict:
                     "due_time": due_time,
                     "missed_alert_10min": fmt(m10_h, m10_m),
                 },
-                "recent_adherence": [
-                    {"event_date": str(a.event_date), "taken": a.taken, "taken_time": a.taken_time,
-                     "system_confidence": a.system_confidence}
-                    for a in recent
-                ],
             })
+        # the same "Simulated" flag as the record's dose reports (one provenance read for every medication's rows)
+        ids = [a.event_id for recent in recent_by_med for a in recent]
+        sim = await _simulated_rows(session, {"adherence_events": ids}) if ids else None
+        for med_out, recent in zip(medications, recent_by_med, strict=True):
+            med_out["recent_adherence"] = [
+                _flag({"event_date": str(a.event_date), "taken": a.taken, "taken_time": a.taken_time,
+                       "system_confidence": a.system_confidence}, sim, "adherence_events", a.event_id)
+                for a in recent
+            ]
         return {"medications": medications}
 
 

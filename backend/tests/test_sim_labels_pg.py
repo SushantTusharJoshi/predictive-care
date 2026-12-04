@@ -136,3 +136,40 @@ def test_simulated_among_reads_both_provenance_forms(cohort_db, monkeypatch):
         assert provenance.simulated_among(conn, "vitals", []) == set()
         with pytest.raises(ValueError):
             provenance.simulated_among(conn, "patients", [uuid.uuid4()])
+
+
+def test_reminder_dose_reports_say_which_are_simulated(simulated):
+    """The Reminders tab builds "Taken, last 7 days" and "Missed on" from these rows, so they carry the same flag."""
+    import app.data.database_pg as db
+    from app.sim import provenance
+
+    engine = simulated
+    with engine.connect() as conn:
+        sim = provenance.simulated_ids(conn, "adherence_events")
+    pid = _ids(engine, "SELECT patient_id::text FROM adherence_events WHERE event_id = ANY(:ids) "
+                       "AND event_date >= :d ORDER BY patient_id LIMIT 1",
+               ids=sorted(sim), d=date.today() - timedelta(days=7))[0]
+    app_row = _app_rows(engine, pid, date.today() - timedelta(days=2))["adherence_events"]
+    with engine.begin() as conn:   # make the app-recorded report belong to an active medication of this patient
+        med = conn.execute(text("SELECT medication_name FROM medications WHERE patient_id = CAST(:p AS uuid) "
+                                "AND active ORDER BY medication_name LIMIT 1"), {"p": pid}).scalar()
+        conn.execute(text("UPDATE adherence_events SET medication_name = :m WHERE event_id = :i"),
+                     {"m": med, "i": app_row})
+
+    meds = asyncio.run(db.get_medication_reminders(pid))["medications"]
+    flags = {"simulated": 0, "not": 0}
+    for m in meds:
+        rows = m["recent_adherence"]
+        with engine.connect() as conn:
+            stored = conn.execute(text("SELECT event_id, event_date FROM adherence_events "
+                                       "WHERE patient_id = CAST(:p AS uuid) AND medication_name = :m "
+                                       "AND event_date >= :d"),
+                                  {"p": pid, "m": m["medication_name"], "d": date.today() - timedelta(days=7)}).all()
+        assert len(rows) == len(stored)
+        # the same (day, flag) pairs: rows of one day may come back in any order
+        got = sorted((r["event_date"], r["simulated"]) for r in rows)
+        want = sorted((str(d), i in sim) for i, d in stored)
+        assert got == want, m["medication_name"]
+        for r in rows:
+            flags["simulated" if r["simulated"] else "not"] += 1
+    assert flags["simulated"] > 0 and flags["not"] > 0   # simulated reports and the app-recorded one
