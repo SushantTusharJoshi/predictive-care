@@ -677,6 +677,21 @@ rebuilds the features with the training SQL, anchored on the day after the data'
   issue; it never starts a retrain. On an unchanged demo database the data ends at the model's `as_of`, so every target
   reads `not_enough_labels` with 0 labelled; the simulated clinic below closes the windows. A model not trained on
   the database reports `unknown`.
+- `cbpe` (NFR-4.1.4): a label-free estimate per target from the same live scores, needing no outcomes, so it speaks
+  30 or 90 days before `auc_check` can. Confidence-based performance estimation (Kivimaki, Bialek, Kuberski and
+  Nurminen, [arXiv:2505.05295](https://arxiv.org/abs/2505.05295), accepted to Machine Learning; method and stated
+  assumptions in the [NannyML docs](https://nannyml.readthedocs.io/en/stable/how_it_works/performance_estimation.html)):
+  if the scores are calibrated, a patient scored p is a positive with probability p, so the expected confusion matrix
+  at the live threshold gives `estimated_f1`, and the expected share of correctly ordered (positive, negative) pairs
+  gives `estimated_auc` (own code in [ml/drift.py](backend/app/ml/drift.py), `cbpe_check`). A target is
+  `possible_quality_drop` when either estimate is more than 0.03 below its test value (`test_f1`, `test_auc`), and
+  `unknown` for an uncalibrated score. It is listed only: it is not in `flags`, opens no issue and starts no retrain,
+  and `auc_check` on real outcomes stays the final word. Limits, as the sources state them: it cannot see concept
+  drift (the link between features and outcome changing, for example a new treatment), it is only as good as the
+  calibration, and it is unreliable for inputs outside the training range. On the in-memory sanity cohort
+  (`--source memory --n 20000`), estimated on the test slice's own scores, it reads 0.021 to 0.022 above the real
+  test ROC-AUC and 0.009 to 0.022 above the real test F1, so its own error is close to the 0.03 margin; treat a flag
+  as a prompt to look, not as a measured drop. The monitor job summary shows the table.
 - `status`: the worst PSI band, as before (`unknown` with a `reason` when the loaded metrics have no baseline;
   retrain once to add it). `flags` names which of `psi` (PSI drift), `ks` and `auc_drop` fired, and `alert` is true
   when any did.

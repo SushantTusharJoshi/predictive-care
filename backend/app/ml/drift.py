@@ -32,6 +32,11 @@ a target reports `not_enough_labels` with its counts, never a number. A drop is 
 0.03 and a bootstrap 95% interval of live minus test AUC (200 resamples of the labelled patients, seeded) lies
 entirely below 0. Like KS, an AUC drop opens the issue and never starts a retrain.
 
+`cbpe_check` adds a label-free performance estimate per target (NFR-4.1.4, see CBPE below): estimated F1 at the
+live threshold and estimated ROC-AUC from the live calibrated scores, flagged as `possible_quality_drop` when either
+is more than 0.03 below the model's test value. It needs no outcomes, so it speaks before the AUC check can; it
+does not open the issue or start a retrain, and the AUC check on real outcomes stays the final word.
+
 `storage_report` adds an estimate of the database volume in use: pg_database_size plus
 the WAL directory (pg_ls_waldir), against DB_VOLUME_LIMIT_MB. It leaves out the other
 files Postgres keeps on the volume, so the host's volume page stays the authoritative number.
@@ -163,6 +168,70 @@ def drift_report(baseline: dict, live_features: pd.DataFrame, live_scores: dict[
             "ks": {"flagged": ks_flagged, "alpha": KS_ALPHA, "min_statistic": KS_MIN_STATISTIC,
                    "method": "two-sample KS read at the baseline decile edges (a lower bound on the full "
                              "statistic); numeric items only"}}
+
+
+# ── NFR-4.1.4: label-free performance estimate (CBPE) ─────────────────────────────────────────────────────────────
+# Confidence-based performance estimation (Kivimaki, Bialek, Kuberski and Nurminen, "Performance Estimation in Binary
+# Classification Using Calibrated Confidence", https://arxiv.org/abs/2505.05295; NannyML's description of the method
+# and its assumptions, https://nannyml.readthedocs.io/en/stable/how_it_works/performance_estimation.html). If the
+# live scores are calibrated, a patient scored p is a positive with probability p, so the expected confusion matrix
+# at the live threshold t is: TP = sum of p over scores >= t, FP = sum of (1 - p) over them, FN = sum of p below t.
+# Estimated F1 = 2 TP / (2 TP + FP + FN). Estimated ROC-AUC is the expected share of (positive, negative) pairs the
+# scores order correctly, each pair weighted p_i (1 - p_j), ties counted half, a patient never paired with itself.
+# Limits, stated: it cannot see concept drift (the link between features and outcome changing, for example a new
+# treatment), it depends on the scores staying calibrated, and it is unreliable for inputs outside the training
+# range. So it only flags a possible quality drop; the AUC check on real outcomes stays the final word.
+CBPE_DROP = 0.03
+CBPE_METHOD = ("confidence-based performance estimation: expected confusion matrix at the live threshold and expected "
+               "ROC-AUC from the live calibrated scores, no outcomes needed")
+CBPE_LIMITS = ("blind to concept drift (the feature-outcome link changing); valid only while the scores stay "
+               "calibrated; unreliable for inputs outside the training range. The AUC check on real outcomes is the "
+               "final word")
+
+
+def expected_f1(p, threshold: float) -> float | None:
+    p = np.asarray(p, dtype=float)
+    on = p >= threshold
+    tp, fp, fn = p[on].sum(), (1 - p[on]).sum(), p[~on].sum()
+    denom = 2 * tp + fp + fn
+    return round(float(2 * tp / denom), 4) if denom > 0 else None
+
+
+def expected_auc(p) -> float | None:
+    p = np.asarray(p, dtype=float)
+    uniq, inv = np.unique(p, return_inverse=True)   # ascending score groups
+    pos = np.bincount(inv, weights=p, minlength=len(uniq))           # expected positives per group
+    neg = np.bincount(inv, weights=1 - p, minlength=len(uniq))       # expected negatives per group
+    self_pairs = np.bincount(inv, weights=p * (1 - p), minlength=len(uniq))
+    neg_below = np.concatenate([[0.0], np.cumsum(neg)[:-1]])
+    correct = float((pos * neg_below).sum() + 0.5 * (pos * neg - self_pairs).sum())
+    pairs = float(pos.sum() * neg.sum() - self_pairs.sum())
+    return round(correct / pairs, 4) if pairs > 0 else None
+
+
+def cbpe_check(scores: dict, thresholds: dict, test_values: dict) -> dict:
+    """Per target: estimated F1 at the live threshold and estimated ROC-AUC from the live calibrated scores, the
+    test values they are compared with, and `possible_quality_drop` when either estimate is more than CBPE_DROP
+    below its test value. test_values: per target {"f1", "auc", "calibrated"} from metrics.json."""
+    out = {}
+    for target, p in scores.items():
+        test = test_values.get(target) or {}
+        if not test.get("calibrated"):
+            out[target] = {"status": "unknown", "reason": "uncalibrated score: CBPE needs calibrated probabilities"}
+            continue
+        if not len(p):
+            out[target] = {"status": "unknown", "reason": "no live scores"}
+            continue
+        est = {"f1": expected_f1(p, thresholds[target]), "auc": expected_auc(p)}
+        drops = {k: round(float(test[k]) - v, 4) for k, v in est.items()
+                 if v is not None and test.get(k) is not None}
+        flagged = sorted(k for k, d in drops.items() if d > CBPE_DROP)
+        out[target] = {"status": "possible_quality_drop" if flagged else "ok",
+                       "estimated_f1": est["f1"], "test_f1": test.get("f1"),
+                       "estimated_auc": est["auc"], "test_auc": test.get("auc"),
+                       "drop": drops, "flagged_metrics": flagged, "threshold": round(float(thresholds[target]), 4),
+                       "n_live": int(len(p))}
+    return out
 
 
 def label_window_closed(target: str, model_as_of: date, data_latest: date | None) -> bool:
