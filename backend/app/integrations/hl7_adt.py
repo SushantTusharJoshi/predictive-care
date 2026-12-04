@@ -14,6 +14,8 @@ What a message does (each one in its own transaction, answered with an ACK, MSA 
           doctor from PV1-7. The visit number (PV1-19) is required: it is how a later A03 or A08 finds the encounter.
     A03   sets the discharge disposition (PV1-36, else "discharged") on the encounter of that visit's HL7 admit.
     A08   updates the fields it carries on the encounter of that visit's HL7 admit; "" clears an optional field.
+An A03 or A08 reaches only the admit of the same sender (MSH-3, MSH-4), patient and visit. One older (MSH-7) than a
+message already applied to that encounter is stored as seen and changes nothing (AA, outcome stale).
 
 Safety: only encounters an HL7 A01 created are ever updated; rows written any other way are never changed or deleted.
 An unknown MRN gets AA and writes nothing (a feed carries every patient; only enrolled ones are kept). A visit with no
@@ -183,7 +185,8 @@ class AdtEvent:
 
 
 def _ts(value: str, what: str) -> datetime | None:
-    """HL7 TS/DTM: YYYY[MM[DD[HH[MM[SS[.S]]]]]][+/-ZZZZ], read as written (the sender's local time)."""
+    """HL7 TS/DTM with at least a day: YYYYMMDD[HH[MM[SS[.S]]]][+/-ZZZZ], read as written (the sender's local
+    time)."""
     if not value:
         return None
     m = re.fullmatch(r"(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?(\d{2})?(?:\.\d{1,4})?(?:[+-]\d{4})?", value)
@@ -307,7 +310,7 @@ class Result:
     text: str            # MSA-3, never message content
     control_id: str = ""
     event: str = ""
-    outcome: str = ""    # created, updated, duplicate, unknown_mrn, no_admit, already_admitted, malformed, error
+    outcome: str = ""    # created, updated, stale, duplicate, unknown_mrn, no_admit, already_admitted, malformed, error
     patient_id: str | None = None
     encounter_id: str | None = None
     ack: str = ""
@@ -347,7 +350,7 @@ def _log(result: Result) -> None:
 
 async def _apply(ev: AdtEvent) -> Result:
     """Write one parsed event in its own transaction."""
-    from sqlalchemy import select
+    from sqlalchemy import func, select
 
     from app.data.database_pg import get_session
     from app.data.models_hl7 import Hl7AdtMessage
@@ -365,7 +368,10 @@ async def _apply(ev: AdtEvent) -> Result:
         pid = (await session.execute(select(Patient.patient_id).where(Patient.mrn == ev.mrn.upper()))).scalar()
         if pid is None:   # a feed carries every patient; only enrolled ones are kept, so this is not an error
             return Result("AA", "Not stored: no patient with this identifier", outcome="unknown_mrn", **base)
+        # a visit number belongs to its sender: another sender's A08 or A03 never reaches this admit
         admit = (await session.execute(select(Hl7AdtMessage.encounter_id).where(
+            Hl7AdtMessage.sending_application == ev.sending_application,
+            Hl7AdtMessage.sending_facility == ev.sending_facility,
             Hl7AdtMessage.patient_id == pid, Hl7AdtMessage.visit_number == ev.visit_number,
             Hl7AdtMessage.event == "A01"))).scalar()
         if ev.event == "A01":
@@ -379,15 +385,29 @@ async def _apply(ev: AdtEvent) -> Result:
         else:
             if admit is None:
                 return Result("AE", "No HL7 admit for this visit", outcome="no_admit", patient_id=str(pid), **base)
-            row = (await session.execute(select(Encounter).where(Encounter.encounter_id == admit))).scalar_one()
-            for column, value in ev.fields.items():
-                setattr(row, column, value)
-            encounter_id, outcome = admit, "updated"
+            newest = (await session.execute(select(func.max(Hl7AdtMessage.message_datetime)).where(
+                Hl7AdtMessage.encounter_id == admit))).scalar()
+            if ev.message_datetime and newest and ev.message_datetime < newest:
+                outcome = "stale"   # an older message arriving late never overwrites a newer one; stored as seen
+            else:
+                row = (await session.execute(select(Encounter).where(Encounter.encounter_id == admit))).scalar_one()
+                for column, value in ev.fields.items():
+                    setattr(row, column, value)
+                outcome = "updated"
+            encounter_id = admit
         session.add(Hl7AdtMessage(sending_application=ev.sending_application, sending_facility=ev.sending_facility,
                                   control_id=ev.control_id, event=ev.event, message_datetime=ev.message_datetime,
                                   visit_number=ev.visit_number, patient_id=pid, encounter_id=encounter_id))
         await session.flush()
-    return Result("AA", "Accepted", outcome=outcome, patient_id=str(pid), encounter_id=str(encounter_id), **base)
+    text = "Not applied: a newer message for this visit was already applied" if outcome == "stale" else "Accepted"
+    return Result("AA", text, outcome=outcome, patient_id=str(pid), encounter_id=str(encounter_id), **base)
+
+
+def _header_only(text: str) -> Message | None:
+    try:
+        return parse(_segments(text)[0])
+    except (Hl7Error, IndexError, TypeError, AttributeError):
+        return None
 
 
 async def ingest_one(text: str) -> Result:
@@ -399,6 +419,8 @@ async def ingest_one(text: str) -> Result:
         msg = parse(text)
         ev = read_event(msg)
     except Hl7Error as e:
+        if msg is None:   # the error was past the MSH: answer with its control ID and sender if the MSH reads
+            msg = _header_only(text)
         control = ""
         if msg is not None:
             control = msg.unescape(msg.raw(msg.first("MSH"), 10)).strip()[:199]

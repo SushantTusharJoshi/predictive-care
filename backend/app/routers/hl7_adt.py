@@ -20,6 +20,7 @@ from app.services.rate_limit import client_ip, limiter
 router = APIRouter(tags=["integrations"])
 
 MAX_BATCH = 100
+MAX_BODY_BYTES = 8 * 1024 * 1024   # 100 messages of 64 KB, JSON-escaped, fit
 _admin_only = require_role(["admin"])
 
 
@@ -38,6 +39,8 @@ async def require_ops_or_admin(authorization: str = Header(None)) -> dict:
 
 
 def _messages(raw: bytes) -> list[str]:
+    if len(raw) > MAX_BODY_BYTES:
+        raise HTTPException(413, "Request body too large")
     try:
         body = json.loads(raw)
     except (ValueError, UnicodeDecodeError):
@@ -58,7 +61,9 @@ def _messages(raw: bytes) -> list[str]:
 @router.post("/ops/hl7/adt")
 @limiter.limit("30/minute")
 async def ingest_adt(request: Request, user=Depends(require_ops_or_admin)):
-    """One ACK per message, in order. AA: stored, a duplicate, or an unknown MRN left out; AE: nothing written."""
+    """One ACK per message, in order. AA: stored, stale, a duplicate, or an unknown MRN left out; AE: nothing written."""
+    if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:   # refused before the body is read
+        raise HTTPException(413, "Request body too large")
     messages = _messages(await request.body())
     results = await hl7_adt.ingest_many(messages, user, ip=client_ip(request))
     errors = sum(r.code != "AA" for r in results)

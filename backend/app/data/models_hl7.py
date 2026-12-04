@@ -7,7 +7,7 @@
 New table only (create_all at init_db, or the CLI creates just this table); no existing table or column is changed.
 The encounters table has no provenance column, so this table marks which encounter rows came from HL7, as sim_rows
 does for the simulator. Two unique keys make ingestion idempotent: the same control ID from the same sender is stored
-once, and a visit has at most one HL7 admit, so an A08 or A03 finds exactly the encounter its A01 created.
+once, and a sender's visit has at most one HL7 admit, so an A08 or A03 finds exactly the encounter its A01 created.
 """
 from __future__ import annotations
 
@@ -37,7 +37,8 @@ class Hl7AdtMessage(Base):
     received_at = Column(DateTime, server_default=func.now())
     __table_args__ = (
         UniqueConstraint("sending_application", "sending_facility", "control_id", name="uq_hl7_adt_control_id"),
-        Index("ux_hl7_adt_admit_visit", "patient_id", "visit_number", unique=True,
+        Index("ux_hl7_adt_admit_visit", "sending_application", "sending_facility", "patient_id", "visit_number",
+              unique=True,
               postgresql_where=text("event = 'A01'")),
         Index("ix_hl7_adt_encounter", "encounter_id"),
         CheckConstraint("event IN ('A01', 'A03', 'A08')", name="ck_hl7_adt_event"),

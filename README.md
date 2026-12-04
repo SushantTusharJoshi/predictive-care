@@ -841,7 +841,9 @@ HL7 encounter is real data that the features and the serving date (the day after
   encounter: date PV1-44 (else EVN-6), type from the patient class PV1-2 (E `er`, I `inpatient`, O `office_visit`;
   other classes get AE), reason from DG1 (the admitting diagnosis, else the first), attending doctor PV1-7. The visit
   number PV1-19 is required. A03 sets `discharge_disposition` (PV1-36, else `discharged`); A08 updates the fields it
-  carries, and `""` clears an optional one. Both reach only the encounter that this visit's HL7 A01 created.
+  carries, and `""` clears an optional one. Both reach only the encounter that the HL7 A01 of the same sender
+  (MSH-3, MSH-4), patient and visit created. One older (MSH-7) than a message already applied to that encounter
+  changes nothing (AA, outcome `stale`).
 - One ACK per message (`ACK^<event>^ACK`, MSA-2 the original control ID). AA: stored; a duplicate (the same MSH-10
   from the same MSH-3 and MSH-4 writes once); or an unknown MRN, which is left out (a feed carries every patient, only
   enrolled ones are kept). AE, with nothing written, so a resend can succeed later: a malformed message, an A03 or A08
@@ -849,12 +851,14 @@ HL7 encounter is real data that the features and the serving date (the day after
 - Additive: a new table `hl7_adt_messages` ([data/models_hl7.py](backend/app/data/models_hl7.py)) marks which
   encounters came from HL7 (`source` `hl7v2`, sender, control ID, event, visit number). Encounter rows written any
   other way are never changed or deleted. Each message is its own transaction; two unique keys (sender and control ID;
-  one A01 per patient and visit) keep concurrent copies to one write.
+  one A01 per sender, patient and visit) keep concurrent copies to one write.
 - Privacy: logs and the audit trail (`hl7_adt_ingest`, one row per message, with the patient when matched) carry the
-  control ID, event, ACK code and outcome only, never message text; a bad request body gets a 400 that does not echo it.
+  control ID, event, ACK code and outcome only, never message text; a bad request body gets a 400 (over 8 MB, 413)
+  that does not echo it.
 - Limits: no MLLP listener (a feed engine posts to the route); A02 transfers, A04 registrations and merges are not
-  read; the encounters table has no discharge date, so A03 records the disposition only; HL7 encounters do not update
-  the claim reliability that a recorded ER visit does.
+  read; the encounters table has no discharge date, so A03 records the disposition only; the visit number is PV1-19's
+  first component (its assigning authority is not read); HL7 encounters do not update the claim reliability that a
+  recorded ER visit does.
 
 ## Deploy
 

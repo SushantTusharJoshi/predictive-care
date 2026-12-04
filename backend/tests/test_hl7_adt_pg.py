@@ -117,6 +117,47 @@ def test_the_same_control_id_from_another_sender_is_a_new_message(seeded):
     assert other.outcome == "created" and len(_unchanged(seeded)) == 2
 
 
+def test_a_retry_after_a_lost_race_answers_duplicate(seeded):
+    """The unique key refuses the second writer (IntegrityError): the retry reads the winner and writes nothing."""
+    from sqlalchemy.exc import IntegrityError
+
+    real, calls = hl7_adt._apply, []
+
+    async def lose_the_race(ev):
+        if not calls:
+            calls.append(ev.control_id)
+            await real(ev)   # a concurrent copy commits first
+            raise IntegrityError("INSERT", {}, Exception("unique"))
+        return await real(ev)
+
+    with patch.object(hl7_adt, "_apply", side_effect=lose_the_race):
+        result = seeded.run(hl7_adt.ingest_one(adt("A01", control_id="LOST")))
+    assert calls == ["LOST"] and (result.code, result.outcome) == ("AA", "duplicate")
+    assert len(_unchanged(seeded)) == 1 and len(_links(seeded)) == 1
+
+
+def test_another_senders_messages_never_reach_this_admit(seeded):
+    _ingest(seeded, adt("A01", control_id="S1"))
+    other = "CERNER^CLINIC"
+    [upd] = _ingest(seeded, adt("A08", control_id="S2", patient_class="I", sender=other))
+    [adm] = _ingest(seeded, adt("A01", control_id="S3", patient_class="O", sender=other))
+    assert (upd.code, upd.outcome, adm.outcome) == ("AE", "no_admit", "created")
+    new = sorted(_unchanged(seeded).values(), key=lambda r: r[3])
+    assert [r[3] for r in new] == ["er", "office_visit"]
+
+
+def test_an_older_update_arriving_late_changes_nothing(seeded):
+    _ingest(seeded, adt("A01", control_id="T1"))
+    newer = adt("A08", control_id="T3", patient_class="I").replace("|202611281431||ADT", "|202611281600||ADT")
+    older = adt("A08", control_id="T2", patient_class="O").replace("|202611281431||ADT", "|202611281500||ADT")
+    [a, b] = _ingest(seeded, newer, older)
+    assert (a.outcome, b.code, b.outcome) == ("updated", "AA", "stale")
+    [new] = _unchanged(seeded).values()
+    assert new[3] == "inpatient"
+    [again] = _ingest(seeded, older)
+    assert again.outcome == "duplicate"
+
+
 def test_an_unknown_mrn_is_left_out(seeded):
     [r] = _ingest(seeded, adt("A01", mrn="PC-0009999"))
     assert (r.code, r.outcome) == ("AA", "unknown_mrn")

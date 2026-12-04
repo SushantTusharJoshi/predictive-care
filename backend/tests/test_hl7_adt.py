@@ -134,6 +134,11 @@ def test_a_malformed_message_gets_an_ae_ack_and_touches_no_database(caplog):
     assert "Diaz" not in caplog.text and "control_id='MSG0001'" in caplog.text
 
 
+def test_an_error_past_the_msh_still_names_the_control_id():
+    result = asyncio.run(hl7_adt.ingest_one(adt().replace("PV1|", "PV1-")))
+    assert "\rMSA|AE|MSG0001|Malformed segment\r" in result.ack and "|EPIC|HOSP|" in result.ack
+
+
 def test_garbage_gets_an_ae_ack_with_no_control_id():
     result = asyncio.run(hl7_adt.ingest_one("not hl7 at all"))
     assert result.code == "AE" and "\rMSA|AE||" in result.ack
@@ -224,3 +229,12 @@ def test_bad_bodies_are_400_and_never_echo_the_message(client, enabled, fake_ing
 def test_a_non_json_body_is_400(client, enabled, fake_ingest):
     resp = client.post("/ops/hl7/adt", headers=auth_header(OPS_TOKEN), content=adt())
     assert resp.status_code == 400 and "Diaz" not in resp.text
+
+
+def test_an_oversized_body_is_413(client, enabled, fake_ingest):
+    from app.routers import hl7_adt as routes
+
+    with patch.object(routes, "MAX_BODY_BYTES", 1000):
+        resp = _post(client, auth_header(OPS_TOKEN), {"messages": [adt() * 10]})
+    assert resp.status_code == 413 and "Diaz" not in resp.text
+    fake_ingest.assert_not_called()
