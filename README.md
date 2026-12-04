@@ -312,9 +312,18 @@ assessment and written policies.
   each option only to a role that holds it. The adherence sort reads the same cached population scoring as the risk
   sort, so on a cold cache (after a deploy or retrain) its first request runs that scoring, models included, and
   waits for it; no model output reaches the reply. The trust sort reads only the listed patients' `trust_scores`
-  rows (indexed by patient and medication, not by time). The risk band is not on physician rows: a test pins that a
-  physician's plain list request runs no model (the admins-only decision above), so showing a band needs that
-  decision changed or stored nightly scores (NFR-4.4.2, not built).
+  rows (indexed by patient and medication, not by time).
+
+  Risk bands on the list (FR-3.3.1): physician and admin rows carry `stored_risk`, each target's nightly stored
+  score ([Nightly batch scores](#nightly-batch-scores-nfr-442)) as the risk cards' band (high above 0.7, moderate
+  above 0.4, otherwise low, from `services/risk_bands.py`), with the model version and scored time; the reply's
+  `stored_risk_status` is `ok`, or `unavailable` when the scores could not be read. The band is read from
+  `patient_scores` only, so the list runs no model, feature query or population load for it, and the physician's
+  rows still carry no risk numbers. A patient with no stored score gets `stored_risk: null` and the page says "Not
+  scored yet"; a score its model flagged uncalibrated gets no band ("No band (uncalibrated score)"), as on the
+  patient page. Nurse, coordinator and pharmacist rows have no `stored_risk` field, and the admin's rows stay MRN
+  only. The patients page shows the column "Nightly risk band" after the name, one band per line, so it reads on
+  a 375 px screen.
 
   Each physician, nurse and coordinator demo account has a care team from `care_team`, filled by a seeded hash of
   the patient ID (`python -m app.data.assign_care_teams`, idempotent; it creates no patient data). A patient outside
@@ -586,6 +595,7 @@ model version. Job in [ml/batch_score.py](backend/app/ml/batch_score.py), tables
   marks itself succeeded in one transaction, so a failed run leaves the previous scores in place.
 - Audit: one `batch_score` row per route call (run id, status, model version, rows). New tables only, created at
   `init_db`.
+- The patient list reads these scores for its risk bands (FR-3.3.1, see the list paragraph under Privacy controls).
 - Limits: it scores the patients the training feature SQL returns, as the alert sweep does, so sign-up patients
   are never scored (that SQL leaves them out: they are not model data). The route runs the job inside the API
   process (a worker thread), as retraining does.
@@ -1120,6 +1130,11 @@ forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; 
 patients with similar scores, with its 95% interval, on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
 `NOTIFY_DOSE_TIERS` (off by default); FR-3.3.2 follow-up window and visit type from the requested target and band; FR-3.3.1 adherence and trust
 sorts on the patient list.
+
+Changed in PR #133 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
+re-run checks them): NFR-4.4.2 nightly batch scoring with stored scores and run times
+([Nightly batch scores](#nightly-batch-scores-nfr-442)); FR-3.3.1 the stored band, model version and scored date on
+physician and admin list rows.
 
 ## Known limits
 

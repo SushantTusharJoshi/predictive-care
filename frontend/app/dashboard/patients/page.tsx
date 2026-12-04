@@ -7,7 +7,7 @@ import {
   Select, Skeleton, Stack, type Column,
 } from '../../../components/ui';
 import { HIDDEN } from '../../../components/clinical/IdentityStrip';
-import { num, sentence, sexLabel, targetLabel } from '../../../components/clinical/format';
+import { formatDate, num, sentence, sexLabel, targetLabel } from '../../../components/clinical/format';
 import '../../../components/clinical/clinical.css';
 import { RoleGate } from '../../../components/RoleDenied';
 import { api } from '../../../lib/api';
@@ -128,6 +128,33 @@ function PatientsPage() {
     return <Badge tone="neutral" icon="info">{rankLabel(rankOf(top.prob, all), all.length)}, {targetLabel(top.target)}</Badge>;
   };
 
+  // FR-3.3.1: the nightly stored score per target as a band, with its model version and scored date. The server
+  // sends stored_risk to the roles that see model risk only (physician and admin); no model runs for this column.
+  const showBands = patients.some(p => 'stored_risk' in p);
+  const bandsUnavailable = data.stored_risk_status === 'unavailable';
+  const bandCell = (p: any) => {
+    const stored = Object.entries(p.stored_risk || {}) as [string, any][];
+    if (!stored.length) {
+      return <span className="ui-text-secondary">{bandsUnavailable ? 'Unavailable' : 'Not scored yet'}</span>;
+    }
+    const versions = Array.from(new Set(stored.map(([, v]) => v.model_version))).join(', ');
+    const dates = Array.from(new Set(stored.map(([, v]) => formatDate(v.scored_at)))).join(', ');
+    return (
+      <div className="cl-bands">
+        <ul className="cl-bands__list">
+          {stored.map(([t, v]) => (
+            <li key={t} className="cl-bands__item">
+              <span>{targetLabel(t)}</span>
+              {v.band ? <RiskBadge level={v.band} />
+                : <Badge tone="neutral" icon="info">No band (uncalibrated score)</Badge>}
+            </li>
+          ))}
+        </ul>
+        <span className="cl-bands__meta ui-text-secondary">Model {versions}, scored {dates}</span>
+      </div>
+    );
+  };
+
   const columns: Column<any>[] = [
     deidentified
       ? { key: 'mrn', header: 'MRN', rowHeader: true, render: p => <span className="ui-tabular">{p.mrn}</span> }
@@ -136,6 +163,7 @@ function PatientsPage() {
         return p.patient_id ? <Link className="cl-row-link" href={`/patient/${p.patient_id}`}>{name}</Link> : name;
       } },
     ...(deidentified ? [{ key: 'name', header: 'Name', render: () => HIDDEN }] : []),
+    ...(showBands ? [{ key: 'stored_risk', header: 'Nightly risk band', minWidth: 200, render: bandCell }] : []),
     { key: 'age', header: 'Age', numeric: true, minWidth: 96, render: p => (p.age != null ? `${p.age} years` : '-') },
     { key: 'gender', header: 'Sex', render: p => sexLabel(p.gender) },
     ...('race' in (patients[0] || {}) ? [{ key: 'race', header: 'Race', render: (p: any) => sentence(p.race) || '-' }] : []),

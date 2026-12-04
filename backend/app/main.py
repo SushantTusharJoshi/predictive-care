@@ -47,7 +47,7 @@ from app.data.database_pg import (
     search_patient_ids,
     search_patients,
 )
-from app.data.models_scores import SCORE_TABLES  # noqa: F401  registers the NFR-4.4.2 score tables for init_db
+from app.data.models_scores import stored_scores_for  # also registers the NFR-4.4.2 score tables for init_db
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
 from app.ml.drift import LABEL_WINDOW_DAYS
@@ -88,6 +88,7 @@ from app.services.reminders import (
     get_patient_reminder_schedule,
     record_patient_response,
 )
+from app.services.risk_bands import band_for
 from app.services.trust_score import compute_all_trust_scores, compute_trust_score, with_archetype
 
 logger = logging.getLogger(__name__)
@@ -419,6 +420,9 @@ async def list_patients(
     else:
         for p in result["patients"]:
             p["risk_scores"], p["risk_calibrated"] = None, None
+    # FR-3.3.1: the nightly stored score per target as a band (no model call), for the roles that see model risk
+    if user["role"] in roles_with("view_predictions"):
+        result["stored_risk_status"] = await _attach_stored_risk(result["patients"])
     result["patients"] = vis.redact_rows(result["patients"], user["role"])
     await log_audit(user["username"], user["role"], "list_patients", f"page={page}")
     return result
@@ -553,6 +557,26 @@ async def _attach_list_risk(patients: list[dict]) -> None:
     for p, s in zip(patients, scores, strict=True):
         p["risk_scores"] = s or None
         p["risk_calibrated"] = {k: calibrated.get(k) for k in s} if s else None
+
+
+async def _attach_stored_risk(patients: list[dict]) -> str:
+    """Each row's stored nightly scores (app/ml/batch_score.py) as `stored_risk`: {target: {band, calibrated,
+    model_version, scored_at}}, or None when the patient has no stored score yet. The band is the risk cards' band
+    (services/risk_bands.py); a score its model flagged uncalibrated gets no band, as on the patient page.
+    "ok", or "unavailable" when the scores could not be read (every row None then, never a guessed band)."""
+    try:
+        stored = await stored_scores_for([p.get("patient_id") for p in patients])
+        status = "ok"
+    except Exception:
+        logger.exception("Stored scores could not be read for a patient list page")
+        stored, status = {}, "unavailable"
+    for p in patients:
+        s = stored.get(str(p.get("patient_id")))
+        p["stored_risk"] = {t: {"band": None if v["calibrated"] is False else band_for(v["score"]),
+                                "calibrated": v["calibrated"] is not False, "model_version": v["model_version"],
+                                "scored_at": v["scored_at"].isoformat()}
+                            for t, v in sorted(s.items())} if s else None
+    return status
 
 
 @app.get("/search")
