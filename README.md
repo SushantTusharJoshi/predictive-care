@@ -857,6 +857,29 @@ Read only (no create, update or delete route), JSON only (`application/fhir+json
   `total`. Patient search is by MRN only. No SMART on FHIR or EHR launch yet: the token is the PredictiveCare
   sign-in token. Encounters, allergies and notes are not exposed.
 
+## CDS Hooks (NFR-4.5.3)
+
+The model's risk bands as cards in an EHR's patient view. Read only. Code: `backend/app/routers/cds_hooks.py`.
+
+| Route | What it does | Roles |
+|---|---|---|
+| `GET /cds-services` | Discovery: one service, `patient-risk`, on the `patient-view` hook | anyone (no patient data, no sign-in) |
+| `POST /cds-services/patient-risk` | Takes `hook`, `hookInstance` and `context.patientId`; returns one card per model target | physician, admin (the roles of `POST /predict/{patient_id}`) |
+
+- A card gives the target, its risk band as on the patient page (a probability band when the score is
+  calibrated, a rank against the training cohort when it is not, never a probability then), the top 5 factors in
+  the plain labels of `app/ml/explain.py` with "raises" or "lowers the score" and their share, and "Clinician
+  decision required". High (or above typical) is a `warning` card, everything else `info`. A patient without
+  enough data gets one `info` card with the reason.
+- FR-3.4.1: cards carry no suggestions, actions or links, and their text passes the narrative rules
+  (`services/narrative_checks.check_rules`: no dosing, diagnosis or causal wording), checked in
+  `backend/tests/test_cds_hooks.py`. Factor labels name inputs, never the patient's values.
+- Access: the care-team scope (off-team or unknown patient: 403), and the admin's redaction (patients by MRN only,
+  bands without factors). Other roles get a 403. Each call writes an audit row (`cds_patient_risk`); refused and
+  failed calls a refusal row.
+- Not yet: the CDS Hooks trust model (an EHR-signed JWT checked against the EHR's keys) and FHIR prefetch; the
+  caller uses a PredictiveCare sign-in token, and the service reads its own database.
+
 ## Deploy
 
 - The backend image is `backend/Dockerfile`; it starts `uvicorn app.main:app` (`app.main_pg:app` still works as an

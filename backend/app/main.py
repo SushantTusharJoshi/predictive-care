@@ -1247,6 +1247,11 @@ from app.routers.fhir import router as fhir_router  # noqa: E402
 
 app.include_router(fhir_router)
 
+# NFR-4.5.3: CDS Hooks discovery and the patient-view risk service (app/routers/cds_hooks.py)
+from app.routers.cds_hooks import router as cds_hooks_router  # noqa: E402
+
+app.include_router(cds_hooks_router)
+
 # ━━━ Demo sign-in behind an email and consent, and the admin's list of leads (app/routers/demo_leads.py) ━━━
 from app.routers.demo_leads import router as demo_leads_router  # noqa: E402
 
