@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     # FR-3.2.4: a patient "Yes" below this adherence trust score is stored as unverified (not taken) until a
     # clinician confirms it (app/services/reminders.py)
     trust_unverified_threshold: float = Field(0.6, ge=0, le=1)
+    # FR-3.2.3 and FR-3.2.4, asymmetric evidence: on, a "No" or a missed dose still counts against adherence at
+    # once, but a "Yes" counts as taken in the trust score's rates only when a refill, a pill-box record or a
+    # clinician's confirmation backs it, and a high-trust Yes is no longer marked clinician_verified on the score
+    # alone (app/services/trust_score.py, app/services/reminders.py). Off (the default) keeps everything as before.
+    trust_yes_requires_backing: bool = False
     # Newest N patients in the live drift sample
     drift_max_patients: int = 20000
     # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it
