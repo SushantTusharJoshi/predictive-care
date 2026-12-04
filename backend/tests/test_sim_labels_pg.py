@@ -146,8 +146,10 @@ def test_reminder_dose_reports_say_which_are_simulated(simulated):
     engine = simulated
     with engine.connect() as conn:
         sim = provenance.simulated_ids(conn, "adherence_events")
-    pid = _ids(engine, "SELECT patient_id::text FROM adherence_events WHERE event_id = ANY(:ids) "
-                       "AND event_date >= :d ORDER BY patient_id LIMIT 1",
+    # a patient with a simulated report in the last 7 days for one of their active medications (what the tab shows)
+    pid = _ids(engine, "SELECT a.patient_id::text FROM adherence_events a JOIN medications m "
+                       "ON m.patient_id = a.patient_id AND m.medication_name = a.medication_name AND m.active "
+                       "WHERE a.event_id = ANY(:ids) AND a.event_date >= :d ORDER BY a.patient_id LIMIT 1",
                ids=sorted(sim), d=date.today() - timedelta(days=7))[0]
     app_row = _app_rows(engine, pid, date.today() - timedelta(days=2))["adherence_events"]
     with engine.begin() as conn:   # make the app-recorded report belong to an active medication of this patient
