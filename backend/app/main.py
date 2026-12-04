@@ -3,6 +3,7 @@ Includes: patient creation, reminder dispatch, trust scoring, HITL, HIPAA audit.
 """
 import asyncio
 import logging
+import threading
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
@@ -1199,29 +1200,54 @@ async def ops_evaluate_alerts(request: Request, ops=Depends(require_ops_token)):
     return await evaluate(assessments, MODEL_INFO["version"], ops)
 
 
-_BATCH_SCORE_LOCK = asyncio.Lock()
+_BATCH_SCORE: dict = {"thread": None}   # the API's batch scoring thread (one at a time per process)
 
 
-@app.post("/ops/scores/run")
+@app.post("/ops/scores/run", status_code=202)
 @limiter.limit("5/minute")
 async def ops_batch_score(request: Request, ops=Depends(require_ops_token)):
-    """NFR-4.4.2: score every live patient for every loaded target and store the scores (app/ml/batch_score.py).
-    The run's score_runs row; 500 with the failed row when the run fails, 409 while one is running here."""
+    """NFR-4.4.2: start scoring every live patient for every loaded target (app/ml/batch_score.py) in a background
+    thread. 202 with the run's id; GET /ops/scores/run/{run_id} has its outcome. 409 while one is running here, 503
+    without models, 500 when the run cannot even be recorded."""
     if not MODELS or not FEATURE_COLS:
         raise HTTPException(503, "Models not loaded")
-    if _BATCH_SCORE_LOCK.locked():
+    current = _BATCH_SCORE["thread"]
+    if current is not None and current.is_alive():
         raise HTTPException(409, "A batch scoring run is already running")
     from app.ml import batch_score
 
-    async with _BATCH_SCORE_LOCK:
-        try:
-            result, status = await asyncio.to_thread(batch_score.run, "ops"), 200
-        except batch_score.BatchScoreFailed as e:
-            result, status = e.run or {"status": "failed"}, 500
+    try:
+        run_id, version = await asyncio.to_thread(batch_score.start, "ops")
+        result, status = {"run_id": run_id, "trigger": "ops", "status": "running", "model_version": version}, 202
+    except batch_score.BatchScoreFailed as e:
+        result, status = e.run, 500
+    if status == 202:
+        thread = threading.Thread(target=batch_score.execute_in_background, args=(run_id, version),
+                                  name="batch-score", daemon=True)
+        _BATCH_SCORE["thread"] = thread
+        thread.start()
     await log_audit(ops["username"], ops["role"], "batch_score", "ops/scores",
                     details={"run_id": result.get("run_id"), "status": result.get("status"),
-                             "model_version": result.get("model_version"), "rows_returned": result.get("rows")})
-    return result if status == 200 else JSONResponse(status_code=500, content=result)
+                             "model_version": result.get("model_version")})
+    return JSONResponse(status_code=status, content=result)
+
+
+@app.get("/ops/scores/run/{run_id}")
+@limiter.limit("30/minute")
+async def ops_batch_score_status(request: Request, run_id: str, ops=Depends(require_ops_token)):
+    """One batch scoring run's score_runs row: status running, succeeded or failed, with its time and counts."""
+    import uuid as _uuid
+
+    from app.data import models_scores
+
+    try:
+        _uuid.UUID(run_id)
+    except ValueError:
+        raise HTTPException(404, "Run not found") from None
+    row = await asyncio.to_thread(models_scores.get_run, run_id)
+    if row is None:
+        raise HTTPException(404, "Run not found")
+    return row
 
 
 # ━━━ ML helpers ━━━

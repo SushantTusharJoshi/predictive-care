@@ -150,7 +150,7 @@ function PatientsPage() {
             </li>
           ))}
         </ul>
-        <span className="cl-bands__meta ui-text-secondary">Model {versions}, scored {dates}</span>
+        <span className="cl-bands__meta ui-text-secondary">Model {versions}, scored {dates} (UTC)</span>
       </div>
     );
   };

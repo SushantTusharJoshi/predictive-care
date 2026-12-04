@@ -44,7 +44,7 @@ describe('nightly risk bands on the patient list', () => {
     expect(ana.getByText('Moderate risk').closest('[data-risk]')!.getAttribute('data-risk')).toBe('moderate');
     // an uncalibrated score gets no band, never a guessed one
     expect(ana.getByText('No band (uncalibrated score)')).toBeTruthy();
-    expect(ana.getByText('Model 20261204T010000Z-abc, scored Dec 4, 2026')).toBeTruthy();
+    expect(ana.getByText('Model 20261204T010000Z-abc, scored Dec 4, 2026 (UTC)')).toBeTruthy();
     const bea = await cellFor('Bea Diaz');
     expect(bea.getByText('Not scored yet')).toBeTruthy();
     expect(bea.queryByText(/risk$/)).toBeNull();
@@ -57,6 +57,19 @@ describe('nightly risk bands on the patient list', () => {
     const ana = await cellFor('Ana Diaz');
     expect(ana.getByText('Unavailable')).toBeTruthy();
     expect(ana.queryByText('Not scored yet')).toBeNull();
+  });
+
+  it('shows the admin the band on a de-identified row (MRN, no name link)', async () => {
+    signIn('admin');
+    const adminRow = { mrn: 'PC-0000001', age: 60, gender: 'F', bmi: 27, adherence_archetype: 'good',
+      risk_scores: { care_need_90d: 0.1 }, risk_calibrated: { care_need_90d: true }, stored_risk: SCORED };
+    stubFetch({ '/patients': list([adminRow]), '/auth/me': meFor('admin') });
+    render(<PatientsPage />);
+    const mrn = await screen.findByText('PC-0000001');
+    const cells = within(mrn.closest('tr')!);
+    expect(cells.getByText('Moderate risk')).toBeTruthy();
+    expect(cells.getByText('Model 20261204T010000Z-abc, scored Dec 4, 2026 (UTC)')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Diaz/ })).toBeNull();
   });
 
   it('has no band column for a role whose rows carry no stored_risk (the nurse)', async () => {

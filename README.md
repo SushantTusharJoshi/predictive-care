@@ -321,7 +321,7 @@ assessment and written policies.
   `patient_scores` only, so the list runs no model, feature query or population load for it, and the physician's
   rows still carry no risk numbers. A patient with no stored score gets `stored_risk: null` and the page says "Not
   scored yet"; a score its model flagged uncalibrated gets no band ("No band (uncalibrated score)"), as on the
-  patient page. Nurse, coordinator and pharmacist rows have no `stored_risk` field, and the admin's rows stay MRN
+  patient page. The scored date is shown as a UTC date. Nurse, coordinator and pharmacist rows have no `stored_risk` field, and the admin's rows stay MRN
   only. The patients page shows the column "Nightly risk band" after the name, one band per line, so it reads on
   a 375 px screen.
 
@@ -578,10 +578,12 @@ model version. Job in [ml/batch_score.py](backend/app/ml/batch_score.py), tables
 [data/models_scores.py](backend/app/data/models_scores.py).
 
 - Entry points: `python -m app.ml.batch_score` (loads the live bundle as the API does, runs once, prints the run
-  as JSON) and `POST /ops/scores/run` (machine token, like the other `/ops/*` routes; 409 while a run is going in
-  that process, 503 without models). [batch-score.yml](.github/workflows/batch-score.yml) calls the route every
-  night at 07:30 UTC with the same `OPS_TOKEN` secret and `API_BASE` variable as notify.yml, and skips with a
-  notice when either is missing. The route answers when the run ends (the workflow waits up to 25 minutes).
+  as JSON) and `POST /ops/scores/run` (machine token, like the other `/ops/*` routes): 202 with the run id while
+  the run goes on in a background thread of the API, 409 while a run is going in that process, 503 without models.
+  `GET /ops/scores/run/{run_id}` returns that run's row. [batch-score.yml](.github/workflows/batch-score.yml) starts
+  a run every night at 07:30 UTC with the same `OPS_TOKEN` secret and `API_BASE` variable as notify.yml, polls the
+  run every 30 seconds and fails unless it ends `succeeded` within 25 minutes; it skips with a notice when the
+  secret or the variable is missing.
 - One scoring path: the scores come from the list risk sort's own function (`app.main._population_scores`:
   `drift.load_live` and the loaded models), with the sample cap (`DRIFT_MAX_PATIENTS`) lifted so every patient is
   scored. The risk sort itself still uses its cached sample.
@@ -591,14 +593,20 @@ model version. Job in [ml/batch_score.py](backend/app/ml/batch_score.py), tables
   the model's calibrated flag, model version, scored time, run id), so it stays at patients times targets rows
   instead of growing that much every night against the database volume limit.
 - Fails loudly: no models, no live patients, a model swapped by a retrain during the run, or any error marks the
-  run `failed`, the CLI exits 1 and the route answers 500 with the failed run. A run writes all its scores and
-  marks itself succeeded in one transaction, so a failed run leaves the previous scores in place.
-- Audit: one `batch_score` row per route call (run id, status, model version, rows). New tables only, created at
-  `init_db`.
+  run `failed` and the CLI exits 1 (the workflow fails on it too). When even the run row cannot be written (the
+  database is down), the CLI exits 1 and the route answers 500, with no row. A run writes all its scores and marks
+  itself succeeded in one transaction, so a failed run leaves the previous scores in place.
+- Audit: one `batch_score` row per started route call (run id, status, model version). New tables only, created
+  at `init_db`.
 - The patient list reads these scores for its risk bands (FR-3.3.1, see the list paragraph under Privacy controls).
 - Limits: it scores the patients the training feature SQL returns, as the alert sweep does, so sign-up patients
   are never scored (that SQL leaves them out: they are not model data). The route runs the job inside the API
-  process (a worker thread), as retraining does.
+  process, as retraining does, and holds every live patient's features in memory at once (the risk sort already
+  holds up to `DRIFT_MAX_PATIENTS`); for a much larger cohort run the CLI on its own host. A run whose process
+  stops mid-run (a deploy, say) keeps the status `running`. Old scores are never deleted: a patient the feature SQL
+  no longer returns, or a target no longer served, keeps its last band, with its own model version and date.
+- Measured locally (seeded 10,000-patient cohort, 3 targets, a laptop, own Postgres 16): about 2.8 seconds per
+  run (`score_runs.seconds`, three CLI runs) and 6 seconds for the whole CLI command, against the 4-hour budget.
 
 ---
 

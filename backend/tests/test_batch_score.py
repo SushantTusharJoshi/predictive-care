@@ -54,7 +54,10 @@ def world(monkeypatch):
     for name in ("start_run", "store_scores", "fail_run", "get_run"):
         monkeypatch.setattr(models_scores, name, getattr(store, name))
     load_live = patch("app.ml.drift.load_live", return_value=LIVE).start()
+    m._BATCH_SCORE["thread"] = None
     yield type("World", (), {"store": store, "load_live": load_live})
+    _wait_for_the_run()
+    m._BATCH_SCORE["thread"] = None
     patch.stopall()
     m.MODELS.clear()
     m.MODELS.update(saved_models)
@@ -127,28 +130,73 @@ def test_cli_exit_code(monkeypatch, capsys, outcome, code):
     assert f'"status": "{outcome}"' in capsys.readouterr().out
 
 
+def _wait_for_the_run():
+    thread = m._BATCH_SCORE["thread"]
+    if thread is not None:
+        thread.join(timeout=30)
+        assert not thread.is_alive()
+
+
+def test_a_run_that_cannot_be_recorded_fails_loudly(world, monkeypatch):
+    from app.data import models_scores
+    monkeypatch.setattr(models_scores, "start_run", lambda *a: (_ for _ in ()).throw(ConnectionError("db down")))
+    with pytest.raises(batch_score.BatchScoreFailed) as err:
+        batch_score.run("cli")
+    assert err.value.run["status"] == "failed" and err.value.run["run_id"] is None
+    assert err.value.run["error"] == "the run could not be recorded (ConnectionError)"
+
+
+def test_a_stored_run_stays_succeeded_when_its_row_cannot_be_read(world, monkeypatch):
+    from app.data import models_scores
+    monkeypatch.setattr(models_scores, "get_run", lambda rid: (_ for _ in ()).throw(ConnectionError("db down")))
+    run = batch_score.run("cli")
+    assert run["status"] == "succeeded" and run["rows"] == 6 and world.store.stored is not None
+
+
 class TestOpsRoute:
     def test_needs_the_ops_token(self, client, world):
         with patch.object(m.settings, "ops_token", TOKEN):
             assert client.post("/ops/scores/run").status_code == 401
             assert client.post("/ops/scores/run", headers=auth_header("wrong")).status_code == 401
+            assert client.get("/ops/scores/run/run-1").status_code == 401
         assert world.store.runs == {}
 
-    def test_runs_and_audits(self, client, world):
+    def test_starts_in_the_background_and_reports_the_outcome(self, client, world, monkeypatch):
+        from app.data import models_scores
+        monkeypatch.setattr(models_scores, "get_run", lambda rid: world.store.runs.get(rid))
         with patch.object(m.settings, "ops_token", TOKEN), patch.object(m, "log_audit", new_callable=AsyncMock) as au:
             resp = client.post("/ops/scores/run", headers=auth_header(TOKEN))
-        assert resp.status_code == 200
-        assert resp.json()["status"] == "succeeded" and resp.json()["trigger"] == "ops" and resp.json()["rows"] == 6
-        [call] = [c for c in au.await_args_list if c.args[2] == "batch_score"]
-        assert call.kwargs["details"] == {"run_id": "run-1", "status": "succeeded", "model_version": "v1",
-                                          "rows_returned": 6}
+            _wait_for_the_run()
+            assert resp.status_code == 202
+            assert resp.json() == {"run_id": "run-1", "trigger": "ops", "status": "running", "model_version": "v1"}
+            [call] = [c for c in au.await_args_list if c.args[2] == "batch_score"]
+            assert call.kwargs["details"] == {"run_id": "run-1", "status": "running", "model_version": "v1"}
+            assert world.store.runs["run-1"]["status"] == "succeeded" and world.store.runs["run-1"]["rows"] == 6
 
-    def test_a_failed_run_is_500_with_the_run(self, client, world):
+    def test_the_status_route(self, client, world, monkeypatch):
+        from app.data import models_scores
+        rid = "00000000-0000-0000-0000-0000000000aa"
+        monkeypatch.setattr(models_scores, "get_run", lambda r: {"run_id": r, "status": "failed"} if r == rid else None)
+        with patch.object(m.settings, "ops_token", TOKEN):
+            assert client.get(f"/ops/scores/run/{rid}", headers=auth_header(TOKEN)).json()["status"] == "failed"
+            assert client.get("/ops/scores/run/00000000-0000-0000-0000-0000000000bb",
+                              headers=auth_header(TOKEN)).status_code == 404
+            assert client.get("/ops/scores/run/not-a-uuid", headers=auth_header(TOKEN)).status_code == 404
+
+    def test_a_failed_run_is_recorded_failed(self, client, world):
         world.load_live.side_effect = ConnectionError("db down")
         with patch.object(m.settings, "ops_token", TOKEN), patch.object(m, "log_audit", new_callable=AsyncMock):
+            assert client.post("/ops/scores/run", headers=auth_header(TOKEN)).status_code == 202
+            _wait_for_the_run()
+        assert world.store.runs["run-1"]["status"] == "failed" and world.store.runs["run-1"]["error"] == "ConnectionError"
+
+    def test_a_run_that_cannot_be_recorded_is_500(self, client, world, monkeypatch):
+        from app.data import models_scores
+        monkeypatch.setattr(models_scores, "start_run", lambda *a: (_ for _ in ()).throw(ConnectionError("db down")))
+        with patch.object(m.settings, "ops_token", TOKEN), patch.object(m, "log_audit", new_callable=AsyncMock) as au:
             resp = client.post("/ops/scores/run", headers=auth_header(TOKEN))
-        assert resp.status_code == 500
-        assert resp.json()["status"] == "failed" and resp.json()["error"] == "ConnectionError"
+        assert resp.status_code == 500 and resp.json()["status"] == "failed" and resp.json()["run_id"] is None
+        assert [c for c in au.await_args_list if c.args[2] == "batch_score"]
 
     def test_without_models_it_refuses(self, client, world):
         m.MODELS.clear()
@@ -157,16 +205,18 @@ class TestOpsRoute:
         assert world.store.runs == {}
 
     def test_one_run_at_a_time(self, client, world):
-        async def hold():
-            await m._BATCH_SCORE_LOCK.acquire()
-
-        import asyncio
-        asyncio.run(hold())
+        import threading
+        release = threading.Event()
+        running = threading.Thread(target=release.wait, daemon=True)
+        running.start()
+        m._BATCH_SCORE["thread"] = running
         try:
             with patch.object(m.settings, "ops_token", TOKEN):
                 assert client.post("/ops/scores/run", headers=auth_header(TOKEN)).status_code == 409
         finally:
-            m._BATCH_SCORE_LOCK.release()
+            release.set()
+            running.join(timeout=5)
+            m._BATCH_SCORE["thread"] = None
         assert world.store.runs == {}
 
 
@@ -175,5 +225,7 @@ def test_the_nightly_workflow_calls_the_route_and_fails_on_error():
     assert "schedule:" in text and "workflow_dispatch:" in text
     assert "secrets.OPS_TOKEN" in text and "vars.API_BASE" in text
     assert '"${API_BASE%/}/ops/scores/run"' in text and "-X POST" in text
-    assert "--fail-with-body" in text            # a 500 (status failed) fails the job
+    assert '"${API_BASE%/}/ops/scores/run/$RUN_ID"' in text   # polls the run it started
+    assert "--fail-with-body" in text
+    assert 'test "$STATUS" = "succeeded"' in text              # a failed (or unfinished) run fails the job
     assert "pull_request" not in text and "secrets.OPS_TOKEN }}" in text

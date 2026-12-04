@@ -1,9 +1,11 @@
-# NFR-4.4.2 nightly batch scoring: calls POST /ops/scores/run on the live API with the machine token. The API scores
-# every live patient for every loaded target with the live model and stores the scores (patient_scores) with the
-# model version; the run's time and outcome are in score_runs.
+# NFR-4.4.2 nightly batch scoring: starts POST /ops/scores/run on the live API with the machine token, then polls
+# GET /ops/scores/run/{run_id} until the run ends. The API scores every live patient for every loaded target with the
+# live model in a background thread and stores the scores (patient_scores) with the model version; the run's time
+# and outcome are in score_runs.
 #
 #   needs: secrets.OPS_TOKEN (same value as the API's OPS_TOKEN), vars.API_BASE (https://... no trailing path)
-#   a failed run answers 500 with status "failed", which fails this job; the previous scores stay in place.
+#   a run that fails (status "failed"), or is still running after 25 minutes, fails this job; the previous scores
+#   stay in place.
 # Skips with a notice when the secret or the variable is missing. No third-party actions are used.
 name: Batch score
 
@@ -32,12 +34,23 @@ jobs:
         if: env.OPS_TOKEN == '' || env.API_BASE == ''
         run: echo "::notice::OPS_TOKEN secret or API_BASE variable is not set; skipping batch scoring."
 
-      # No retry: a run that failed is recorded as failed, and a second call would only repeat it.
-      - name: Score every patient and store the scores
+      # No retry of the start: a second start while one runs is a 409, and a recorded failure would only repeat.
+      - name: Start the run and wait for it
         if: env.OPS_TOKEN != '' && env.API_BASE != ''
         run: |
-          curl -sS --fail-with-body --max-time 1500 -X POST \
+          curl -sS --fail-with-body --max-time 120 -X POST \
             -H "Authorization: Bearer $OPS_TOKEN" "${API_BASE%/}/ops/scores/run" -o run.json || { cat run.json; exit 1; }
+          RUN_ID=$(python3 -c "import json; print(json.load(open('run.json'))['run_id'])")
+          STATUS=running
+          for i in $(seq 1 50); do
+            sleep 30
+            curl -sS --fail-with-body --retry 2 --retry-all-errors --max-time 60 \
+              -H "Authorization: Bearer $OPS_TOKEN" "${API_BASE%/}/ops/scores/run/$RUN_ID" -o run.json || continue
+            STATUS=$(python3 -c "import json; print(json.load(open('run.json'))['status'])")
+            if [ "$STATUS" != "running" ]; then break; fi
+          done
+          cat run.json
+          test "$STATUS" = "succeeded" || { echo "::error::batch scoring run $RUN_ID ended as $STATUS"; exit 1; }
 
       - name: Job summary
         if: always() && env.OPS_TOKEN != '' && env.API_BASE != ''

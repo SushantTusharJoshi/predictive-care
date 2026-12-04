@@ -2,13 +2,16 @@
 stores the scores (app/data/models_scores.py) with the model version and the run's time.
 
     python -m app.ml.batch_score        the CLI: loads the live bundle as the API does, runs once, prints the run
-    POST /ops/scores/run                the same run inside the API, for the machine token (batch-score.yml calls it)
+    POST /ops/scores/run                the same run inside the API, for the machine token: 202 with the run id, the
+                                        run goes on in a background thread (batch-score.yml calls it)
+    GET  /ops/scores/run/{run_id}       that run's score_runs row (batch-score.yml polls it)
 
 The scores come from the same path the list's risk sort uses (app.main._population_scores: drift.load_live and the
 loaded models), here over every patient instead of the newest DRIFT_MAX_PATIENTS. A failure marks the run failed
 (score_runs.status) and the CLI exits nonzero; the previous scores stay as they were.
 """
 import argparse
+import contextlib
 import json
 import logging
 import sys
@@ -29,15 +32,28 @@ class BatchScoreFailed(RuntimeError):
         self.run = run
 
 
-def run(trigger: str) -> dict:
-    """One batch run (sync: call it from a worker thread inside the API). The succeeded run's score_runs row;
-    BatchScoreFailed (with the failed row) on any error."""
+def start(trigger: str) -> tuple[str, str | None]:
+    """Write the run's `running` row: (run_id, the model version it scores with). BatchScoreFailed when even that
+    row cannot be written (the database is down, say): then no run is recorded."""
     import app.main as m
     from app.data import models_scores as store
 
     version = m.MODEL_INFO["version"]
+    try:
+        return store.start_run(trigger, version), version
+    except Exception as e:
+        logger.exception("Batch scoring could not record a new run")
+        raise BatchScoreFailed({"run_id": None, "trigger": trigger, "status": "failed", "model_version": version,
+                                "error": f"the run could not be recorded ({type(e).__name__})"}) from e
+
+
+def execute(run_id: str, version: str | None) -> dict:
+    """Score and store for a started run (sync: inside the API it runs in a background thread). The succeeded run's
+    score_runs row; BatchScoreFailed (with the failed row) on any error."""
+    import app.main as m
+    from app.data import models_scores as store
+
     targets = sorted(t for t, e in dict(m.MODELS).items() if e.get("model"))
-    run_id = store.start_run(trigger, version)
     try:
         if not targets or not m.FEATURE_COLS or not version:
             raise BatchScoreError("models not loaded")
@@ -48,22 +64,37 @@ def run(trigger: str) -> dict:
         if not population:
             raise BatchScoreError("no live patients to score")
         scores = {pid: {t: s[t] for t in targets if t in s} for pid, s in population.items()}
-        store.store_scores(run_id, version, datetime.now(UTC), scores, calibrated)
+        rows = store.store_scores(run_id, version, datetime.now(UTC), scores, calibrated)
     except Exception as e:
         logger.exception("Batch scoring run %s failed", run_id)
         try:
             store.fail_run(run_id, str(e) if isinstance(e, BatchScoreError) else type(e).__name__)
         except Exception:
             logger.exception("Could not record batch scoring run %s as failed", run_id)
-        raise BatchScoreFailed(_safe_get(store, run_id)) from e
-    return store.get_run(run_id)
+        raise BatchScoreFailed(_read(store, run_id, {"status": "failed", "error": "the run row could not be read"})) \
+            from e
+    # committed: a failed read of the row must not turn a stored run into a failure
+    return _read(store, run_id, {"status": "succeeded", "model_version": version, "patients": len(scores),
+                                 "rows": rows})
 
 
-def _safe_get(store, run_id: str) -> dict | None:
+def run(trigger: str) -> dict:
+    """One whole run (the CLI): start, then execute."""
+    return execute(*start(trigger))
+
+
+def execute_in_background(run_id: str, version: str | None) -> None:
+    """The API's background thread: a failure is already recorded in score_runs and logged by execute."""
+    with contextlib.suppress(BatchScoreFailed):
+        execute(run_id, version)
+
+
+def _read(store, run_id: str, fallback: dict) -> dict:
     try:
         return store.get_run(run_id)
     except Exception:
-        return {"run_id": run_id, "status": "failed", "error": "the run row could not be read"}
+        logger.exception("Could not read batch scoring run %s", run_id)
+        return {"run_id": run_id, **fallback}
 
 
 def main(argv: list[str] | None = None) -> int:
