@@ -24,9 +24,9 @@ describe('next conditions on the risk card', () => {
   it('lists the top groups with their score and evidence in plain words', () => {
     renderCard({ next_conditions: { available: true, window_days: 365, note: 'Candidate model on synthetic data.',
       groups: [
-        { group: 'ckd', icd10: 'N18', name: 'chronic kidney disease', probability: 0.213,
+        { group: 'ckd', icd10: 'N18', name: 'chronic kidney disease', score: 0.213,
           evidence: [{ input: 'has_hypertension', text: 'already has high blood pressure', shap_value: 0.4 }] },
-        { group: 'copd', icd10: 'J44', name: 'COPD', probability: 0.05, evidence: [] },
+        { group: 'copd', icd10: 'J44', name: 'COPD', score: 0.05, evidence: [] },
       ] } });
     expect(screen.getByText(TITLE)).toBeTruthy();
     const items = screen.getAllByRole('listitem');
@@ -37,7 +37,7 @@ describe('next conditions on the risk card', () => {
   });
 
   it('says why when there is no prediction', () => {
-    renderCard({ next_conditions: { available: false, reason: 'no verified next-conditions.pkl in the model directory' } });
-    expect(screen.getByText('Not available: no verified next-conditions.pkl in the model directory.')).toBeTruthy();
+    renderCard({ next_conditions: { available: false, reason: 'the next-conditions model is not installed' } });
+    expect(screen.getByText('Not available: the next-conditions model is not installed.')).toBeTruthy();
   });
 });

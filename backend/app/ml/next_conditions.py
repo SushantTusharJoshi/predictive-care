@@ -199,7 +199,7 @@ def predict(model: NextConditionsModel, row: pd.DataFrame) -> list[dict]:
     for j in model.top(row)[0]:
         g = model.groups[j]
         code, name = GROUPS[g]
-        out.append({"group": g, "icd10": code, "name": name, "probability": round(float(s[j]), 4),
+        out.append({"group": g, "icd10": code, "name": name, "score": round(float(s[j]), 4),
                     "evidence": evidence(model, row, g)})
     return out
 
@@ -207,7 +207,8 @@ def predict(model: NextConditionsModel, row: pd.DataFrame) -> list[dict]:
 # ━━━ the candidate file: written by scripts/next_conditions_experiment.py, read only when the setting is on ━━━
 
 def save(model: NextConditionsModel, model_dir: Path | str) -> dict:
-    """Write MODEL_FILE and its sha256 next to it (MODEL_FILE + .sha256)."""
+    """Write MODEL_FILE and, for the operator, its sha256 next to it (MODEL_FILE + .sha256). Serving does not trust
+    that file: it loads the model only when the hash matches NEXT_CONDITIONS_SHA256."""
     data = pickle.dumps(model)
     path = Path(model_dir) / MODEL_FILE
     path.write_bytes(data)
@@ -216,16 +217,17 @@ def save(model: NextConditionsModel, model_dir: Path | str) -> dict:
     return {"file": MODEL_FILE, "sha256": digest}
 
 
-def load(model_dir: Path | str) -> NextConditionsModel | None:
-    """The candidate model, or None when the file or its hash is missing or the hash does not match."""
+def load(model_dir: Path | str, expected_sha256: str) -> NextConditionsModel | None:
+    """The candidate model, or None when no hash is pinned, the file is missing or its sha256 is not the pinned one.
+    The bytes are hashed before anything is unpickled (a pickle runs code when loaded)."""
     path = Path(model_dir) / MODEL_FILE
-    sha = path.with_name(MODEL_FILE + ".sha256")
-    if not path.exists() or not sha.exists():
+    expected = (expected_sha256 or "").strip().lower()
+    if not expected or not path.exists():
         return None
     data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != sha.read_text().strip():
+    if hashlib.sha256(data).hexdigest() != expected:
         return None
-    model = pickle.load(io.BytesIO(data))  # noqa: S301 - our own file, verified by its sha256 above
+    model = pickle.load(io.BytesIO(data))  # noqa: S301 - hash pinned in the settings, checked above
     return model if isinstance(model, NextConditionsModel) else None
 
 
@@ -233,6 +235,7 @@ def load(model_dir: Path | str) -> NextConditionsModel | None:
 
 NOTE = ("Candidate model on synthetic data: groups the patient may be newly diagnosed with in the next 12 months. "
         "The scores rank groups and are not calibrated probabilities.")
+NOT_INSTALLED = "the next-conditions model is not installed"
 _PATIENT_SQL = """
 SELECT p.patient_id::text AS patient_id, p.age, CASE WHEN p.gender = 'M' THEN 1 ELSE 0 END AS gender_m, p.bmi,
        CASE WHEN p.smoker THEN 1 ELSE 0 END AS smoker, COALESCE(p.n_sdoh_risks, 0) AS n_sdoh_risks
@@ -247,7 +250,7 @@ WHERE patient_id = CAST(:pid AS uuid) AND (onset_date IS NULL OR onset_date < CA
 def block(model: NextConditionsModel | None, patient: dict | None, diagnoses: list[dict], index_date) -> dict:
     """The `next_conditions` block for one patient: available with the top 3, or not with the reason."""
     if model is None:
-        return {"available": False, "reason": f"no verified {MODEL_FILE} in the model directory"}
+        return {"available": False, "reason": NOT_INSTALLED}
     if not patient:
         return {"available": False, "reason": "patient not found"}
     dx = pd.DataFrame(diagnoses, columns=["patient_id", "condition", "onset_date"])

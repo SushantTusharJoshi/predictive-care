@@ -36,7 +36,9 @@ def test_stored_extras_keep_the_scored_model_as_fitted(fitted):
     assert model.calibrator is None and getattr(model, "venn_abers", None) is None   # the gate's model is untouched
     assert cal_model is not model and cal_model.calibrated and len(cal_model.venn_abers["scores"]) == len(cal)
     cc = stored["calibrated_copy"]
-    assert 0 <= cc["calibrated_range"]["mean_width"] <= 1 and cc["cbpe_reference"]["n"] == len(test)
+    assert 0 <= cc["calibrated_range"]["mean_width"] <= 1
+    # the CBPE reference only for scores training would trust (calibration lowered test ECE), as in train_target
+    assert (cc["cbpe_reference"]["n"] == len(test)) if cc["calibrated_metrics_valid"] else cc["cbpe_reference"] is None
     # positives per group add up to the target's test positives in every dimension
     by_dim = {}
     for key, n in stored["group_positives"].items():

@@ -1296,6 +1296,15 @@ re-run checks them): NFR-4.4.2 nightly batch scoring with stored scores and run 
 ([Nightly batch scores](#nightly-batch-scores-nfr-442)); FR-3.3.1 the stored band, model version and scored date on
 physician and admin list rows.
 
+Changed in PR #136 (in code, off by default; the classes above are unchanged until a re-run checks them): FR-3.1.5 a
+next-illness top 3 candidate, `app/ml/next_conditions.py`, with its numbers in
+[docs/metrics/next-illness-and-gate-2026-12-04.md](docs/metrics/next-illness-and-gate-2026-12-04.md). It is served
+only with `NEXT_CONDITIONS_ENABLED=true` and `NEXT_CONDITIONS_SHA256` set to the sha256 of `next-conditions.pkl` in
+the model directory (written by `backend/scripts/next_conditions_experiment.py --model-dir`); `/predict` and the
+patient record then add `next_conditions` for the full clinical view (physician, nurse) only, and the risk card shows
+"Possible new conditions in the next 12 months". With the defaults nothing changes. On the synthetic data its top-3
+hit rate equals the frequency baseline (the generator plants no next-diagnosis structure), below the 0.70 target.
+
 ## Known limits
 
 | Limit | Impact |

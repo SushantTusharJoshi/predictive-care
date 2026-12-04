@@ -76,11 +76,16 @@ def stored_extras(model, train, cal, test, target) -> tuple[dict, object]:
     cal_model.venn_abers = venn_abers.fit(cal_model.raw_proba(Xcal), ycal)
     p_cal_te = cal_model.predict_proba(Xte)[:, 1]
     t_cal = tr.best_f1_threshold(ycal, cal_model.predict_proba(Xcal)[:, 1])
+    # as in train_target: the CBPE reference only when calibration lowered test ECE (scores trusted as probabilities)
+    raw_te = cal_model.raw_proba(Xte)
+    ece_raw, ece_cal = tr.reliability(yte, raw_te)[1], tr.reliability(yte, p_cal_te)[1]
+    valid = bool(ece_cal is not None and ece_raw is not None and ece_cal <= ece_raw)
     out["calibrated_copy"] = {
         "method": cal_model.calibrator[0], "was_already_calibrated": model.calibrated,
-        "calibrated_range": {"mean_width": venn_abers.mean_width(cal_model.venn_abers, cal_model.raw_proba(Xte)),
+        "calibrated_metrics_valid": valid,
+        "calibrated_range": {"mean_width": venn_abers.mean_width(cal_model.venn_abers, raw_te),
                              "n_calibration": int(len(ycal)), "method": venn_abers.METHOD},
-        "cbpe_reference": drift.cbpe_reference(p_cal_te, t_cal, yte)}
+        "cbpe_reference": drift.cbpe_reference(p_cal_te, t_cal, yte) if valid else None}
     return out, cal_model
 
 

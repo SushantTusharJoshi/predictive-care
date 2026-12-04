@@ -104,6 +104,7 @@
           "calibrated_copy": {
             "method": "isotonic",
             "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0127,
               "n_calibration": 1000,
@@ -233,6 +234,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0166,
               "n_calibration": 1000,
@@ -348,6 +350,7 @@
           "calibrated_copy": {
             "method": "isotonic",
             "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0119,
               "n_calibration": 1000,
@@ -418,6 +421,7 @@
           "calibrated_copy": {
             "method": "isotonic",
             "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0117,
               "n_calibration": 1000,
@@ -548,24 +552,13 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": false,
+            "calibrated_metrics_valid": false,
             "calibrated_range": {
               "mean_width": 0.0188,
               "n_calibration": 1000,
               "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
             },
-            "cbpe_reference": {
-              "estimated_f1": 0.4433,
-              "estimated_auc": 0.6898,
-              "test_f1": 0.4441,
-              "test_auc": 0.7724,
-              "bias": {
-                "f1": -0.0008,
-                "auc": -0.0826
-              },
-              "threshold": 0.2315,
-              "n": 2000,
-              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
-            }
+            "cbpe_reference": null
           }
         },
         "care_need_30d": {
@@ -667,6 +660,7 @@
           "calibrated_copy": {
             "method": "isotonic",
             "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0141,
               "n_calibration": 1000,
@@ -1114,6 +1108,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0134,
               "n_calibration": 1000,
@@ -1245,6 +1240,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0163,
               "n_calibration": 1000,
@@ -1362,6 +1358,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0153,
               "n_calibration": 1000,
@@ -1808,6 +1805,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0138,
               "n_calibration": 1000,
@@ -1937,6 +1935,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0185,
               "n_calibration": 1000,
@@ -2058,6 +2057,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0135,
               "n_calibration": 1000,
@@ -2504,6 +2504,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0131,
               "n_calibration": 1000,
@@ -2633,6 +2634,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0166,
               "n_calibration": 1000,
@@ -2753,6 +2755,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0139,
               "n_calibration": 1000,
@@ -3198,6 +3201,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0138,
               "n_calibration": 1000,
@@ -3327,6 +3331,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0185,
               "n_calibration": 1000,
@@ -3447,6 +3452,7 @@
           "calibrated_copy": {
             "method": "sigmoid",
             "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
             "calibrated_range": {
               "mean_width": 0.0139,
               "n_calibration": 1000,
@@ -3844,31 +3850,5 @@
       }
     }
   },
-  "candidate_bundles": {
-    "current model": {
-      "file": "models-candidate-history-current-model.pkl",
-      "sha256": "4506031f721e2ca4e9d4ce6824e81110c1a80bbc16e6bde0df3657a739efd198"
-    },
-    "after logreg": {
-      "file": "models-candidate-history-after-logreg.pkl",
-      "sha256": "5b0950872583dd2429e93df35554bcf3e110b8d416c7d02b7744f1d75a6aec3b"
-    },
-    "after xgboost": {
-      "file": "models-candidate-history-after-xgboost.pkl",
-      "sha256": "e09ca634bf6ecfe0e33797d845234a0c0465e0ea07fa61d2423942c83acb851d"
-    },
-    "after lightgbm": {
-      "file": "models-candidate-history-after-lightgbm.pkl",
-      "sha256": "cf88dc95dd3c190ae4c69a295e2e0f4147953074fe93d2d9dd9e49eb130ac0b7"
-    },
-    "after ensemble": {
-      "file": "models-candidate-history-after-ensemble.pkl",
-      "sha256": "ed3d368bfe99fa87a697fd241928d361514ac4202e3c4cc14e8d83ddfc2ef16b"
-    },
-    "after selected": {
-      "file": "models-candidate-history-after-selected.pkl",
-      "sha256": "4efefb017bcf2cc3935b091a83dad40264d972422575253acf02c02accbea736"
-    }
-  },
-  "created_at": "2026-12-04T17:14:22+00:00"
+  "created_at": "2026-12-04T18:04:43+00:00"
 }

@@ -108,19 +108,27 @@ def test_fixed_top_and_hits():
     assert list(nc.hits(Y, [["ckd"], ["ckd"], ["asthma"], ["ckd"]])) == [0.0, 1.0, 0.0]
 
 
-def test_the_candidate_file_loads_only_with_a_matching_hash(tmp_path):
+def test_the_candidate_file_loads_only_with_the_pinned_hash(tmp_path):
     X, Y = _planted(n=500)
     model = nc.NextConditionsModel("logreg").fit(X, Y)
-    assert nc.load(tmp_path) is None
-    nc.save(model, tmp_path)
-    assert isinstance(nc.load(tmp_path), nc.NextConditionsModel)
-    (tmp_path / nc.MODEL_FILE).write_bytes((tmp_path / nc.MODEL_FILE).read_bytes() + b"x")
-    assert nc.load(tmp_path) is None
+    saved = nc.save(model, tmp_path)
+    assert nc.load(tmp_path, "") is None   # no pinned hash: never loaded, whatever sits next to the file
+    assert nc.load(tmp_path, "0" * 64) is None
+    assert isinstance(nc.load(tmp_path, saved["sha256"]), nc.NextConditionsModel)
+    # a tampered file with a matching sidecar is still refused: the sidecar is not trusted
+    data = (tmp_path / nc.MODEL_FILE).read_bytes() + b"x"
+    (tmp_path / nc.MODEL_FILE).write_bytes(data)
+    import hashlib
+    (tmp_path / (nc.MODEL_FILE + ".sha256")).write_text(hashlib.sha256(data).hexdigest())
+    assert nc.load(tmp_path, saved["sha256"]) is None
+    with patch("pickle.load") as unpickle:
+        assert nc.load(tmp_path, saved["sha256"]) is None
+        unpickle.assert_not_called()   # hashed before anything is unpickled
 
 
 def test_the_block_without_a_model_or_patient_says_why():
     assert nc.block(None, {"patient_id": "p"}, [], IDX) == {
-        "available": False, "reason": f"no verified {nc.MODEL_FILE} in the model directory"}
+        "available": False, "reason": nc.NOT_INSTALLED}
     X, Y = _planted(n=500)
     model = nc.NextConditionsModel("logreg").fit(X, Y)
     assert nc.block(model, None, [], IDX)["available"] is False
@@ -132,7 +140,7 @@ def test_the_block_without_a_model_or_patient_says_why():
 
 
 BLOCK = {"available": True, "groups": [{"group": "ckd", "icd10": "N18", "name": "chronic kidney disease",
-                                        "probability": 0.2, "evidence": []}]}
+                                        "score": 0.2, "evidence": []}]}
 
 
 def _predict(client, username):
@@ -154,10 +162,47 @@ def test_predict_is_unchanged_with_the_setting_off(client, world, monkeypatch): 
 
 def test_predict_adds_next_conditions_with_the_setting_on(client, world, monkeypatch):  # noqa: F811
     monkeypatch.setattr(main.settings, "next_conditions_enabled", True)
-    monkeypatch.setattr(main, "_next_conditions", AsyncMock(return_value=BLOCK))
+    spy = AsyncMock(return_value=BLOCK)
+    monkeypatch.setattr(main, "_next_conditions", spy)
     assert _predict(client, "physician")["next_conditions"] == BLOCK
-    # the field is in no visibility group, so a role without the full clinical view does not get it
+    # a role without the full clinical view neither gets the field nor triggers the lookup
+    spy.reset_mock()
     assert "next_conditions" not in _predict(client, "admin")
+    spy.assert_not_awaited()
+
+
+def _record(client, username):
+    with patch.dict(main.MODELS, {"er_visit_30d": {"model": object()}}), patch.object(main, "FEATURE_COLS", ["age"]), \
+            patch("app.main._predictions_or_reason", new=AsyncMock(return_value={"er_visit_30d": {"probability": 0.7}})):
+        ref = MRN[P1] if username == "admin" else P1
+        return client.get(f"/patients/{ref}", headers=auth_header(_token(client, username))).json()
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_patient_record_follows_the_setting_and_the_role(client, world, monkeypatch, enabled):  # noqa: F811
+    monkeypatch.setattr(main.settings, "next_conditions_enabled", enabled)
+    spy = AsyncMock(return_value=BLOCK)
+    monkeypatch.setattr(main, "_next_conditions", spy)
+    physician = _record(client, "physician")
+    assert "predictions" in physician
+    assert (physician.get("next_conditions") == BLOCK) if enabled else ("next_conditions" not in physician)
+    admin = _record(client, "admin")
+    assert "predictions" in admin and "next_conditions" not in admin
+    assert spy.await_count == (1 if enabled else 0)
+
+
+def test_only_a_loaded_model_is_cached(monkeypatch, tmp_path):
+    import asyncio
+    X, Y = _planted(n=500)
+    monkeypatch.setattr(main, "_NEXT_CONDITIONS", {})
+    monkeypatch.setattr(main.settings, "model_dir", str(tmp_path))
+    monkeypatch.setattr(nc, "for_patient", AsyncMock(side_effect=lambda m, p: {"model": m}))
+    saved = nc.save(nc.NextConditionsModel("logreg").fit(X, Y), tmp_path)
+    monkeypatch.setattr(main.settings, "next_conditions_sha256", "")
+    assert asyncio.run(main._next_conditions(P1)) == {"model": None} and main._NEXT_CONDITIONS == {}
+    monkeypatch.setattr(main.settings, "next_conditions_sha256", saved["sha256"])   # installed later
+    assert isinstance(asyncio.run(main._next_conditions(P1))["model"], nc.NextConditionsModel)
+    assert "model" in main._NEXT_CONDITIONS
 
 
 def test_a_failing_next_conditions_block_leaves_the_response_intact(monkeypatch):

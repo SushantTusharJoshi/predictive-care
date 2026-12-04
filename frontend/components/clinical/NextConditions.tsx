@@ -9,7 +9,7 @@ export type NextConditionsData = {
   reason?: string;
   window_days?: number;
   note?: string;
-  groups?: { group: string; icd10: string; name: string; probability: number;
+  groups?: { group: string; icd10: string; name: string; score: number;
     evidence: { input: string; text: string; shap_value: number }[] }[];
 };
 
@@ -24,7 +24,7 @@ export function NextConditions({ data }: { data?: NextConditionsData | null }) {
           <ol>
             {data.groups.map(g => (
               <li key={g.group}>
-                {g.name} ({g.icd10}), score <span className="ui-tabular">{(Number(g.probability) * 100).toFixed(1)}%</span>
+                {g.name} ({g.icd10}), score <span className="ui-tabular">{(Number(g.score) * 100).toFixed(1)}%</span>
                 {g.evidence.length > 0 && (
                   <span className="ui-text-secondary">. Raised most by: {g.evidence.map(e => e.text).join(', ')}</span>
                 )}

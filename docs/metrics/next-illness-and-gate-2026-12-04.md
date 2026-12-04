@@ -85,8 +85,9 @@ and an onset date uniform over 30 to 1,825 days before its clock; `rearrange_out
 So whether a patient gets a given group in the window does not depend on anything the model can see, except that a
 group already held cannot be new. The best possible ranking is therefore the prevalence order among the groups the
 patient does not already have, the same for every patient with the same held groups, and every per-group ROC-AUC is
-0.5 in expectation. That ranking scores 0.667 (0.613 to 0.721) on test. It is the same ranking the frequency
-baseline learned, so the two rows are identical.
+0.5 in expectation. That ranking scores 0.667 (0.613 to 0.721) on test. The frequency baseline learned almost the
+same order from the training rates; it differs only in putting anxiety before COPD (82 against 72 new cases in
+training), which the generator ties at 0.06. On these test patients both rankings score 0.667.
 
 What this shows:
 
@@ -101,15 +102,18 @@ What this shows:
 
 Serving, as candidate code only. With `NEXT_CONDITIONS_ENABLED=true`, `/predict` and the patient record add
 `next_conditions`: `available`, `index_date` (the latest encounter in the data; inputs strictly before it),
-`window_days` 365, `algorithm`, `groups` (up to 3: `group`, `icd10`, `name`, `probability`, and `evidence`, the up
+`window_days` 365, `algorithm`, `groups` (up to 3: `group`, `icd10`, `name`, `score`, and `evidence`, the up
 to 3 inputs that raised that group's score most, in plain words, with their SHAP value in log-odds; the group's own
 "already has" flag is left out, since it is always 0 for a group that can be new) and a `note` that the scores rank
-groups and are not calibrated. The model is read from `next-conditions.pkl` in `MODEL_DIR`, only when its sha256
-matches `next-conditions.pkl.sha256` next to it (written by the experiment's `--model-dir`); without a verified file
-the block is `available: false` with the reason. The field is in no visibility field group, so only the full
-clinical view (physician, nurse) keeps it; the de-identified admin and every other role do not get it. The risk
-card shows a "Possible new conditions in the next 12 months" section when the field is present and nothing
-otherwise. With the setting off (the default), neither response has the field.
+groups and are not calibrated (hence `score`, not `probability`). The model is read from `next-conditions.pkl` in
+`MODEL_DIR` only when the file's sha256 equals `NEXT_CONDITIONS_SHA256` (empty by default, so never), checked
+before anything is unpickled; the `.sha256` file the experiment's `--model-dir` writes next to it is for the operator
+to copy and is not trusted. Without a loaded model the block is `available: false` with the reason "the
+next-conditions model is not installed"; only a loaded model is cached, so a file installed later is picked up on
+the next request. The field is in no visibility field group, so only the full clinical view (physician, nurse) gets
+it: for every other role, the de-identified admin included, the block is not computed at all. The risk card shows a
+"Possible new conditions in the next 12 months" section when the field is present and nothing otherwise. With the
+setting off (the default), neither response has the field.
 
 ## 2. The gate rules re-run with the group minimum
 
@@ -128,8 +132,9 @@ AUC check (no target's test ROC-AUC below the current model's):
 - the soft rule with the 0.03 point cap (`PROMOTION_BIAS_POINT_CAP` default, PR #130);
 - the soft rule with the cap and the 30-positive minimum (`PROMOTION_BIAS_MIN_POSITIVES` default, PR #130).
 
-The history-input candidates reproduce PR #126's test ROC-AUCs to four places. The missed-appointment LightGBM
-candidate is 0.001 lower on ER (0.8239 against 0.8251), the run-to-run LightGBM difference PR #126 describes.
+The history-input candidates reproduce PR #126's test ROC-AUCs to four places. The missed-appointment LightGBM and
+ensemble candidates differ by up to 0.002 on ER (LightGBM 0.8272 against 0.8251), the run-to-run LightGBM difference
+PR #126 describes; no decision below depends on it.
 
 PR #118's history inputs (current model: logistic regression for ER and care_need_30d, LightGBM for care_need_90d):
 
@@ -143,7 +148,7 @@ PR #118's history inputs (current model: logistic regression for ER and care_nee
 
 Step 2's candidates (missed appointments, current model: logistic regression, XGBoost, logistic regression): every
 rule promotes none of the five, because the AUC check blocks all five (care_need_30d and ER test ROC-AUC 0.0004 to
-0.039 below the current model's). Their bias checks: today's rule blocks all five (4 to 12 pairs); the soft rule,
+0.039 below the current model's). Their bias checks: today's rule blocks all five (4 to 10 pairs); the soft rule,
 with or without the cap and the minimum, passes all five (largest point widening 0.024, under the cap).
 
 Which rule promotes what, and why:
@@ -174,7 +179,8 @@ compared with the stored estimate rather than the realized value, so its own bia
 built.
 
 The gate candidates above get the same: per candidate and target, `stored.<target>.calibrated_copy` holds the
-calibration method, the Venn-Abers mean width on test and the CBPE reference. The gate scores each candidate as
+calibration method, the Venn-Abers mean width on test and, only when calibration lowered test ECE (as in training),
+the CBPE reference. The gate scores each candidate as
 fitted (uncalibrated unless it is the selected model, as in PR #126), so these come from a copy calibrated on the
 calibration slice the way live training does (isotonic or sigmoid by cross-validated Brier); the current model and
 the selected candidates were already calibrated. With `--model-dir`, each set is also written as versioned bundles
@@ -182,12 +188,12 @@ the selected candidates were already calibrated. With `--model-dir`, each set is
 reference; the bundles were written to a scratch folder and are not committed. The bias audit's parity gaps
 (selection rate and true positive rate, PR #134) are in `stored.<target>.parity_gaps`.
 
-PR #118's history inputs: calibrated range mean width (Venn-Abers, test) and CBPE bias (estimated minus realized on test, ROC-AUC / F1), ER / care_need_90d / care_need_30d
+PR #118's history inputs: calibrated range mean width (Venn-Abers, test) and CBPE bias (estimated minus realized on test, ROC-AUC / F1), ER / care_need_90d / care_need_30d. "not stored": calibration did not lower test ECE, so, as in training, no CBPE reference.
 
 | Model | Range width | CBPE bias, ROC-AUC | CBPE bias, F1 |
 |---|---|---|---|
 | current model | 0.013 / 0.017 / 0.012 | -0.007 / -0.045 / +0.025 | +0.076 / +0.045 / +0.094 |
-| after logreg | 0.012 / 0.019 / 0.014 | -0.015 / -0.083 / -0.005 | +0.053 / -0.001 / +0.035 |
+| after logreg | 0.012 / 0.019 / 0.014 | -0.015 / not stored / -0.005 | +0.053 / not stored / +0.035 |
 | after xgboost | 0.013 / 0.016 / 0.015 | -0.042 / -0.055 / -0.005 | +0.032 / +0.042 / +0.042 |
 | after lightgbm | 0.014 / 0.018 / 0.013 | -0.029 / -0.050 / -0.005 | +0.061 / +0.027 / +0.044 |
 | after ensemble | 0.013 / 0.017 / 0.014 | -0.035 / -0.053 / -0.005 | +0.051 / +0.025 / +0.046 |
@@ -204,15 +210,15 @@ PR #118's history inputs: largest parity gaps at the calibration-slice F1 thresh
 | after ensemble | none judged / none judged | 0.739 (age band) / 0.573 (age band) | 0.246 (age band) / 0.079 (insurance) | 6 |
 | after selected | none judged / none judged | 0.747 (age band) / 0.548 (age band) | 0.246 (age band) / 0.079 (insurance) | 7 |
 
-Step 2's candidates (missed appointments): calibrated range mean width (Venn-Abers, test) and CBPE bias (estimated minus realized on test, ROC-AUC / F1), ER / care_need_90d / care_need_30d
+Step 2's candidates (missed appointments): calibrated range mean width (Venn-Abers, test) and CBPE bias (estimated minus realized on test, ROC-AUC / F1), ER / care_need_90d / care_need_30d. "not stored": calibration did not lower test ECE, so, as in training, no CBPE reference.
 
 | Model | Range width | CBPE bias, ROC-AUC | CBPE bias, F1 |
 |---|---|---|---|
 | current model | 0.014 / 0.015 / 0.012 | -0.018 / +0.039 / +0.000 | +0.029 / +0.063 / +0.031 |
 | after logreg | 0.014 / 0.015 / 0.013 | -0.017 / +0.056 / +0.001 | +0.033 / +0.126 / +0.033 |
 | after xgboost | 0.014 / 0.015 / 0.015 | +0.049 / +0.036 / +0.021 | +0.073 / +0.061 / +0.051 |
-| after lightgbm | 0.011 / 0.017 / 0.010 | +0.048 / +0.034 / +0.007 | +0.122 / +0.066 / +0.036 |
-| after ensemble | 0.012 / 0.016 / 0.013 | +0.039 / +0.035 / +0.014 | +0.061 / +0.085 / +0.030 |
+| after lightgbm | 0.013 / 0.015 / 0.010 | +0.032 / +0.063 / +0.007 | +0.084 / +0.090 / +0.036 |
+| after ensemble | 0.013 / 0.019 / 0.013 | +0.003 / +0.036 / +0.014 | +0.055 / +0.060 / +0.029 |
 | after selected | 0.014 / 0.015 / 0.013 | -0.017 / +0.036 / +0.001 | +0.033 / +0.061 / +0.033 |
 
 Step 2's candidates (missed appointments): largest parity gaps at the calibration-slice F1 threshold (groups with at least 30 test positives), selection rate / true positive rate
@@ -222,18 +228,18 @@ Step 2's candidates (missed appointments): largest parity gaps at the calibratio
 | current model | 0.003 (sex) / 0.205 (sex) | 0.775 (age band) / 0.677 (age band) | 0.513 (age band) / 0.400 (age band) | 10 |
 | after logreg | 0.001 (sex) / 0.176 (sex) | 0.744 (age band) / 0.750 (age band) | 0.509 (age band) / 0.368 (age band) | 10 |
 | after xgboost | 0.006 (sex) / 0.081 (sex) | 0.777 (age band) / 0.725 (age band) | 0.469 (age band) / 0.330 (age band) | 9 |
-| after lightgbm | 0.012 (sex) / 0.067 (sex) | 0.766 (age band) / 0.776 (age band) | 0.517 (age band) / 0.456 (age band) | 10 |
-| after ensemble | 0.009 (sex) / 0.052 (sex) | 0.764 (age band) / 0.806 (age band) | 0.501 (age band) / 0.365 (age band) | 12 |
+| after lightgbm | 0.003 (sex) / 0.062 (sex) | 0.762 (age band) / 0.742 (age band) | 0.520 (age band) / 0.456 (age band) | 11 |
+| after ensemble | 0.007 (sex) / 0.048 (sex) | 0.780 (age band) / 0.776 (age band) | 0.501 (age band) / 0.365 (age band) | 9 |
 | after selected | 0.001 (sex) / 0.176 (sex) | 0.777 (age band) / 0.725 (age band) | 0.509 (age band) / 0.368 (age band) | 10 |
 
 What this shows:
 
 - The calibrated range is narrow on every candidate: a mean width of 0.010 to 0.019 on 1,000 calibration patients.
   It reflects only how uncertain the calibration itself is; it is not a confidence interval.
-- The CBPE bias is not a constant. On the ROC-AUC estimate it runs from -0.083 (history logistic regression,
-  care_need_90d) to +0.056 (missed-appointments logistic regression, care_need_90d); on F1 from -0.001 to +0.126.
-  PR #132 saw the estimate read high by about 0.02 on the in-memory cohort. Here the sign and size depend on the
-  model and target, so a single correction would not do: comparing a live estimate with the one stored for that
+- The CBPE bias is not a constant. On the ROC-AUC estimate it runs from -0.055 (history XGBoost, care_need_90d)
+  to +0.063 (missed-appointments LightGBM, care_need_90d); the F1 estimate reads high on every model and target,
+  by 0.025 to 0.126. PR #132 saw the estimate read high by about 0.02 on the in-memory cohort. Here the size, and
+  for ROC-AUC the sign, depend on the model and target, so a single correction would not do: comparing a live estimate with the one stored for that
   model, as above, is the fix this data supports. Isotonic calibration's ties (PR #126: 12 to 25 distinct scores on
   some targets) feed both the estimate and the realized value, which is one reason the two differ.
 - Parity: ER has no dimension with two groups of at least 30 test positives in the history set, so no ER parity gap

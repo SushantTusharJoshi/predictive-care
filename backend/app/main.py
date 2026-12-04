@@ -639,7 +639,7 @@ async def _patient_record(user: dict, patient_id: str) -> dict:
                 detail["predictions"] = {"error": "Prediction unavailable"}
         else:
             detail["predictions"] = {"error": "Models not loaded. Run: python -m app.ml.train"}
-        if settings.next_conditions_enabled:
+        if _shows_next_conditions(role):
             detail["next_conditions"] = await _next_conditions(patient_id)
     return vis.redact_record(detail, role)
 
@@ -666,7 +666,7 @@ async def predict_patient(request: Request, patient_id: str,
     preds = await _predictions_or_reason(patient_id)
     await log_audit(user["username"], user["role"], "run_prediction", patient_id, patient_id=patient_id)
     out = {"patient_id": patient_id, "mrn": await patient_mrn(patient_id), "predictions": preds}
-    if settings.next_conditions_enabled:
+    if _shows_next_conditions(user["role"]):
         out["next_conditions"] = await _next_conditions(patient_id)
     return vis.redact_record(out, user["role"])
 
@@ -1294,13 +1294,22 @@ def _calibrated_range(model, row, calibrated: bool) -> dict:
 _NEXT_CONDITIONS: dict = {}
 
 
+def _shows_next_conditions(role: str) -> bool:
+    """FR-3.1.5 candidate: only with NEXT_CONDITIONS_ENABLED, and only for the full clinical view ("*"); the field is
+    in no visibility field group, so redaction would drop it for every other role anyway."""
+    return settings.next_conditions_enabled and vis.sees(role, "*")
+
+
 async def _next_conditions(patient_id: str) -> dict:
-    """FR-3.1.5 candidate (only when NEXT_CONDITIONS_ENABLED is true): the top 3 new condition groups. The field is
-    in no visibility field group, so only the full clinical view keeps it. A failure leaves the response intact."""
+    """The top 3 new condition groups. Only a loaded model is cached, so a file installed later is picked up on the
+    next request. A failure leaves the response intact."""
     try:
-        if "model" not in _NEXT_CONDITIONS:
-            _NEXT_CONDITIONS["model"] = next_conditions_model.load(settings.model_dir)
-        return await next_conditions_model.for_patient(_NEXT_CONDITIONS["model"], patient_id)
+        model = _NEXT_CONDITIONS.get("model")
+        if model is None:
+            model = next_conditions_model.load(settings.model_dir, settings.next_conditions_sha256)
+            if model is not None:
+                _NEXT_CONDITIONS["model"] = model
+        return await next_conditions_model.for_patient(model, patient_id)
     except Exception:
         logger.exception("Next conditions failed")
         return {"available": False, "reason": "next conditions could not be computed"}
