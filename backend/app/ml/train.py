@@ -694,8 +694,8 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) ->
     # model, and report the mean range width on the test slice. Reporting only: nothing above reads it.
     if applied:
         model.venn_abers = venn_abers.fit(model.raw_proba(Xcal), ycal)
-        test_m["calibrated_range"] = {"mean_width": venn_abers.mean_width(model.venn_abers, raw_te), "n": len(Xte),
-                                      "method": venn_abers.METHOD}
+        test_m["calibrated_range"] = {"mean_width": venn_abers.mean_width(model.venn_abers, raw_te),
+                                      "n": min(len(Xte), venn_abers.MAX_WIDTH_SAMPLE), "method": venn_abers.METHOD}
     else:
         test_m["calibrated_range"] = None
     info["test"] = test_m

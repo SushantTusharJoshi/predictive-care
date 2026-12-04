@@ -209,7 +209,7 @@ describe('patient record', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Risk predictions' })).toBeTruthy());
     fireEvent.click(screen.getByRole('tab', { name: 'Risk predictions' }));
     expect(screen.getAllByText('Calibrated range').length).toBe(2);
-    expect(screen.getByText(/^15\.3 to/).textContent).toBe('15.3 to 22.2%');
+    expect(screen.getByText(/^15\.3 to/).textContent).toMatch(/^15\.3 to 22\.2% \(from the calibration data; the risk above/);
     expect(screen.getByText(/^This model was trained before calibrated ranges were stored/)).toBeTruthy();
     expect(screen.queryByText(/uncalibrated score/i)).toBeNull();
     expect(screen.queryByText(/confidence interval/i)).toBeNull();

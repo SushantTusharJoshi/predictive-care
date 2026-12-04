@@ -32,13 +32,15 @@ def fit(raw_scores, labels) -> dict:
 
 
 def p0_p1(store: dict, score: float) -> tuple[float, float]:
-    """The Venn-Abers pair for one uncalibrated score; p0 <= p1."""
-    x = np.append(store["scores"], float(score))
+    """The Venn-Abers pair for one uncalibrated score; p0 <= p1. The score is rounded as the stored ones are, so
+    a score equal to a calibration score ties with it."""
+    score = round(float(score), 6)
+    x = np.append(store["scores"], score)
     out = []
     for label in (0, 1):
         y = np.append(store["labels"], label).astype(float)
         iso = IsotonicRegression(y_min=0.0, y_max=1.0, out_of_bounds="clip").fit(x, y)
-        out.append(float(iso.predict([float(score)])[0]))
+        out.append(float(iso.predict([score])[0]))
     return out[0], out[1]
 
 
@@ -54,7 +56,14 @@ def calibrated_range(store: dict | None, raw_score: float, calibrated: bool = Tr
             "n_calibration": int(len(store["scores"])), "method": METHOD}
 
 
-def mean_width(store: dict, raw_scores) -> float | None:
-    """Average p1 - p0 over a set of uncalibrated scores (training reports it on the test slice)."""
-    widths = [np.subtract(*p0_p1(store, s)[::-1]) for s in np.asarray(raw_scores, dtype=float)]
+MAX_WIDTH_SAMPLE = 1000   # test patients the reported mean width reads (two isotonic fits each)
+
+
+def mean_width(store: dict, raw_scores, max_n: int = MAX_WIDTH_SAMPLE) -> float | None:
+    """Average p1 - p0 over a set of uncalibrated scores (training reports it on the test slice). Above max_n
+    scores it reads max_n of them evenly spaced in their given order, so a large retrain stays quick."""
+    s = np.asarray(raw_scores, dtype=float)
+    if len(s) > max_n:
+        s = s[np.linspace(0, len(s) - 1, max_n).round().astype(int)]
+    widths = [np.subtract(*p0_p1(store, x)[::-1]) for x in s]
     return round(float(np.mean(widths)), 4) if widths else None

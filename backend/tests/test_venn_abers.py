@@ -29,6 +29,7 @@ def test_one_of_p0_p1_is_calibrated_on_a_synthetic_case():
         outcome.append(y[100])
     p, y = np.array(p_true_label), np.array(outcome)
     low = p < 0.5
+    # the overall check alone would also pass plain isotonic or swapped p0 and p1; the per-half checks catch those
     assert abs(y.mean() - p.mean()) < 0.02
     assert abs(y[low].mean() - p[low].mean()) < 0.03 and abs(y[~low].mean() - p[~low].mean()) < 0.03
 
@@ -105,3 +106,25 @@ def test_predict_returns_p0_p1_next_to_the_interval_and_leaves_the_model_alone(t
             assert pred["calibrated_range"] == {"available": False, "p0": None, "p1": None, "reason": va.NOT_STORED}
     finally:
         m.MODELS.clear()
+
+
+def test_the_width_reads_at_most_the_sample_size_and_a_tie_is_a_tie():
+    s = np.linspace(0, 1, 50)
+    store = va.fit(s, (s > 0.5).astype(int))
+    assert va.mean_width(store, np.linspace(0, 1, 5000), max_n=100) == va.mean_width(
+        store, np.linspace(0, 1, 5000)[np.linspace(0, 4999, 100).round().astype(int)], max_n=100)
+    # a query equal to a stored (rounded) score up to float noise gives the same pair as the stored value itself
+    assert va.p0_p1(store, float(store["scores"][10]) + 1e-9) == va.p0_p1(store, float(store["scores"][10]))
+
+
+def test_a_failing_range_leaves_the_prediction_intact(monkeypatch):
+    import app.main as m
+
+    class Broken:
+        venn_abers = {"scores": np.array([0.1]), "labels": np.array([1])}
+
+        def raw_proba(self, row):
+            raise RuntimeError("boom")
+
+    out = m._calibrated_range(Broken(), None, True)
+    assert out["available"] is False and out["p0"] is None and "could not be computed" in out["reason"]

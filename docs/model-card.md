@@ -215,12 +215,14 @@ Status of the live model (20261129T024855Z-a230e92): its `bias_audit` is null fo
   read at the score (`p0` is never above `p1`). Under exchangeability of the calibration slice and the patient, one of
   the two is a calibrated probability, the one for the outcome that happens; the gap is how unsure the calibration is
   at that score. It is a calibrated range, not a confidence interval: it says nothing about drift or about errors the
-  calibration slice cannot show. The risk card shows "Calibrated range: 15.3 to 22.2%". The shown risk percent comes
+  calibration slice cannot show. The risk card shows "Calibrated range: 15.3 to 22.2%" with a note that it comes from the calibration data. The shown risk percent comes
   from the model's own isotonic or sigmoid calibrator, so it can sit outside the range. Training reports the mean
-  width on the test slice (`targets.<target>.test.calibrated_range.mean_width`). On the in-memory sanity cohort
+  width on the test slice (`targets.<target>.test.calibrated_range.mean_width`, read on at most 1,000 test patients
+  evenly spaced in the slice, so a large retrain stays quick). On the in-memory sanity cohort
   (`--source memory --n 20000`, 2,000 calibration and 4,000 test patients, sigmoid calibration on every target) the
   mean width is 0.010 (er_visit_30d), 0.013 (care_need_90d) and 0.010 (care_need_30d), and the shown percent lies
-  inside the range for 27%, 13% and 10% of test patients. On 1,500 in-memory patients (150 calibration) the mean
+  inside the range for 27%, 13% and 10% of test patients (on the 1,000-patient sample the widths are 0.0098, 0.0132
+  and 0.0101). The card says so next to the range. On 1,500 in-memory patients (150 calibration) the mean
   width is 0.057 to 0.062. The live model, its calibration, threshold and selection are unchanged. A model pickled
   before this (the live one) has no stored slice, so `p0` and `p1` are null with the reason "this model was trained
   before calibrated ranges were stored; the next retrain adds them"; an uncalibrated score gets none either.

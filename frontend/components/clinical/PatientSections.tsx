@@ -235,6 +235,8 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
                     <div><dt>Calibrated range</dt><dd className="ui-tabular">
                       {(Number(info.calibrated_range.p0) * 100).toFixed(1)} to{' '}
                       {(Number(info.calibrated_range.p1) * 100).toFixed(1)}%
+                      <span className="ui-text-secondary"> (from the calibration data; the risk above comes from the
+                        model&apos;s own calibrator and can sit outside this range)</span>
                     </dd></div>
                   )}
                   {info.calibrated_range && info.calibrated_range.available === false && info.calibrated !== false && (
