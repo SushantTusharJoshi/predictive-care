@@ -1386,6 +1386,11 @@ from app.routers.staff_invites import team_router as care_team_requests_router  
 app.include_router(staff_invites_router)
 app.include_router(care_team_requests_router)
 
+# FR-3.3.5: caregiver and family portal (app/routers/caregivers.py)
+from app.routers.caregivers import router as caregivers_router  # noqa: E402
+
+app.include_router(caregivers_router)
+
 # ━━━ Prescription image classification (app/routers/prescriptions.py) ━━━
 from app.routers.prescriptions import router as prescriptions_router  # noqa: E402
 

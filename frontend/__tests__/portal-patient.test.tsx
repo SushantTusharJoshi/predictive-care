@@ -6,8 +6,9 @@ import { resetMe } from '../lib/session';
 import { calls, meFor, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
 import { expectNoAxeViolations } from './helpers/axe';
 
-// PC-R1 patient portal: the home reads only GET /patients/me and the patient's own prescription uploads
-// (GET /patients/me/prescriptions), so no other patient is reachable from it.
+// PC-R1 patient portal: the home reads only GET /patients/me, the patient's own prescription uploads
+// (GET /patients/me/prescriptions) and its own caregiver links (GET /patients/me/caregivers, FR-3.3.5), so no other
+// patient is reachable from it.
 
 const OWN_ID = '00000000-0000-0000-0000-0000000000a1';
 const RECORD = {
@@ -24,7 +25,7 @@ const RECORD = {
 beforeEach(() => { resetMe(); stubResizeObserver(); });
 
 describe('patient home', () => {
-  it('calls GET /patients/me and its own prescription uploads, nothing else', async () => {
+  it('calls GET /patients/me, its own prescription uploads and its own caregiver links, nothing else', async () => {
     signIn('patient');
     const fetchMock = stubFetch({ '/patients/me': RECORD, '/patients/me/prescriptions': { uploads: [] } });
     render(<PatientHome />);
@@ -34,6 +35,7 @@ describe('patient home', () => {
     expect(calls(fetchMock)).toEqual([
       { path: '/patients/me', method: 'GET', body: undefined },
       { path: '/patients/me/prescriptions', method: 'GET', body: undefined },
+      { path: '/patients/me/caregivers', method: 'GET', body: undefined },
     ]);
     expect(screen.getByText('82% of doses taken', { exact: false })).toBeTruthy();
     expect(screen.getByText('Friday, December 4, 2026')).toBeTruthy();
@@ -59,6 +61,7 @@ describe('patient home', () => {
     expect(calls(fetchMock)).toEqual([
       { path: '/patients/me', method: 'GET', body: undefined },
       { path: '/patients/me/prescriptions', method: 'GET', body: undefined },
+      { path: '/patients/me/caregivers', method: 'GET', body: undefined },
       { path: `/patients/${OWN_ID}/respond`, method: 'POST', body: { medication_name: 'metformin', response: 'YES' } },
       { path: '/patients/me', method: 'GET', body: undefined },
     ]);
@@ -84,7 +87,8 @@ describe('patient home', () => {
     await screen.findByTestId('own-mrn');
     await screen.findByText('No prescriptions sent yet.');
     const paths = new Set(calls(fetchMock).map(c => c.path));
-    expect(paths).toEqual(new Set(['/auth/me', '/patients/me', '/patients/me/prescriptions']));
+    expect(paths).toEqual(new Set(['/auth/me', '/patients/me', '/patients/me/prescriptions',
+      '/patients/me/caregivers']));
   });
 
   it('shows a message, not an error, when the server refuses', async () => {

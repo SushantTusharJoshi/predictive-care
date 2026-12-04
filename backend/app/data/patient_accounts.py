@@ -127,6 +127,11 @@ class SqlPatientAccounts:
             staff = await session.execute(select(StaffAccount.username).where(StaffAccount.username == address))
             if staff.first() is not None:
                 return True
+            # a caregiver login (FR-3.3.5) too: the login checks patient accounts first, so it would be shadowed
+            from app.data.models_caregivers import CaregiverAccount
+            carer = await session.execute(select(CaregiverAccount.username).where(CaregiverAccount.username == address))
+            if carer.first() is not None:
+                return True
             row = await session.execute(select(PatientAccount.username).where(
                 or_(PatientAccount.email == address, PatientAccount.username == address)).limit(1))
             return row.first() is not None

@@ -457,6 +457,59 @@ one exception is `EMAIL_PROVIDER=console` (the demo), where the create response 
 page can show it on screen. SMTP, SES and the other providers email it instead. Set `STAFF_INVITE_URL`
 (default `http://localhost:3000/invite/accept`) to the deployed `/invite/accept` page.
 
+## Family caregiver portal (FR-3.3.5)
+
+A patient can give a family member or other caregiver read-only access to three things: upcoming medication reminders,
+adherence rates and approved upcoming visits. The `caregiver` role is a family caregiver, not a clinician (elsewhere in
+this README "caregivers" on a care team means staff). Code: [routers/caregivers.py](backend/app/routers/caregivers.py),
+[services/caregivers.py](backend/app/services/caregivers.py), [data/models_caregivers.py](backend/app/data/models_caregivers.py).
+
+The consent record is a row in `caregiver_links`, and only the patient creates one. Both tables are new (additive):
+`caregiver_links` (patient, invited address, sha256 of the token, created, expires, accepted with the caregiver's
+login, revoked with who revoked it) and `caregiver_accounts` (login name = the invited address, bcrypt password hash,
+token version).
+
+| Step | Route | Who | Rule |
+|---|---|---|---|
+| Invite | `POST /patients/me/caregivers` `{email}` | a real patient | Single-use token, 72 hours, link emailed (`CAREGIVER_INVITE_URL`, default `http://localhost:3000/caregiver/accept`). At most 5 open (pending or active) links per patient, 10 invites per hour. An address that already belongs to a staff, patient or configured login gets the same answer and nothing is stored or mailed. The email names no patient |
+| List | `GET /patients/me/caregivers` | the patient | Its own links: address, status (`pending`, `active`, `expired`, `revoked`), dates, and `can_manage` |
+| Accept | `POST /auth/caregiver-invites/accept` `{token, password}` | anyone with the link | Creates the caregiver account on first use (password at least 12 characters); a caregiver who already has an account (invited by another patient) enters that account's password instead; a wrong one counts as a failed sign-in of that account (the same per-account limit as `/auth/login`, then 429). Unknown, used, revoked and expired tokens get one answer. Under `/auth`, so a 422 never echoes the token or password |
+| Revoke | `POST /patients/me/caregivers/{id}/revoke` | the patient, its own links | Pending or active. Takes effect on the caregiver's next request: every caregiver request reads the link again |
+| Revoke | `GET /caregiver-links`, `POST /caregiver-links/{id}/revoke` | a real admin | The list is de-identified (MRN, masked address, status). The demo admin may list, not revoke |
+| Read | `GET /patients/me/caregiving` | caregiver | Patients with an active link to it: link id, patient id, first name |
+| Read | `GET /patients/{patient_id}/caregiver-summary` | caregiver with an active link to that patient | `reminders` (medication name and time of each active medication's reminders), `adherence` (taken rate over 7, 30 and 90 days and a 30-day rate per active medication, anchored on the patient's latest answer, `as_of`), `upcoming_visits` (approved, modified and self-reported visits whose date or window is not over; a pending recommendation is a model suggestion no clinician approved, so it is left out) |
+
+Never shown to a caregiver: risk scores, trust scores, SHAP, diagnoses, prescriptions, notes, dosages, answers or
+reasons, or any other patient. The role has no patient scope in [visibility.py](backend/app/services/visibility.py), so
+every other route answers 403: `test_caregiver_route_walk` in [test_caregivers.py](backend/tests/test_caregivers.py)
+calls every route of the app with a demo and a real caregiver session and fails if anything but the two caregiver
+reads, `GET /auth/me` and `GET /auth/mfa/status` (account fields only) answers 200, or if a route that refuses an
+anonymous caller with 401 answers the caregiver with anything but 403.
+
+A caregiver's address counts as taken for staff invites and patient sign-up, so a later account cannot shadow the
+caregiver login. Sign-in: caregivers are not staff, so they follow the patient rules: password on `/auth/login`, no two-factor step
+(`caregiver` is not in `MFA_ROLES`). A caregiver session is checked against `caregiver_accounts` on every request, so it
+ends when the account's token version moves on.
+
+Audit: `invite_caregiver`, `accept_caregiver_invite`, `accept_caregiver_invite_failed` (with the outcome), `revoke_caregiver`, `list_caregivers`, `list_caregiver_links`,
+`view_caregiver_patients` and `view_caregiver_summary` (with the patient id, which the admin's audit view shows as the
+MRN). Details carry the link id, an email pseudonym, the status and row counts; log lines carry the link id and the
+pseudonym. Never an address, a name, a medication, the token or the password. Refused caregiver reads under
+`/patients` are recorded by the audit middleware like every other refusal.
+
+Demo: `caregiver1` is a demo login linked to `patient1`. It signs in through the demo email form like every other
+demo account (`/auth/login` refuses it while demo logins are on). Its consent record is written once, the first time
+either demo login opens its page; a link revoked later by a real admin stays revoked. The demo patient sees the link
+(address masked) but cannot invite or revoke: its login is public, so it could otherwise send mail or end the demo.
+
+Screens: the patient's home (`/portal/patient`) has a "People who can see my reminders" card to invite by email and
+remove access (with a confirmation); the caregiver's home is `/portal/caregiver` ("My family": reminders, rates and
+visits, a picker when more than one person shared, and "You no longer have access" once a link is revoked); the
+emailed link opens `/caregiver/accept`, which sends nothing until the button is pressed. Tests:
+[caregiver-portal.test.tsx](frontend/__tests__/caregiver-portal.test.tsx).
+
+Not built: password reset for caregiver accounts, a caregiver ending its own link, and notifications to caregivers.
+
 ---
 
 ## Adherence patterns

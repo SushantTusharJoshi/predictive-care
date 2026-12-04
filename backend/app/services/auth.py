@@ -42,6 +42,8 @@ _DEMO_ACCOUNTS = {
     "patient1": ("patient", "Demo Patient 1"),
     "patient2": ("patient", "Demo Patient 2"),
     "patient3": ("patient", "Demo Patient 3"),
+    # FR-3.3.5: a family caregiver linked to patient1 by a consent record (app/services/caregivers.py)
+    "caregiver1": ("caregiver", "Demo Caregiver 1"),
 }
 
 
@@ -114,7 +116,7 @@ ROLE_PERMISSIONS = {
     # System overview and oversight on de-identified data. Never approves, rejects or overrides.
     "admin": ["view_patients", "view_deidentified", "view_predictions", "view_admin", "view_alerts",
               "manage_users", "view_ml_metrics", "view_audit", "view_hitl", "view_scheduling",
-              "view_oversight", "flag_decisions", "invite_staff"],
+              "view_oversight", "flag_decisions", "invite_staff", "revoke_caregiver_links"],
     "physician": ["view_patients", "search_patients", "view_clinical", "view_predictions", "view_alerts",
                   "approve_recommendations", "view_shap", "view_trust_scores", "view_longitudinal",
                   "view_adherence", "view_reminders", "view_scheduling", "view_hitl", "view_ml_metrics",
@@ -133,7 +135,10 @@ ROLE_PERMISSIONS = {
     "coordinator": ["view_patients", "search_patients", "view_contact", "view_alerts", "view_scheduling",
                     "create_recommendations", "schedule_visits", "acknowledge_alerts"],
     "patient": ["view_own_record", "view_own_visits", "view_reminders", "view_adherence", "record_responses",
-                "submit_prescriptions", "record_allergies"],
+                "submit_prescriptions", "record_allergies", "manage_caregivers"],
+    # FR-3.3.5: family caregiver. Not staff (no two-factor requirement) and no patient scope in visibility.py, so every
+    # patient route refuses it; it reads only the caregiver summary of a patient whose active consent names it.
+    "caregiver": ["view_caregiver_summary"],
 }
 
 ALL_ROLES = list(ROLE_PERMISSIONS)
@@ -281,13 +286,44 @@ def _authenticate_staff(username: str, password: str) -> dict | None | bool:
             "demo": False, "token_version": staff.get("token_version") or 0}
 
 
+# FR-3.3.5: caregiver accounts live in caregiver_accounts (app.data.models_caregivers), created when a caregiver accepts
+# a patient's invitation. Looked up after patient accounts; returns {"username", "password_hash", "name",
+# "token_version"} or None. They sign in like patients: password only, no two-factor (caregivers are not staff).
+def _default_caregiver_lookup(username: str) -> dict | None:
+    from app.data.models_caregivers import lookup_caregiver_login
+    return lookup_caregiver_login(username)
+
+
+_caregiver_lookup: Callable[[str], dict | None] | None = _default_caregiver_lookup
+
+
+def set_caregiver_lookup(lookup: Callable[[str], dict | None] | None) -> None:
+    global _caregiver_lookup
+    _caregiver_lookup = lookup
+
+
+def _authenticate_caregiver(username: str, password: str) -> dict | None | bool:
+    """A caregiver account, always the caregiver role. False when no caregiver account has this name."""
+    carer = _caregiver_lookup(username) if _caregiver_lookup else None
+    if not carer or not carer.get("password_hash"):
+        return False
+    if not pwd_ctx.verify(password, carer["password_hash"]):
+        return None
+    return {"username": carer["username"], "role": "caregiver", "name": carer.get("name") or "Caregiver",
+            "demo": False, "token_version": carer.get("token_version") or 0}
+
+
 def _authenticate_account(username: str, password: str) -> dict | None:
-    """An invited staff account first, else a sign-up account: always the patient role, never a demo account."""
+    """An invited staff account first, else a sign-up account (always the patient role), else a caregiver account.
+    Never a demo account."""
     staff = _authenticate_staff(username, password)
     if staff is not False:
         return staff
     account = _account_lookup(username) if _account_lookup else None
     if not account or not account.get("password_hash"):
+        carer = _authenticate_caregiver(username, password)
+        if carer is not False:
+            return carer
         # The same bcrypt work as a wrong password, so the response time does not say whether the account exists
         pwd_ctx.verify(password, _NO_ACCOUNT_HASH)
         return None
@@ -415,12 +451,14 @@ def _extract_user(authorization: str | None) -> dict:
     return _user_from(_payload(authorization))
 
 
-def current_token_version(username: str) -> int | None:
-    """The token version of the invited staff or sign-up account behind a name, None when there is none.
+def current_token_version(username: str, role: str | None = None) -> int | None:
+    """The token version of the invited staff, sign-up or caregiver account behind a name, None when there is none.
 
     The same lookups, in the same order, as the login, so a token is checked against the account it was issued for.
+    A caregiver token is checked against caregiver_accounts only (FR-3.3.5).
     """
-    for lookup in (_staff_lookup, _account_lookup):
+    lookups = (_caregiver_lookup,) if role == "caregiver" else (_staff_lookup, _account_lookup)
+    for lookup in lookups:
         account = lookup(username) if lookup else None
         if account:
             return int(account.get("token_version") or 0)
@@ -451,7 +489,7 @@ async def check_token_current(payload: dict) -> bool:
     if payload.get("demo_account") and not USERS.get(username, {}).get("demo"):
         raise HTTPException(401, "Invalid or expired token")
     if "@" in username and username not in USERS:
-        current = await asyncio.to_thread(current_token_version, username)
+        current = await asyncio.to_thread(current_token_version, username, payload.get("role"))
         if current is None or current != payload.get("tv", 0):
             raise HTTPException(401, "Invalid or expired token")
     # a real staff account: its two-factor session version must match (demo logins never use two-factor)

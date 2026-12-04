@@ -13,6 +13,7 @@ from sqlalchemy.pool import NullPool
 
 import app.data.database_pg as db
 from app.data import patient_accounts as pa
+from app.data.models_caregivers import CaregiverAccount
 from app.data.models_pg import Base, Patient, PatientAccount
 from app.data.models_staff import StaffAccount
 from app.services.auth import pwd_ctx
@@ -29,8 +30,8 @@ def pg(monkeypatch, pg_fresh_url):
     with sync.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS patient_accounts"))
         conn.execute(text("DROP TABLE IF EXISTS patients CASCADE"))
-        # staff_accounts too: is_email_linked checks invited staff logins (PR #54)
-        Base.metadata.create_all(conn, tables=[Patient.__table__, StaffAccount.__table__])
+        # staff_accounts too: is_email_linked checks invited staff logins (PR #54), and caregiver logins (FR-3.3.5)
+        Base.metadata.create_all(conn, tables=[Patient.__table__, StaffAccount.__table__, CaregiverAccount.__table__])
         # the older patient_accounts shape: no password_hash, no unique patient_id
         conn.execute(text("CREATE TABLE patient_accounts (username VARCHAR(100) PRIMARY KEY, patient_id UUID NOT NULL "
                           "REFERENCES patients(patient_id), email VARCHAR(254) UNIQUE, email_verified_at TIMESTAMP, "
