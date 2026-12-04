@@ -4,6 +4,7 @@ import { api, isForbidden } from '../../lib/api';
 import { AllergiesCard } from '../clinical/Allergies';
 import { FORBIDDEN_TEXT, Notice, pretty } from './PortalPage';
 import PatientPrescriptions from './PatientPrescriptions';
+import CaregiverAccess from './CaregiverAccess';
 import { Alert, Badge, Button, ButtonLink, Card, EmptyState, Field, Icon, Input, Skeleton, Stack, type Tone } from '../ui';
 
 // A patient's own record. Reads only GET /patients/me: the server maps the login to one patient, so no other
@@ -220,6 +221,8 @@ export default function PatientHome() {
         </Card>
 
         <PatientPrescriptions />
+
+        <CaregiverAccess />
 
         <Card title="Upcoming visits">
           {visits.length === 0 ? (

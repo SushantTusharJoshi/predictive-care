@@ -20,6 +20,7 @@ export const ROLE_HOME: Record<string, string> = {
   pharmacist: '/portal/pharmacy',
   coordinator: '/portal/coordinator',
   admin: '/portal/admin',
+  caregiver: '/portal/caregiver',
 };
 
 const HOME_LABEL: Record<string, string> = {
@@ -29,6 +30,7 @@ const HOME_LABEL: Record<string, string> = {
   pharmacist: 'Pharmacy',
   coordinator: 'Scheduling',
   admin: 'Overview',
+  caregiver: 'My family',
 };
 
 export const ROLE_LABEL: Record<string, string> = {
@@ -38,6 +40,7 @@ export const ROLE_LABEL: Record<string, string> = {
   pharmacist: 'Pharmacist',
   coordinator: 'Care coordinator',
   admin: 'Admin',
+  caregiver: 'Family caregiver',
 };
 
 export function homeFor(role: string): string {
@@ -102,6 +105,7 @@ export const DEMO_ACCOUNTS: { role: string; users: string[] }[] = [
   { role: 'coordinator', users: ['coordinator'] },
   { role: 'admin', users: ['admin'] },
   { role: 'patient', users: ['patient1', 'patient2', 'patient3'] },
+  { role: 'caregiver', users: ['caregiver1'] },
 ];
 
 // A shared public demo login (password = username). Some actions are hidden for them on screen.

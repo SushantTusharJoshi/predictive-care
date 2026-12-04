@@ -501,6 +501,12 @@ demo account (`/auth/login` refuses it while demo logins are on). Its consent re
 either demo login opens its page; a link revoked later by a real admin stays revoked. The demo patient sees the link
 (address masked) but cannot invite or revoke: its login is public, so it could otherwise send mail or end the demo.
 
+Screens: the patient's home (`/portal/patient`) has a "People who can see my reminders" card to invite by email and
+remove access (with a confirmation); the caregiver's home is `/portal/caregiver` ("My family": reminders, rates and
+visits, a picker when more than one person shared, and "You no longer have access" once a link is revoked); the
+emailed link opens `/caregiver/accept`, which sends nothing until the button is pressed. Tests:
+[caregiver-portal.test.tsx](frontend/__tests__/caregiver-portal.test.tsx).
+
 Not built: password reset for caregiver accounts, a caregiver ending its own link, and notifications to caregivers.
 
 ---

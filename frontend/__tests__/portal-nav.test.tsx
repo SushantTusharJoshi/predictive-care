@@ -15,11 +15,13 @@ const EXPECTED: Record<string, string[]> = {
   pharmacist: ['Pharmacy', 'Prescriptions'],
   coordinator: ['Scheduling', 'Care-team alerts', 'Approvals'],
   admin: ['Overview', 'Care-team alerts', 'Oversight', 'Audit log', 'Models'],
+  caregiver: ['My family'],
 };
 
 const HOMES: Record<string, string> = {
   patient: '/portal/patient', nurse: '/portal/care-team', physician: '/portal/care-team',
   pharmacist: '/portal/pharmacy', coordinator: '/portal/coordinator', admin: '/portal/admin',
+  caregiver: '/portal/caregiver',
 };
 
 beforeEach(() => resetMe());
@@ -65,7 +67,7 @@ describe('login quick logins', () => {
   it('lists every demo account, grouped by role', () => {
     render(<LoginPage />);
     const all = ['admin', 'physician', 'dr.patel', 'nurse', 'rn.williams', 'coordinator', 'pharmacist', 'ph.chen',
-      'patient1', 'patient2', 'patient3'];
+      'patient1', 'patient2', 'patient3', 'caregiver1'];
     expect(DEMO_ACCOUNTS.flatMap(g => g.users).sort()).toEqual([...all].sort());
     for (const group of DEMO_ACCOUNTS) {
       const box = screen.getByRole('group', { name: `${roleLabel(group.role)} demo logins` });
