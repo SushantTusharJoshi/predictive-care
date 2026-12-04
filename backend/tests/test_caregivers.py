@@ -186,6 +186,34 @@ def test_second_patient_links_an_existing_caregiver_with_its_password(world, mon
     assert {r["patient_id"] for r in rows} == {P1, P_OTHER}
 
 
+def test_wrong_passwords_at_accept_count_as_failed_sign_ins_and_are_audited(world, monkeypatch):
+    """A token holder cannot guess an existing caregiver's password faster than /auth/login allows."""
+    _linked(world)
+    other = "other.patient"
+    monkeypatch.setitem(auth.USERS, other, {"password": auth.pwd_ctx.hash(other), "role": "patient",
+                                            "name": "Other", "demo": False})
+    _db_mod.account_patient_id.side_effect = lambda u: {PATIENT: P1, other: P_OTHER}.get(u)
+    token = _link_token(_invite(world, who=other))
+    for _ in range(auth.login_failures.limit):
+        assert _accept(world["c"], token, password="not-the-account-password").status_code == 400
+        limiter.reset()   # the per-address route limit is not what this test checks
+    blocked = _accept(world["c"], token)   # even the right password, while the account is blocked
+    assert blocked.status_code == 429 and blocked.json()["status"] == "rate_limited"
+    assert login(world["c"], NORMAL, PASSWORD).status_code == 429   # the same counter as /auth/login
+    failed = _audits(world, "accept_caregiver_invite_failed")
+    assert [c.kwargs["details"]["outcome"] for c in failed] == ["wrong_password"] * auth.login_failures.limit + [
+        "rate_limited"]
+    assert all(NORMAL not in str(c) and PASSWORD not in str(c) and token not in str(c) for c in failed)
+    auth.login_failures.reset()
+    assert _accept(world["c"], token).json()["status"] == "linked"
+
+
+def test_bad_token_accept_is_audited(world):
+    assert _accept(world["c"], "x" * 43).status_code == 400
+    [row] = _audits(world, "accept_caregiver_invite_failed")
+    assert row.kwargs["details"] == {"outcome": "invalid_or_expired"}
+
+
 def test_address_of_another_login_is_not_invited(world):
     r = _invite(world, email="staff@example.org")
     assert r.status_code == 202 and r.json()["status"] == "accepted"   # the same answer as a real send

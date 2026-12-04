@@ -227,9 +227,13 @@ class CaregiverService:
         return not ip or self.accept_limiter.hit(f"ip:{ip}")
 
     async def accept(self, token: str, password: str, hash_password: Callable[[str], str],
-                     verify_password: Callable[[str, str], bool]) -> Result:
+                     verify_password: Callable[[str, str], bool], failures=None) -> Result:
         """invalid_or_expired for an unknown, used, revoked or expired token, or an address another kind of login
-        took since; wrong_password when the address already has a caregiver account and the password is not its."""
+        took since; wrong_password when the address already has a caregiver account and the password is not its.
+
+        failures: the per-account sign-in failure counter (auth.login_failures). A wrong password here counts as a
+        failed sign-in of that account, and a blocked account answers rate_limited, so a token cannot be used to
+        guess an existing caregiver's password faster than /auth/login allows."""
         invalid = Result(False, "invalid_or_expired")
         if not isinstance(token, str) or not _TOKEN.match(token):
             return invalid
@@ -246,7 +250,13 @@ class CaregiverService:
             existing = await self.store.account(record.email)
             new_hash = None
             if existing:
+                if failures is not None and failures.blocked(record.email):
+                    return Result(False, "rate_limited", **common)
                 if not await asyncio.to_thread(verify_password, password, existing["password_hash"]):
+                    if failures is not None:
+                        failures.record(record.email)
+                    logger.info("caregiver.accept wrong_password email_ref=%s link_id=%s", common["email_ref"],
+                                record.id)
                     return Result(False, "wrong_password", **common)
             else:
                 new_hash = await asyncio.to_thread(hash_password, password)

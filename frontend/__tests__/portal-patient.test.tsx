@@ -7,8 +7,8 @@ import { calls, meFor, signIn, stubFetch, stubResizeObserver } from './helpers/p
 import { expectNoAxeViolations } from './helpers/axe';
 
 // PC-R1 patient portal: the home reads only GET /patients/me, the patient's own prescription uploads
-// (GET /patients/me/prescriptions) and its own caregiver links (GET /patients/me/caregivers, FR-3.3.5)
-// (GET /patients/me/prescriptions), so no other patient is reachable from it.
+// (GET /patients/me/prescriptions) and its own caregiver links (GET /patients/me/caregivers, FR-3.3.5), so no other
+// patient is reachable from it.
 
 const OWN_ID = '00000000-0000-0000-0000-0000000000a1';
 const RECORD = {

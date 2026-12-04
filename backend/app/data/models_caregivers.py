@@ -288,8 +288,12 @@ async def caregiver_summary(patient_id: str) -> dict:
             mine = [(e.event_date, e.taken) for e in events if e.medication_name == name]
             adherence["by_medication"].append({"medication_name": name,
                                                "rate_30d": _rate(mine, as_of - timedelta(days=30))})
+    today = str(date.today())
+    # the status filter runs on up to 200 rows, so pending rows cannot push approved ones out of the usual 20; a visit
+    # whose booked date (or, unbooked, whose window) is over is not upcoming
     visits = [{k: v[k] for k in ("visit_type", "window_start", "window_end", "visit_date", "status")}
-              for v in await get_upcoming_visits(patient_id) if v.get("status") in CAREGIVER_VISIT_STATUSES]
+              for v in await get_upcoming_visits(patient_id, limit=200)
+              if v.get("status") in CAREGIVER_VISIT_STATUSES and (v.get("visit_date") or v.get("window_end") or today) >= today]
     return {"reminders": reminders, "adherence": adherence, "upcoming_visits": visits}
 
 

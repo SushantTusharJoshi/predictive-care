@@ -91,7 +91,7 @@ admin_revoker = require_role(roles_with("revoke_caregiver_links"), permission="r
 
 def _is_demo_login(user: dict) -> bool:
     """A public demo login: it may look but never send mail or end a link (its password is public)."""
-    return bool(auth.USERS.get(user["username"], {}).get("demo"))
+    return auth.is_demo_login(user["username"])
 
 
 class InviteBody(BaseModel):
@@ -187,7 +187,17 @@ async def accept_caregiver_invite(body: AcceptBody, request: Request,
         return JSONResponse(status_code=422, content={"status": "weak_password", "message": problem})
     if len(body.token) > 128:
         return JSONResponse(status_code=400, content={"status": "invalid_or_expired", "message": INVALID_MESSAGE})
-    result = await service.accept(body.token, body.password, pwd_ctx.hash, pwd_ctx.verify)
+    result = await service.accept(body.token, body.password, pwd_ctx.hash, pwd_ctx.verify,
+                                  failures=auth.login_failures)
+    if not result.ok:
+        # a failed accept is audited too, so guessing shows: the outcome, and the link id and email pseudonym when the
+        # token matched a link; never the token or the password
+        await db.log_audit("anonymous", "caregiver", "accept_caregiver_invite_failed", "auth/caregiver-invites",
+                           details={"outcome": result.status,
+                                    **{k: v for k, v in result.audit().items() if k not in ("ok", "status")}})
+    if result.status == "rate_limited":
+        return JSONResponse(status_code=429, content={"status": "rate_limited",
+                                                      "message": "Too many attempts. Try again later."})
     if result.status == "wrong_password":
         return JSONResponse(status_code=400, content={"status": "wrong_password", "message": WRONG_PASSWORD})
     if not result.ok:

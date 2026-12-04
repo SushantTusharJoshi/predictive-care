@@ -67,6 +67,12 @@ def _seed(pg_db) -> None:
                      "r": "YES" if taken else "NO", "why": None if taken else "Sentinel note"})
             conn.execute(text("INSERT INTO trust_scores (patient_id, medication_name, score) "
                               "VALUES (:pid, 'Metformin', 0.123)"), {"pid": pid})
+            # an approved visit whose window is over: not upcoming
+            conn.execute(text(
+                "INSERT INTO scheduling_recommendations (recommendation_id, patient_id, recommended_visit_type, "
+                "recommended_window_start, recommended_window_end, status) VALUES (gen_random_uuid(), :pid, "
+                "'past_visit', :s, :e, 'approved')"),
+                {"pid": pid, "s": today - timedelta(days=20), "e": today - timedelta(days=10)})
             for status, kind in (("pending", "urgent_care"), ("approved", "primary_care")):
                 conn.execute(text(
                     "INSERT INTO scheduling_recommendations (recommendation_id, patient_id, prediction_type, "
@@ -189,5 +195,10 @@ def test_store_accepts_once_and_lookup_reads_the_account(api):
     assert pg_db.run(store.is_linked(CARER, P2)) is True
     assert pg_db.run(store.other_login_exists(PATIENT_EMAIL)) is True
     assert pg_db.run(store.other_login_exists(CARER)) is False
+    # the address is now a caregiver login: staff invites and patient sign-up treat it as taken
+    from app.data.models_staff import SqlStaffDirectory
+    from app.data.patient_accounts import SqlPatientAccounts
+    assert pg_db.run(SqlStaffDirectory().account_exists(CARER)) is True
+    assert pg_db.run(SqlPatientAccounts().is_email_linked(CARER)) is True
     pg_db.init_db()   # the startup schema step again: the new tables are additive and idempotent
     assert pg_db.run(store.is_linked(CARER, P2)) is True
