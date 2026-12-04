@@ -111,3 +111,53 @@ clinical view (physician, nurse) keeps it; the de-identified admin and every oth
 card shows a "Possible new conditions in the next 12 months" section when the field is present and nothing
 otherwise. With the setting off (the default), neither response has the field.
 
+## 2. The gate rules re-run with the group minimum
+
+Command: `backend/scripts/gate_minimum_experiment.py --inputs missed` and `--inputs history`; numbers in
+[gate-min-2026-12-04.json](gate-min-2026-12-04.json) and [gate-min-history-2026-12-04.json](gate-min-history-2026-12-04.json).
+The PR #126 candidates were retrained the same way as `horizons_gate_experiment.py gate` (same fit, the same
+validation-only selection and calibration, the same current model per target), and each saved result now carries
+the test positives of every bias-audit group (`stored.<target>.group_positives`), so the 30-positive minimum can be
+applied exactly. Every rule runs through the real `app.ml.retrain.promotion_gate` on the test slice, with the same
+AUC check (no target's test ROC-AUC below the current model's):
+
+- today's rule, `pair` (the default, unchanged);
+- the soft rule, `max_gap_interval` as PR #126 had it: blocks only when the paired 95% interval of a dimension's
+  largest-gap widening lies wholly above 0.01 (run with point cap 1.0, which no AUC gap widening can exceed, and
+  minimum 1, so every stable group is judged);
+- the soft rule with the 0.03 point cap (`PROMOTION_BIAS_POINT_CAP` default, PR #130);
+- the soft rule with the cap and the 30-positive minimum (`PROMOTION_BIAS_MIN_POSITIVES` default, PR #130).
+
+The history-input candidates reproduce PR #126's test ROC-AUCs to four places. The missed-appointment LightGBM
+candidate is 0.001 lower on ER (0.8239 against 0.8251), the run-to-run LightGBM difference PR #126 describes.
+
+PR #118's history inputs (current model: logistic regression for ER and care_need_30d, LightGBM for care_need_90d):
+
+| Candidate | AUC check | Today's rule | Soft | Soft + cap | Soft + cap + minimum |
+|---|---|---|---|---|---|
+| after logreg | passes | blocks (19 pairs) | promotes | promotes | promotes |
+| after xgboost | blocks (ER ties at 0.8559 and is below unrounded) | blocks (14 pairs) | bias passes, AUC blocks | AUC blocks; cap: care_need_30d age band, by 0.106 | AUC blocks; cap: care_need_30d age band, by 0.120 |
+| after lightgbm | passes | blocks (14 pairs) | promotes | blocks: care_need_30d age band, by 0.099 | blocks: care_need_30d age band, by 0.086 |
+| after ensemble | passes | blocks (15 pairs) | promotes | blocks: care_need_30d age band, by 0.104 | blocks: care_need_30d age band, by 0.104 |
+| after selected | passes | blocks (14 pairs) | promotes | blocks: care_need_30d age band, by 0.104 | blocks: care_need_30d age band, by 0.104 |
+
+Step 2's candidates (missed appointments, current model: logistic regression, XGBoost, logistic regression): every
+rule promotes none of the five, because the AUC check blocks all five (care_need_30d and ER test ROC-AUC 0.0004 to
+0.039 below the current model's). Their bias checks: today's rule blocks all five (4 to 12 pairs); the soft rule,
+with or without the cap and the minimum, passes all five (largest point widening 0.024, under the cap).
+
+Which rule promotes what, and why:
+
+- Today's rule promotes none of the ten: its pair check trips on every candidate, as in PR #126.
+- The soft rule promotes four (history logreg, LightGBM, ensemble, selected): no interval lies wholly above 0.01.
+- The cap brings that to one, the history logistic regression (better on every target: 0.885 against 0.856,
+  0.772 against 0.745, 0.751 against 0.716; largest widening 0.028, or 0.023 with the minimum). The other three widen the care_need_30d
+  age-band gap by 0.099 to 0.104.
+- The 30-positive minimum changes nothing here. It leaves out the care_need_30d age bands under 45 (22 positives)
+  and 45 to 64 (27), which PR #126 could not check. The two bands left, 65 to 79 and 80 and over, still widen by
+  0.086 to 0.120 (the current model's gap between them is 0.014; the candidates' 0.099 to 0.134). So the blocks were
+  not an artifact of small groups. For ER the minimum leaves out every group except women (24 male positives), so
+  no ER dimension is judged at all under it; for care_need_90d only the excellent-adherence archetype (29).
+- The live gate default stays `pair`; nothing here changes it.
+
+
