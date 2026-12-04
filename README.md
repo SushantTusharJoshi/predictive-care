@@ -557,12 +557,14 @@ for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/m
 Required, not opt-in: a real staff account that has not enrolled gets `mfa_enrolment_required: true` from
 `/auth/login` (the sign-in page then opens `/account/two-factor`) and `403` with `detail` "Set up two-factor sign-in
 before using staff pages." (`MFA_SETUP_REQUIRED` in [services/auth.py](backend/app/services/auth.py)) on every
-route except `GET /auth/me` and the `/auth/mfa` routes, which it needs to set two-factor up (`require_role(...,
-mfa_setup=True)`). The check runs on every request, with the same lookup as the session version, so a session from
+route except `GET /auth/me` and the `/auth/mfa` routes it needs to set two-factor up (status, enrol start and
+confirm, disable; `require_role(..., mfa_setup=True)`). Admin reset is not among them: an admin must have two-factor
+on to remove someone else's. The check runs on every request, with the same lookup as the session version, so a session from
 before enrolment was required is refused too, and so is an account after it turns two-factor off or an admin resets
 it, until it enrols again. Any page that gets that 403 goes to `/account/two-factor` ([lib/api.ts](frontend/lib/api.ts)).
 Demo accounts and the demo email gate are unchanged and never asked; patients are unchanged. Set `MFA_ENCRYPTION_KEY`
-before deploying this: without it enrolment answers 503, so real staff could open only the setup page. Tests:
+before deploying this: without it enrolment answers 503, so real staff could open only the setup page; the API logs
+an error at startup in that case (when a non-demo staff login is configured, or in production). Tests:
 [test_mfa_required.py](backend/tests/test_mfa_required.py) and
 [mfa-required.test.tsx](frontend/__tests__/mfa-required.test.tsx).
 
@@ -848,8 +850,9 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
   `FRONTEND_URL=https://predictive-care.vercel.app`, `DEMO_LOGINS=true` for the public demo, `GROQ_API_KEY`,
   `OPS_TOKEN` for `/ops`, and the pools from [Database connections](#database-connections): `DB_POOL_SIZE=40`,
   `DB_MAX_OVERFLOW=20`, `DB_SYNC_POOL_SIZE=5`, `DB_SYNC_MAX_OVERFLOW=5`. The models volume is mounted at
-  `/app/data/models`, the default `MODEL_DIR`.
-  Optional: `MFA_ENCRYPTION_KEY` (staff two-factor sign-in, required for real staff accounts; without it enrolment is refused, so they can open only the setup page), `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
+  `/app/data/models`, the default `MODEL_DIR`. `MFA_ENCRYPTION_KEY` (required whenever real staff sign in:
+  two-factor is required for them, and without the key enrolment is refused, so they can open only the setup page).
+  Optional: `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
   `BEDROCK_DAILY_CAP`, `GUARDRAIL_DAILY_CAP`, `MODEL_S3_URI`, `MODEL_VERSION`, `DRIFT_MAX_PATIENTS`, `TRUST_UNVERIFIED_THRESHOLD` (default 0.6). AWS policy:
   [infra/aws/](infra/aws/README.md).
 - Deploys are automatic: [deploy.yml](.github/workflows/deploy.yml) runs when the CI workflow (lint, test,

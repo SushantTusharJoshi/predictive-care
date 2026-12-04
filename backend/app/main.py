@@ -58,6 +58,7 @@ from app.routers.approvals import router as approvals_router
 from app.routers.mfa import login_state as mfa_login_state
 from app.routers.onboarding import router as onboarding_router
 from app.routers.portal import router as portal_router
+from app.services import mfa as mfa_service
 from app.services import visibility as vis
 from app.services.auth import (
     ALL_ROLES,
@@ -184,6 +185,12 @@ def get_retrainer():
     return RETRAINER
 
 
+def auth_users() -> dict:
+    """The configured logins (AUTH_USERS plus demo accounts when on), read when called."""
+    from app.services import auth
+    return auth.USERS
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
@@ -191,6 +198,7 @@ async def lifespan(app: FastAPI):
     wire_onboarding()
     load_models()
     check_default_credentials()
+    mfa_service.warn_if_key_missing(auth_users(), settings.environment)
     logger.info("PredictiveCare v3.1 started")
     yield
     await close_db()

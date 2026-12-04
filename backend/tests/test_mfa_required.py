@@ -124,18 +124,36 @@ def test_turning_two_factor_off_closes_the_staff_routes_again(client, monkeypatc
     assert r.status_code == 403 and r.json() == SETUP
 
 
-def test_an_unenrolled_admin_can_still_reach_the_reset_route(client, monkeypatch, mfa_store):
-    """Admin reset is account management on the two-factor routes, so it is not behind the gate (it asks for the
-    admin's own password again); the reset account is then refused staff routes until it enrols again."""
+def test_an_unenrolled_admin_cannot_reset_someone_elses_two_factor(client, monkeypatch, mfa_store):
+    """Removing another account's second factor needs an admin who has two-factor on."""
+    target = _real(monkeypatch, "nurse")
+    _enrol(client, _sign_in(client, target)["token"])
+    admin = _sign_in(client, _real(monkeypatch, "admin"))["token"]
+    r = client.post("/auth/mfa/reset", json={"username": target, "password": PASSWORD}, headers=auth_header(admin))
+    assert r.status_code == 403 and r.json() == SETUP
+    assert mfa_store.rows[target]["confirmed_at"] is not None
+
+
+def test_an_enrolled_admin_resets_and_the_account_is_refused_until_it_enrols_again(client, monkeypatch):
     target = _real(monkeypatch, "nurse")
     target_token = _enrol(client, _sign_in(client, target)["token"])
-    admin = _sign_in(client, _real(monkeypatch, "admin"))["token"]
+    admin = _enrol(client, _sign_in(client, _real(monkeypatch, "admin"))["token"])
     r = client.post("/auth/mfa/reset", json={"username": target, "password": PASSWORD}, headers=auth_header(admin))
     assert r.status_code == 200
     assert client.get("/patients", headers=auth_header(target_token)).status_code == 401   # its sessions ended
     again = _sign_in(client, target)
     assert again["mfa_enrolment_required"] is True
     assert client.get("/patients", headers=auth_header(again["token"])).json() == SETUP
+
+
+def test_startup_logs_an_error_when_the_key_is_missing_and_real_staff_exist(monkeypatch, caplog):
+    monkeypatch.setattr(mfa.get_settings(), "mfa_encryption_key", "")
+    assert mfa.warn_if_key_missing({"dr.real": {"role": "physician", "demo": False}}, "test") is True
+    assert "MFA_ENCRYPTION_KEY" in caplog.text
+    assert mfa.warn_if_key_missing({}, "production") is True                       # invited staff may exist
+    assert mfa.warn_if_key_missing({"physician": {"role": "physician", "demo": True}}, "test") is False
+    monkeypatch.setattr(mfa.get_settings(), "mfa_encryption_key", KEY)
+    assert mfa.warn_if_key_missing({"dr.real": {"role": "physician", "demo": False}}, "production") is False
 
 
 @pytest.mark.parametrize("name", ("admin", "physician", "dr.patel", "nurse", "rn.williams", "coordinator",

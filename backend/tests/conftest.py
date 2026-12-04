@@ -246,7 +246,9 @@ def _staff_personas_have_two_factor(request, monkeypatch, mfa_store):
     account that has not enrolled. Tests written about other rules (rate limits, invites, audit) use real staff names
     as stand-ins for accounts that finished that setup, so for the session check an account with no two-factor record
     at all counts as enrolled. An account with a record (tests/test_mfa.py) always gets the real rule, and tests of the
-    requirement itself are marked `mfa_gate` (tests/test_mfa_required.py) and get it for every account."""
+    requirement itself are marked `mfa_gate` (tests/test_mfa_required.py) and get it for every account. The tests this
+    covers run in a state production cannot reach (a real staff account with no record passing the gate), so they
+    are no evidence for the gate: tests/test_mfa_required.py is."""
     if request.node.get_closest_marker("mfa_gate"):
         return
     from app.routers import mfa as routes

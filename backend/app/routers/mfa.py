@@ -133,11 +133,12 @@ async def login_state(user: dict) -> dict:
     return {"mfa_version": version, "enrolment_required": True}
 
 
-# These routes are how an account sets two-factor up (and how an admin resets someone's), so they stay open to a real
-# staff account that has not enrolled yet; every other staff route answers 403 until it has (auth.require_role).
+# These routes are how an account sets two-factor up, so they stay open to a real staff account that has not enrolled
+# yet; every other staff route answers 403 until it has (auth.require_role). Admin reset is not one of them: removing
+# someone else's second factor needs an admin who has two-factor on.
 staff_only = auth.require_role(list(mfa.MFA_ROLES), mfa_setup=True)
 signed_in = auth.require_role(auth.ALL_ROLES, mfa_setup=True)
-admins = auth.require_role(["admin"], mfa_setup=True)
+admins = auth.require_role(["admin"])
 
 
 def _real_staff(user: dict = Depends(staff_only)) -> dict:

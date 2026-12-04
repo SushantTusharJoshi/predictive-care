@@ -267,6 +267,9 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
     if rule == "max_gap_interval":
         point_cap = bias_point_cap() if point_cap is None else point_cap
         min_positives = bias_min_positives() if min_positives is None else min_positives
+        if not (np.isfinite(point_cap) and point_cap > 0) or int(min_positives) != min_positives or min_positives < 1:
+            raise ValueError(f"point_cap must be above 0 and min_positives a whole number from 1, got "
+                             f"{point_cap!r} and {min_positives!r}")
     bias_text = (f"no bias-audit group pair's AUC gap wider by more than {BIAS_GAP_WIDENING}" if rule == "pair" else
                  "per dimension, the largest bias-audit AUC gap between stable groups with at least "
                  f"{min_positives} test positives, candidate minus current: blocked when the whole paired 95% "

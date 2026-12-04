@@ -48,6 +48,14 @@ class TestSettings:
         assert (gate["bias_point_cap"], gate["bias_min_positives"]) == (0.05, 40)
 
 
+    def test_explicit_values_are_checked_like_the_settings(self):
+        test, y, noise = _gate_frame()
+        p = _score(y, noise, 1.0)
+        for kw in ({"point_cap": 0}, {"point_cap": -0.1}, {"min_positives": 0}, {"min_positives": 2.5}):
+            with pytest.raises(ValueError):
+                _gate(p, p, test, rule=SOFT, rounds=5, **kw)
+
+
 class TestPointCap:
     def test_a_widening_above_the_cap_blocks_even_when_its_interval_reaches_below_001(self):
         """The same small noisy widening that passes the soft rule at the default cap: above a lower cap it blocks."""
