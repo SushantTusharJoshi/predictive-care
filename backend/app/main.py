@@ -1403,5 +1403,10 @@ from app.routers.hl7_adt import router as hl7_adt_router  # noqa: E402
 
 app.include_router(hl7_adt_router)
 
+# Research seed: the admin's Reliance panel (app/routers/reliance.py)
+from app.routers.reliance import router as reliance_router  # noqa: E402
+
+app.include_router(reliance_router)
+
 # Simulated clinic (app/sim/clinic.py): its tables are created at init_db; /ops/drift reports its ledger
 from app.sim import models as sim_models  # noqa: E402, F401

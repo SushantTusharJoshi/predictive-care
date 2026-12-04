@@ -632,6 +632,21 @@ threshold, model selection, promotion gate or demo account.
   in plain words" is pressed, and sends both fields with the next decision on that patient. It keeps this per
   patient in the browser tab's sessionStorage, so an explanation opened on the patient page still counts for an
   approval made in the same tab; a saved decision clears it. Seconds above 3600 are left out instead of sent.
+- Reliance panel. `GET /oversight/reliance` (admin, the same roles as `GET /oversight`; aggregates only, no
+  patient, MRN or clinician) feeds a "Reliance on the model" card on the admin Oversight page
+  ([ReliancePanel.tsx](frontend/components/admin/ReliancePanel.tsx)). It reads the latest 20,000 decision audit
+  rows and shows, per group (explanation viewed, not viewed, not recorded for older clients): decisions, overrides,
+  override rate and median decision seconds. An override is a rejected or modified recommendation or an overridden
+  score; an approval follows the model.
+- Right or wrong. For recommendation decisions (they carry the model's probability): the model said yes when the
+  probability was at or above the target's live threshold (the predict path's rule). The outcome is an encounter
+  of the target's type (ER for `er_visit_30d`; ER, inpatient or urgent care for `care_need_*`, the training
+  labels' types) from the day the recommendation was made to that day plus 30 or 90 days, known only once that
+  window has closed in the data (latest encounter date at or past its end). The model was right when the two
+  match. The panel shows the follow rate (approvals over decisions) when the model was right and when it was
+  wrong, and how many decisions have no known outcome yet. Score overrides are counted in the groups only.
+- Any count under 10 shows "too few decisions" instead of a rate or median (`MIN_DECISIONS`). On the demo data the
+  outcome is usually unknown: recommendations are made today, while the synthetic encounters end earlier.
 
 ### Research directions (reliance)
 
@@ -642,8 +657,8 @@ threshold, model selection, promotion gate or demo account.
   each decision.
 - Guo, Wu, Hartline and Hullman, "A Decision Theoretic Framework for Measuring AI Reliance", ACM FAccT 2024
   ([arXiv 2401.15356](https://arxiv.org/abs/2401.15356)). Showed that reliance should be measured against whether
-  the AI was right, separating good reliance from over-reliance. We built: the decision fields that make that
-  measurement possible.
+  the AI was right, separating good reliance from over-reliance. We built: the panel's follow rate when the model
+  was right versus when it was wrong.
 
 ---
 

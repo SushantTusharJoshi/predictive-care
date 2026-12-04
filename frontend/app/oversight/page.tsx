@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import Nav from '../../components/Nav';
 import { DeniedPage } from '../../components/RoleDenied';
 import { Hidden } from '../../components/admin/Deidentified';
+import { ReliancePanel } from '../../components/admin/ReliancePanel';
 import {
   Alert, Badge, Button, Card, Cluster, DataTable, Field, PageContainer, PageHeader, Skeleton, Stack, Textarea,
   type Column,
@@ -174,6 +175,7 @@ export default function OversightPage() {
             rows={flagRows} rowKey={f => String(f.flag_id)} maxHeight={null}
             emptyTitle="No open flags" emptyDescription="Flags you send appear here until a physician resolves them." />
         </Card>
+        <ReliancePanel />
       </Stack>
     );
   }
