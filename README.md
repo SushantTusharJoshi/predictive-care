@@ -478,9 +478,10 @@ and most self-report tools above electronic monitoring, Liao et al.,
 - A "No" or a missed dose (any answer that is not a Yes) counts as not taken in the trust score's 30, 60 and 90-day
   rates at once and never creates a review; that was already so, and a test now holds it for both settings.
 - A "Yes" counts as taken in those rates only when it is backed: the dose came from a pill box (`source`
-  `smart_pillbox`), a refill of that medication covers the day (`refill_date` up to `refill_date + supply_days`), or a
-  clinician confirmed it in the review queue. A Yes with none of these is left out of the rates: it moves them neither
-  way. A window with no counted dose keeps the 0.5 default. The components add `unbacked_yes_90d` and
+  `smart_pillbox`), a refill of that medication covers the day (from `refill_date` to the day before `refill_date + supply_days`),
+  or a clinician confirmed it in the review queue (this last source goes beyond the research item; a clinician's
+  rejection counts as not taken, whatever backs it). A Yes with none of these is left out of the rates: it moves
+  them neither way. A window with no counted dose keeps the 0.5 default. The components add `unbacked_yes_90d` and
   `yes_requires_backing`.
 - A "Yes" from a patient with a trust score of 0.85 or above is no longer marked `clinician_verified` on the score
   alone. The low-trust Yes path above (not taken, pending review) is unchanged.

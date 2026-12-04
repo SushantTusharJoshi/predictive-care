@@ -177,8 +177,9 @@ async def record_patient_response(patient_id: str, medication_name: str,
         # FR-3.2.4: Low trust + YES = Unverified, not taken
         verified = False
         flag = UNVERIFIED_FLAG if unverified else None
-        # A high-trust Yes is marked verified at once, unless TRUST_YES_REQUIRES_BACKING is on: then a Yes is
-        # confirmed only by a refill, a pill-box record or a clinician, never by the trust score alone
+        # A high-trust Yes is marked verified at once, unless TRUST_YES_REQUIRES_BACKING is on: then the trust score
+        # alone never marks it; only a clinician's decision sets clinician_verified (the trust score's rates count a
+        # Yes as taken only with a refill, a pill-box record or that confirmation)
         if taken and trust_score >= 0.85 and not settings.trust_yes_requires_backing:
             verified = True
 

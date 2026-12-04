@@ -1,8 +1,8 @@
 """FR-3.2.3 and FR-3.2.4, asymmetric evidence behind TRUST_YES_REQUIRES_BACKING (off by default).
 
 A "No" or a missed dose counts against adherence at once and never needs a clinician; with the setting on, a "Yes"
-counts as taken (and marks the dose confirmed) only with a refill, a pill-box record or a clinician's confirmation.
-With the setting off everything is as before.
+counts as taken in the trust score's rates only with a refill, a pill-box record or a clinician's confirmation, and
+the trust score alone never marks it clinician_verified. With the setting off everything is as before.
 """
 import asyncio
 import uuid
@@ -156,29 +156,42 @@ def test_only_a_backed_yes_counts_with_the_setting_on(pg_db, backing):
                          {"e": eid, "p": pid, "d": today - timedelta(days=day), "t": taken, "r": response, "s": source})
             return eid
 
+        # a 10-day supply picked up 40 days ago covers days 40 to 31; day 30 is its end, not covered
+        conn.execute(text("INSERT INTO pharmacy_refills (refill_id, patient_id, medication_name, refill_date, "
+                          "supply_days, expected_gap_days, actual_gap_days) VALUES (:r, :p, 'metformin', :d, 10, 10, "
+                          "10)"), {"r": uuid.uuid4(), "p": pid, "d": today - timedelta(days=40)})
+
+        def review(eid, day, status):
+            conn.execute(text("INSERT INTO dose_verifications (event_id, patient_id, medication_name, event_date, "
+                              "flag, status, created_at) VALUES (:e, :p, 'metformin', :d, 'unverified_low_confidence', "
+                              ":s, now())"), {"e": eid, "p": pid, "d": today - timedelta(days=day), "s": status})
+
         for day in (0, 1):                      # 2 Yes covered by the refill
             dose(day, "YES", True)
+        dose(3, "NO", False)                    # a No on a refill-covered day still counts as not taken
+        review(dose(4, "YES", False), 4, "rejected")   # a Yes a clinician rejected, on a refill-covered day
         for day in (10, 11, 12):                # 3 Yes from a pill box
             dose(day, "YES", True, "smart_pillbox")
         for day in (13, 14, 15):                # 3 Yes with no backing
             dose(day, "YES", True)
         for day in (16, 17, 18):                # 3 not taken: a No, a missed dose, a No
             dose(day, ["NO", "NO_RESPONSE", "NO"][day - 16], False)
-        confirmed = dose(19, "YES", False)      # a low-trust Yes a clinician then confirmed
-        conn.execute(text("INSERT INTO dose_verifications (event_id, patient_id, medication_name, event_date, flag, "
-                          "status, created_at) VALUES (:e, :p, 'metformin', :d, 'unverified_low_confidence', "
-                          "'confirmed', now())"), {"e": confirmed, "p": pid, "d": today - timedelta(days=19)})
+        review(dose(19, "YES", False), 19, "confirmed")   # a low-trust Yes a clinician then confirmed
+        dose(30, "YES", True)                   # the day the older supply ran out: not covered
+        dose(31, "YES", True)                   # the older supply's last day: covered (90-day window only)
 
     backing(False)
     off = pg_db.run(ts.compute_trust_score(str(pid), "metformin"))
-    # as on main: every Yes claim counts, 9 of 12
-    assert off["components"]["rate_30d"] == round(9 / 12, 3)
-    assert off["components"]["historical_rate_90d"] == round(9 / 12, 3)
+    # as on main: every Yes claim counts (the window includes its first day, so day 30 is in the 30-day rate)
+    assert off["components"]["rate_30d"] == round(11 / 15, 3)
+    assert off["components"]["historical_rate_90d"] == round(12 / 16, 3)
     assert "unbacked_yes_90d" not in off["components"]
 
     backing(True)
     on = pg_db.run(ts.compute_trust_score(str(pid), "metformin"))
-    # 2 refill + 3 pill box + 1 clinician = 6 backed Yes, 3 not taken; the 3 unbacked Yes are left out
-    assert on["components"]["rate_30d"] == round(6 / 9, 3)
-    assert on["components"]["unbacked_yes_90d"] == 3
+    # 30 days: backed days 0, 1, 10, 11, 12, 19 count 1; days 3, 4 (rejected), 16, 17, 18 count 0; the unbacked
+    # Yes on days 13, 14, 15 and 30 are left out. 90 days adds day 31, covered by the older refill.
+    assert on["components"]["rate_30d"] == round(6 / 11, 3)
+    assert on["components"]["historical_rate_90d"] == round(7 / 12, 3)
+    assert on["components"]["unbacked_yes_90d"] == 4
     assert on["score"] < off["score"]

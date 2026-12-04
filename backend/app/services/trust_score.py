@@ -136,12 +136,15 @@ def with_archetype(result: dict) -> dict:
 # (Stirratt et al. 2015, https://doi.org/10.1007/s13142-015-0315-2). With the setting on, each dose in the 30, 60 and
 # 90-day rates counts as:
 #   a "No" or any other answer that is not a Yes (missed, no response)   0, at once, with no review
+#   a "Yes" a clinician rejected in the review queue                      0, whatever backs it
 #   a "Yes" backed by a pill-box record, a refill whose supply covers that day, or a clinician's confirmation   1
 #   a "Yes" with none of these                                              left out: weak evidence, it moves the
 #                                                                           rate neither way
 # A window with no counted dose keeps the 0.5 default. Latency, the yes-streak and refill alignment read the claims
 # as before. With the setting off the rates read every claim, exactly as before.
 CLAIM_SQL = "COALESCE(patient_response = 'YES', taken)"
+REJECTED_SQL = ("EXISTS (SELECT 1 FROM dose_verifications v WHERE v.event_id = e.event_id "
+                "AND v.status = 'rejected')")
 BACKED_SQL = """(e.source = 'smart_pillbox'
     OR EXISTS (SELECT 1 FROM dose_verifications v WHERE v.event_id = e.event_id AND v.status = 'confirmed')
     OR EXISTS (SELECT 1 FROM pharmacy_refills r WHERE r.patient_id = e.patient_id
@@ -153,7 +156,7 @@ def dose_value_sql(requires_backing: bool) -> str:
     """The SQL value of one dose in the rolling rates: 1 taken, 0 not taken, NULL left out of the average."""
     if not requires_backing:
         return f"(CASE WHEN {CLAIM_SQL} THEN 1.0 ELSE 0.0 END)"
-    return f"(CASE WHEN NOT {CLAIM_SQL} THEN 0.0 WHEN {BACKED_SQL} THEN 1.0 END)"
+    return f"(CASE WHEN NOT {CLAIM_SQL} THEN 0.0 WHEN {REJECTED_SQL} THEN 0.0 WHEN {BACKED_SQL} THEN 1.0 END)"
 
 
 async def compute_trust_score(patient_id: str, medication_name: str) -> dict:
