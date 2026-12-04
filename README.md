@@ -99,6 +99,11 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
 - On the calibration slice only: pick the best ROC-AUC, choose isotonic or sigmoid calibration by cross-validated
   Brier (skipped, with the reason recorded, below 10 positives or negatives), and pick the F1-maximising threshold.
 - On the test slice, once: ROC-AUC, PR-AUC, precision, recall, F1, Brier, reliability bins and ECE.
+- Calibrated range per prediction (FR-3.1.3, FR-3.3.1; method and numbers in the
+  [model card](docs/model-card.md#explanations)): a calibrated model keeps its calibration slice's raw scores and
+  outcomes, and `/predict` returns `calibrated_range` with `p0` and `p1` by inductive Venn-Abers, shown on the risk
+  card as "Calibrated range". The live model was trained before this, so until the next retrain the block has
+  `p0` and `p1` null with the reason.
 
 ```bash
 cd backend

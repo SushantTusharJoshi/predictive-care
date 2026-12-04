@@ -53,6 +53,7 @@ from app.ml.drift import LABEL_WINDOW_DAYS
 from app.ml.explain import top_factors
 from app.ml.intervals import prediction_interval
 from app.ml.sufficiency import insufficient
+from app.ml.venn_abers import calibrated_range
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
 from app.routers.mfa import login_state as mfa_login_state
@@ -1193,6 +1194,9 @@ def _predict_with_shap(features: dict) -> dict:
                 "top_features": top_features,
                 "explanation": explanation,
                 "interval": prediction_interval(prob, RELIABILITY.get(name), calibrated),
+                # FR-3.1.3 calibrated range (p0, p1) by inductive Venn-Abers; null with a reason for older models
+                "calibrated_range": calibrated_range(getattr(model, "venn_abers", None),
+                                                     float(model.raw_proba(row)[0]), calibrated),
                 "threshold": round(threshold, 4),
                 "flagged": prob >= threshold,
                 "model_version": MODEL_INFO["version"],
