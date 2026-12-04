@@ -160,6 +160,33 @@ groups from the Postgres training frame (not model inputs, and not in the groups
 gate is unchanged); `review_flags` lists each pair above 0.05 in words for the bias review. A race or ethnicity group
 under 11 patients shows its name only ("fewer than 11"): no counts or rates (small-cell suppression).
 
+### Research seeds: fairness rates by group
+
+Small features inspired by papers, not FRD items; none of them changes a threshold, the model, model selection or the
+promotion gate.
+
+Selection rate and true positive rate (`parity_gaps` in [ml/train.py](backend/app/ml/train.py)): next to each
+dimension of the bias audit (age band, gender, insurance type and, when the frame has them, race and ethnicity),
+`dimensions.<dimension>.parity` holds each group's selection rate (share flagged at the target's threshold,
+demographic parity) and true positive rate (share of actual cases flagged, equal opportunity), read from the same
+group rows as the audit. Per dimension it keeps the largest gap for each rate between groups with at least 30
+positives, flagged above 0.05 (the NFR-4.1.5 number); `parity_flags` lists those in words. A group with fewer than 30
+positives shows "too few cases" and no rate. The existing audit fields, `review_needed` included, are unchanged.
+Shown on the admin Bias Audit tab under each target's audit ([components/admin/ParityAudit.tsx](frontend/components/admin/ParityAudit.tsx));
+a model trained before this report shows a note instead.
+
+Research directions:
+- Behzad, Singh, Ripa, Mueller, "FairPlay: A Collaborative Approach to Mitigate Bias in Datasets for Improved AI
+  Fairness", ACM CSCW 2025 (PACM HCI, [arXiv 2504.16255](https://arxiv.org/abs/2504.16255)): a tool where several
+  stakeholders debias a dataset together without one agreed definition of fairness; in user studies they reached
+  consensus in about five rounds. We built: selection rate and true positive rate gaps side by side with the AUC
+  audit, so more than one definition of fairness is on the table.
+- Kaufman, Endres, Bearfield, Brun, "Your Model Is Unfair, Are You Even Aware? Inverse Relationship Between
+  Comprehension and Trust in Explainability Visualizations of Biased ML Models", 2025, arXiv preprint
+  ([arXiv 2508.00140](https://arxiv.org/abs/2508.00140)): across five explanation tools (SHAP among them), users who
+  understood a biased model better trusted it less, because clearer views made the bias visible. We built: the fairness gaps on the admin
+  page (and, below, a note next to the SHAP factors on the risk card).
+
 ### Real-data benchmark (UCI Diabetes 130-US Hospitals, de-identified)
 
 A separate track runs the same machinery (four candidates, model, calibration and threshold chosen on the

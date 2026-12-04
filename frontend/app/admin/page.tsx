@@ -3,6 +3,7 @@ import { useState, useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import Nav from '../../components/Nav';
 import { DeniedPage } from '../../components/RoleDenied';
+import { ParityAudit } from '../../components/admin/ParityAudit';
 import {
   Alert, Badge, Button, CHART, Card, Cluster, DataTable, EmptyState, Field, FilterBar, PageContainer, PageHeader, Select,
   Skeleton, Stack, Stat, StatGroup, Tabs, useChartDrawIn, type Column,
@@ -240,6 +241,7 @@ function DemographicAudit({ metrics }: { metrics: any }) {
                   columns={BIAS_GROUP_COLUMNS} rows={audit.dimensions[d].groups} rowKey={g => g.group} maxHeight={null}
                   emptyTitle="No groups in this run" />
               ))}
+              <ParityAudit target={name} dimensions={audit.dimensions} />
             </Stack>
           );
         })}

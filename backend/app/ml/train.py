@@ -528,6 +528,36 @@ def audit_only_groups(df: pd.DataFrame) -> dict[str, pd.Series]:
     return out
 
 
+# Research seed (FairPlay, CSCW 2025; "Your Model Is Unfair, Are You Even Aware?", 2025): per dimension, the selection
+# rate (demographic parity) and the true positive rate (equal opportunity) at the target's threshold, read from the
+# group rows above (flagged_rate and recall). Reporting only, like the rest of the audit.
+PARITY_MAX_GAP = BIAS_AUC_GAP      # the same 0.05 as NFR-4.1.5
+MIN_POSITIVES_FOR_PARITY = 30      # a group with fewer positives shows "too few cases", not a rate
+PARITY_RATES = {"selection_rate": "flagged_rate", "true_positive_rate": "recall"}
+
+
+def parity_gaps(groups: list[dict], max_gap: float = PARITY_MAX_GAP,
+                min_positives: int = MIN_POSITIVES_FOR_PARITY) -> dict:
+    """Selection rate and true positive rate per group, and per rate the largest gap between groups with at least
+    `min_positives` positives, flagged when it is above `max_gap`. A gap needs two such groups, otherwise it is None."""
+    rows = []
+    for g in groups:
+        enough = (g.get("positives") or 0) >= min_positives
+        rows.append({"group": g["group"], "enough_cases": enough,
+                     **{k: (g.get(src) if enough else None) for k, src in PARITY_RATES.items()},
+                     **({} if enough else {"note": "too few cases"})})
+    out = {"min_positives": min_positives, "max_gap": max_gap, "groups": rows}
+    for k in PARITY_RATES:
+        vals = [(r[k], r["group"]) for r in rows if r[k] is not None]
+        if len(vals) < 2:
+            out[f"{k}_gap"] = None
+            continue
+        (lo, lo_g), (hi, hi_g) = min(vals), max(vals)
+        gap = round(hi - lo, 4)
+        out[f"{k}_gap"] = {"gap": gap, "highest": hi_g, "lowest": lo_g, "flagged": gap > max_gap}
+    return out
+
+
 def bias_audit(test: pd.DataFrame, y, p, threshold) -> dict:
     """NFR-4.1.5: per-group rates and AUC by archetype, age band, gender, insurance type and, when the frame has
     them, race and ethnicity on the test slice, with every pair of stable groups whose AUC differs by more than
@@ -539,12 +569,17 @@ def bias_audit(test: pd.DataFrame, y, p, threshold) -> dict:
             g["auc_stable"] = (g["roc_auc"] is not None and g["positives"] >= MIN_GROUP_FOR_AUC
                                and g["n"] - g["positives"] >= MIN_GROUP_FOR_AUC)
         dims[name] = {**report, **auc_disparities(report["groups"])}
+        dims[name]["parity"] = parity_gaps(report["groups"])
         if name in AUDIT_ONLY_COLS:
             _suppress_small_cells(dims[name]["groups"])
     flags = [f"{name}: {pair['groups'][0]} vs {pair['groups'][1]} AUC gap {pair['gap']:.4f} is above "
              f"{BIAS_AUC_GAP}, review needed" for name, d in dims.items() for pair in d["flagged"]]
+    parity_flags = [f"{name}: {k.replace('_', ' ')} gap {g['gap']:.4f} between {g['highest']} and {g['lowest']} "
+                    f"is above {PARITY_MAX_GAP}" for name, d in dims.items() for k in PARITY_RATES
+                    if (g := d["parity"][f"{k}_gap"]) and g["flagged"]]
     return {"slice": "test", "threshold": round(float(threshold), 4), "max_auc_gap": BIAS_AUC_GAP,
             "min_cases_for_stable_auc": MIN_GROUP_FOR_AUC, "dimensions": dims,
+            "parity_flags": parity_flags,
             "review_needed": bool(flags), "review_flags": flags,
             "race_ethnicity": ("reported" if any(c in dims for c in AUDIT_ONLY_COLS)
                                else "not in this frame (no race or ethnicity column)"),
