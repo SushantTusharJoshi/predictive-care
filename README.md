@@ -160,7 +160,7 @@ groups from the Postgres training frame (not model inputs, and not in the groups
 gate is unchanged); `review_flags` lists each pair above 0.05 in words for the bias review. A race or ethnicity group
 under 11 patients shows its name only ("fewer than 11"): no counts or rates (small-cell suppression).
 
-### Research seeds: fairness rates by group
+### Research seeds: fairness rates by group and a note on the risk card
 
 Small features inspired by papers, not FRD items; none of them changes a threshold, the model, model selection or the
 promotion gate.
@@ -174,6 +174,18 @@ positives, flagged above 0.05 (the NFR-4.1.5 number); `parity_flags` lists those
 positives shows "too few cases" and no rate. The existing audit fields, `review_needed` included, are unchanged.
 Shown on the admin Bias Audit tab under each target's audit ([components/admin/ParityAudit.tsx](frontend/components/admin/ParityAudit.tsx));
 a model trained before this report shows a note instead.
+
+Fairness note on the risk card ([ml/fairness_note.py](backend/app/ml/fairness_note.py),
+[components/clinical/FairnessNote.tsx](frontend/components/clinical/FairnessNote.tsx)): each prediction carries
+`fairness_note`, read from the loaded model version's bias audit. The patient's group in each dimension (age band,
+gender and insurance type from the model inputs; race and ethnicity from the patient record on the record page) is
+looked up in that target's audit; a group with a stable AUC more than 0.05 below the target's overall test AUC shows,
+next to the SHAP factors, "This model is less accurate for <group> (AUC x vs y overall). Weigh this prediction with
+care." A group without a stable AUC (fewer than 20 positives or 20 negatives) gives no note. A model with no bias audit
+shows "Not audited for this model version"; the live model was trained before the audit existed, so that is what it
+shows until the next training run. The note is part of the prediction, so it follows the risk card's role rules: the
+physician and the admin see it (the admin still without SHAP detail), other roles get no predictions. It names a group
+and two AUCs, never the patient.
 
 Research directions:
 - Behzad, Singh, Ripa, Mueller, "FairPlay: A Collaborative Approach to Mitigate Bias in Datasets for Improved AI
