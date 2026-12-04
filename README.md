@@ -495,7 +495,9 @@ Audit: `invite_caregiver`, `accept_caregiver_invite`, `accept_caregiver_invite_f
 `view_caregiver_patients` and `view_caregiver_summary` (with the patient id, which the admin's audit view shows as the
 MRN). Details carry the link id, an email pseudonym, the status and row counts; log lines carry the link id and the
 pseudonym. Never an address, a name, a medication, the token or the password. Refused caregiver reads under
-`/patients` are recorded by the audit middleware like every other refusal.
+`/patients` are recorded by the audit middleware like every other refusal. The admin's audit view (`GET /audit`) shows a
+caregiver's login (an address) as `caregiver <pseudonym>`, the same pseudonym the log lines use; staff logins show as
+before ([test_caregiver_audit_mask.py](backend/tests/test_caregiver_audit_mask.py)).
 
 Demo: `caregiver1` is a demo login linked to `patient1`. It signs in through the demo email form like every other
 demo account (`/auth/login` refuses it while demo logins are on). Its consent record is written once, the first time
