@@ -477,7 +477,7 @@ token version).
 | Revoke | `POST /patients/me/caregivers/{id}/revoke` | the patient, its own links | Pending or active. Takes effect on the caregiver's next request: every caregiver request reads the link again |
 | Revoke | `GET /caregiver-links`, `POST /caregiver-links/{id}/revoke` | a real admin | The list is de-identified (MRN, masked address, status). The demo admin may list, not revoke |
 | Read | `GET /patients/me/caregiving` | caregiver | Patients with an active link to it: link id, patient id, first name |
-| Read | `GET /patients/{patient_id}/caregiver-summary` | caregiver with an active link to that patient | `reminders` (medication name and time of each active medication's reminders), `adherence` (taken rate over 7, 30 and 90 days and a 30-day rate per medication, anchored on the patient's latest answer, `as_of`), `upcoming_visits` (approved, modified and self-reported visits; a pending recommendation is a model suggestion no clinician approved, so it is left out) |
+| Read | `GET /patients/{patient_id}/caregiver-summary` | caregiver with an active link to that patient | `reminders` (medication name and time of each active medication's reminders), `adherence` (taken rate over 7, 30 and 90 days and a 30-day rate per active medication, anchored on the patient's latest answer, `as_of`), `upcoming_visits` (approved, modified and self-reported visits; a pending recommendation is a model suggestion no clinician approved, so it is left out) |
 
 Never shown to a caregiver: risk scores, trust scores, SHAP, diagnoses, prescriptions, notes, dosages, answers or
 reasons, or any other patient. The role has no patient scope in [visibility.py](backend/app/services/visibility.py), so

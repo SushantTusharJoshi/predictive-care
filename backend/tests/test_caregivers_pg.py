@@ -53,6 +53,10 @@ def _seed(pg_db) -> None:
             conn.execute(text(
                 "INSERT INTO medications (medication_id, patient_id, medication_name, dosage, active, reminder_time_1) "
                 "VALUES (gen_random_uuid(), :pid, 'Stopped', '1 mg', false, '09:00')"), {"pid": pid})
+            # a stopped medicine with answers: they count in the overall rates, its name is never shown
+            conn.execute(text(
+                "INSERT INTO adherence_events (event_id, patient_id, medication_name, event_date, taken) "
+                "VALUES (gen_random_uuid(), :pid, 'Stopped', :d, true)"), {"pid": pid, "d": today - timedelta(days=60)})
             # 10 answers in the last 10 days, 8 taken; 2 more 40 days back, both missed
             for days, taken in [(d, d not in (3, 7)) for d in range(1, 11)] + [(40, False), (41, False)]:
                 conn.execute(text(
@@ -123,11 +127,11 @@ def test_invite_accept_read_revoke_on_postgres(api):
     adherence = body["adherence"]
     assert adherence["as_of"] == str(date.today() - timedelta(days=1))
     # as_of is yesterday: the 7-day window holds days 1 to 7 (5 of 7 taken: days 3 and 7 missed)
-    assert (adherence["rate_7d"], adherence["rate_30d"], adherence["rate_90d"]) == (71.4, 80.0, 66.7)
+    assert (adherence["rate_7d"], adherence["rate_30d"], adherence["rate_90d"]) == (71.4, 80.0, 69.2)
     assert adherence["by_medication"] == [{"medication_name": "Metformin", "rate_30d": 80.0}]
     # only the approved visit: a pending recommendation is a model suggestion no clinician approved
     assert [(v["visit_type"], v["status"]) for v in body["upcoming_visits"]] == [("primary_care", "approved")]
-    for word in SECRET_WORDS + ("trust", "predict", "recommendation_id", "dosage"):
+    for word in SECRET_WORDS + ("trust", "predict", "recommendation_id", "dosage", "Stopped"):
         assert word not in summary.text, word
 
     for other in (P2, P_DEMO):

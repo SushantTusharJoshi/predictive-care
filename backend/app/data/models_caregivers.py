@@ -282,7 +282,9 @@ async def caregiver_summary(patient_id: str) -> dict:
         pairs = [(e.event_date, e.taken) for e in events]
         for days in (7, 30, 90):
             adherence[f"rate_{days}d"] = _rate(pairs, as_of - timedelta(days=days))
-        for name in sorted({e.medication_name for e in events}):
+        # per medication only for the active ones (the reminders above): a stopped medicine's name is history the
+        # caregiver was not given
+        for name in sorted({e.medication_name for e in events} & {m.medication_name for m in meds}):
             mine = [(e.event_date, e.taken) for e in events if e.medication_name == name]
             adherence["by_medication"].append({"medication_name": name,
                                                "rate_30d": _rate(mine, as_of - timedelta(days=30))})

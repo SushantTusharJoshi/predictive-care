@@ -151,7 +151,10 @@ export default function CaregiverAccess() {
         )}
       </Stack>
       <ConfirmDialog open={!!removing} title="Remove access?"
-        message={removing ? `${removing.email} will no longer see your reminders, from their next visit to the page.` : ''}
+        message={removing ? (
+          <><span style={{ overflowWrap: 'anywhere' }}>{removing.email}</span> will no longer see your reminders, from their
+            next visit to the page.</>
+        ) : ''}
         confirmLabel="Remove access" onConfirm={remove} onCancel={() => setRemoving(null)} loading={removeBusy} />
     </Card>
   );
