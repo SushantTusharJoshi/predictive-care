@@ -7,6 +7,7 @@ import {
   useChartDrawIn, NOT_ENOUGH_DATA, type Column, type IconName, type Tone,
 } from '../ui';
 import { featureLabel, formatDate, formatTime, num, pretty, sentence, sexLabel, targetLabel, withUnit } from './format';
+import { FairnessNote } from './FairnessNote';
 import { OverridePrediction, RatePrediction } from './PredictionReview';
 import { isSimulated, SimulatedBadge } from './Simulated';
 
@@ -252,6 +253,7 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
               {Array.isArray(info.top_features) && (
                 <Factors name={name} features={info.top_features} explanation={info.explanation} />
               )}
+              <FairnessNote note={info.fairness_note} />
               {canExplain && !info.error && (
                 <div>
                   <Button icon="file" onClick={() => onNarrative(name)}

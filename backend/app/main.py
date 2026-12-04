@@ -53,6 +53,7 @@ from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
 from app.ml.drift import LABEL_WINDOW_DAYS
 from app.ml.explain import top_factors
+from app.ml.fairness_note import fairness_note, patient_groups
 from app.ml.intervals import prediction_interval
 from app.ml.sufficiency import insufficient
 from app.ml.venn_abers import calibrated_range
@@ -631,7 +632,7 @@ async def _patient_record(user: dict, patient_id: str) -> dict:
     if role in roles_with("view_predictions"):
         if MODELS and FEATURE_COLS:
             try:
-                detail["predictions"] = await _predictions_or_reason(patient_id)
+                detail["predictions"] = await _predictions_or_reason(patient_id, record=detail)
             except Exception:
                 logger.exception("Prediction failed for a patient detail request")
                 detail["predictions"] = {"error": "Prediction unavailable"}
@@ -640,12 +641,13 @@ async def _patient_record(user: dict, patient_id: str) -> dict:
     return vis.redact_record(detail, role)
 
 
-async def _predictions_or_reason(patient_id: str) -> dict:
+async def _predictions_or_reason(patient_id: str, record: dict | None = None) -> dict:
     """Scores with SHAP, or {"status": "insufficient_data", "reason": ...} only for a patient who
-    fails the per-patient data sufficiency rule (app.ml.sufficiency). 404 when there is no row."""
+    fails the per-patient data sufficiency rule (app.ml.sufficiency). 404 when there is no row.
+    `record` (the patient record, when the caller has it) gives race and ethnicity to the fairness note."""
     features, reason = await get_patient_feature_status(patient_id)
     if features:
-        return _predict_with_shap(features)
+        return _predict_with_shap(features, record)
     if reason:
         return insufficient(reason)
     raise HTTPException(404, "Patient not found")
@@ -1284,7 +1286,18 @@ def _calibrated_range(model, row, calibrated: bool) -> dict:
         return {"available": False, "p0": None, "p1": None, "reason": "the calibrated range could not be computed"}
 
 
-def _predict_with_shap(features: dict) -> dict:
+def _fairness_note(name: str, features: dict, record: dict | None) -> dict | None:
+    """Research seed: the risk card's fairness note from this model version's bias audit (app.ml.fairness_note);
+    a failure here leaves the rest of the prediction intact."""
+    try:
+        info = METRICS.get(name) or {}
+        return fairness_note(info.get("bias_audit"), info.get("auc"), patient_groups(features, record))
+    except Exception:
+        logger.exception("Fairness note failed")
+        return None
+
+
+def _predict_with_shap(features: dict, record: dict | None = None) -> dict:
     results = {}
     fc = list(FEATURE_COLS)
     lower = {k.lower(): v for k, v in features.items()}
@@ -1322,6 +1335,7 @@ def _predict_with_shap(features: dict) -> dict:
                 "threshold": round(threshold, 4),
                 "flagged": prob >= threshold,
                 "model_version": MODEL_INFO["version"],
+                "fairness_note": _fairness_note(name, features, record),
             }
         except Exception:
             logger.exception("Prediction with SHAP failed for %s", name)
