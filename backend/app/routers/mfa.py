@@ -91,16 +91,19 @@ def get_mfa_store() -> MfaStore:
     return _store
 
 
-async def _session_version(username: str) -> int | None:
-    """For auth.check_token_current: None when it cannot be read (the request then gets a 503, not a pass)."""
+async def _session_state(username: str) -> dict | None:
+    """For auth.check_token_current: the session version and whether the account is enrolled; None when it cannot be
+    read (the request then gets a 503, not a pass)."""
     try:
-        return await get_mfa_store().session_version(username)
+        record = await get_mfa_store().get(username)
     except Exception as exc:
-        logger.warning("mfa session version lookup failed error=%s", type(exc).__name__)
+        logger.warning("mfa session state lookup failed error=%s", type(exc).__name__)
         return None
+    return {"version": int((record or {}).get("session_version") or 0),
+            "enrolled": bool(record and record.get("confirmed_at") is not None)}
 
 
-auth.set_mfa_version_lookup(_session_version)
+auth.set_mfa_state_lookup(_session_state)
 
 
 def _applies(user: dict) -> bool:
@@ -111,7 +114,8 @@ async def login_state(user: dict) -> dict:
     """For /auth/login after the password matched.
 
     {"challenge": {...}} when the account is enrolled (no session yet); otherwise {"mfa_version": n,
-    "enrolment_required": bool}, where enrolment_required follows an admin reset. Fails closed: if the enrolment
+    "enrolment_required": bool}; enrolment_required is True for every real staff account without two-factor, which
+    must set it up before any staff route opens (NFR-4.3.2). Fails closed: if the enrolment
     cannot be read, the sign-in is refused (503), never let through on the password.
     """
     if not _applies(user):
@@ -125,12 +129,15 @@ async def login_state(user: dict) -> dict:
     if record and record.get("confirmed_at") is not None:
         token = auth.create_mfa_token({**user, "mfa_version": version}, mfa.CHALLENGE_MINUTES)
         return {"challenge": {"mfa_required": True, "mfa_token": token, "username": user["username"]}}
-    return {"mfa_version": version, "enrolment_required": bool(record and record.get("reset_at"))}
+    # two-factor is required for real staff: an account without it sets it up before any staff route opens
+    return {"mfa_version": version, "enrolment_required": True}
 
 
-staff_only = auth.require_role(list(mfa.MFA_ROLES))
-signed_in = auth.require_role(auth.ALL_ROLES)
-admins = auth.require_role(["admin"])
+# These routes are how an account sets two-factor up (and how an admin resets someone's), so they stay open to a real
+# staff account that has not enrolled yet; every other staff route answers 403 until it has (auth.require_role).
+staff_only = auth.require_role(list(mfa.MFA_ROLES), mfa_setup=True)
+signed_in = auth.require_role(auth.ALL_ROLES, mfa_setup=True)
+admins = auth.require_role(["admin"], mfa_setup=True)
 
 
 def _real_staff(user: dict = Depends(staff_only)) -> dict:

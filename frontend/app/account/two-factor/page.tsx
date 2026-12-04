@@ -134,7 +134,7 @@ export default function TwoFactorPage() {
       setOffCode('');
       setCodes(null);
       setStatus(s => s && { ...s, enrolled: false, recovery_codes_left: 0 });
-      setNotice('Two-factor sign-in is off.');
+      setNotice('Two-factor sign-in is off. Set it up again to use the staff pages.');
     }, OFF_CODE);
   }
 
@@ -230,7 +230,8 @@ export default function TwoFactorPage() {
         <Stack gap={4}>
           {status.enrolment_required
             ? <Alert tone="warning" title="Set it up again">An administrator reset your two-factor sign-in. Set it up again now.</Alert>
-            : <p><Badge tone="warning">Off</Badge> Only your password protects this account.</p>}
+            : <p><Badge tone="warning">Required</Badge> Staff accounts need two-factor sign-in. Set it up to use the
+              staff pages; until then only this page is open.</p>}
           {notice && <p role="status">{notice}</p>}
           {!status.key_configured && <Alert tone="warning" title="Not available yet">
             Two-factor sign-in needs MFA_ENCRYPTION_KEY on the server. Ask your administrator to set it.

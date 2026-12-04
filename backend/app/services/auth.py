@@ -427,19 +427,21 @@ def current_token_version(username: str) -> int | None:
     return None
 
 
-# Staff two-factor session versions (app/routers/mfa.py sets this at import): name -> current version, or None when
-# it cannot be read. Enrolment, disable and an admin reset move it on, so older sessions of that account end.
+# Staff two-factor state (app/routers/mfa.py sets this at import): name -> {"version": n, "enrolled": bool}, or None
+# when it cannot be read. Enrolment, disable and an admin reset move the version on, so older sessions of that account
+# end. A real staff account that is not enrolled may use only the routes that set two-factor up (NFR-4.3.2).
 MFA_ROLES = ("physician", "nurse", "coordinator", "pharmacist", "admin")
-_mfa_version_lookup: Callable[[str], Awaitable[int | None]] | None = None
+MFA_SETUP_REQUIRED = "Set up two-factor sign-in before using staff pages."
+_mfa_state_lookup: Callable[[str], Awaitable[dict | None]] | None = None
 
 
-def set_mfa_version_lookup(lookup: Callable[[str], Awaitable[int | None]] | None) -> None:
-    global _mfa_version_lookup
-    _mfa_version_lookup = lookup
+def set_mfa_state_lookup(lookup: Callable[[str], Awaitable[dict | None]] | None) -> None:
+    global _mfa_state_lookup
+    _mfa_state_lookup = lookup
 
 
-async def check_token_current(payload: dict) -> None:
-    """401 for a token its account no longer honours.
+async def check_token_current(payload: dict) -> bool:
+    """401 for a token its account no longer honours; True when it is a real staff account without two-factor yet.
 
     A demo token once its name is no longer a demo login (DEMO_LOGINS turned off). A token of an invited staff or
     sign-up account (a name with an @ that is not a configured login) whose version is older than the account's,
@@ -453,27 +455,34 @@ async def check_token_current(payload: dict) -> None:
         if current is None or current != payload.get("tv", 0):
             raise HTTPException(401, "Invalid or expired token")
     # a real staff account: its two-factor session version must match (demo logins never use two-factor)
-    if (_mfa_version_lookup and payload.get("role") in MFA_ROLES and not payload.get("demo_account")
+    if (_mfa_state_lookup and payload.get("role") in MFA_ROLES and not payload.get("demo_account")
             and not USERS.get(username, {}).get("demo")):
-        current = await _mfa_version_lookup(username)
-        if current is None:
+        state = await _mfa_state_lookup(username)
+        if state is None:
             raise HTTPException(503, "Sign-in check unavailable. Try again in a moment.")
-        if current != int(payload.get("mv", 0) or 0):
+        if state["version"] != int(payload.get("mv", 0) or 0):
             raise HTTPException(401, "Invalid or expired token")
+        return not state["enrolled"]
+    return False
 
 
 # What it does: a FastAPI dependency that checks the token, the role, and the demo restriction.
 # Catch it: "Your public demo shares an admin login. How do you stop it approving or reading the audit log?"
 # Card: docs/cards/rbac-demo.md
-def require_role(allowed_roles: list[str], permission: str | None = None):
+def require_role(allowed_roles: list[str], permission: str | None = None, mfa_setup: bool = False):
     """FastAPI dependency that enforces RBAC.
     Usage: user = Depends(require_role(["admin", "physician"]))
     With `permission`, a demo account is refused even when its role is allowed.
+    A real staff account without two-factor gets 403 (MFA_SETUP_REQUIRED) unless `mfa_setup` is set, which only the
+    routes it needs to set two-factor up use (GET /auth/me and the /auth/mfa routes).
     """
     async def _dependency(authorization: str = Header(None)) -> dict:
         # STEP: verify the JWT and read role and demo flag (401 if invalid, or if the account no longer honours it)
         payload = _payload(authorization)
-        await check_token_current(payload)
+        setup_pending = await check_token_current(payload)
+        # DECISION: a real staff account must enrol in two-factor sign-in before any other route (NFR-4.3.2)
+        if setup_pending and not mfa_setup:
+            raise HTTPException(403, MFA_SETUP_REQUIRED)
         user = _user_from(payload)
         # DECISION: is the role allowed on this endpoint?
         if user["role"] not in allowed_roles:

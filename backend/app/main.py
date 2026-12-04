@@ -322,15 +322,16 @@ async def login(request: Request):
     await log_audit(user["username"], user["role"], "login", "auth")
     out = {"token": token, "role": user["role"], "name": user["name"], "username": user["username"],
            "demo": user["demo"]}
-    if mfa_state["enrolment_required"]:  # an admin reset this account's two-factor: set it up again now
+    if mfa_state["enrolment_required"]:  # real staff without two-factor: set it up before any staff route opens
         out["mfa_enrolment_required"] = True
     return out
 
 
 @app.get("/auth/me")
 @limiter.limit(READ)
-async def whoami(request: Request, user=Depends(require_role(ALL_ROLES))):
-    """PC-R1: what this account may do and see, for the portal to build its screens from. No patient data."""
+async def whoami(request: Request, user=Depends(require_role(ALL_ROLES, mfa_setup=True))):
+    """PC-R1: what this account may do and see, for the portal to build its screens from. No patient data.
+    Open to a real staff account still setting up two-factor sign-in, so the nav and that page can load."""
     policy = vis.policy_for(user["role"])
     return {"username": user["username"], "role": user["role"], "name": user["name"], "demo": user["demo"],
             "permissions": effective_permissions(user["role"], user["demo"]),
