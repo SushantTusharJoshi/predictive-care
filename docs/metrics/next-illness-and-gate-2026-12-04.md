@@ -161,3 +161,95 @@ Which rule promotes what, and why:
 - The live gate default stays `pair`; nothing here changes it.
 
 
+## 3. What the Venn-Abers range and CBPE need, stored at training time
+
+Live training (`train_target`) already keeps the calibration slice's raw scores and outcomes on every calibrated
+model (`RiskModel.venn_abers`, PR #131). It now also stores the CBPE reference in the test metrics,
+`test.cbpe_reference` (`app.ml.drift.cbpe_reference`): the label-free estimate (F1 at the model's threshold and
+ROC-AUC) on the test slice's own calibrated scores, the realized test F1 and ROC-AUC, and the bias (estimated minus
+realized). It is stored only when calibration was applied and lowered test ECE, the same scores `cbpe_check` trusts;
+otherwise it is null. Reporting only: `cbpe_check`, `/ops/drift`, the model, its calibration, threshold and
+selection are unchanged (`backend/tests/test_training_stores_cbpe_reference.py`). A later live estimate can then be
+compared with the stored estimate rather than the realized value, so its own bias cancels; that comparison is not
+built.
+
+The gate candidates above get the same: per candidate and target, `stored.<target>.calibrated_copy` holds the
+calibration method, the Venn-Abers mean width on test and the CBPE reference. The gate scores each candidate as
+fitted (uncalibrated unless it is the selected model, as in PR #126), so these come from a copy calibrated on the
+calibration slice the way live training does (isotonic or sigmoid by cross-validated Brier); the current model and
+the selected candidates were already calibrated. With `--model-dir`, each set is also written as versioned bundles
+(`models-candidate-*.pkl`, never `current.json`) whose models carry `venn_abers`, and whose metrics carry the CBPE
+reference; the bundles were written to a scratch folder and are not committed. The bias audit's parity gaps
+(selection rate and true positive rate, PR #134) are in `stored.<target>.parity_gaps`.
+
+PR #118's history inputs: calibrated range mean width (Venn-Abers, test) and CBPE bias (estimated minus realized on test, ROC-AUC / F1), ER / care_need_90d / care_need_30d
+
+| Model | Range width | CBPE bias, ROC-AUC | CBPE bias, F1 |
+|---|---|---|---|
+| current model | 0.013 / 0.017 / 0.012 | -0.007 / -0.045 / +0.025 | +0.076 / +0.045 / +0.094 |
+| after logreg | 0.012 / 0.019 / 0.014 | -0.015 / -0.083 / -0.005 | +0.053 / -0.001 / +0.035 |
+| after xgboost | 0.013 / 0.016 / 0.015 | -0.042 / -0.055 / -0.005 | +0.032 / +0.042 / +0.042 |
+| after lightgbm | 0.014 / 0.018 / 0.013 | -0.029 / -0.050 / -0.005 | +0.061 / +0.027 / +0.044 |
+| after ensemble | 0.013 / 0.017 / 0.014 | -0.035 / -0.053 / -0.005 | +0.051 / +0.025 / +0.046 |
+| after selected | 0.014 / 0.018 / 0.014 | -0.029 / -0.050 / -0.005 | +0.061 / +0.027 / +0.046 |
+
+PR #118's history inputs: largest parity gaps at the calibration-slice F1 threshold (groups with at least 30 test positives), selection rate / true positive rate
+
+| Model | ER | care_need_90d | care_need_30d | Parity flags (above 0.05) |
+|---|---|---|---|---|
+| current model | none judged / none judged | 0.742 (age band) / 0.499 (age band) | 0.221 (age band) / 0.307 (age band) | 6 |
+| after logreg | none judged / none judged | 0.724 (age band) / 0.577 (age band) | 0.174 (age band) / 0.225 (age band) | 8 |
+| after xgboost | none judged / none judged | 0.734 (age band) / 0.460 (age band) | 0.207 (age band) / 0.065 (age band) | 7 |
+| after lightgbm | none judged / none judged | 0.747 (age band) / 0.548 (age band) | 0.242 (age band) / 0.151 (age band) | 8 |
+| after ensemble | none judged / none judged | 0.739 (age band) / 0.573 (age band) | 0.246 (age band) / 0.079 (insurance) | 6 |
+| after selected | none judged / none judged | 0.747 (age band) / 0.548 (age band) | 0.246 (age band) / 0.079 (insurance) | 7 |
+
+Step 2's candidates (missed appointments): calibrated range mean width (Venn-Abers, test) and CBPE bias (estimated minus realized on test, ROC-AUC / F1), ER / care_need_90d / care_need_30d
+
+| Model | Range width | CBPE bias, ROC-AUC | CBPE bias, F1 |
+|---|---|---|---|
+| current model | 0.014 / 0.015 / 0.012 | -0.018 / +0.039 / +0.000 | +0.029 / +0.063 / +0.031 |
+| after logreg | 0.014 / 0.015 / 0.013 | -0.017 / +0.056 / +0.001 | +0.033 / +0.126 / +0.033 |
+| after xgboost | 0.014 / 0.015 / 0.015 | +0.049 / +0.036 / +0.021 | +0.073 / +0.061 / +0.051 |
+| after lightgbm | 0.011 / 0.017 / 0.010 | +0.048 / +0.034 / +0.007 | +0.122 / +0.066 / +0.036 |
+| after ensemble | 0.012 / 0.016 / 0.013 | +0.039 / +0.035 / +0.014 | +0.061 / +0.085 / +0.030 |
+| after selected | 0.014 / 0.015 / 0.013 | -0.017 / +0.036 / +0.001 | +0.033 / +0.061 / +0.033 |
+
+Step 2's candidates (missed appointments): largest parity gaps at the calibration-slice F1 threshold (groups with at least 30 test positives), selection rate / true positive rate
+
+| Model | ER | care_need_90d | care_need_30d | Parity flags (above 0.05) |
+|---|---|---|---|---|
+| current model | 0.003 (sex) / 0.205 (sex) | 0.775 (age band) / 0.677 (age band) | 0.513 (age band) / 0.400 (age band) | 10 |
+| after logreg | 0.001 (sex) / 0.176 (sex) | 0.744 (age band) / 0.750 (age band) | 0.509 (age band) / 0.368 (age band) | 10 |
+| after xgboost | 0.006 (sex) / 0.081 (sex) | 0.777 (age band) / 0.725 (age band) | 0.469 (age band) / 0.330 (age band) | 9 |
+| after lightgbm | 0.012 (sex) / 0.067 (sex) | 0.766 (age band) / 0.776 (age band) | 0.517 (age band) / 0.456 (age band) | 10 |
+| after ensemble | 0.009 (sex) / 0.052 (sex) | 0.764 (age band) / 0.806 (age band) | 0.501 (age band) / 0.365 (age band) | 12 |
+| after selected | 0.001 (sex) / 0.176 (sex) | 0.777 (age band) / 0.725 (age band) | 0.509 (age band) / 0.368 (age band) | 10 |
+
+What this shows:
+
+- The calibrated range is narrow on every candidate: a mean width of 0.010 to 0.019 on 1,000 calibration patients.
+  It reflects only how uncertain the calibration itself is; it is not a confidence interval.
+- The CBPE bias is not a constant. On the ROC-AUC estimate it runs from -0.083 (history logistic regression,
+  care_need_90d) to +0.056 (missed-appointments logistic regression, care_need_90d); on F1 from -0.001 to +0.126.
+  PR #132 saw the estimate read high by about 0.02 on the in-memory cohort. Here the sign and size depend on the
+  model and target, so a single correction would not do: comparing a live estimate with the one stored for that
+  model, as above, is the fix this data supports. Isotonic calibration's ties (PR #126: 12 to 25 distinct scores on
+  some targets) feed both the estimate and the realized value, which is one reason the two differ.
+- Parity: ER has no dimension with two groups of at least 30 test positives in the history set, so no ER parity gap
+  is judged there; in the missed set only sex is. The age-band gaps are large for every model, current one included
+  (selection rate 0.17 to 0.78 between the highest and lowest band judged), because the planted rule raises the
+  risk by 0.04 log-odds per year of age above 45: the older bands have far more outcomes, and at one threshold far
+  more of them are flagged. A selection-rate gap here mostly reflects different base rates, not a model defect;
+  the true-positive-rate gaps (equal opportunity) are the more telling ones, and they too are mostly largest by
+  age band. Candidates move them both ways: history care_need_30d, current model 0.307, logistic regression 0.225,
+  XGBoost 0.065. The audit stays reporting only; no gate reads it.
+
+## Not done
+
+- No next-illness model is live: the serving code is off by default, no `next-conditions.pkl` is in any deployed
+  model directory, and the frontend section renders only when the API sends the field.
+- The live CBPE check still compares with the realized test values; reading `cbpe_reference` instead is not built.
+- No horizon, input, rule or threshold went live, and the gate default stays `pair`.
+- LightGBM and XGBoost ran with the existing libomp from the local Anaconda install
+  (`DYLD_FALLBACK_LIBRARY_PATH`), as in PR #126; nothing was installed.
