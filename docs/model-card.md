@@ -207,6 +207,25 @@ Status of the live model (20261129T024855Z-a230e92): its `bias_audit` is null fo
 - Each prediction returns its top 8 features by absolute SHAP value. Trees use exact TreeSHAP (the libraries' native contribution output, checked against `shap.TreeExplainer` in the tests); the baseline uses linear SHAP with the training mean as background; the ensemble averages its members.
 - FR-3.4.4: each prediction also returns `explanation` (`backend/app/ml/explain.py`): the top 5 factors with a plain label, the direction and `contribution_pct`, each factor's share of the summed absolute SHAP of those 5 (whole percents that add up to 100), plus `top5_share_of_all_pct`, the part of the absolute SHAP over all 17 features those 5 carry. The clinician patient page shows this table. The de-identified admin view drops it, as it drops `top_features`. The template narrative is unchanged.
 - FR-3.1.3 similar patients: each calibrated prediction returns `interval` (`backend/app/ml/intervals.py`): among held-out test patients in the same score bin of the model's stored reliability table (`targets.<target>.test.reliability`, ten equal-width bins cut exactly as training cuts them), the observed outcome rate k/n and its Wilson 95% interval, shown on the risk card as "Patients with similar scores: 31% had the outcome (95%: 25-38%, n=180)". It is an interval for that group's outcome rate, not for the patient's own risk, and every patient in a bin gets the same one. A bin with fewer than 30 patients is joined with its two adjacent bins only; if that is still fewer than 30, the card says "too few similar patients" rather than pooling scores further away. It reads the stored table only: the live model, its calibration, thresholds and selection are unchanged. An uncalibrated score gets none, and a model whose metrics lack the table says so. Only the three live horizons have one; 7-day and 14-day predictions are not served.
+- FR-3.1.3 and FR-3.3.1 calibrated range: each calibrated prediction also returns `calibrated_range`
+  (`backend/app/ml/venn_abers.py`), by inductive Venn-Abers ([Vovk and Petej, UAI 2014](https://arxiv.org/abs/1211.0025);
+  inductive form in [Vovk, Petej and Fedorova, NeurIPS 2015](https://arxiv.org/abs/1511.00213)). Training keeps the
+  calibration slice's uncalibrated scores and outcomes on the model (`RiskModel.venn_abers`); for a new score, isotonic
+  regression is fitted on them plus that score with outcome 0 and with outcome 1, and `p0` and `p1` are the two fits
+  read at the score (`p0` is never above `p1`). Under exchangeability of the calibration slice and the patient, one of
+  the two is a calibrated probability, the one for the outcome that happens; the gap is how unsure the calibration is
+  at that score. It is a calibrated range, not a confidence interval: it says nothing about drift or about errors the
+  calibration slice cannot show. The risk card shows "Calibrated range: 15.3 to 22.2%" with a note that it comes from the calibration data. The shown risk percent comes
+  from the model's own isotonic or sigmoid calibrator, so it can sit outside the range. Training reports the mean
+  width on the test slice (`targets.<target>.test.calibrated_range.mean_width`, read on at most 1,000 test patients
+  evenly spaced in the slice, so a large retrain stays quick). On the in-memory sanity cohort
+  (`--source memory --n 20000`, 2,000 calibration and 4,000 test patients, sigmoid calibration on every target) the
+  mean width is 0.010 (er_visit_30d), 0.013 (care_need_90d) and 0.010 (care_need_30d), and the shown percent lies
+  inside the range for 27%, 13% and 10% of test patients (on the 1,000-patient sample the widths are 0.0098, 0.0132
+  and 0.0101). The card says so next to the range. On 1,500 in-memory patients (150 calibration) the mean
+  width is 0.057 to 0.062. The live model, its calibration, threshold and selection are unchanged. A model pickled
+  before this (the live one) has no stored slice, so `p0` and `p1` are null with the reason "this model was trained
+  before calibrated ranges were stored; the next retrain adds them"; an uncalibrated score gets none either.
 - SHAP explains the uncalibrated log-odds. Calibration is a monotone map applied afterwards, so it does not flip the direction of any feature.
 - An LLM narrative is shown only if every feature it names is in that patient's top SHAP features, in the same direction and size order; otherwise the template is shown (see the README).
 

@@ -230,6 +230,18 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
                   {info.interval && info.interval.available === false && info.calibrated !== false && (
                     <div><dt>Patients with similar scores</dt><dd>{sentence(info.interval.reason)}</dd></div>
                   )}
+                  {/* FR-3.1.3 calibrated range p0 to p1, inductive Venn-Abers (backend/app/ml/venn_abers.py) */}
+                  {info.calibrated_range && info.calibrated_range.available === true && (
+                    <div><dt>Calibrated range</dt><dd className="ui-tabular">
+                      {(Number(info.calibrated_range.p0) * 100).toFixed(1)} to{' '}
+                      {(Number(info.calibrated_range.p1) * 100).toFixed(1)}%
+                      <span className="ui-text-secondary"> (from the calibration data; the risk above comes from the
+                        model&apos;s own calibrator and can sit outside this range)</span>
+                    </dd></div>
+                  )}
+                  {info.calibrated_range && info.calibrated_range.available === false && info.calibrated !== false && (
+                    <div><dt>Calibrated range</dt><dd>{sentence(info.calibrated_range.reason)}</dd></div>
+                  )}
                   {info.threshold != null && (
                     <div><dt>Flag threshold</dt><dd className="ui-tabular">{(Number(info.threshold) * 100).toFixed(1)}%</dd></div>
                   )}

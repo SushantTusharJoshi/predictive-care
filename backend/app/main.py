@@ -53,6 +53,7 @@ from app.ml.drift import LABEL_WINDOW_DAYS
 from app.ml.explain import top_factors
 from app.ml.intervals import prediction_interval
 from app.ml.sufficiency import insufficient
+from app.ml.venn_abers import calibrated_range
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
 from app.routers.mfa import login_state as mfa_login_state
@@ -1169,6 +1170,15 @@ def _predict(features: dict) -> dict:
     return scores
 
 
+def _calibrated_range(model, row, calibrated: bool) -> dict:
+    """The calibrated-range block; a failure here leaves the rest of the prediction intact."""
+    try:
+        return calibrated_range(getattr(model, "venn_abers", None), float(model.raw_proba(row)[0]), calibrated)
+    except Exception:
+        logger.exception("Calibrated range failed")
+        return {"available": False, "p0": None, "p1": None, "reason": "the calibrated range could not be computed"}
+
+
 def _predict_with_shap(features: dict) -> dict:
     results = {}
     fc = list(FEATURE_COLS)
@@ -1202,6 +1212,8 @@ def _predict_with_shap(features: dict) -> dict:
                 "top_features": top_features,
                 "explanation": explanation,
                 "interval": prediction_interval(prob, RELIABILITY.get(name), calibrated),
+                # FR-3.1.3 calibrated range (p0, p1) by inductive Venn-Abers; null with a reason for older models
+                "calibrated_range": _calibrated_range(model, row, calibrated),
                 "threshold": round(threshold, 4),
                 "flagged": prob >= threshold,
                 "model_version": MODEL_INFO["version"],
