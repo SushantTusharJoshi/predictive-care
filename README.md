@@ -619,6 +619,69 @@ medication is no longer active. The `snooze_10min` time and the SNOOZE reply's `
 `NOTIFY_TIMEZONE`, the clock the dose times are read in (not the server's UTC), and the patient page shows that time
 ("We will remind you again in 10 minutes, at 8:05 AM."). `remind_at` stays an ISO time in UTC.
 
+### Simulated wearables feed
+
+NFR-4.2.1. `GET /patients/{id}/wearables?days=30` (or `days=90`; any other window is a 422) returns the patient's
+daily steps, resting heart rate and sleep hours from `wearable_daily`, oldest first
+([routers/wearables.py](backend/app/routers/wearables.py)). Every row today is written by the simulated clinic
+(`app.sim.clinic`, about 40% of simulated patients own a wearable), so the response carries `label` "Simulated
+wearable data", `simulated: true`, a `source` and `simulated` flag on every reading, and `sources` naming the device
+source ("Simulated wearable feed (no real device is connected)"). A row with `source = 'recorded'` would be shown as
+"Recorded device feed" and not called simulated. The response also has a summary (days with data and the mean of
+each value).
+
+Who sees it, the same people as vitals: physician and nurse on the patient's care team, the patient for their own
+record, and the admin de-identified (by MRN only; the summary and the MRN, no daily rows, no dates, no
+`patient_id`). Pharmacist, coordinator and any role not on the route's explicit list get 403, as does an off-team or
+unknown patient. Each allowed read writes a `view_wearables` audit row with the window and the row count only.
+
+The clinician patient page has a "Wearables (simulated)" tab for physician, nurse and admin: the card "Simulated
+wearable data" with a Simulated badge, the device source, the summary, a 30 or 90 day switch and, for clinicians,
+a table of daily readings (newest first) with a Simulated badge on every row
+([components/clinical/Wearables.tsx](frontend/components/clinical/Wearables.tsx)). The wearables are not a model
+feature.
+
+Device signal in the trust score (FR-3.2.3), behind `TRUST_DEVICE_SIGNAL` (default `false`; leave it off). Off, no
+device query runs and the trust score is computed exactly as before: tests/test_trust_device.py compares two fixed
+cases with output computed on the previous main and checks on Postgres that wearable rows change nothing, and the
+whole local cohort was compared once (below). On ([services/trust_device.py](backend/app/services/trust_device.py)):
+
+- A Yes day is a day in the last 90 days with a Yes for that medication. A covered Yes day also has a wearable row;
+  an active one has at least 1,000 steps.
+- With at least 14 covered Yes days, the score gains 0.05 x (active Yes days / covered Yes days), after the
+  yes-streak penalty, clipped to 1.0. Fewer covered days (no wearable included): no change.
+- It never lowers a score: a still day is not evidence of a missed dose. The most it adds is 0.05, so it can only
+  lift a score that is within 0.05 below a band edge (0.60, 0.85) across it.
+- The components add `device_yes_days_covered`, `device_yes_days_active` and `device_bonus`.
+- Yes days are the patient's claims, backed or not, also with `TRUST_YES_REQUIRES_BACKING` on (whose effect on the
+  score is in the rates), so with both settings on the bonus is added to a score whose rates count backed Yes
+  answers only.
+- Assumptions: the feed is daily, so "near the dose time" can only mean "the same day", and movement on a dose day
+  says the patient was up and about, not that the dose was taken. The constants were fixed before the cohort below
+  was read; nothing was tuned on it.
+
+Measured once locally (`python -I scripts/trust_device_experiment.py`, result in
+[docs/metrics/trust-device-2026-12-04.json](docs/metrics/trust-device-2026-12-04.json)) on a seeded cohort: the
+generator's 10,000 patients (`ingest_synthea` fallback, clock pinned to 2026-08-21) plus `app.sim.clinic catchup`
+through 2026-12-03 (104 simulated days, 410,592 wearable rows for 3,948 patients). Held-out patients only: the test
+slice of the live time split (the newest 2,000 patients), 3,985 patient-medication pairs with a dose in the last 90
+days. Off against on: 316 pairs of 252 patients change band, all upwards (257 middle to high, 59 low to middle), and
+316 pairs change archetype. 1,427 pairs of 736 patients get a bonus; the mean change is
++0.018 over all pairs and +0.049 over the pairs with a bonus (largest +0.05). The bands go from 883 high, 2,593 middle,
+509 low to 1,140, 2,395 and 450. With the setting off, the trust scores of all 19,989 pairs in that database were
+byte-identical to the previous main's (same JSON, compared once locally); no trust score row was written.
+
+Reading: it does not help, so it stays off. Corroboration averages 0.986 among pairs with a bonus, because the
+simulator draws steps without reference to doses and almost every day passes 1,000 steps: the bonus is in effect
+"owns a wearable". In the simulated data a Yes always means the dose was taken, so there is no over-reporting for
+the signal to catch, and the 59 pairs moved from low to middle would no longer have their Yes answers held for
+review. A real test needs recorded device data and a measure of true adherence.
+
+Out of scope: an ingest route for a real device feed. Nothing reads from a device or a vendor API today, every
+`wearable_daily` row comes from the simulator, and the API has no write path for it. A real feed would need its own
+consent, device pairing, vendor terms and `source = 'recorded'` rows; the read path and the `Recorded device feed`
+label are ready for those rows.
+
 ---
 
 ## Care-team alerts

@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     # clinician's confirmation backs it, and a high-trust Yes is no longer marked clinician_verified on the score
     # alone (app/services/trust_score.py, app/services/reminders.py). Off (the default) keeps everything as before.
     trust_yes_requires_backing: bool = False
+    # FR-3.2.3 device signal: on, Yes days in the last 90 days with wearable activity (wearable_daily) add at most 0.05
+    # to the trust score, never lower it (app/services/trust_device.py). Off (the default) changes nothing.
+    trust_device_signal: bool = False
     # FR-3.1.5 candidate: on, /predict and the patient record add `next_conditions` (the top 3 new condition groups
     # in the next 12 months) from next-conditions.pkl in model_dir (app/ml/next_conditions.py), for the full clinical
     # view only. Off (the default) leaves both unchanged.

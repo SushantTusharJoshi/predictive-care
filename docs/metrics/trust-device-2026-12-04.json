@@ -1,0 +1,46 @@
+{
+  "created_at": "2026-12-04T21:38:42.184254+00:00",
+  "today": "2026-12-04",
+  "cohort": {
+    "as_of": "2026-12-03",
+    "patients_in_cohort": 10000,
+    "held_out_patients": 2000,
+    "held_out_from": "2022-03-02",
+    "held_out_to": "2025-05-16"
+  },
+  "signal": {
+    "active_steps": 1000,
+    "max_bonus": 0.05,
+    "min_covered_yes_days": 14,
+    "window_days": 90
+  },
+  "result": {
+    "pairs": 3985,
+    "patients": 2000,
+    "pairs_with_any_wearable_day": 1576,
+    "pairs_with_a_bonus": 1427,
+    "patients_with_a_bonus": 736,
+    "pairs_changing_band": 316,
+    "patients_changing_band": 252,
+    "band_transitions": {
+      "middle to high": 257,
+      "low to middle": 59
+    },
+    "archetype_changes": 316,
+    "mean_change_all_pairs": 0.0176,
+    "mean_change_pairs_with_a_bonus": 0.0492,
+    "largest_change": 0.05,
+    "smallest_change": 0.0,
+    "mean_corroboration_with_a_bonus": 0.9856,
+    "bands_off": {
+      "low": 509,
+      "middle": 2593,
+      "high": 883
+    },
+    "bands_on": {
+      "low": 450,
+      "middle": 2395,
+      "high": 1140
+    }
+  }
+}

@@ -13,6 +13,7 @@ from sqlalchemy import text
 from app.config import get_settings
 from app.data.database_pg import get_session
 from app.data.models_pg import TrustScore
+from app.services import trust_device
 
 logger = logging.getLogger(__name__)
 
@@ -238,6 +239,11 @@ async def compute_trust_score(patient_id: str, medication_name: str) -> dict:
         # Weighted composite (WEIGHTS)
         score = composite_score(historical_rate, float(r.rate_60d), float(r.rate_30d), response_pattern,
                                 refill_alignment, penalty)
+        # FR-3.2.3 device signal (TRUST_DEVICE_SIGNAL, off by default): off, no query and no change at all
+        device = None
+        if get_settings().trust_device_signal:
+            device = await trust_device.device_signal(session, patient_id, medication_name)
+            score = trust_device.apply(score, device)
         classification = classify(score, latency_var)
 
         components = {
@@ -253,6 +259,8 @@ async def compute_trust_score(patient_id: str, medication_name: str) -> dict:
         if requires_backing:
             components["yes_requires_backing"] = True
             components["unbacked_yes_90d"] = int(r.unbacked_yes_90d or 0)
+        if device is not None:
+            components.update(device)
 
         # Persist
         ts = TrustScore(
