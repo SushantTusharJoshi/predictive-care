@@ -1059,7 +1059,12 @@ def _drift_report() -> dict:
     report = drift.drift_report(baseline, X, scores)
     flags = (["psi"] if report["status"] == "drift" else []) + (["ks"] if report["ks"]["flagged"] else []) \
         + auc_flag
-    return {**out, **report, "cbpe": _cbpe_section(scores, thresholds), "flags": flags, "alert": bool(flags),
+    try:
+        cbpe = _cbpe_section(scores, thresholds)
+    except Exception as e:   # never fails the drift report
+        logger.warning("CBPE failed: %s", e)
+        cbpe = {"status": "unknown", "reason": f"the estimate could not be computed ({type(e).__name__})"}
+    return {**out, **report, "cbpe": cbpe, "flags": flags, "alert": bool(flags),
             "n_live": len(live)}
 
 
@@ -1069,7 +1074,9 @@ def _cbpe_section(scores: dict, thresholds: dict) -> dict:
     from app.ml import drift
 
     test_values = {t: {"f1": (METRICS.get(t) or {}).get("f1"), "auc": (METRICS.get(t) or {}).get("auc"),
-                       "calibrated": bool((METRICS.get(t) or {}).get("calibrated"))} for t in scores}
+                       "calibrated": bool((METRICS.get(t) or {}).get("calibrated")),
+                       "calibrated_metrics_valid": (METRICS.get(t) or {}).get("calibrated_metrics_valid")}
+                   for t in scores}
     targets = drift.cbpe_check(scores, thresholds, test_values)
     flagged = sorted(t for t, v in targets.items() if v["status"] == "possible_quality_drop")
     known = [v for v in targets.values() if v["status"] != "unknown"]

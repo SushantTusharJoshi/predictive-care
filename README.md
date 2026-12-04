@@ -690,8 +690,11 @@ rebuilds the features with the training SQL, anchored on the day after the data'
   drift (the link between features and outcome changing, for example a new treatment), it is only as good as the
   calibration, and it is unreliable for inputs outside the training range. On the in-memory sanity cohort
   (`--source memory --n 20000`), estimated on the test slice's own scores, it reads 0.021 to 0.022 above the real
-  test ROC-AUC and 0.009 to 0.022 above the real test F1, so its own error is close to the 0.03 margin; treat a flag
-  as a prompt to look, not as a measured drop. The monitor job summary shows the table.
+  test ROC-AUC and 0.009 to 0.022 above the real test F1, so there it reads high, by about two thirds of the 0.03 margin. A
+  bias that way hides drops rather than inventing them: the real AUC would have to fall about 0.05 below the test
+  value before the estimate crosses the margin. Comparing against the estimate on the test slice, stored at training,
+  would remove that bias; it is not built. A target whose calibration did not lower test ECE
+  (`calibrated_metrics_valid` false) gets `unknown`, as does one whose live scores give no estimate. The monitor job summary shows the table.
 - `status`: the worst PSI band, as before (`unknown` with a `reason` when the loaded metrics have no baseline;
   retrain once to add it). `flags` names which of `psi` (PSI drift), `ks` and `auc_drop` fired, and `alert` is true
   when any did.

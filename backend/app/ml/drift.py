@@ -212,17 +212,25 @@ def expected_auc(p) -> float | None:
 def cbpe_check(scores: dict, thresholds: dict, test_values: dict) -> dict:
     """Per target: estimated F1 at the live threshold and estimated ROC-AUC from the live calibrated scores, the
     test values they are compared with, and `possible_quality_drop` when either estimate is more than CBPE_DROP
-    below its test value. test_values: per target {"f1", "auc", "calibrated"} from metrics.json."""
+    below its test value. test_values: per target {"f1", "auc", "calibrated", "calibrated_metrics_valid"} from
+    metrics.json."""
     out = {}
     for target, p in scores.items():
         test = test_values.get(target) or {}
         if not test.get("calibrated"):
             out[target] = {"status": "unknown", "reason": "uncalibrated score: CBPE needs calibrated probabilities"}
             continue
+        if test.get("calibrated_metrics_valid") is False:
+            out[target] = {"status": "unknown", "reason": "calibration did not lower test ECE, so the scores are not "
+                                                          "trusted as probabilities"}
+            continue
         if not len(p):
             out[target] = {"status": "unknown", "reason": "no live scores"}
             continue
         est = {"f1": expected_f1(p, thresholds[target]), "auc": expected_auc(p)}
+        if est["f1"] is None and est["auc"] is None:
+            out[target] = {"status": "unknown", "reason": "the live scores give no estimate (one class expected)"}
+            continue
         drops = {k: round(float(test[k]) - v, 4) for k, v in est.items()
                  if v is not None and test.get(k) is not None}
         flagged = sorted(k for k, d in drops.items() if d > CBPE_DROP)

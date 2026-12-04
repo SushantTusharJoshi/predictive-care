@@ -26,6 +26,19 @@ def test_ties_count_half():
     assert drift.expected_auc(np.full(1000, 0.3)) == pytest.approx(0.5)
 
 
+def test_tied_groups_match_the_pairwise_definition():
+    # isotonic calibration gives many tied scores: check against the definition, pair by pair, no self-pairs
+    p = np.repeat([0.05, 0.2, 0.2, 0.5, 0.8], [7, 3, 4, 5, 2]).astype(float)
+    num = den = 0.0
+    for i in range(len(p)):
+        for j in range(len(p)):
+            if i != j:
+                w = p[i] * (1 - p[j])
+                den += w
+                num += w * (1.0 if p[i] > p[j] else 0.5 if p[i] == p[j] else 0.0)
+    assert drift.expected_auc(p) == pytest.approx(num / den, abs=1e-4)
+
+
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_estimates_track_the_realized_metrics_on_calibrated_scores(seed):
     rng = np.random.default_rng(seed)
@@ -49,8 +62,22 @@ def test_a_drop_of_more_than_003_is_flagged_and_a_smaller_one_is_not():
     assert low["drop"]["auc"] == pytest.approx(0.87 - 5 / 6, abs=2e-4)
 
 
+def test_a_drop_of_exactly_003_is_not_flagged():
+    p = np.array([0.0, 0.0, 1.0, 1.0])                 # estimates 1.0 and 1.0
+    out = drift.cbpe_check({"t": p}, {"t": 0.5}, _test_values(1.03, 1.03))["t"]
+    assert out["status"] == "ok" and out["drop"] == {"f1": 0.03, "auc": 0.03}
+
+
 def test_an_uncalibrated_score_gets_no_estimate():
     out = drift.cbpe_check({"t": np.array([0.2, 0.4])}, {"t": 0.5}, _test_values(0.5, 0.7, calibrated=False))["t"]
+    assert out["status"] == "unknown" and "estimated_auc" not in out
+
+
+def test_calibration_that_did_not_help_or_one_expected_class_gives_unknown():
+    tv = {"t": {"f1": 0.5, "auc": 0.7, "calibrated": True, "calibrated_metrics_valid": False}}
+    out = drift.cbpe_check({"t": np.array([0.2, 0.4])}, {"t": 0.5}, tv)["t"]
+    assert out["status"] == "unknown" and "ECE" in out["reason"]
+    out = drift.cbpe_check({"t": np.zeros(5)}, {"t": 0.5}, _test_values(0.5, 0.7))["t"]
     assert out["status"] == "unknown" and "estimated_auc" not in out
 
 
@@ -84,14 +111,18 @@ def test_the_drift_report_carries_cbpe_without_changing_flags(client, monkeypatc
         body = drift_json()
         cbpe = body["cbpe"]
         assert set(cbpe["targets"]) == set(m.MODELS) and cbpe["drop_threshold"] == 0.03
+        def usable(t):
+            return m.METRICS[t]["calibrated"] and m.METRICS[t]["calibrated_metrics_valid"]
+
+        assert any(usable(t) for t in m.MODELS)   # the checks below are not empty
         for t, v in cbpe["targets"].items():
-            if m.METRICS[t]["calibrated"]:
+            if usable(t):
                 assert 0.0 <= v["estimated_auc"] <= 1.0 and v["test_auc"] == m.METRICS[t]["auc"]
             else:
                 assert v["status"] == "unknown"
         flags_before = (body["flags"], body["alert"], body["status"])
         # a test value well above anything the live scores support: flagged under cbpe, nothing else moves
-        t = next(t for t in m.MODELS if m.METRICS[t]["calibrated"])
+        t = next(t for t in m.MODELS if usable(t))
         body = drift_json((t, {**m.METRICS[t], "auc": 0.99}))
         assert body["cbpe"]["targets"][t]["status"] == "possible_quality_drop" and t in body["cbpe"]["flagged"]
         assert (body["flags"], body["alert"], body["status"]) == flags_before
@@ -99,6 +130,7 @@ def test_the_drift_report_carries_cbpe_without_changing_flags(client, monkeypatc
     finally:
         m.MODELS.clear()
         m.DRIFT_BASELINE.clear()
+        m.MODEL_INFO.update(version=None, sha256=None, as_of=None, source=None)
 
 
 def test_the_monitor_summary_shows_cbpe_and_a_drop_alone_opens_nothing(tmp_path):
