@@ -1262,5 +1262,10 @@ from app.routers.dose_verifications import router as dose_verifications_router  
 
 app.include_router(dose_verifications_router)
 
+# NFR-4.5.2: HL7 v2 ADT A01/A03/A08 ingestion into encounters (off unless HL7_ADT_ENABLED=true)
+from app.routers.hl7_adt import router as hl7_adt_router  # noqa: E402
+
+app.include_router(hl7_adt_router)
+
 # Simulated clinic (app/sim/clinic.py): its tables are created at init_db; /ops/drift reports its ledger
 from app.sim import models as sim_models  # noqa: E402, F401

@@ -823,6 +823,39 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
 | `NOTIFY_SIGNING_KEY` | `JWT_SECRET` | Secret for unsubscribe links (a derived key either way) |
 | `PASSWORD_RESET_URL` | `http://localhost:3000/reset-password/confirm` | Link base in reset emails |
 
+## HL7 v2 ADT ingestion
+
+NFR-4.5.2. ADT A01 (admit), A03 (discharge) and A08 (update) messages become rows in the existing `encounters`
+table. Parser and writes in [integrations/hl7_adt.py](backend/app/integrations/hl7_adt.py) (our own parser, no new
+dependency), route in [routers/hl7_adt.py](backend/app/routers/hl7_adt.py). Off unless `HL7_ADT_ENABLED=true`: an
+HL7 encounter is real data that the features and the serving date (the day after the latest encounter) read.
+
+- Entry points: `POST /ops/hl7/adt` with `{"messages": ["MSH|^~\\&|...", ...]}` (1 to 100 messages) or
+  `{"message": "..."}`, for the machine token (`OPS_TOKEN`) or a signed-in real admin; demo accounts and every other
+  role get 403, no or a wrong token 401, and 503 while ingestion is off. From a file:
+  `cd backend && HL7_ADT_ENABLED=true python -m app.integrations.hl7_adt feed.hl7` (exit 0 when every message got AA).
+- Reads MSH, EVN, PID, PV1 and DG1. Segments end in `\r` (`\n`, `\r\n` and MLLP framing are accepted); the separators
+  come from MSH-1 and MSH-2; repetitions (PID-3), components and subcomponents are split, and escape sequences
+  (`\F\` `\S\` `\T\` `\R\` `\E\`, `\Xhh\`, formatting codes) are decoded. Batch envelopes (FHS, BHS) are allowed in a file.
+- Mapping: the patient is the one whose MRN is PID-3 (the identifier typed MR, else an untyped one). A01 writes a new
+  encounter: date PV1-44 (else EVN-6), type from the patient class PV1-2 (E `er`, I `inpatient`, O `office_visit`;
+  other classes get AE), reason from DG1 (the admitting diagnosis, else the first), attending doctor PV1-7. The visit
+  number PV1-19 is required. A03 sets `discharge_disposition` (PV1-36, else `discharged`); A08 updates the fields it
+  carries, and `""` clears an optional one. Both reach only the encounter that this visit's HL7 A01 created.
+- One ACK per message (`ACK^<event>^ACK`, MSA-2 the original control ID). AA: stored; a duplicate (the same MSH-10
+  from the same MSH-3 and MSH-4 writes once); or an unknown MRN, which is left out (a feed carries every patient, only
+  enrolled ones are kept). AE, with nothing written, so a resend can succeed later: a malformed message, an A03 or A08
+  with no HL7 admit for the visit, or a second A01 for the same visit.
+- Additive: a new table `hl7_adt_messages` ([data/models_hl7.py](backend/app/data/models_hl7.py)) marks which
+  encounters came from HL7 (`source` `hl7v2`, sender, control ID, event, visit number). Encounter rows written any
+  other way are never changed or deleted. Each message is its own transaction; two unique keys (sender and control ID;
+  one A01 per patient and visit) keep concurrent copies to one write.
+- Privacy: logs and the audit trail (`hl7_adt_ingest`, one row per message, with the patient when matched) carry the
+  control ID, event, ACK code and outcome only, never message text; a bad request body gets a 400 that does not echo it.
+- Limits: no MLLP listener (a feed engine posts to the route); A02 transfers, A04 registrations and merges are not
+  read; the encounters table has no discharge date, so A03 records the disposition only; HL7 encounters do not update
+  the claim reliability that a recorded ER visit does.
+
 ## Deploy
 
 - The backend image is `backend/Dockerfile`; it starts `uvicorn app.main:app` (`app.main_pg:app` still works as an
