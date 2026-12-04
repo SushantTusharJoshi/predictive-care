@@ -465,6 +465,39 @@ what the patient reported, so they still see it as a Yes claim (on every other r
   gets 403.
 - Not built: automated corroboration (a matching refill or a smart bottle) does not confirm an answer on its own yet.
 
+### A "No" is strong evidence, a "Yes" is weak (off by default)
+
+FR-3.2.3 and FR-3.2.4, behind `TRUST_YES_REQUIRES_BACKING` (default `false`, so live scores do not change until it is
+set to `true`). Self-reported adherence is specific but not sensitive: a patient who says they missed a dose almost
+always did, while a "Yes" tends to overstate adherence (Stirratt et al., NIH Adherence Network panel, Translational
+Behavioral Medicine 2015, [doi:10.1007/s13142-015-0315-2](https://doi.org/10.1007/s13142-015-0315-2); in a 2024
+meta-analysis of 65 HIV antiretroviral studies self-report ran 3.94% above indirect measures, 95% CI -4.48 to 13.44,
+and most self-report tools above electronic monitoring, Liao et al.,
+[doi:10.1186/s40249-024-01221-4](https://doi.org/10.1186/s40249-024-01221-4)). With the setting on:
+
+- A "No" or a missed dose (any answer that is not a Yes) counts as not taken in the trust score's 30, 60 and 90-day
+  rates at once and never creates a review; that was already so, and a test now holds it for both settings.
+- A "Yes" counts as taken in those rates only when it is backed: the dose came from a pill box (`source`
+  `smart_pillbox`), a refill of that medication covers the day (`refill_date` up to `refill_date + supply_days`), or a
+  clinician confirmed it in the review queue. A Yes with none of these is left out of the rates: it moves them neither
+  way. A window with no counted dose keeps the 0.5 default. The components add `unbacked_yes_90d` and
+  `yes_requires_backing`.
+- A "Yes" from a patient with a trust score of 0.85 or above is no longer marked `clinician_verified` on the score
+  alone. The low-trust Yes path above (not taken, pending review) is unchanged.
+- Unchanged either way: latency, the yes-streak penalty, refill alignment, the weights and the 0.6 and 0.85 cut-offs.
+
+Measured on the same local generator cohort as the 60-day rate above (`ingest_synthea --fallback --max-patients 300
+--no-rearrange`: 300 patients, 613 patient-medication pairs with doses in the last 90 days), off against on: 347 pairs
+of 222 patients change band, and the archetype changes with the band in every case (165 Consistent Adherer to
+Occasional Skipper, 179 Occasional Skipper to Chronic Non-Adherer, 3 Consistent Adherer to Chronic Non-Adherer); no
+pair moves up. The mean score change is -0.128 (largest -0.361). The bands go from 215 high, 349 middle, 49 low to 47,
+335 and 231. On that data a pair has on average 24 unbacked Yes answers in 90 days, because the generator gives
+only a quarter of the doses a pill box and draws refills for medications on their own, so most Yes answers have
+no backing and the No answers dominate the rates. Staging and production were not measured.
+
+Limits: the sources study questionnaires and recall, not one-tap reminder answers, so the asymmetry is likely but
+not shown for this setting. With few backed answers the rates rest on few doses.
+
 ### Snooze and the reason for a No
 
 FR-3.2.2. `POST /patients/{id}/respond` takes `response` YES, NO or SNOOZE (anything else is a 422) and, with NO
