@@ -569,14 +569,15 @@ def bias_audit(test: pd.DataFrame, y, p, threshold) -> dict:
             g["auc_stable"] = (g["roc_auc"] is not None and g["positives"] >= MIN_GROUP_FOR_AUC
                                and g["n"] - g["positives"] >= MIN_GROUP_FOR_AUC)
         dims[name] = {**report, **auc_disparities(report["groups"])}
-        dims[name]["parity"] = parity_gaps(report["groups"])
+        if name != FAIRNESS_GROUP:   # the archetype is a behaviour group, not a demographic one
+            dims[name]["parity"] = parity_gaps(report["groups"])
         if name in AUDIT_ONLY_COLS:
             _suppress_small_cells(dims[name]["groups"])
     flags = [f"{name}: {pair['groups'][0]} vs {pair['groups'][1]} AUC gap {pair['gap']:.4f} is above "
              f"{BIAS_AUC_GAP}, review needed" for name, d in dims.items() for pair in d["flagged"]]
     parity_flags = [f"{name}: {k.replace('_', ' ')} gap {g['gap']:.4f} between {g['highest']} and {g['lowest']} "
                     f"is above {PARITY_MAX_GAP}" for name, d in dims.items() for k in PARITY_RATES
-                    if (g := d["parity"][f"{k}_gap"]) and g["flagged"]]
+                    if (g := d.get("parity", {}).get(f"{k}_gap")) and g["flagged"]]
     return {"slice": "test", "threshold": round(float(threshold), 4), "max_auc_gap": BIAS_AUC_GAP,
             "min_cases_for_stable_auc": MIN_GROUP_FOR_AUC, "dimensions": dims,
             "parity_flags": parity_flags,

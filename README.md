@@ -166,7 +166,8 @@ Small features inspired by papers, not FRD items; none of them changes a thresho
 promotion gate.
 
 Selection rate and true positive rate (`parity_gaps` in [ml/train.py](backend/app/ml/train.py)): next to each
-dimension of the bias audit (age band, gender, insurance type and, when the frame has them, race and ethnicity),
+dimension of the bias audit (age band, gender, insurance type and, when the frame has them, race and ethnicity; not
+the adherence archetype, a behaviour group with its own fairness table),
 `dimensions.<dimension>.parity` holds each group's selection rate (share flagged at the target's threshold,
 demographic parity) and true positive rate (share of actual cases flagged, equal opportunity), read from the same
 group rows as the audit. Per dimension it keeps the largest gap for each rate between groups with at least 30

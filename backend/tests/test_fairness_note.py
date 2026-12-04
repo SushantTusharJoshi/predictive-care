@@ -42,6 +42,12 @@ class TestNote:
         assert out["below"][0]["text"] == ("This model is less accurate for age band 65 to 79 (AUC 0.62 vs 0.70 "
                                            "overall). Weigh this prediction with care.")
 
+    def test_gender_reads_in_words(self):
+        audit = {"dimensions": {"gender": {"groups": [_g("not M (female or not recorded)", 0.60)]}}}
+        assert fn.fairness_note(audit, 0.70, {"gender": "not M (female or not recorded)"})["below"][0]["text"] == (
+            "This model is less accurate for patients not recorded as male (AUC 0.60 vs 0.70 overall). Weigh this "
+            "prediction with care.")
+
     def test_race_counts_as_a_group(self):
         out = fn.fairness_note(AUDIT, 0.70, {"race": "black"})
         assert [b["dimension"] for b in out["below"]] == ["race"]
@@ -70,6 +76,9 @@ def model_dir(tmp_path_factory):
 class TestOnThePrediction:
     def test_every_prediction_carries_the_note_and_the_score_is_unchanged(self, model_dir):
         import app.main as m
+        # load_models sets every served global; all of them go back afterwards, or later tests see this model
+        saved = [(g, g.copy()) for g in (m.MODELS, m.MODEL_INFO, m.METRICS, m.DRIFT_BASELINE, m.RELIABILITY)]
+        saved_cols, saved_knn = list(m.FEATURE_COLS), m.KNN_INDEX
         with patch.object(m.settings, "model_dir", str(model_dir)):
             m.MODELS.clear()
             m.load_models()
@@ -90,7 +99,11 @@ class TestOnThePrediction:
                     pred = m._predict_with_shap(row)[t]
                     assert pred["fairness_note"] is None and pred["probability"] == round(before[t], 4)
         finally:
-            m.MODELS.clear()
+            for live, before in saved:
+                live.clear()
+                live.update(before)
+            m.FEATURE_COLS[:] = saved_cols
+            m.KNN_INDEX = saved_knn
 
 
 class TestRoles:

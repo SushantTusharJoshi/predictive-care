@@ -13,6 +13,7 @@ from app.ml.train import AUDIT_ONLY_COLS, BIAS_AUC_GAP, INSURANCE_COLS, audit_on
 NOTE_DIMENSIONS = ("age_band", "gender", "insurance_type", "race", "ethnicity")
 DIMENSION_WORDS = {"age_band": "age band", "gender": "gender", "insurance_type": "insurance type", "race": "race",
                    "ethnicity": "ethnicity"}
+GENDER_WORDS = {"M": "male patients", "not M (female or not recorded)": "patients not recorded as male"}
 NOT_AUDITED = "Not audited for this model version"
 
 
@@ -43,7 +44,7 @@ def fairness_note(audit: dict | None, overall_auc, groups: dict[str, str]) -> di
             if not row or not row.get("auc_stable") or row.get("roc_auc") is None:
                 continue
             if round(overall_auc - row["roc_auc"], 4) > BIAS_AUC_GAP:   # AUCs are stored to 4 places
-                who = f"{DIMENSION_WORDS[dim]} {row['group']}"
+                who = GENDER_WORDS.get(row["group"]) or f"{DIMENSION_WORDS[dim]} {row['group']}"
                 below.append({"dimension": dim, "group": row["group"], "auc": row["roc_auc"], "overall_auc": overall_auc,
                               "text": f"This model is less accurate for {who} (AUC {row['roc_auc']:.2f} vs "
                                       f"{overall_auc:.2f} overall). Weigh this prediction with care."})

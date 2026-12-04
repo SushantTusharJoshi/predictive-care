@@ -60,6 +60,12 @@ class TestInTheAudit:
         assert any(f.startswith("age_band: selection rate gap ") and f.endswith("is above 0.05")
                    for f in audit["parity_flags"])
 
+    def test_the_archetype_has_no_parity_block(self):
+        df = _frame().assign(adherence_archetype="good")
+        audit = tr.bias_audit(df, df.y, df.p, 0.5)
+        assert "parity" not in audit["dimensions"]["adherence_archetype"]
+        assert not any(f.startswith("adherence_archetype") for f in audit["parity_flags"])
+
     def test_rates_match_the_existing_group_rows(self):
         df = _frame()
         dim = tr.bias_audit(df, df.y, df.p, 0.5)["dimensions"]["age_band"]
