@@ -11,6 +11,7 @@ import {
 import { formatTime } from '../../../components/clinical/format';
 import { RecordVisitDialog } from '../../../components/clinical/RecordDialogs';
 import { AllergiesCard } from '../../../components/clinical/Allergies';
+import { WearablesSection, WEARABLE_ROLES } from '../../../components/clinical/Wearables';
 import '../../../components/clinical/clinical.css';
 import { RoleGate } from '../../../components/RoleDenied';
 import { api, isForbidden } from '../../../lib/api';
@@ -155,6 +156,8 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
     ...(canViewSimilar ? [{ id: 'similar', label: 'Similar patients', onSelect: () => similar.load(),
       content: <SimilarSection lazy={similar.state} onRetry={similar.retry} /> }] : []),
     ...(clinical ? [{ id: 'labs', label: 'Labs and vitals', content: <LabsSection patient={patient} /> }] : []),
+    ...(me && WEARABLE_ROLES.includes(me.role) ? [{ id: 'wearables', label: 'Wearables (simulated)',
+      content: <WearablesSection patientId={patient.patient_id || id} /> }] : []),
   ];
 
   return (

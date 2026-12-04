@@ -566,6 +566,28 @@ medication is no longer active. The `snooze_10min` time and the SNOOZE reply's `
 `NOTIFY_TIMEZONE`, the clock the dose times are read in (not the server's UTC), and the patient page shows that time
 ("We will remind you again in 10 minutes, at 8:05 AM."). `remind_at` stays an ISO time in UTC.
 
+### Simulated wearables feed
+
+NFR-4.2.1. `GET /patients/{id}/wearables?days=30` (or `days=90`; any other window is a 422) returns the patient's
+daily steps, resting heart rate and sleep hours from `wearable_daily`, oldest first
+([routers/wearables.py](backend/app/routers/wearables.py)). Every row today is written by the simulated clinic
+(`app.sim.clinic`, about 40% of simulated patients own a wearable), so the response carries `label` "Simulated
+wearable data", `simulated: true`, a `source` and `simulated` flag on every reading, and `sources` naming the device
+source ("Simulated wearable feed (no real device is connected)"). A row with `source = 'recorded'` would be shown as
+"Recorded device feed" and not called simulated. The response also has a summary (days with data and the mean of
+each value).
+
+Who sees it, the same people as vitals: physician and nurse on the patient's care team, the patient for their own
+record, and the admin de-identified (by MRN only; the summary and the MRN, no daily rows, no dates, no
+`patient_id`). Pharmacist, coordinator and any role not on the route's explicit list get 403, as does an off-team or
+unknown patient. Each allowed read writes a `view_wearables` audit row with the window and the row count only.
+
+The clinician patient page has a "Wearables (simulated)" tab for physician, nurse and admin: the card "Simulated
+wearable data" with a Simulated badge, the device source, the summary, a 30 or 90 day switch and, for clinicians,
+a table of daily readings (newest first) with a Simulated badge on every row
+([components/clinical/Wearables.tsx](frontend/components/clinical/Wearables.tsx)). The wearables are not a model
+feature.
+
 ---
 
 ## Care-team alerts
