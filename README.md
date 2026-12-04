@@ -589,8 +589,9 @@ a table of daily readings (newest first) with a Simulated badge on every row
 feature.
 
 Device signal in the trust score (FR-3.2.3), behind `TRUST_DEVICE_SIGNAL` (default `false`; leave it off). Off, no
-device query runs and every trust score is byte-identical to before (tests/test_trust_device.py compares the output
-with values computed on the previous main). On ([services/trust_device.py](backend/app/services/trust_device.py)):
+device query runs and the trust score is computed exactly as before: tests/test_trust_device.py compares two fixed
+cases with output computed on the previous main and checks on Postgres that wearable rows change nothing, and the
+whole local cohort was compared once (below). On ([services/trust_device.py](backend/app/services/trust_device.py)):
 
 - A Yes day is a day in the last 90 days with a Yes for that medication. A covered Yes day also has a wearable row;
   an active one has at least 1,000 steps.
@@ -599,6 +600,9 @@ with values computed on the previous main). On ([services/trust_device.py](backe
 - It never lowers a score: a still day is not evidence of a missed dose. The most it adds is 0.05, so it can only
   lift a score that is within 0.05 below a band edge (0.60, 0.85) across it.
 - The components add `device_yes_days_covered`, `device_yes_days_active` and `device_bonus`.
+- Yes days are the patient's claims, backed or not, also with `TRUST_YES_REQUIRES_BACKING` on (whose effect on the
+  score is in the rates), so with both settings on the bonus is added to a score whose rates count backed Yes
+  answers only.
 - Assumptions: the feed is daily, so "near the dose time" can only mean "the same day", and movement on a dose day
   says the patient was up and about, not that the dose was taken. The constants were fixed before the cohort below
   was read; nothing was tuned on it.
@@ -609,7 +613,7 @@ generator's 10,000 patients (`ingest_synthea` fallback, clock pinned to 2026-08-
 through 2026-12-03 (104 simulated days, 410,592 wearable rows for 3,948 patients). Held-out patients only: the test
 slice of the live time split (the newest 2,000 patients), 3,985 patient-medication pairs with a dose in the last 90
 days. Off against on: 316 pairs of 252 patients change band, all upwards (257 middle to high, 59 low to middle), and
-the archetype changes with the band in each of them. 1,427 pairs of 736 patients get a bonus; the mean change is
+316 pairs change archetype. 1,427 pairs of 736 patients get a bonus; the mean change is
 +0.018 over all pairs and +0.049 over the pairs with a bonus (largest +0.05). The bands go from 883 high, 2,593 middle,
 509 low to 1,140, 2,395 and 450. With the setting off, the trust scores of all 19,989 pairs in that database were
 byte-identical to the previous main's (same JSON, compared once locally); no trust score row was written.

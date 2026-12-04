@@ -1,8 +1,13 @@
+import { Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import PatientDetailPage from '../app/patient/[id]/page';
 import { WearablesSection } from '../components/clinical/Wearables';
+import { resetMe } from '../lib/session';
 import { expectNoAxeViolations } from './helpers/axe';
-import { signIn, stubFetch } from './helpers/portal';
+import { meFor, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
+
+vi.mock('../components/Nav', () => ({ default: () => null }));
 
 // NFR-4.2.1: the clinician patient page's wearables card (backend/app/routers/wearables.py). Every value is from the
 // simulated clinic and is labelled so; the de-identified admin gets the summary only.
@@ -23,7 +28,7 @@ function urls(fetchMock: ReturnType<typeof stubFetch>) {
   return fetchMock.mock.calls.map(([input]) => new URL(String(input)));
 }
 
-beforeEach(() => { vi.unstubAllGlobals(); signIn('physician'); });
+beforeEach(() => { vi.unstubAllGlobals(); resetMe(); signIn('physician'); });
 
 describe('simulated wearable data on the clinician patient page', () => {
   it('labels the card, every row and the device source as simulated, newest first', async () => {
@@ -77,5 +82,37 @@ describe('simulated wearable data on the clinician patient page', () => {
     render(<WearablesSection patientId="p1" />);
     expect(await screen.findByText('The wearable data could not be loaded.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+});
+
+describe('the Wearables tab on the patient page', () => {
+  const DETAIL = { patient_id: 'p1', first_name: 'Ava', last_name: 'Bennett', age: 72, gender: 'F', visibility: 'x' };
+
+  async function openRecord(role: string) {
+    signIn(role);
+    stubResizeObserver();
+    const fetchMock = stubFetch({ '/auth/me': meFor(role), '/patients/p1': DETAIL, [PATH]: FULL });
+    await act(async () => {
+      render(<Suspense fallback={null}><PatientDetailPage params={Promise.resolve({ id: 'p1' })} /></Suspense>);
+    });
+    await screen.findByRole('heading', { level: 1 });
+    return fetchMock;
+  }
+
+  const wearableCalls = (fetchMock: ReturnType<typeof stubFetch>) => urls(fetchMock).filter(u => u.pathname === PATH);
+
+  it.each(['physician', 'nurse'])('is offered to the %s and fetches only once opened', async role => {
+    const fetchMock = await openRecord(role);
+    const tab = await screen.findByRole('tab', { name: 'Wearables (simulated)' });
+    expect(wearableCalls(fetchMock)).toHaveLength(0);
+    fireEvent.click(tab);
+    expect(await screen.findByRole('heading', { name: 'Simulated wearable data' })).toBeTruthy();
+    expect(wearableCalls(fetchMock)).toHaveLength(1);
+  });
+
+  it.each(['pharmacist', 'coordinator'])('is not offered to the %s', async role => {
+    const fetchMock = await openRecord(role);
+    expect(screen.queryByRole('tab', { name: 'Wearables (simulated)' })).toBeNull();
+    expect(wearableCalls(fetchMock)).toHaveLength(0);
   });
 });
