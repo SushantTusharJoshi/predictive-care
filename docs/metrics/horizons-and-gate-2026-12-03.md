@@ -240,6 +240,38 @@ class in a resample is skipped; a dimension with one stable group is not compare
 `test_override_labels.py` pass unchanged, now with `PROMOTION_BIAS_RULE` cleared for them so a shell setting cannot
 switch their rule.
 
+## 4. The softer rule with a point cap and a group minimum (2026-12-04)
+
+Following the options above, the softer rule (still off unless `PROMOTION_BIAS_RULE=max_gap_interval`) now also
+blocks when a dimension's point widening is above `PROMOTION_BIAS_POINT_CAP` (default 0.03), and leaves out of the
+decision any group with fewer than `PROMOTION_BIAS_MIN_POSITIVES` positives in the test slice (default 30), listing
+it in `too_small_to_judge`. A typo in either setting keeps its default. The default `pair` rule reads neither, and
+`backend/tests/test_bias_rule_limits.py` pins its output byte for byte against what main gave before.
+
+Re-scored from the saved files above, nothing retrained. The point cap is applied to the saved per-dimension
+widenings exactly. The group minimum is not: the saved files keep each dimension's largest gap but not each group's
+positives, so this table cannot tell which groups would be left out. Each block below is a care_need_30d age-band
+gap, a target with 124 test positives over up to five age bands, so some of those groups may well have fewer than
+30, and the minimum could lift those blocks. Settling it needs a rerun of `scripts/horizons_gate_experiment.py gate`,
+which retrains.
+
+| Set, candidate | Largest point widening (target, dimension) | Above 0.03 | AUC check | Softer rule before | With the cap |
+|---|---|---|---|---|---|
+| missed appointments, after logreg | 0.024 (care_need_90d, insurance type) | no | blocks | no | no |
+| missed appointments, after xgboost | 0.006 (care_need_90d, insurance type) | no | blocks | no | no |
+| missed appointments, after lightgbm | 0.002 (care_need_30d, archetype) | no | blocks | no | no |
+| missed appointments, after ensemble | 0.004 (care_need_90d, archetype) | no | blocks | no | no |
+| missed appointments, after selected | 0.006 (care_need_90d, insurance type) | no | blocks | no | no |
+| history inputs, after logreg | 0.028 (care_need_30d, age band) | no | passes | yes | yes |
+| history inputs, after xgboost | 0.106 (care_need_30d, age band) | yes | blocks | no | no |
+| history inputs, after lightgbm | 0.099 (care_need_30d, age band) | yes | passes | yes | no |
+| history inputs, after ensemble | 0.104 (care_need_30d, age band) | yes | passes | yes | no |
+| history inputs, after selected | 0.104 (care_need_30d, age band) | yes | passes | yes | no |
+
+With the cap the softer rule promotes one of the ten (the history-input logistic regression, better on every
+target, largest widening 0.028) instead of four; today's rule promotes none. No interval lies wholly above 0.01 in
+either set, so every block here comes from the cap. Today's gate stays live; nothing here changes it.
+
 ## Not done
 
 - No horizon is served, and no model, threshold, selection or gate default changed.

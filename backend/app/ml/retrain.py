@@ -27,8 +27,11 @@ override row came from (app/ml/feedback.py). Both models are scored on those row
 PROMOTION_BIAS_RULE picks the bias check: `pair` (the default, the rule above) or
 `max_gap_interval` (softer, owner-approved experiment 2026-12-03, off unless set): per
 dimension, the largest AUC gap between stable groups, candidate minus current, with a
-paired 95% patient bootstrap interval; it blocks only when the whole interval is above
-BIAS_GAP_WIDENING. Any other value falls back to `pair`.
+paired 95% patient bootstrap interval; it blocks when the whole interval is above
+BIAS_GAP_WIDENING, or when the widening itself is above PROMOTION_BIAS_POINT_CAP (default
+BIAS_POINT_CAP). Groups with fewer than PROMOTION_BIAS_MIN_POSITIVES test positives (default
+BIAS_MIN_POSITIVES) are left out of it and listed as too small to judge. Any other rule value
+falls back to `pair`, which reads neither of the two settings.
 
 Agreement with overrides plays no part. The decision is made before anything is
 written: a rejected candidate gets only its versioned files (models-<version>.pkl,
@@ -60,6 +63,8 @@ RESTORE = (artifacts.MANIFEST, "metrics.json")
 BIAS_GAP_WIDENING = 0.01   # most a group pair's AUC gap may widen against the current model
 BIAS_RULES = ("pair", "max_gap_interval")   # PROMOTION_BIAS_RULE; the first is the default
 BIAS_BOOTSTRAP_ROUNDS = 200                  # rounds for the max_gap_interval rule's interval
+BIAS_POINT_CAP = 0.03      # max_gap_interval: a point widening above this blocks too (PROMOTION_BIAS_POINT_CAP)
+BIAS_MIN_POSITIVES = 30    # max_gap_interval: groups with fewer test positives are not judged (PROMOTION_BIAS_MIN_POSITIVES)
 HISTORY_KEPT = 10          # finished runs kept in the status (`history`), newest last
 REPEATED_REJECTIONS = 3    # this many gate rejections in a row is called out in the status and the monitor summary
 
@@ -169,6 +174,39 @@ def bias_rule(env=None) -> str:
     return value if value in BIAS_RULES else BIAS_RULES[0]
 
 
+def bias_point_cap(env=None) -> float:
+    """PROMOTION_BIAS_POINT_CAP, a number above 0; BIAS_POINT_CAP when unset or not one (a typo keeps the default)."""
+    env = os.environ if env is None else env
+    try:
+        value = float((env.get("PROMOTION_BIAS_POINT_CAP") or "").strip())
+    except ValueError:
+        return BIAS_POINT_CAP
+    return value if np.isfinite(value) and value > 0 else BIAS_POINT_CAP
+
+
+def bias_min_positives(env=None) -> int:
+    """PROMOTION_BIAS_MIN_POSITIVES, a whole number from 1; BIAS_MIN_POSITIVES when unset or not one."""
+    env = os.environ if env is None else env
+    try:
+        value = int((env.get("PROMOTION_BIAS_MIN_POSITIVES") or "").strip())
+    except ValueError:
+        return BIAS_MIN_POSITIVES
+    return value if value >= 1 else BIAS_MIN_POSITIVES
+
+
+def _group_positives(test: pd.DataFrame, y) -> dict[tuple[str, str], int]:
+    """Positives in the test slice per group of the bias audit's dimensions (app.ml.train.demographic_groups)."""
+    from app.ml.train import demographic_groups
+
+    y = np.asarray(y)
+    out = {}
+    for dim, groups in demographic_groups(test).items():
+        g = np.asarray(groups).astype(str)
+        for name in sorted(set(g.tolist())):
+            out[(dim, name)] = int(y[g == name].sum())
+    return out
+
+
 def _max_gap(y, p, masks: dict[str, np.ndarray], w=None) -> float | None:
     """Largest |AUC a - AUC b| among the groups whose rows still hold both classes; None below two such groups."""
     from sklearn.metrics import roc_auc_score
@@ -213,26 +251,35 @@ def max_gap_widening(test: pd.DataFrame, y, p_c, p_i, stable: dict, rounds: int 
 # What it does: decides whether a candidate trained with override labels may replace the current model.
 # Catch it: "Clinicians overrode the model 300 times. How do you learn from that without fooling yourself?"
 def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, override_targets,
-                   rule: str | None = None, rounds: int = BIAS_BOOTSTRAP_ROUNDS) -> dict:
+                   rule: str | None = None, rounds: int = BIAS_BOOTSTRAP_ROUNDS, point_cap: float | None = None,
+                   min_positives: int | None = None) -> dict:
     """Both models on the candidate's held-out test slice (observed outcomes only). Returns promote and why.
 
     rule: the bias check, `pair` or `max_gap_interval`; None reads PROMOTION_BIAS_RULE (default `pair`).
+    point_cap and min_positives: the max_gap_interval rule's point cap and minimum group positives; None reads
+    PROMOTION_BIAS_POINT_CAP and PROMOTION_BIAS_MIN_POSITIVES. The `pair` rule never reads them.
     Every comparison uses unrounded ROC-AUCs and gaps; the report shows them rounded."""
     override_targets = set(override_targets)
     if rule is None:
         rule = bias_rule()
     elif rule not in BIAS_RULES:
         raise ValueError(f"unknown bias rule {rule!r}; one of {BIAS_RULES}")
+    if rule == "max_gap_interval":
+        point_cap = bias_point_cap() if point_cap is None else point_cap
+        min_positives = bias_min_positives() if min_positives is None else min_positives
     bias_text = (f"no bias-audit group pair's AUC gap wider by more than {BIAS_GAP_WIDENING}" if rule == "pair" else
-                 "per dimension, the largest bias-audit AUC gap between stable groups, candidate minus current: "
-                 f"blocked only when the whole paired 95% bootstrap interval ({rounds} rounds) of the widening is "
-                 f"above {BIAS_GAP_WIDENING}")
+                 "per dimension, the largest bias-audit AUC gap between stable groups with at least "
+                 f"{min_positives} test positives, candidate minus current: blocked when the whole paired 95% "
+                 f"bootstrap interval ({rounds} rounds) of the widening is above {BIAS_GAP_WIDENING}, or when the "
+                 f"widening itself is above {point_cap}")
     out = {"applied": True, "slice": "test (observed outcomes, no override rows)",
            "decided_on": "the candidate's test slice: the promote decision read it, so for a promoted model the test "
                          "metrics also took part in choosing it and are no longer an untouched estimate",
            "rule": "targets trained with override labels: test ROC-AUC above the current model's; other targets: "
                    f"not below it; {bias_text}", "bias_rule": rule,
            "override_targets": sorted(override_targets), "targets": {}, "reasons": []}
+    if rule == "max_gap_interval":
+        out.update(bias_point_cap=point_cap, bias_min_positives=min_positives)
     # DECISION: nothing to compare with (first model) means nothing to protect
     if not incumbent:
         out.update(promote=True, reasons=["no current model to compare with"])
@@ -266,16 +313,29 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
         entry["groups_too_small"] = small
         shared = sorted(set(gaps_c) & set(gaps_i))
         if rule == "max_gap_interval":
-            entry["max_gap_by_dimension"] = widening = max_gap_widening(test, y, p_c, p_i, aucs_c, rounds)
+            # STEP: groups with too few test positives for their AUC to say much are left out, and listed
+            positives = _group_positives(test, y)
+            judged = {k: v for k, v in aucs_c.items() if positives.get(k, 0) >= min_positives}
+            entry["too_small_to_judge"] = [f"{dim}: {name} ({pos} positives, fewer than {min_positives})"
+                                           for (dim, name), pos in sorted(positives.items()) if pos < min_positives]
+            entry["max_gap_by_dimension"] = widening = max_gap_widening(test, y, p_c, p_i, judged, rounds)
             entry["not_judged"] = [f"{dim}: no bootstrap round kept two groups with both classes"
                                    for dim, w in widening.items() if w["widened_by_95"] is None]
             for dim, w in widening.items():
-                if w["widened_by_95"] is not None and w["widened_by_95"][0] > BIAS_GAP_WIDENING:
-                    entry["bias_widened"].append({"dimension": dim, **{k: _round6(v) for k, v in w.items()}})
-                    reasons.append(f"{target}: {dim} largest AUC gap widens from {w['current_gap']:.4f} to "
-                                   f"{w['candidate_gap']:.4f} (by {w['widened_by']:.5f}, 95% interval "
-                                   f"{w['widened_by_95'][0]:.5f} to {w['widened_by_95'][1]:.5f}, wholly above "
-                                   f"{BIAS_GAP_WIDENING})")
+                ci = w["widened_by_95"]
+                over_interval = ci is not None and ci[0] > BIAS_GAP_WIDENING
+                over_cap = w["widened_by"] > point_cap
+                if not (over_interval or over_cap):
+                    continue
+                entry["bias_widened"].append({"dimension": dim, **{k: _round6(v) for k, v in w.items()},
+                                              "blocked_by": [n for n, hit in (("interval", over_interval),
+                                                                              ("point_cap", over_cap)) if hit]})
+                interval = f"95% interval {ci[0]:.5f} to {ci[1]:.5f}" if ci is not None else "no interval"
+                why = [f"{interval}, wholly above {BIAS_GAP_WIDENING}"] if over_interval else []
+                if over_cap:
+                    why.append(f"above the point cap {point_cap}" + ("" if over_interval else f"; {interval}"))
+                reasons.append(f"{target}: {dim} largest AUC gap widens from {w['current_gap']:.4f} to "
+                               f"{w['candidate_gap']:.4f} (by {w['widened_by']:.5f}, " + ", and ".join(why) + ")")
         for key in shared if rule == "pair" else ():
             widened = gaps_c[key] - gaps_i[key]
             if widened > BIAS_GAP_WIDENING:

@@ -765,8 +765,10 @@ clinician's judgment, not an outcome:
   than the current model's, no other target's is lower, and no pair of groups in the bias audit has an AUC gap more
   than 0.01 wider than the current model's (AUCs and gaps compared unrounded; groups below 20 positives or 20
   negatives are listed in `groups_too_small`, not compared). `PROMOTION_BIAS_RULE=max_gap_interval` swaps that pair
-  check for a softer one under test (largest gap per dimension, blocked only when its paired 95% bootstrap interval
-  of the widening is wholly above 0.01); unset or any other value keeps the pair check, see
+  check for a softer one under test (largest gap per dimension, blocked when its paired 95% bootstrap interval
+  of the widening is wholly above 0.01 or when the widening itself is above `PROMOTION_BIAS_POINT_CAP`, default
+  0.03; groups with fewer than `PROMOTION_BIAS_MIN_POSITIVES` test positives, default 30, are left out and listed in
+  `too_small_to_judge`); unset or any other value keeps the pair check, which reads neither setting, see
   [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Agreement with overrides plays no part. `promotion` in
   `metrics.json` notes that the decision read the test slice, so a promoted model's test numbers are no longer an
   untouched estimate. Otherwise the candidate is written
