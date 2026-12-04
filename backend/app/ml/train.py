@@ -734,6 +734,10 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) ->
                                       "n": min(len(Xte), venn_abers.MAX_WIDTH_SAMPLE), "method": venn_abers.METHOD}
     else:
         test_m["calibrated_range"] = None
+    # CBPE reference (app/ml/drift.py): the label-free estimate on the test slice's own scores and its bias, stored
+    # for a later comparison; only for scores CBPE trusts as probabilities. Reporting only: nothing above reads it.
+    test_m["cbpe_reference"] = (drift.cbpe_reference(p_te, model.threshold, yte)
+                                if applied and test_m["calibrated_metrics_valid"] else None)
     info["test"] = test_m
     model.score_quantiles = np.quantile(model.predict_proba(Xtr)[:, 1], np.linspace(0, 1, 101)).round(6)
     if FAIRNESS_GROUP in test.columns:

@@ -63,6 +63,12 @@ class Settings(BaseSettings):
     # clinician's confirmation backs it, and a high-trust Yes is no longer marked clinician_verified on the score
     # alone (app/services/trust_score.py, app/services/reminders.py). Off (the default) keeps everything as before.
     trust_yes_requires_backing: bool = False
+    # FR-3.1.5 candidate: on, /predict and the patient record add `next_conditions` (the top 3 new condition groups
+    # in the next 12 months) from next-conditions.pkl in model_dir (app/ml/next_conditions.py), for the full clinical
+    # view only. Off (the default) leaves both unchanged.
+    next_conditions_enabled: bool = False
+    # sha256 of that next-conditions.pkl; the file is loaded only when its hash matches (empty = never loaded)
+    next_conditions_sha256: str = ""
     # Newest N patients in the live drift sample
     drift_max_patients: int = 20000
     # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it

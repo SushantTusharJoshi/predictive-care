@@ -209,6 +209,23 @@ def expected_auc(p) -> float | None:
     return round(correct / pairs, 4) if pairs > 0 else None
 
 
+def cbpe_reference(p, threshold: float, y) -> dict:
+    """What training stores for CBPE (`cbpe_reference` in the test metrics): the estimate on the test slice's own
+    calibrated scores, the realized values and the estimate's bias (estimated minus realized). A later live estimate
+    can be compared with the stored estimate instead of the realized value, so its own bias cancels. Reporting only:
+    cbpe_check does not read it."""
+    from sklearn.metrics import f1_score, roc_auc_score
+
+    p, y = np.asarray(p, dtype=float), np.asarray(y, dtype=int)
+    est = {"f1": expected_f1(p, threshold), "auc": expected_auc(p)}
+    real = {"f1": round(float(f1_score(y, (p >= threshold).astype(int), zero_division=0)), 4),
+            "auc": round(float(roc_auc_score(y, p)), 4) if len(set(y.tolist())) == 2 else None}
+    return {"estimated_f1": est["f1"], "estimated_auc": est["auc"], "test_f1": real["f1"], "test_auc": real["auc"],
+            "bias": {k: (round(est[k] - real[k], 4) if est[k] is not None and real[k] is not None else None)
+                     for k in est},
+            "threshold": round(float(threshold), 4), "n": int(len(p)), "method": CBPE_METHOD}
+
+
 def cbpe_check(scores: dict, thresholds: dict, test_values: dict) -> dict:
     """Per target: estimated F1 at the live threshold and estimated ROC-AUC from the live calibrated scores, the
     test values they are compared with, and `possible_quality_drop` when either estimate is more than CBPE_DROP

@@ -1,0 +1,3854 @@
+{
+  "mode": "gate-minimum",
+  "inputs": [
+    "prior_er_12m",
+    "prior_acute_12m",
+    "severity_index"
+  ],
+  "data": {
+    "source": "postgres",
+    "as_of": "2026-08-21",
+    "index_date": "2026-05-23",
+    "patient_time": "first recorded encounter (falls back to created_at)",
+    "feature_window": "events before the index date",
+    "label_windows": {
+      "er_visit_30d": "ER visit in [index, index+30d)",
+      "care_need_30d": "ER, inpatient or urgent care in [index, index+30d)",
+      "care_need_90d": "ER, inpatient or urgent care in [index, index+90d)"
+    },
+    "n_patients": 10000
+  },
+  "split": {
+    "train": 7000,
+    "calibration": 1000,
+    "test": 2000
+  },
+  "incumbent": {
+    "er_visit_30d": "before (FEATURE_COLS), logreg, calibrated",
+    "care_need_90d": "before (FEATURE_COLS), lightgbm, calibrated",
+    "care_need_30d": "before (FEATURE_COLS), logreg, calibrated"
+  },
+  "selected_after": {
+    "er_visit_30d": "lightgbm",
+    "care_need_90d": "lightgbm",
+    "care_need_30d": "ensemble"
+  },
+  "rules": {
+    "pair (today)": {
+      "rule": "pair"
+    },
+    "soft": {
+      "rule": "max_gap_interval",
+      "point_cap": 1.0,
+      "min_positives": 1
+    },
+    "soft + cap": {
+      "rule": "max_gap_interval",
+      "point_cap": 0.03,
+      "min_positives": 1
+    },
+    "soft + cap + minimum": {
+      "rule": "max_gap_interval",
+      "point_cap": 0.03,
+      "min_positives": 30
+    }
+  },
+  "soft_no_cap_note": "point_cap 1.0: no AUC gap widening can exceed it, so it never blocks",
+  "bootstrap_rounds": 200,
+  "results": {
+    "current model": {
+      "stored": {
+        "er_visit_30d": {
+          "threshold": 0.1429,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "gender": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "insurance_type": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            }
+          },
+          "parity_flags": [],
+          "review_flags": [],
+          "group_positives": {
+            "adherence_archetype: erratic": 11,
+            "adherence_archetype: excellent": 2,
+            "adherence_archetype: good": 4,
+            "adherence_archetype: moderate": 16,
+            "adherence_archetype: poor": 25,
+            "age_band: 45 to 64": 12,
+            "age_band: 65 to 79": 16,
+            "age_band: 80 and over": 25,
+            "age_band: under 45": 5,
+            "gender: M": 24,
+            "gender: not M (female or not recorded)": 34,
+            "insurance_type: medicaid": 12,
+            "insurance_type: medicare": 15,
+            "insurance_type: private": 16,
+            "insurance_type: uninsured": 15
+          },
+          "calibrated_copy": {
+            "method": "isotonic",
+            "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0127,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.3106,
+              "estimated_auc": 0.8485,
+              "test_f1": 0.2349,
+              "test_auc": 0.8559,
+              "bias": {
+                "f1": 0.0757,
+                "auc": -0.0074
+              },
+              "threshold": 0.1429,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_90d": {
+          "threshold": 0.209,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.7418,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.4986,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0233,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0022,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0683,
+                "highest": "uninsured",
+                "lowest": "private",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.0522,
+                "highest": "uninsured",
+                "lowest": "private",
+                "flagged": true
+              }
+            },
+            "race": {
+              "selection_rate": {
+                "gap": 0.0148,
+                "highest": "black",
+                "lowest": "white",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0429,
+                "highest": "hispanic",
+                "lowest": "black",
+                "flagged": false
+              }
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0169,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0235,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.7418 between 80 and over and under 45 is above 0.05",
+            "age_band: true positive rate gap 0.4986 between 80 and over and under 45 is above 0.05",
+            "insurance_type: selection rate gap 0.0683 between uninsured and private is above 0.05",
+            "insurance_type: true positive rate gap 0.0522 between uninsured and private is above 0.05"
+          ],
+          "review_flags": [
+            "adherence_archetype: excellent vs poor AUC gap 0.0571 is above 0.05, review needed",
+            "adherence_archetype: excellent vs good AUC gap 0.0517 is above 0.05, review needed",
+            "age_band: 80 and over vs under 45 AUC gap 0.1578 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1192 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0883 is above 0.05, review needed",
+            "age_band: 65 to 79 vs 80 and over AUC gap 0.0695 is above 0.05, review needed",
+            "insurance_type: medicaid vs medicare AUC gap 0.0509 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 54,
+            "adherence_archetype: excellent": 29,
+            "adherence_archetype: good": 70,
+            "adherence_archetype: moderate": 93,
+            "adherence_archetype: poor": 106,
+            "age_band: 45 to 64": 90,
+            "age_band: 65 to 79": 92,
+            "age_band: 80 and over": 107,
+            "age_band: under 45": 63,
+            "gender: M": 175,
+            "gender: not M (female or not recorded)": 177,
+            "insurance_type: medicaid": 81,
+            "insurance_type: medicare": 103,
+            "insurance_type: private": 83,
+            "insurance_type: uninsured": 85
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0166,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.4604,
+              "estimated_auc": 0.6998,
+              "test_f1": 0.4151,
+              "test_auc": 0.745,
+              "bias": {
+                "f1": 0.0453,
+                "auc": -0.0452
+              },
+              "threshold": 0.209,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_30d": {
+          "threshold": 0.105,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.2207,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.3073,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0135,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0414,
+                "highest": "M",
+                "lowest": "not M (female or not recorded)",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0371,
+                "highest": "medicare",
+                "lowest": "private",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0355,
+                "highest": "private",
+                "lowest": "medicare",
+                "flagged": false
+              }
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0253,
+                "highest": "hispanic",
+                "lowest": "non-hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0357,
+                "highest": "hispanic",
+                "lowest": "non-hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.2207 between 80 and over and 65 to 79 is above 0.05",
+            "age_band: true positive rate gap 0.3073 between 80 and over and 65 to 79 is above 0.05"
+          ],
+          "review_flags": [
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0689 is above 0.05, review needed",
+            "age_band: 80 and over vs under 45 AUC gap 0.0551 is above 0.05, review needed",
+            "insurance_type: medicaid vs uninsured AUC gap 0.0728 is above 0.05, review needed",
+            "insurance_type: private vs uninsured AUC gap 0.0679 is above 0.05, review needed",
+            "race: hispanic vs white AUC gap 0.0770 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 22,
+            "adherence_archetype: excellent": 5,
+            "adherence_archetype: good": 21,
+            "adherence_archetype: moderate": 39,
+            "adherence_archetype: poor": 37,
+            "age_band: 45 to 64": 27,
+            "age_band: 65 to 79": 38,
+            "age_band: 80 and over": 37,
+            "age_band: under 45": 22,
+            "gender: M": 55,
+            "gender: not M (female or not recorded)": 69,
+            "insurance_type: medicaid": 23,
+            "insurance_type: medicare": 35,
+            "insurance_type: private": 37,
+            "insurance_type: uninsured": 29
+          },
+          "calibrated_copy": {
+            "method": "isotonic",
+            "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0119,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.3179,
+              "estimated_auc": 0.741,
+              "test_f1": 0.2237,
+              "test_auc": 0.7163,
+              "bias": {
+                "f1": 0.0942,
+                "auc": 0.0247
+              },
+              "threshold": 0.105,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        }
+      }
+    },
+    "after logreg": {
+      "stored": {
+        "er_visit_30d": {
+          "threshold": 0.1067,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "gender": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "insurance_type": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            }
+          },
+          "parity_flags": [],
+          "review_flags": [],
+          "group_positives": {
+            "adherence_archetype: erratic": 11,
+            "adherence_archetype: excellent": 2,
+            "adherence_archetype: good": 4,
+            "adherence_archetype: moderate": 16,
+            "adherence_archetype: poor": 25,
+            "age_band: 45 to 64": 12,
+            "age_band: 65 to 79": 16,
+            "age_band: 80 and over": 25,
+            "age_band: under 45": 5,
+            "gender: M": 24,
+            "gender: not M (female or not recorded)": 34,
+            "insurance_type: medicaid": 12,
+            "insurance_type: medicare": 15,
+            "insurance_type: private": 16,
+            "insurance_type: uninsured": 15
+          },
+          "calibrated_copy": {
+            "method": "isotonic",
+            "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0117,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.3037,
+              "estimated_auc": 0.8573,
+              "test_f1": 0.2509,
+              "test_auc": 0.8726,
+              "bias": {
+                "f1": 0.0528,
+                "auc": -0.0153
+              },
+              "threshold": 0.1667,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_90d": {
+          "threshold": 0.2171,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.7239,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.5769,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0064,
+                "highest": "M",
+                "lowest": "not M (female or not recorded)",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0032,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0702,
+                "highest": "uninsured",
+                "lowest": "private",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.0435,
+                "highest": "private",
+                "lowest": "medicaid",
+                "flagged": false
+              }
+            },
+            "race": {
+              "selection_rate": {
+                "gap": 0.0093,
+                "highest": "hispanic",
+                "lowest": "white",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.1036,
+                "highest": "hispanic",
+                "lowest": "white",
+                "flagged": true
+              }
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0157,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0162,
+                "highest": "hispanic",
+                "lowest": "non-hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.7239 between 80 and over and under 45 is above 0.05",
+            "age_band: true positive rate gap 0.5769 between 80 and over and under 45 is above 0.05",
+            "insurance_type: selection rate gap 0.0702 between uninsured and private is above 0.05",
+            "race: true positive rate gap 0.1036 between hispanic and white is above 0.05"
+          ],
+          "review_flags": [
+            "adherence_archetype: excellent vs poor AUC gap 0.0761 is above 0.05, review needed",
+            "adherence_archetype: excellent vs good AUC gap 0.0695 is above 0.05, review needed",
+            "adherence_archetype: excellent vs moderate AUC gap 0.0569 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1569 is above 0.05, review needed",
+            "age_band: 80 and over vs under 45 AUC gap 0.1368 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 65 to 79 AUC gap 0.1098 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0897 is above 0.05, review needed",
+            "race: hispanic vs white AUC gap 0.0559 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 54,
+            "adherence_archetype: excellent": 29,
+            "adherence_archetype: good": 70,
+            "adherence_archetype: moderate": 93,
+            "adherence_archetype: poor": 106,
+            "age_band: 45 to 64": 90,
+            "age_band: 65 to 79": 92,
+            "age_band: 80 and over": 107,
+            "age_band: under 45": 63,
+            "gender: M": 175,
+            "gender: not M (female or not recorded)": 177,
+            "insurance_type: medicaid": 81,
+            "insurance_type: medicare": 103,
+            "insurance_type: private": 83,
+            "insurance_type: uninsured": 85
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": false,
+            "calibrated_metrics_valid": false,
+            "calibrated_range": {
+              "mean_width": 0.0188,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": null
+          }
+        },
+        "care_need_30d": {
+          "threshold": 0.1968,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.1744,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.2247,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0029,
+                "highest": "M",
+                "lowest": "not M (female or not recorded)",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0737,
+                "highest": "M",
+                "lowest": "not M (female or not recorded)",
+                "flagged": true
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0435,
+                "highest": "medicare",
+                "lowest": "private",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0711,
+                "highest": "medicare",
+                "lowest": "private",
+                "flagged": true
+              }
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0064,
+                "highest": "hispanic",
+                "lowest": "non-hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0218,
+                "highest": "hispanic",
+                "lowest": "non-hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.1744 between 80 and over and 65 to 79 is above 0.05",
+            "age_band: true positive rate gap 0.2247 between 80 and over and 65 to 79 is above 0.05",
+            "gender: true positive rate gap 0.0737 between M and not M (female or not recorded) is above 0.05",
+            "insurance_type: true positive rate gap 0.0711 between medicare and private is above 0.05"
+          ],
+          "review_flags": [
+            "adherence_archetype: erratic vs poor AUC gap 0.0623 is above 0.05, review needed",
+            "age_band: 80 and over vs under 45 AUC gap 0.0965 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.0794 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0602 is above 0.05, review needed",
+            "insurance_type: medicaid vs uninsured AUC gap 0.0707 is above 0.05, review needed",
+            "insurance_type: medicaid vs medicare AUC gap 0.0657 is above 0.05, review needed",
+            "race: hispanic vs white AUC gap 0.0872 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 22,
+            "adherence_archetype: excellent": 5,
+            "adherence_archetype: good": 21,
+            "adherence_archetype: moderate": 39,
+            "adherence_archetype: poor": 37,
+            "age_band: 45 to 64": 27,
+            "age_band: 65 to 79": 38,
+            "age_band: 80 and over": 37,
+            "age_band: under 45": 22,
+            "gender: M": 55,
+            "gender: not M (female or not recorded)": 69,
+            "insurance_type: medicaid": 23,
+            "insurance_type: medicare": 35,
+            "insurance_type: private": 37,
+            "insurance_type: uninsured": 29
+          },
+          "calibrated_copy": {
+            "method": "isotonic",
+            "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0141,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.2876,
+              "estimated_auc": 0.7443,
+              "test_f1": 0.2524,
+              "test_auc": 0.7491,
+              "bias": {
+                "f1": 0.0352,
+                "auc": -0.0048
+              },
+              "threshold": 0.1429,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        }
+      },
+      "pair (today)": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: adherence_archetype AUC gap erratic vs good widens from 0.0103 to 0.0490 (by 0.03863, more than 0.01)",
+          "care_need_30d: adherence_archetype AUC gap erratic vs moderate widens from 0.0224 to 0.0459 (by 0.02360, more than 0.01)",
+          "care_need_30d: adherence_archetype AUC gap erratic vs poor widens from 0.0392 to 0.0623 (by 0.02310, more than 0.01)",
+          "care_need_30d: age_band AUC gap 45 to 64 vs 65 to 79 widens from 0.0331 to 0.0431 (by 0.01000, more than 0.01)",
+          "care_need_30d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.0194 to 0.0794 (by 0.06002, more than 0.01)",
+          "care_need_30d: age_band AUC gap 65 to 79 vs 80 and over widens from 0.0138 to 0.0362 (by 0.02246, more than 0.01)",
+          "care_need_30d: age_band AUC gap 80 and over vs under 45 widens from 0.0551 to 0.0965 (by 0.04141, more than 0.01)",
+          "care_need_30d: insurance_type AUC gap medicaid vs medicare widens from 0.0400 to 0.0658 (by 0.02580, more than 0.01)",
+          "care_need_30d: insurance_type AUC gap medicaid vs private widens from 0.0049 to 0.0412 (by 0.03630, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap erratic vs good widens from 0.0138 to 0.0244 (by 0.01059, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap erratic vs moderate widens from 0.0006 to 0.0119 (by 0.01122, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap erratic vs poor widens from 0.0193 to 0.0310 (by 0.01174, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap excellent vs good widens from 0.0516 to 0.0695 (by 0.01785, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap excellent vs moderate widens from 0.0372 to 0.0569 (by 0.01976, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap excellent vs poor widens from 0.0571 to 0.0761 (by 0.01899, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 65 to 79 widens from 0.0497 to 0.1099 (by 0.06015, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.1192 to 0.1570 (by 0.03774, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap medicare vs private widens from 0.0150 to 0.0376 (by 0.02259, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap medicare vs uninsured widens from 0.0072 to 0.0446 (by 0.03744, more than 0.01)"
+        ],
+        "too_small_to_judge": {},
+        "widening": {}
+      },
+      "auc_check_blocks": [],
+      "per_target": {
+        "care_need_30d": {
+          "candidate_roc_auc": 0.751,
+          "current_roc_auc": 0.7163,
+          "positives": 124
+        },
+        "care_need_90d": {
+          "candidate_roc_auc": 0.7724,
+          "current_roc_auc": 0.745,
+          "positives": 352
+        },
+        "er_visit_30d": {
+          "candidate_roc_auc": 0.885,
+          "current_roc_auc": 0.8559,
+          "positives": 58
+        }
+      },
+      "soft": {
+        "promote": true,
+        "bias_check_passes": true,
+        "bias_blocks": [],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.06225708486578041,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.023097908750082552,
+              "widened_by_95": [
+                -0.06339682328384874,
+                0.05662744163945542
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.09649210899210903,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.027632852923100804,
+              "widened_by_95": [
+                -0.06130307857912296,
+                0.08796281445319132
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.03541095478357703,
+              "current_gap": 0.029040561829988376,
+              "widened_by": 0.006370392953588655,
+              "widened_by_95": [
+                -0.03264268430464512,
+                0.034569843387553936
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.0707514208263833,
+              "current_gap": 0.07285258053623866,
+              "widened_by": -0.0021011597098553603,
+              "widened_by_95": [
+                -0.06264979292410612,
+                0.049486970180817436
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.07610099562378148,
+              "current_gap": 0.05711083137676465,
+              "widened_by": 0.018990164247016827,
+              "widened_by_95": [
+                -0.0383546993012714,
+                0.06563552868182596
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.15698119538573474,
+              "current_gap": 0.15789283117691877,
+              "widened_by": -0.0009116357911840289,
+              "widened_by_95": [
+                -0.06061407551429922,
+                0.06051888595746303
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.0005183752644456474,
+              "current_gap": 0.004468032096073493,
+              "widened_by": -0.003949656831627846,
+              "widened_by_95": [
+                -0.025815835950806446,
+                0.030035566887626642
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.04460145926465664,
+              "current_gap": 0.050855734177622236,
+              "widened_by": -0.006254274912965596,
+              "widened_by_95": [
+                -0.058221416545201084,
+                0.04357485167210726
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.009194167437128309,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.018618528136069568,
+              "widened_by_95": [
+                -0.07408142517081716,
+                0.037631728383084956
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap": {
+        "promote": true,
+        "bias_check_passes": true,
+        "bias_blocks": [],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.06225708486578041,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.023097908750082552,
+              "widened_by_95": [
+                -0.06339682328384874,
+                0.05662744163945542
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.09649210899210903,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.027632852923100804,
+              "widened_by_95": [
+                -0.06130307857912296,
+                0.08796281445319132
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.03541095478357703,
+              "current_gap": 0.029040561829988376,
+              "widened_by": 0.006370392953588655,
+              "widened_by_95": [
+                -0.03264268430464512,
+                0.034569843387553936
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.0707514208263833,
+              "current_gap": 0.07285258053623866,
+              "widened_by": -0.0021011597098553603,
+              "widened_by_95": [
+                -0.06264979292410612,
+                0.049486970180817436
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.07610099562378148,
+              "current_gap": 0.05711083137676465,
+              "widened_by": 0.018990164247016827,
+              "widened_by_95": [
+                -0.0383546993012714,
+                0.06563552868182596
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.15698119538573474,
+              "current_gap": 0.15789283117691877,
+              "widened_by": -0.0009116357911840289,
+              "widened_by_95": [
+                -0.06061407551429922,
+                0.06051888595746303
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.0005183752644456474,
+              "current_gap": 0.004468032096073493,
+              "widened_by": -0.003949656831627846,
+              "widened_by_95": [
+                -0.025815835950806446,
+                0.030035566887626642
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.04460145926465664,
+              "current_gap": 0.050855734177622236,
+              "widened_by": -0.006254274912965596,
+              "widened_by_95": [
+                -0.058221416545201084,
+                0.04357485167210726
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.009194167437128309,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.018618528136069568,
+              "widened_by_95": [
+                -0.07408142517081716,
+                0.037631728383084956
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap + minimum": {
+        "promote": true,
+        "bias_check_passes": true,
+        "bias_blocks": [],
+        "too_small_to_judge": {
+          "care_need_30d": [
+            "adherence_archetype: erratic (22 positives, fewer than 30)",
+            "adherence_archetype: excellent (5 positives, fewer than 30)",
+            "adherence_archetype: good (21 positives, fewer than 30)",
+            "age_band: 45 to 64 (27 positives, fewer than 30)",
+            "age_band: under 45 (22 positives, fewer than 30)",
+            "insurance_type: medicaid (23 positives, fewer than 30)",
+            "insurance_type: uninsured (29 positives, fewer than 30)"
+          ],
+          "care_need_90d": [
+            "adherence_archetype: excellent (29 positives, fewer than 30)"
+          ],
+          "er_visit_30d": [
+            "adherence_archetype: erratic (11 positives, fewer than 30)",
+            "adherence_archetype: excellent (2 positives, fewer than 30)",
+            "adherence_archetype: good (4 positives, fewer than 30)",
+            "adherence_archetype: moderate (16 positives, fewer than 30)",
+            "adherence_archetype: poor (25 positives, fewer than 30)",
+            "age_band: 45 to 64 (12 positives, fewer than 30)",
+            "age_band: 65 to 79 (16 positives, fewer than 30)",
+            "age_band: 80 and over (25 positives, fewer than 30)",
+            "age_band: under 45 (5 positives, fewer than 30)",
+            "gender: M (24 positives, fewer than 30)",
+            "insurance_type: medicaid (12 positives, fewer than 30)",
+            "insurance_type: medicare (15 positives, fewer than 30)",
+            "insurance_type: private (16 positives, fewer than 30)",
+            "insurance_type: uninsured (15 positives, fewer than 30)"
+          ]
+        },
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.016309277398985578,
+              "current_gap": 0.01680649363643305,
+              "widened_by": -0.0004972162374474731,
+              "widened_by_95": [
+                -0.05502906325905864,
+                0.050599719432518744
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.03623870140898,
+              "current_gap": 0.013774969734722031,
+              "widened_by": 0.02246373167425797,
+              "widened_by_95": [
+                -0.089113396902819,
+                0.09902821818889096
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.03541095478357703,
+              "current_gap": 0.029040561829988376,
+              "widened_by": 0.006370392953588655,
+              "widened_by_95": [
+                -0.03264268430464512,
+                0.034569843387553936
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.024579246127363397,
+              "current_gap": 0.035075679845554486,
+              "widened_by": -0.01049643371819109,
+              "widened_by_95": [
+                -0.053897967119238256,
+                0.03549698810651144
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.031041202288126013,
+              "current_gap": 0.019946963234031,
+              "widened_by": 0.011094239054095012,
+              "widened_by_95": [
+                -0.042156697849211805,
+                0.05667010241876241
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.15698119538573474,
+              "current_gap": 0.15789283117691877,
+              "widened_by": -0.0009116357911840289,
+              "widened_by_95": [
+                -0.06061407551429922,
+                0.06051888595746303
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.0005183752644456474,
+              "current_gap": 0.004468032096073493,
+              "widened_by": -0.003949656831627846,
+              "widened_by_95": [
+                -0.025815835950806446,
+                0.030035566887626642
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.04460145926465664,
+              "current_gap": 0.050855734177622236,
+              "widened_by": -0.006254274912965596,
+              "widened_by_95": [
+                -0.058221416545201084,
+                0.04357485167210726
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {}
+        }
+      }
+    },
+    "after xgboost": {
+      "stored": {
+        "er_visit_30d": {
+          "threshold": 0.5138,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "gender": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "insurance_type": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            }
+          },
+          "parity_flags": [],
+          "review_flags": [
+            "ethnicity: hispanic vs non-hispanic AUC gap 0.0635 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 11,
+            "adherence_archetype: excellent": 2,
+            "adherence_archetype: good": 4,
+            "adherence_archetype: moderate": 16,
+            "adherence_archetype: poor": 25,
+            "age_band: 45 to 64": 12,
+            "age_band: 65 to 79": 16,
+            "age_band: 80 and over": 25,
+            "age_band: under 45": 5,
+            "gender: M": 24,
+            "gender: not M (female or not recorded)": 34,
+            "insurance_type: medicaid": 12,
+            "insurance_type: medicare": 15,
+            "insurance_type: private": 16,
+            "insurance_type: uninsured": 15
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0134,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.249,
+              "estimated_auc": 0.8143,
+              "test_f1": 0.2167,
+              "test_auc": 0.8559,
+              "bias": {
+                "f1": 0.0323,
+                "auc": -0.0416
+              },
+              "threshold": 0.0951,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_90d": {
+          "threshold": 0.3362,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.7337,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.4603,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0126,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0248,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0609,
+                "highest": "uninsured",
+                "lowest": "private",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.0937,
+                "highest": "medicaid",
+                "lowest": "private",
+                "flagged": true
+              }
+            },
+            "race": {
+              "selection_rate": {
+                "gap": 0.0251,
+                "highest": "black",
+                "lowest": "white",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0868,
+                "highest": "hispanic",
+                "lowest": "white",
+                "flagged": true
+              }
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0149,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0241,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.7337 between 80 and over and under 45 is above 0.05",
+            "age_band: true positive rate gap 0.4603 between 80 and over and under 45 is above 0.05",
+            "insurance_type: selection rate gap 0.0609 between uninsured and private is above 0.05",
+            "insurance_type: true positive rate gap 0.0937 between medicaid and private is above 0.05",
+            "race: true positive rate gap 0.0868 between hispanic and white is above 0.05"
+          ],
+          "review_flags": [
+            "adherence_archetype: excellent vs moderate AUC gap 0.0595 is above 0.05, review needed",
+            "adherence_archetype: excellent vs poor AUC gap 0.0544 is above 0.05, review needed",
+            "age_band: 80 and over vs under 45 AUC gap 0.1704 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1501 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0915 is above 0.05, review needed",
+            "age_band: 65 to 79 vs 80 and over AUC gap 0.0789 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 65 to 79 AUC gap 0.0712 is above 0.05, review needed",
+            "race: hispanic vs white AUC gap 0.0577 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 54,
+            "adherence_archetype: excellent": 29,
+            "adherence_archetype: good": 70,
+            "adherence_archetype: moderate": 93,
+            "adherence_archetype: poor": 106,
+            "age_band: 45 to 64": 90,
+            "age_band: 65 to 79": 92,
+            "age_band: 80 and over": 107,
+            "age_band: under 45": 63,
+            "gender: M": 175,
+            "gender: not M (female or not recorded)": 177,
+            "insurance_type: medicaid": 81,
+            "insurance_type: medicare": 103,
+            "insurance_type: private": 83,
+            "insurance_type: uninsured": 85
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0163,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.4545,
+              "estimated_auc": 0.7055,
+              "test_f1": 0.4125,
+              "test_auc": 0.7608,
+              "bias": {
+                "f1": 0.042,
+                "auc": -0.0553
+              },
+              "threshold": 0.189,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_30d": {
+          "threshold": 0.6028,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.2073,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.0648,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0059,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0158,
+                "highest": "M",
+                "lowest": "not M (female or not recorded)",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0128,
+                "highest": "medicare",
+                "lowest": "private",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.007,
+                "highest": "private",
+                "lowest": "medicare",
+                "flagged": false
+              }
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0099,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0437,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.2073 between 80 and over and 65 to 79 is above 0.05",
+            "age_band: true positive rate gap 0.0648 between 80 and over and 65 to 79 is above 0.05"
+          ],
+          "review_flags": [
+            "age_band: 80 and over vs under 45 AUC gap 0.1752 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1693 is above 0.05, review needed",
+            "age_band: 65 to 79 vs 80 and over AUC gap 0.1342 is above 0.05, review needed",
+            "insurance_type: private vs uninsured AUC gap 0.0730 is above 0.05, review needed",
+            "insurance_type: medicare vs private AUC gap 0.0639 is above 0.05, review needed",
+            "insurance_type: medicaid vs uninsured AUC gap 0.0557 is above 0.05, review needed",
+            "race: hispanic vs white AUC gap 0.0945 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 22,
+            "adherence_archetype: excellent": 5,
+            "adherence_archetype: good": 21,
+            "adherence_archetype: moderate": 39,
+            "adherence_archetype: poor": 37,
+            "age_band: 45 to 64": 27,
+            "age_band: 65 to 79": 38,
+            "age_band: 80 and over": 37,
+            "age_band: under 45": 22,
+            "gender: M": 55,
+            "gender: not M (female or not recorded)": 69,
+            "insurance_type: medicaid": 23,
+            "insurance_type: medicare": 35,
+            "insurance_type: private": 37,
+            "insurance_type: uninsured": 29
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0153,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.2703,
+              "estimated_auc": 0.7242,
+              "test_f1": 0.2286,
+              "test_auc": 0.7295,
+              "bias": {
+                "f1": 0.0417,
+                "auc": -0.0053
+              },
+              "threshold": 0.1641,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        }
+      },
+      "pair (today)": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: adherence_archetype AUC gap good vs moderate widens from 0.0120 to 0.0387 (by 0.02673, more than 0.01)",
+          "care_need_30d: adherence_archetype AUC gap good vs poor widens from 0.0288 to 0.0478 (by 0.01893, more than 0.01)",
+          "care_need_30d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.0194 to 0.1694 (by 0.15000, more than 0.01)",
+          "care_need_30d: age_band AUC gap 65 to 79 vs 80 and over widens from 0.0138 to 0.1343 (by 0.12049, more than 0.01)",
+          "care_need_30d: age_band AUC gap 80 and over vs under 45 widens from 0.0551 to 0.1752 (by 0.12016, more than 0.01)",
+          "care_need_30d: insurance_type AUC gap medicaid vs private widens from 0.0049 to 0.0174 (by 0.01248, more than 0.01)",
+          "care_need_30d: insurance_type AUC gap medicare vs private widens from 0.0351 to 0.0639 (by 0.02887, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap erratic vs moderate widens from 0.0006 to 0.0141 (by 0.01347, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap excellent vs moderate widens from 0.0372 to 0.0595 (by 0.02229, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 65 to 79 widens from 0.0497 to 0.0713 (by 0.02154, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.1192 to 0.1501 (by 0.03089, more than 0.01)",
+          "care_need_90d: age_band AUC gap 80 and over vs under 45 widens from 0.1579 to 0.1704 (by 0.01251, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap medicare vs private widens from 0.0150 to 0.0253 (by 0.01024, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap private vs uninsured widens from 0.0079 to 0.0198 (by 0.01194, more than 0.01)"
+        ],
+        "too_small_to_judge": {},
+        "widening": {}
+      },
+      "auc_check_blocks": [
+        "er_visit_30d: test ROC-AUC 0.8559 is below the current model's 0.8559"
+      ],
+      "per_target": {
+        "care_need_30d": {
+          "candidate_roc_auc": 0.7295,
+          "current_roc_auc": 0.7163,
+          "positives": 124
+        },
+        "care_need_90d": {
+          "candidate_roc_auc": 0.7608,
+          "current_roc_auc": 0.745,
+          "positives": 352
+        },
+        "er_visit_30d": {
+          "candidate_roc_auc": 0.8559,
+          "current_roc_auc": 0.8559,
+          "positives": 58
+        }
+      },
+      "soft": {
+        "promote": false,
+        "bias_check_passes": true,
+        "bias_blocks": [],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.047753819226756256,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.008594643111058398,
+              "widened_by_95": [
+                -0.0827086878753613,
+                0.06617556633615042
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.17524845024845026,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.10638919417944204,
+              "widened_by_95": [
+                -0.03278728012088491,
+                0.21299312769315962
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.02231363831703148,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.006726923512956895,
+              "widened_by_95": [
+                -0.05615802943078434,
+                0.03325965728907285
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.0730699660868469,
+              "current_gap": 0.07285258053623866,
+              "widened_by": 0.00021738555060824005,
+              "widened_by_95": [
+                -0.07594191106448839,
+                0.08940698443392515
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.059454361400968714,
+              "current_gap": 0.05711083137676465,
+              "widened_by": 0.0023435300242040658,
+              "widened_by_95": [
+                -0.04981196406110912,
+                0.03963617141820903
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.17040603493752093,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.012513203760602165,
+              "widened_by_95": [
+                -0.02903837738344915,
+                0.05895243410556722
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.00801204568192182,
+              "current_gap": 0.004468032096073493,
+              "widened_by": 0.003544013585848327,
+              "widened_by_95": [
+                -0.021131030833052056,
+                0.021602008677085973
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.041510840108401004,
+              "current_gap": 0.050855734177622236,
+              "widened_by": -0.009344894069221232,
+              "widened_by_95": [
+                -0.03759162567188482,
+                0.02950526063730943
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.013756337260685036,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.01405635831251284,
+              "widened_by_95": [
+                -0.09131073403040069,
+                0.04814080685148888
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: age_band largest AUC gap widens from 0.0689 to 0.1752 (by 0.10639, above the point cap 0.03; 95% interval -0.03279 to 0.21299)"
+        ],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.047753819226756256,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.008594643111058398,
+              "widened_by_95": [
+                -0.0827086878753613,
+                0.06617556633615042
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.17524845024845026,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.10638919417944204,
+              "widened_by_95": [
+                -0.03278728012088491,
+                0.21299312769315962
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.02231363831703148,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.006726923512956895,
+              "widened_by_95": [
+                -0.05615802943078434,
+                0.03325965728907285
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.0730699660868469,
+              "current_gap": 0.07285258053623866,
+              "widened_by": 0.00021738555060824005,
+              "widened_by_95": [
+                -0.07594191106448839,
+                0.08940698443392515
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.059454361400968714,
+              "current_gap": 0.05711083137676465,
+              "widened_by": 0.0023435300242040658,
+              "widened_by_95": [
+                -0.04981196406110912,
+                0.03963617141820903
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.17040603493752093,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.012513203760602165,
+              "widened_by_95": [
+                -0.02903837738344915,
+                0.05895243410556722
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.00801204568192182,
+              "current_gap": 0.004468032096073493,
+              "widened_by": 0.003544013585848327,
+              "widened_by_95": [
+                -0.021131030833052056,
+                0.021602008677085973
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.041510840108401004,
+              "current_gap": 0.050855734177622236,
+              "widened_by": -0.009344894069221232,
+              "widened_by_95": [
+                -0.03759162567188482,
+                0.02950526063730943
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.013756337260685036,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.01405635831251284,
+              "widened_by_95": [
+                -0.09131073403040069,
+                0.04814080685148888
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap + minimum": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: age_band largest AUC gap widens from 0.0138 to 0.1343 (by 0.12049, above the point cap 0.03; 95% interval -0.09610 to 0.22409)"
+        ],
+        "too_small_to_judge": {
+          "care_need_30d": [
+            "adherence_archetype: erratic (22 positives, fewer than 30)",
+            "adherence_archetype: excellent (5 positives, fewer than 30)",
+            "adherence_archetype: good (21 positives, fewer than 30)",
+            "age_band: 45 to 64 (27 positives, fewer than 30)",
+            "age_band: under 45 (22 positives, fewer than 30)",
+            "insurance_type: medicaid (23 positives, fewer than 30)",
+            "insurance_type: uninsured (29 positives, fewer than 30)"
+          ],
+          "care_need_90d": [
+            "adherence_archetype: excellent (29 positives, fewer than 30)"
+          ],
+          "er_visit_30d": [
+            "adherence_archetype: erratic (11 positives, fewer than 30)",
+            "adherence_archetype: excellent (2 positives, fewer than 30)",
+            "adherence_archetype: good (4 positives, fewer than 30)",
+            "adherence_archetype: moderate (16 positives, fewer than 30)",
+            "adherence_archetype: poor (25 positives, fewer than 30)",
+            "age_band: 45 to 64 (12 positives, fewer than 30)",
+            "age_band: 65 to 79 (16 positives, fewer than 30)",
+            "age_band: 80 and over (25 positives, fewer than 30)",
+            "age_band: under 45 (5 positives, fewer than 30)",
+            "gender: M (24 positives, fewer than 30)",
+            "insurance_type: medicaid (12 positives, fewer than 30)",
+            "insurance_type: medicare (15 positives, fewer than 30)",
+            "insurance_type: private (16 positives, fewer than 30)",
+            "insurance_type: uninsured (15 positives, fewer than 30)"
+          ]
+        },
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.009010687161485231,
+              "current_gap": 0.01680649363643305,
+              "widened_by": -0.0077958064749478195,
+              "widened_by_95": [
+                -0.07017796636277471,
+                0.06612496981596987
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.1342635063997294,
+              "current_gap": 0.013774969734722031,
+              "widened_by": 0.12048853666500736,
+              "widened_by_95": [
+                -0.09609613110637805,
+                0.224091824487558
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.02231363831703148,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.006726923512956895,
+              "widened_by_95": [
+                -0.05615802943078434,
+                0.03325965728907285
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.06394078109559287,
+              "current_gap": 0.035075679845554486,
+              "widened_by": 0.028865101250038383,
+              "widened_by_95": [
+                -0.06018825456052827,
+                0.09470896104000644
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.014110560884754375,
+              "current_gap": 0.019946963234031,
+              "widened_by": -0.005836402349276626,
+              "widened_by_95": [
+                -0.048021646116584625,
+                0.034408248243305774
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.17040603493752093,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.012513203760602165,
+              "widened_by_95": [
+                -0.02903837738344915,
+                0.05895243410556722
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.00801204568192182,
+              "current_gap": 0.004468032096073493,
+              "widened_by": 0.003544013585848327,
+              "widened_by_95": [
+                -0.021131030833052056,
+                0.021602008677085973
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.041510840108401004,
+              "current_gap": 0.050855734177622236,
+              "widened_by": -0.009344894069221232,
+              "widened_by_95": [
+                -0.03759162567188482,
+                0.02950526063730943
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {}
+        }
+      }
+    },
+    "after lightgbm": {
+      "stored": {
+        "er_visit_30d": {
+          "threshold": 0.1525,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "gender": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "insurance_type": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            }
+          },
+          "parity_flags": [],
+          "review_flags": [],
+          "group_positives": {
+            "adherence_archetype: erratic": 11,
+            "adherence_archetype: excellent": 2,
+            "adherence_archetype: good": 4,
+            "adherence_archetype: moderate": 16,
+            "adherence_archetype: poor": 25,
+            "age_band: 45 to 64": 12,
+            "age_band: 65 to 79": 16,
+            "age_band: 80 and over": 25,
+            "age_band: under 45": 5,
+            "gender: M": 24,
+            "gender: not M (female or not recorded)": 34,
+            "insurance_type: medicaid": 12,
+            "insurance_type: medicare": 15,
+            "insurance_type: private": 16,
+            "insurance_type: uninsured": 15
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0138,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.2695,
+              "estimated_auc": 0.8315,
+              "test_f1": 0.2083,
+              "test_auc": 0.8607,
+              "bias": {
+                "f1": 0.0612,
+                "auc": -0.0292
+              },
+              "threshold": 0.1525,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_90d": {
+          "threshold": 0.2534,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.747,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.548,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0141,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0209,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0254,
+                "highest": "uninsured",
+                "lowest": "private",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0752,
+                "highest": "medicaid",
+                "lowest": "medicare",
+                "flagged": true
+              }
+            },
+            "race": {
+              "selection_rate": {
+                "gap": 0.0145,
+                "highest": "hispanic",
+                "lowest": "white",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0876,
+                "highest": "hispanic",
+                "lowest": "white",
+                "flagged": true
+              }
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0149,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0664,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": true
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.7470 between 80 and over and under 45 is above 0.05",
+            "age_band: true positive rate gap 0.5480 between 80 and over and under 45 is above 0.05",
+            "insurance_type: true positive rate gap 0.0752 between medicaid and medicare is above 0.05",
+            "race: true positive rate gap 0.0876 between hispanic and white is above 0.05",
+            "ethnicity: true positive rate gap 0.0664 between non-hispanic and hispanic is above 0.05"
+          ],
+          "review_flags": [
+            "age_band: 80 and over vs under 45 AUC gap 0.1634 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1582 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0931 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 65 to 79 AUC gap 0.0879 is above 0.05, review needed",
+            "age_band: 65 to 79 vs 80 and over AUC gap 0.0703 is above 0.05, review needed",
+            "insurance_type: medicaid vs medicare AUC gap 0.0523 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 54,
+            "adherence_archetype: excellent": 29,
+            "adherence_archetype: good": 70,
+            "adherence_archetype: moderate": 93,
+            "adherence_archetype: poor": 106,
+            "age_band: 45 to 64": 90,
+            "age_band: 65 to 79": 92,
+            "age_band: 80 and over": 107,
+            "age_band: under 45": 63,
+            "gender: M": 175,
+            "gender: not M (female or not recorded)": 177,
+            "insurance_type: medicaid": 81,
+            "insurance_type: medicare": 103,
+            "insurance_type: private": 83,
+            "insurance_type: uninsured": 85
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0185,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.4595,
+              "estimated_auc": 0.7082,
+              "test_f1": 0.4328,
+              "test_auc": 0.7582,
+              "bias": {
+                "f1": 0.0267,
+                "auc": -0.05
+              },
+              "threshold": 0.2534,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_30d": {
+          "threshold": 0.4892,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.2417,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.1515,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0201,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0093,
+                "highest": "M",
+                "lowest": "not M (female or not recorded)",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0234,
+                "highest": "medicare",
+                "lowest": "private",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0533,
+                "highest": "private",
+                "lowest": "medicare",
+                "flagged": true
+              }
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0267,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0336,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.2417 between 80 and over and 65 to 79 is above 0.05",
+            "age_band: true positive rate gap 0.1515 between 80 and over and 65 to 79 is above 0.05",
+            "insurance_type: true positive rate gap 0.0533 between private and medicare is above 0.05"
+          ],
+          "review_flags": [
+            "adherence_archetype: good vs moderate AUC gap 0.0599 is above 0.05, review needed",
+            "adherence_archetype: good vs poor AUC gap 0.0547 is above 0.05, review needed",
+            "age_band: 80 and over vs under 45 AUC gap 0.1679 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1519 is above 0.05, review needed",
+            "age_band: 65 to 79 vs 80 and over AUC gap 0.0994 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0685 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 65 to 79 AUC gap 0.0525 is above 0.05, review needed",
+            "insurance_type: private vs uninsured AUC gap 0.0706 is above 0.05, review needed",
+            "insurance_type: medicaid vs uninsured AUC gap 0.0601 is above 0.05, review needed",
+            "race: hispanic vs white AUC gap 0.0573 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 22,
+            "adherence_archetype: excellent": 5,
+            "adherence_archetype: good": 21,
+            "adherence_archetype: moderate": 39,
+            "adherence_archetype: poor": 37,
+            "age_band: 45 to 64": 27,
+            "age_band: 65 to 79": 38,
+            "age_band: 80 and over": 37,
+            "age_band: under 45": 22,
+            "gender: M": 55,
+            "gender: not M (female or not recorded)": 69,
+            "insurance_type: medicaid": 23,
+            "insurance_type: medicare": 35,
+            "insurance_type: private": 37,
+            "insurance_type: uninsured": 29
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0135,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.2727,
+              "estimated_auc": 0.7261,
+              "test_f1": 0.2283,
+              "test_auc": 0.7316,
+              "bias": {
+                "f1": 0.0444,
+                "auc": -0.0055
+              },
+              "threshold": 0.1201,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        }
+      },
+      "pair (today)": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: adherence_archetype AUC gap erratic vs good widens from 0.0103 to 0.0337 (by 0.02338, more than 0.01)",
+          "care_need_30d: adherence_archetype AUC gap good vs moderate widens from 0.0120 to 0.0599 (by 0.04790, more than 0.01)",
+          "care_need_30d: adherence_archetype AUC gap good vs poor widens from 0.0288 to 0.0547 (by 0.02586, more than 0.01)",
+          "care_need_30d: age_band AUC gap 45 to 64 vs 65 to 79 widens from 0.0331 to 0.0525 (by 0.01938, more than 0.01)",
+          "care_need_30d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.0194 to 0.1520 (by 0.13258, more than 0.01)",
+          "care_need_30d: age_band AUC gap 65 to 79 vs 80 and over widens from 0.0138 to 0.0994 (by 0.08565, more than 0.01)",
+          "care_need_30d: age_band AUC gap 80 and over vs under 45 widens from 0.0551 to 0.1679 (by 0.11282, more than 0.01)",
+          "care_need_30d: insurance_type AUC gap medicare vs private widens from 0.0351 to 0.0482 (by 0.01317, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap erratic vs good widens from 0.0138 to 0.0249 (by 0.01105, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap erratic vs moderate widens from 0.0006 to 0.0248 (by 0.02419, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 65 to 79 widens from 0.0497 to 0.0879 (by 0.03817, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.1192 to 0.1582 (by 0.03895, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap medicare vs private widens from 0.0150 to 0.0336 (by 0.01859, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap private vs uninsured widens from 0.0079 to 0.0256 (by 0.01777, more than 0.01)"
+        ],
+        "too_small_to_judge": {},
+        "widening": {}
+      },
+      "auc_check_blocks": [],
+      "per_target": {
+        "care_need_30d": {
+          "candidate_roc_auc": 0.7316,
+          "current_roc_auc": 0.7163,
+          "positives": 124
+        },
+        "care_need_90d": {
+          "candidate_roc_auc": 0.7582,
+          "current_roc_auc": 0.745,
+          "positives": 352
+        },
+        "er_visit_30d": {
+          "candidate_roc_auc": 0.8607,
+          "current_roc_auc": 0.8559,
+          "positives": 58
+        }
+      },
+      "soft": {
+        "promote": true,
+        "bias_check_passes": true,
+        "bias_blocks": [],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.05990980803690704,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.020750631921209184,
+              "widened_by_95": [
+                -0.07150923518940604,
+                0.1004163529060727
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.16790625540625548,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.09904699933724725,
+              "widened_by_95": [
+                -0.04112228312486431,
+                0.17829701143685175
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.01899858900159468,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.010041972828393697,
+              "widened_by_95": [
+                -0.05723061222946877,
+                0.03497368971695215
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.0705437443281911,
+              "current_gap": 0.07285258053623866,
+              "widened_by": -0.00230883620804756,
+              "widened_by_95": [
+                -0.08053016412187765,
+                0.06645073501549878
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.042388903613393425,
+              "current_gap": 0.05711083137676465,
+              "widened_by": -0.014721927763371223,
+              "widened_by_95": [
+                -0.05604520186919112,
+                0.04394089613887228
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.1634239679538212,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.005531136776902423,
+              "widened_by_95": [
+                -0.03181376101336013,
+                0.0567938516981681
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.0018676160141598563,
+              "current_gap": 0.004468032096073493,
+              "widened_by": -0.002600416081913637,
+              "widened_by_95": [
+                -0.02130929393388384,
+                0.0164934665420741
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.05228313205462165,
+              "current_gap": 0.050855734177622236,
+              "widened_by": 0.0014273978769994144,
+              "widened_by_95": [
+                -0.03522919830976699,
+                0.0359040620174101
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.016643079570397123,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.011169616002800753,
+              "widened_by_95": [
+                -0.08996886683335685,
+                0.05144772584152417
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: age_band largest AUC gap widens from 0.0689 to 0.1679 (by 0.09905, above the point cap 0.03; 95% interval -0.04112 to 0.17830)"
+        ],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.05990980803690704,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.020750631921209184,
+              "widened_by_95": [
+                -0.07150923518940604,
+                0.1004163529060727
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.16790625540625548,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.09904699933724725,
+              "widened_by_95": [
+                -0.04112228312486431,
+                0.17829701143685175
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.01899858900159468,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.010041972828393697,
+              "widened_by_95": [
+                -0.05723061222946877,
+                0.03497368971695215
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.0705437443281911,
+              "current_gap": 0.07285258053623866,
+              "widened_by": -0.00230883620804756,
+              "widened_by_95": [
+                -0.08053016412187765,
+                0.06645073501549878
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.042388903613393425,
+              "current_gap": 0.05711083137676465,
+              "widened_by": -0.014721927763371223,
+              "widened_by_95": [
+                -0.05604520186919112,
+                0.04394089613887228
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.1634239679538212,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.005531136776902423,
+              "widened_by_95": [
+                -0.03181376101336013,
+                0.0567938516981681
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.0018676160141598563,
+              "current_gap": 0.004468032096073493,
+              "widened_by": -0.002600416081913637,
+              "widened_by_95": [
+                -0.02130929393388384,
+                0.0164934665420741
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.05228313205462165,
+              "current_gap": 0.050855734177622236,
+              "widened_by": 0.0014273978769994144,
+              "widened_by_95": [
+                -0.03522919830976699,
+                0.0359040620174101
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.016643079570397123,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.011169616002800753,
+              "widened_by_95": [
+                -0.08996886683335685,
+                0.05144772584152417
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap + minimum": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: age_band largest AUC gap widens from 0.0138 to 0.0994 (by 0.08565, above the point cap 0.03; 95% interval -0.11189 to 0.18171)"
+        ],
+        "too_small_to_judge": {
+          "care_need_30d": [
+            "adherence_archetype: erratic (22 positives, fewer than 30)",
+            "adherence_archetype: excellent (5 positives, fewer than 30)",
+            "adherence_archetype: good (21 positives, fewer than 30)",
+            "age_band: 45 to 64 (27 positives, fewer than 30)",
+            "age_band: under 45 (22 positives, fewer than 30)",
+            "insurance_type: medicaid (23 positives, fewer than 30)",
+            "insurance_type: uninsured (29 positives, fewer than 30)"
+          ],
+          "care_need_90d": [
+            "adherence_archetype: excellent (29 positives, fewer than 30)"
+          ],
+          "er_visit_30d": [
+            "adherence_archetype: erratic (11 positives, fewer than 30)",
+            "adherence_archetype: excellent (2 positives, fewer than 30)",
+            "adherence_archetype: good (4 positives, fewer than 30)",
+            "adherence_archetype: moderate (16 positives, fewer than 30)",
+            "adherence_archetype: poor (25 positives, fewer than 30)",
+            "age_band: 45 to 64 (12 positives, fewer than 30)",
+            "age_band: 65 to 79 (16 positives, fewer than 30)",
+            "age_band: 80 and over (25 positives, fewer than 30)",
+            "age_band: under 45 (5 positives, fewer than 30)",
+            "gender: M (24 positives, fewer than 30)",
+            "insurance_type: medicaid (12 positives, fewer than 30)",
+            "insurance_type: medicare (15 positives, fewer than 30)",
+            "insurance_type: private (16 positives, fewer than 30)",
+            "insurance_type: uninsured (15 positives, fewer than 30)"
+          ]
+        },
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.005225690531139082,
+              "current_gap": 0.01680649363643305,
+              "widened_by": -0.011580803105293969,
+              "widened_by_95": [
+                -0.07144231481373607,
+                0.07443803180711472
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.0994207548387116,
+              "current_gap": 0.013774969734722031,
+              "widened_by": 0.08564578510398957,
+              "widened_by_95": [
+                -0.11188856937468133,
+                0.1817068255820854
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.01899858900159468,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.010041972828393697,
+              "widened_by_95": [
+                -0.05723061222946877,
+                0.03497368971695215
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.04824075995624122,
+              "current_gap": 0.035075679845554486,
+              "widened_by": 0.013165080110686733,
+              "widened_by_95": [
+                -0.06554678447702374,
+                0.07408869440726165
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.02488048610497584,
+              "current_gap": 0.019946963234031,
+              "widened_by": 0.00493352287094484,
+              "widened_by_95": [
+                -0.04292659785309756,
+                0.042348120143709325
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.1634239679538212,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.005531136776902423,
+              "widened_by_95": [
+                -0.03181376101336013,
+                0.0567938516981681
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.0018676160141598563,
+              "current_gap": 0.004468032096073493,
+              "widened_by": -0.002600416081913637,
+              "widened_by_95": [
+                -0.02130929393388384,
+                0.0164934665420741
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.05228313205462165,
+              "current_gap": 0.050855734177622236,
+              "widened_by": 0.0014273978769994144,
+              "widened_by_95": [
+                -0.03522919830976699,
+                0.0359040620174101
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {}
+        }
+      }
+    },
+    "after ensemble": {
+      "stored": {
+        "er_visit_30d": {
+          "threshold": 0.6606,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "gender": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "insurance_type": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            }
+          },
+          "parity_flags": [],
+          "review_flags": [
+            "ethnicity: hispanic vs non-hispanic AUC gap 0.0548 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 11,
+            "adherence_archetype: excellent": 2,
+            "adherence_archetype: good": 4,
+            "adherence_archetype: moderate": 16,
+            "adherence_archetype: poor": 25,
+            "age_band: 45 to 64": 12,
+            "age_band: 65 to 79": 16,
+            "age_band: 80 and over": 25,
+            "age_band: under 45": 5,
+            "gender: M": 24,
+            "gender: not M (female or not recorded)": 34,
+            "insurance_type: medicaid": 12,
+            "insurance_type: medicare": 15,
+            "insurance_type: private": 16,
+            "insurance_type: uninsured": 15
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0131,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.2675,
+              "estimated_auc": 0.8253,
+              "test_f1": 0.217,
+              "test_auc": 0.8598,
+              "bias": {
+                "f1": 0.0505,
+                "auc": -0.0345
+              },
+              "threshold": 0.1419,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_90d": {
+          "threshold": 0.4796,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.7392,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.5732,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0079,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0266,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0322,
+                "highest": "medicare",
+                "lowest": "private",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.1166,
+                "highest": "medicaid",
+                "lowest": "uninsured",
+                "flagged": true
+              }
+            },
+            "race": {
+              "selection_rate": {
+                "gap": 0.0248,
+                "highest": "black",
+                "lowest": "white",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.1121,
+                "highest": "hispanic",
+                "lowest": "white",
+                "flagged": true
+              }
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0127,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0378,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.7392 between 80 and over and under 45 is above 0.05",
+            "age_band: true positive rate gap 0.5732 between 80 and over and under 45 is above 0.05",
+            "insurance_type: true positive rate gap 0.1166 between medicaid and uninsured is above 0.05",
+            "race: true positive rate gap 0.1121 between hispanic and white is above 0.05"
+          ],
+          "review_flags": [
+            "adherence_archetype: excellent vs moderate AUC gap 0.0513 is above 0.05, review needed",
+            "age_band: 80 and over vs under 45 AUC gap 0.1693 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1569 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0937 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 65 to 79 AUC gap 0.0813 is above 0.05, review needed",
+            "age_band: 65 to 79 vs 80 and over AUC gap 0.0756 is above 0.05, review needed",
+            "race: hispanic vs white AUC gap 0.0507 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 54,
+            "adherence_archetype: excellent": 29,
+            "adherence_archetype: good": 70,
+            "adherence_archetype: moderate": 93,
+            "adherence_archetype: poor": 106,
+            "age_band: 45 to 64": 90,
+            "age_band: 65 to 79": 92,
+            "age_band: 80 and over": 107,
+            "age_band: under 45": 63,
+            "gender: M": 175,
+            "gender: not M (female or not recorded)": 177,
+            "insurance_type: medicaid": 81,
+            "insurance_type: medicare": 103,
+            "insurance_type: private": 83,
+            "insurance_type: uninsured": 85
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": false,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0166,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.4592,
+              "estimated_auc": 0.708,
+              "test_f1": 0.4341,
+              "test_auc": 0.7606,
+              "bias": {
+                "f1": 0.0251,
+                "auc": -0.0526
+              },
+              "threshold": 0.2583,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_30d": {
+          "threshold": 0.1088,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.2462,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.0463,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": false
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0109,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0385,
+                "highest": "M",
+                "lowest": "not M (female or not recorded)",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0163,
+                "highest": "medicare",
+                "lowest": "private",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0787,
+                "highest": "private",
+                "lowest": "medicare",
+                "flagged": true
+              }
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0153,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.013,
+                "highest": "hispanic",
+                "lowest": "non-hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.2462 between 80 and over and 65 to 79 is above 0.05",
+            "insurance_type: true positive rate gap 0.0787 between private and medicare is above 0.05"
+          ],
+          "review_flags": [
+            "adherence_archetype: good vs poor AUC gap 0.0526 is above 0.05, review needed",
+            "adherence_archetype: good vs moderate AUC gap 0.0514 is above 0.05, review needed",
+            "age_band: 80 and over vs under 45 AUC gap 0.1725 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1613 is above 0.05, review needed",
+            "age_band: 65 to 79 vs 80 and over AUC gap 0.1178 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0547 is above 0.05, review needed",
+            "insurance_type: private vs uninsured AUC gap 0.0732 is above 0.05, review needed",
+            "insurance_type: medicaid vs uninsured AUC gap 0.0638 is above 0.05, review needed",
+            "insurance_type: medicare vs private AUC gap 0.0552 is above 0.05, review needed",
+            "race: hispanic vs white AUC gap 0.0789 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 22,
+            "adherence_archetype: excellent": 5,
+            "adherence_archetype: good": 21,
+            "adherence_archetype: moderate": 39,
+            "adherence_archetype: poor": 37,
+            "age_band: 45 to 64": 27,
+            "age_band: 65 to 79": 38,
+            "age_band: 80 and over": 37,
+            "age_band: under 45": 22,
+            "gender: M": 55,
+            "gender: not M (female or not recorded)": 69,
+            "insurance_type: medicaid": 23,
+            "insurance_type: medicare": 35,
+            "insurance_type: private": 37,
+            "insurance_type: uninsured": 29
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0139,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.2695,
+              "estimated_auc": 0.7277,
+              "test_f1": 0.2232,
+              "test_auc": 0.7329,
+              "bias": {
+                "f1": 0.0463,
+                "auc": -0.0052
+              },
+              "threshold": 0.1088,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        }
+      },
+      "pair (today)": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: adherence_archetype AUC gap erratic vs good widens from 0.0103 to 0.0256 (by 0.01526, more than 0.01)",
+          "care_need_30d: adherence_archetype AUC gap good vs moderate widens from 0.0120 to 0.0514 (by 0.03935, more than 0.01)",
+          "care_need_30d: adherence_archetype AUC gap good vs poor widens from 0.0288 to 0.0526 (by 0.02378, more than 0.01)",
+          "care_need_30d: age_band AUC gap 45 to 64 vs 65 to 79 widens from 0.0331 to 0.0435 (by 0.01031, more than 0.01)",
+          "care_need_30d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.0194 to 0.1613 (by 0.14195, more than 0.01)",
+          "care_need_30d: age_band AUC gap 65 to 79 vs 80 and over widens from 0.0138 to 0.1179 (by 0.10409, more than 0.01)",
+          "care_need_30d: age_band AUC gap 80 and over vs under 45 widens from 0.0551 to 0.1726 (by 0.11750, more than 0.01)",
+          "care_need_30d: insurance_type AUC gap medicare vs private widens from 0.0351 to 0.0552 (by 0.02011, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap erratic vs moderate widens from 0.0006 to 0.0200 (by 0.01940, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap excellent vs moderate widens from 0.0372 to 0.0513 (by 0.01409, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 65 to 79 widens from 0.0497 to 0.0813 (by 0.03160, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.1192 to 0.1569 (by 0.03767, more than 0.01)",
+          "care_need_90d: age_band AUC gap 80 and over vs under 45 widens from 0.1579 to 0.1693 (by 0.01143, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap medicare vs private widens from 0.0150 to 0.0302 (by 0.01513, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap private vs uninsured widens from 0.0079 to 0.0240 (by 0.01617, more than 0.01)"
+        ],
+        "too_small_to_judge": {},
+        "widening": {}
+      },
+      "auc_check_blocks": [],
+      "per_target": {
+        "care_need_30d": {
+          "candidate_roc_auc": 0.7329,
+          "current_roc_auc": 0.7163,
+          "positives": 124
+        },
+        "care_need_90d": {
+          "candidate_roc_auc": 0.7606,
+          "current_roc_auc": 0.745,
+          "positives": 352
+        },
+        "er_visit_30d": {
+          "candidate_roc_auc": 0.8598,
+          "current_roc_auc": 0.8559,
+          "positives": 58
+        }
+      },
+      "soft": {
+        "promote": true,
+        "bias_check_passes": true,
+        "bias_blocks": [],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.05260070566193009,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.013441529546232234,
+              "widened_by_95": [
+                -0.07874935547081036,
+                0.08292349952503335
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.17257929757929757,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.10372004151028935,
+              "widened_by_95": [
+                -0.03628852838496074,
+                0.1884189292067472
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.01991320933708496,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.009127352492903418,
+              "widened_by_95": [
+                -0.055400859540150595,
+                0.03185233445974316
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.07323283105998446,
+              "current_gap": 0.07285258053623866,
+              "widened_by": 0.0003802505237457954,
+              "widened_by_95": [
+                -0.08233243380754673,
+                0.07476157286106673
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.051254774558445404,
+              "current_gap": 0.05711083137676465,
+              "widened_by": -0.005856056818319244,
+              "widened_by_95": [
+                -0.04815776691597057,
+                0.03325862489967401
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.16931829533021225,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.011425464153293485,
+              "widened_by_95": [
+                -0.028045995797048223,
+                0.05712204035994938
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.00498012205477838,
+              "current_gap": 0.004468032096073493,
+              "widened_by": 0.0005120899587048866,
+              "widened_by_95": [
+                -0.019637171902143275,
+                0.01841637684845649
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.046498408187965246,
+              "current_gap": 0.050855734177622236,
+              "widened_by": -0.0043573259896569905,
+              "widened_by_95": [
+                -0.036034171344903186,
+                0.03226171328768019
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.015164183455863567,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.01264851211733431,
+              "widened_by_95": [
+                -0.0901391681759591,
+                0.04857409762587058
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: age_band largest AUC gap widens from 0.0689 to 0.1726 (by 0.10372, above the point cap 0.03; 95% interval -0.03629 to 0.18842)"
+        ],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.05260070566193009,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.013441529546232234,
+              "widened_by_95": [
+                -0.07874935547081036,
+                0.08292349952503335
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.17257929757929757,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.10372004151028935,
+              "widened_by_95": [
+                -0.03628852838496074,
+                0.1884189292067472
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.01991320933708496,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.009127352492903418,
+              "widened_by_95": [
+                -0.055400859540150595,
+                0.03185233445974316
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.07323283105998446,
+              "current_gap": 0.07285258053623866,
+              "widened_by": 0.0003802505237457954,
+              "widened_by_95": [
+                -0.08233243380754673,
+                0.07476157286106673
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.051254774558445404,
+              "current_gap": 0.05711083137676465,
+              "widened_by": -0.005856056818319244,
+              "widened_by_95": [
+                -0.04815776691597057,
+                0.03325862489967401
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.16931829533021225,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.011425464153293485,
+              "widened_by_95": [
+                -0.028045995797048223,
+                0.05712204035994938
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.00498012205477838,
+              "current_gap": 0.004468032096073493,
+              "widened_by": 0.0005120899587048866,
+              "widened_by_95": [
+                -0.019637171902143275,
+                0.01841637684845649
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.046498408187965246,
+              "current_gap": 0.050855734177622236,
+              "widened_by": -0.0043573259896569905,
+              "widened_by_95": [
+                -0.036034171344903186,
+                0.03226171328768019
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.015164183455863567,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.01264851211733431,
+              "widened_by_95": [
+                -0.0901391681759591,
+                0.04857409762587058
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap + minimum": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: age_band largest AUC gap widens from 0.0138 to 0.1179 (by 0.10409, above the point cap 0.03; 95% interval -0.10988 to 0.20285)"
+        ],
+        "too_small_to_judge": {
+          "care_need_30d": [
+            "adherence_archetype: erratic (22 positives, fewer than 30)",
+            "adherence_archetype: excellent (5 positives, fewer than 30)",
+            "adherence_archetype: good (21 positives, fewer than 30)",
+            "age_band: 45 to 64 (27 positives, fewer than 30)",
+            "age_band: under 45 (22 positives, fewer than 30)",
+            "insurance_type: medicaid (23 positives, fewer than 30)",
+            "insurance_type: uninsured (29 positives, fewer than 30)"
+          ],
+          "care_need_90d": [
+            "adherence_archetype: excellent (29 positives, fewer than 30)"
+          ],
+          "er_visit_30d": [
+            "adherence_archetype: erratic (11 positives, fewer than 30)",
+            "adherence_archetype: excellent (2 positives, fewer than 30)",
+            "adherence_archetype: good (4 positives, fewer than 30)",
+            "adherence_archetype: moderate (16 positives, fewer than 30)",
+            "adherence_archetype: poor (25 positives, fewer than 30)",
+            "age_band: 45 to 64 (12 positives, fewer than 30)",
+            "age_band: 65 to 79 (16 positives, fewer than 30)",
+            "age_band: 80 and over (25 positives, fewer than 30)",
+            "age_band: under 45 (5 positives, fewer than 30)",
+            "gender: M (24 positives, fewer than 30)",
+            "insurance_type: medicaid (12 positives, fewer than 30)",
+            "insurance_type: medicare (15 positives, fewer than 30)",
+            "insurance_type: private (16 positives, fewer than 30)",
+            "insurance_type: uninsured (15 positives, fewer than 30)"
+          ]
+        },
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.0012397987081531614,
+              "current_gap": 0.01680649363643305,
+              "widened_by": -0.01556669492827989,
+              "widened_by_95": [
+                -0.07006221777414949,
+                0.0728973646297751
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.11786427575901248,
+              "current_gap": 0.013774969734722031,
+              "widened_by": 0.10408930602429045,
+              "widened_by_95": [
+                -0.10987988327051387,
+                0.2028523257504592
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.01991320933708496,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.009127352492903418,
+              "widened_by_95": [
+                -0.055400859540150595,
+                0.03185233445974316
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.05519014577591996,
+              "current_gap": 0.035075679845554486,
+              "widened_by": 0.020114465930365477,
+              "widened_by_95": [
+                -0.06070251311699885,
+                0.07692280432686502
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.02004345714023137,
+              "current_gap": 0.019946963234031,
+              "widened_by": 9.64939062003678e-05,
+              "widened_by_95": [
+                -0.04154470411166279,
+                0.03323947535468429
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.16931829533021225,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.011425464153293485,
+              "widened_by_95": [
+                -0.028045995797048223,
+                0.05712204035994938
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.00498012205477838,
+              "current_gap": 0.004468032096073493,
+              "widened_by": 0.0005120899587048866,
+              "widened_by_95": [
+                -0.019637171902143275,
+                0.01841637684845649
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.046498408187965246,
+              "current_gap": 0.050855734177622236,
+              "widened_by": -0.0043573259896569905,
+              "widened_by_95": [
+                -0.036034171344903186,
+                0.03226171328768019
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {}
+        }
+      }
+    },
+    "after selected": {
+      "stored": {
+        "er_visit_30d": {
+          "threshold": 0.1525,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "gender": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "insurance_type": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            }
+          },
+          "parity_flags": [],
+          "review_flags": [],
+          "group_positives": {
+            "adherence_archetype: erratic": 11,
+            "adherence_archetype: excellent": 2,
+            "adherence_archetype: good": 4,
+            "adherence_archetype: moderate": 16,
+            "adherence_archetype: poor": 25,
+            "age_band: 45 to 64": 12,
+            "age_band: 65 to 79": 16,
+            "age_band: 80 and over": 25,
+            "age_band: under 45": 5,
+            "gender: M": 24,
+            "gender: not M (female or not recorded)": 34,
+            "insurance_type: medicaid": 12,
+            "insurance_type: medicare": 15,
+            "insurance_type: private": 16,
+            "insurance_type: uninsured": 15
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0138,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.2695,
+              "estimated_auc": 0.8315,
+              "test_f1": 0.2083,
+              "test_auc": 0.8607,
+              "bias": {
+                "f1": 0.0612,
+                "auc": -0.0292
+              },
+              "threshold": 0.1525,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_90d": {
+          "threshold": 0.2534,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.747,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.548,
+                "highest": "80 and over",
+                "lowest": "under 45",
+                "flagged": true
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0141,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0209,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0254,
+                "highest": "uninsured",
+                "lowest": "private",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0752,
+                "highest": "medicaid",
+                "lowest": "medicare",
+                "flagged": true
+              }
+            },
+            "race": {
+              "selection_rate": {
+                "gap": 0.0145,
+                "highest": "hispanic",
+                "lowest": "white",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0876,
+                "highest": "hispanic",
+                "lowest": "white",
+                "flagged": true
+              }
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0149,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0664,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": true
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.7470 between 80 and over and under 45 is above 0.05",
+            "age_band: true positive rate gap 0.5480 between 80 and over and under 45 is above 0.05",
+            "insurance_type: true positive rate gap 0.0752 between medicaid and medicare is above 0.05",
+            "race: true positive rate gap 0.0876 between hispanic and white is above 0.05",
+            "ethnicity: true positive rate gap 0.0664 between non-hispanic and hispanic is above 0.05"
+          ],
+          "review_flags": [
+            "age_band: 80 and over vs under 45 AUC gap 0.1634 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1582 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0931 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 65 to 79 AUC gap 0.0879 is above 0.05, review needed",
+            "age_band: 65 to 79 vs 80 and over AUC gap 0.0703 is above 0.05, review needed",
+            "insurance_type: medicaid vs medicare AUC gap 0.0523 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 54,
+            "adherence_archetype: excellent": 29,
+            "adherence_archetype: good": 70,
+            "adherence_archetype: moderate": 93,
+            "adherence_archetype: poor": 106,
+            "age_band: 45 to 64": 90,
+            "age_band: 65 to 79": 92,
+            "age_band: 80 and over": 107,
+            "age_band: under 45": 63,
+            "gender: M": 175,
+            "gender: not M (female or not recorded)": 177,
+            "insurance_type: medicaid": 81,
+            "insurance_type: medicare": 103,
+            "insurance_type: private": 83,
+            "insurance_type: uninsured": 85
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0185,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.4595,
+              "estimated_auc": 0.7082,
+              "test_f1": 0.4328,
+              "test_auc": 0.7582,
+              "bias": {
+                "f1": 0.0267,
+                "auc": -0.05
+              },
+              "threshold": 0.2534,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        },
+        "care_need_30d": {
+          "threshold": 0.1088,
+          "parity_gaps": {
+            "age_band": {
+              "selection_rate": {
+                "gap": 0.2462,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": true
+              },
+              "true_positive_rate": {
+                "gap": 0.0463,
+                "highest": "80 and over",
+                "lowest": "65 to 79",
+                "flagged": false
+              }
+            },
+            "gender": {
+              "selection_rate": {
+                "gap": 0.0109,
+                "highest": "not M (female or not recorded)",
+                "lowest": "M",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0385,
+                "highest": "M",
+                "lowest": "not M (female or not recorded)",
+                "flagged": false
+              }
+            },
+            "insurance_type": {
+              "selection_rate": {
+                "gap": 0.0163,
+                "highest": "medicare",
+                "lowest": "private",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.0787,
+                "highest": "private",
+                "lowest": "medicare",
+                "flagged": true
+              }
+            },
+            "race": {
+              "selection_rate": null,
+              "true_positive_rate": null
+            },
+            "ethnicity": {
+              "selection_rate": {
+                "gap": 0.0153,
+                "highest": "non-hispanic",
+                "lowest": "hispanic",
+                "flagged": false
+              },
+              "true_positive_rate": {
+                "gap": 0.013,
+                "highest": "hispanic",
+                "lowest": "non-hispanic",
+                "flagged": false
+              }
+            }
+          },
+          "parity_flags": [
+            "age_band: selection rate gap 0.2462 between 80 and over and 65 to 79 is above 0.05",
+            "insurance_type: true positive rate gap 0.0787 between private and medicare is above 0.05"
+          ],
+          "review_flags": [
+            "adherence_archetype: good vs poor AUC gap 0.0526 is above 0.05, review needed",
+            "adherence_archetype: good vs moderate AUC gap 0.0514 is above 0.05, review needed",
+            "age_band: 80 and over vs under 45 AUC gap 0.1725 is above 0.05, review needed",
+            "age_band: 45 to 64 vs 80 and over AUC gap 0.1613 is above 0.05, review needed",
+            "age_band: 65 to 79 vs 80 and over AUC gap 0.1178 is above 0.05, review needed",
+            "age_band: 65 to 79 vs under 45 AUC gap 0.0547 is above 0.05, review needed",
+            "insurance_type: private vs uninsured AUC gap 0.0732 is above 0.05, review needed",
+            "insurance_type: medicaid vs uninsured AUC gap 0.0638 is above 0.05, review needed",
+            "insurance_type: medicare vs private AUC gap 0.0552 is above 0.05, review needed",
+            "race: hispanic vs white AUC gap 0.0789 is above 0.05, review needed"
+          ],
+          "group_positives": {
+            "adherence_archetype: erratic": 22,
+            "adherence_archetype: excellent": 5,
+            "adherence_archetype: good": 21,
+            "adherence_archetype: moderate": 39,
+            "adherence_archetype: poor": 37,
+            "age_band: 45 to 64": 27,
+            "age_band: 65 to 79": 38,
+            "age_band: 80 and over": 37,
+            "age_band: under 45": 22,
+            "gender: M": 55,
+            "gender: not M (female or not recorded)": 69,
+            "insurance_type: medicaid": 23,
+            "insurance_type: medicare": 35,
+            "insurance_type: private": 37,
+            "insurance_type: uninsured": 29
+          },
+          "calibrated_copy": {
+            "method": "sigmoid",
+            "was_already_calibrated": true,
+            "calibrated_metrics_valid": true,
+            "calibrated_range": {
+              "mean_width": 0.0139,
+              "n_calibration": 1000,
+              "method": "inductive Venn-Abers on the calibration slice: isotonic regression on its scores and outcomes plus this score with outcome 0 (p0) and with outcome 1 (p1)"
+            },
+            "cbpe_reference": {
+              "estimated_f1": 0.2695,
+              "estimated_auc": 0.7277,
+              "test_f1": 0.2232,
+              "test_auc": 0.7329,
+              "bias": {
+                "f1": 0.0463,
+                "auc": -0.0052
+              },
+              "threshold": 0.1088,
+              "n": 2000,
+              "method": "confidence-based performance estimation: expected confusion matrix at the live threshold and expected ROC-AUC from the live calibrated scores, no outcomes needed"
+            }
+          }
+        }
+      },
+      "pair (today)": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: adherence_archetype AUC gap erratic vs good widens from 0.0103 to 0.0256 (by 0.01526, more than 0.01)",
+          "care_need_30d: adherence_archetype AUC gap good vs moderate widens from 0.0120 to 0.0514 (by 0.03935, more than 0.01)",
+          "care_need_30d: adherence_archetype AUC gap good vs poor widens from 0.0288 to 0.0526 (by 0.02378, more than 0.01)",
+          "care_need_30d: age_band AUC gap 45 to 64 vs 65 to 79 widens from 0.0331 to 0.0435 (by 0.01031, more than 0.01)",
+          "care_need_30d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.0194 to 0.1613 (by 0.14195, more than 0.01)",
+          "care_need_30d: age_band AUC gap 65 to 79 vs 80 and over widens from 0.0138 to 0.1179 (by 0.10409, more than 0.01)",
+          "care_need_30d: age_band AUC gap 80 and over vs under 45 widens from 0.0551 to 0.1726 (by 0.11750, more than 0.01)",
+          "care_need_30d: insurance_type AUC gap medicare vs private widens from 0.0351 to 0.0552 (by 0.02011, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap erratic vs good widens from 0.0138 to 0.0249 (by 0.01105, more than 0.01)",
+          "care_need_90d: adherence_archetype AUC gap erratic vs moderate widens from 0.0006 to 0.0248 (by 0.02419, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 65 to 79 widens from 0.0497 to 0.0879 (by 0.03817, more than 0.01)",
+          "care_need_90d: age_band AUC gap 45 to 64 vs 80 and over widens from 0.1192 to 0.1582 (by 0.03895, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap medicare vs private widens from 0.0150 to 0.0336 (by 0.01859, more than 0.01)",
+          "care_need_90d: insurance_type AUC gap private vs uninsured widens from 0.0079 to 0.0256 (by 0.01777, more than 0.01)"
+        ],
+        "too_small_to_judge": {},
+        "widening": {}
+      },
+      "auc_check_blocks": [],
+      "per_target": {
+        "care_need_30d": {
+          "candidate_roc_auc": 0.7329,
+          "current_roc_auc": 0.7163,
+          "positives": 124
+        },
+        "care_need_90d": {
+          "candidate_roc_auc": 0.7582,
+          "current_roc_auc": 0.745,
+          "positives": 352
+        },
+        "er_visit_30d": {
+          "candidate_roc_auc": 0.8607,
+          "current_roc_auc": 0.8559,
+          "positives": 58
+        }
+      },
+      "soft": {
+        "promote": true,
+        "bias_check_passes": true,
+        "bias_blocks": [],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.05260070566193009,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.013441529546232234,
+              "widened_by_95": [
+                -0.07874935547081036,
+                0.08292349952503335
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.17257929757929757,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.10372004151028935,
+              "widened_by_95": [
+                -0.03628852838496074,
+                0.1884189292067472
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.01991320933708496,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.009127352492903418,
+              "widened_by_95": [
+                -0.055400859540150595,
+                0.03185233445974316
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.07323283105998446,
+              "current_gap": 0.07285258053623866,
+              "widened_by": 0.0003802505237457954,
+              "widened_by_95": [
+                -0.08233243380754673,
+                0.07476157286106673
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.042388903613393425,
+              "current_gap": 0.05711083137676465,
+              "widened_by": -0.014721927763371223,
+              "widened_by_95": [
+                -0.05604520186919112,
+                0.04394089613887228
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.1634239679538212,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.005531136776902423,
+              "widened_by_95": [
+                -0.03181376101336013,
+                0.0567938516981681
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.0018676160141598563,
+              "current_gap": 0.004468032096073493,
+              "widened_by": -0.002600416081913637,
+              "widened_by_95": [
+                -0.02130929393388384,
+                0.0164934665420741
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.05228313205462165,
+              "current_gap": 0.050855734177622236,
+              "widened_by": 0.0014273978769994144,
+              "widened_by_95": [
+                -0.03522919830976699,
+                0.0359040620174101
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.016643079570397123,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.011169616002800753,
+              "widened_by_95": [
+                -0.08996886683335685,
+                0.05144772584152417
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: age_band largest AUC gap widens from 0.0689 to 0.1726 (by 0.10372, above the point cap 0.03; 95% interval -0.03629 to 0.18842)"
+        ],
+        "too_small_to_judge": {},
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.05260070566193009,
+              "current_gap": 0.03915917611569786,
+              "widened_by": 0.013441529546232234,
+              "widened_by_95": [
+                -0.07874935547081036,
+                0.08292349952503335
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.17257929757929757,
+              "current_gap": 0.06885925606900822,
+              "widened_by": 0.10372004151028935,
+              "widened_by_95": [
+                -0.03628852838496074,
+                0.1884189292067472
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.01991320933708496,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.009127352492903418,
+              "widened_by_95": [
+                -0.055400859540150595,
+                0.03185233445974316
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.07323283105998446,
+              "current_gap": 0.07285258053623866,
+              "widened_by": 0.0003802505237457954,
+              "widened_by_95": [
+                -0.08233243380754673,
+                0.07476157286106673
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.042388903613393425,
+              "current_gap": 0.05711083137676465,
+              "widened_by": -0.014721927763371223,
+              "widened_by_95": [
+                -0.05604520186919112,
+                0.04394089613887228
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.1634239679538212,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.005531136776902423,
+              "widened_by_95": [
+                -0.03181376101336013,
+                0.0567938516981681
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.0018676160141598563,
+              "current_gap": 0.004468032096073493,
+              "widened_by": -0.002600416081913637,
+              "widened_by_95": [
+                -0.02130929393388384,
+                0.0164934665420741
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.05228313205462165,
+              "current_gap": 0.050855734177622236,
+              "widened_by": 0.0014273978769994144,
+              "widened_by_95": [
+                -0.03522919830976699,
+                0.0359040620174101
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {
+            "gender": {
+              "candidate_gap": 0.016643079570397123,
+              "current_gap": 0.027812695573197876,
+              "widened_by": -0.011169616002800753,
+              "widened_by_95": [
+                -0.08996886683335685,
+                0.05144772584152417
+              ],
+              "rounds": 200
+            }
+          }
+        }
+      },
+      "soft + cap + minimum": {
+        "promote": false,
+        "bias_check_passes": false,
+        "bias_blocks": [
+          "care_need_30d: age_band largest AUC gap widens from 0.0138 to 0.1179 (by 0.10409, above the point cap 0.03; 95% interval -0.10988 to 0.20285)"
+        ],
+        "too_small_to_judge": {
+          "care_need_30d": [
+            "adherence_archetype: erratic (22 positives, fewer than 30)",
+            "adherence_archetype: excellent (5 positives, fewer than 30)",
+            "adherence_archetype: good (21 positives, fewer than 30)",
+            "age_band: 45 to 64 (27 positives, fewer than 30)",
+            "age_band: under 45 (22 positives, fewer than 30)",
+            "insurance_type: medicaid (23 positives, fewer than 30)",
+            "insurance_type: uninsured (29 positives, fewer than 30)"
+          ],
+          "care_need_90d": [
+            "adherence_archetype: excellent (29 positives, fewer than 30)"
+          ],
+          "er_visit_30d": [
+            "adherence_archetype: erratic (11 positives, fewer than 30)",
+            "adherence_archetype: excellent (2 positives, fewer than 30)",
+            "adherence_archetype: good (4 positives, fewer than 30)",
+            "adherence_archetype: moderate (16 positives, fewer than 30)",
+            "adherence_archetype: poor (25 positives, fewer than 30)",
+            "age_band: 45 to 64 (12 positives, fewer than 30)",
+            "age_band: 65 to 79 (16 positives, fewer than 30)",
+            "age_band: 80 and over (25 positives, fewer than 30)",
+            "age_band: under 45 (5 positives, fewer than 30)",
+            "gender: M (24 positives, fewer than 30)",
+            "insurance_type: medicaid (12 positives, fewer than 30)",
+            "insurance_type: medicare (15 positives, fewer than 30)",
+            "insurance_type: private (16 positives, fewer than 30)",
+            "insurance_type: uninsured (15 positives, fewer than 30)"
+          ]
+        },
+        "widening": {
+          "care_need_30d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.0012397987081531614,
+              "current_gap": 0.01680649363643305,
+              "widened_by": -0.01556669492827989,
+              "widened_by_95": [
+                -0.07006221777414949,
+                0.0728973646297751
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.11786427575901248,
+              "current_gap": 0.013774969734722031,
+              "widened_by": 0.10408930602429045,
+              "widened_by_95": [
+                -0.10987988327051387,
+                0.2028523257504592
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.01991320933708496,
+              "current_gap": 0.029040561829988376,
+              "widened_by": -0.009127352492903418,
+              "widened_by_95": [
+                -0.055400859540150595,
+                0.03185233445974316
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.05519014577591996,
+              "current_gap": 0.035075679845554486,
+              "widened_by": 0.020114465930365477,
+              "widened_by_95": [
+                -0.06070251311699885,
+                0.07692280432686502
+              ],
+              "rounds": 200
+            }
+          },
+          "care_need_90d": {
+            "adherence_archetype": {
+              "candidate_gap": 0.02488048610497584,
+              "current_gap": 0.019946963234031,
+              "widened_by": 0.00493352287094484,
+              "widened_by_95": [
+                -0.04292659785309756,
+                0.042348120143709325
+              ],
+              "rounds": 200
+            },
+            "age_band": {
+              "candidate_gap": 0.1634239679538212,
+              "current_gap": 0.15789283117691877,
+              "widened_by": 0.005531136776902423,
+              "widened_by_95": [
+                -0.03181376101336013,
+                0.0567938516981681
+              ],
+              "rounds": 200
+            },
+            "gender": {
+              "candidate_gap": 0.0018676160141598563,
+              "current_gap": 0.004468032096073493,
+              "widened_by": -0.002600416081913637,
+              "widened_by_95": [
+                -0.02130929393388384,
+                0.0164934665420741
+              ],
+              "rounds": 200
+            },
+            "insurance_type": {
+              "candidate_gap": 0.05228313205462165,
+              "current_gap": 0.050855734177622236,
+              "widened_by": 0.0014273978769994144,
+              "widened_by_95": [
+                -0.03522919830976699,
+                0.0359040620174101
+              ],
+              "rounds": 200
+            }
+          },
+          "er_visit_30d": {}
+        }
+      }
+    }
+  },
+  "created_at": "2026-12-04T18:04:43+00:00"
+}

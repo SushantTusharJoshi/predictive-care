@@ -51,6 +51,7 @@ from app.data.database_pg import (
 from app.data.models_scores import stored_scores_for  # also registers the NFR-4.4.2 score tables for init_db
 from app.data.patient_accounts import wire_onboarding
 from app.middleware.hipaa import HipaaAuditMiddleware, is_phi_path, unmatched_resource
+from app.ml import next_conditions as next_conditions_model
 from app.ml.drift import LABEL_WINDOW_DAYS
 from app.ml.explain import top_factors
 from app.ml.fairness_note import fairness_note, patient_groups
@@ -638,6 +639,8 @@ async def _patient_record(user: dict, patient_id: str) -> dict:
                 detail["predictions"] = {"error": "Prediction unavailable"}
         else:
             detail["predictions"] = {"error": "Models not loaded. Run: python -m app.ml.train"}
+        if _shows_next_conditions(role):
+            detail["next_conditions"] = await _next_conditions(patient_id)
     return vis.redact_record(detail, role)
 
 
@@ -662,8 +665,10 @@ async def predict_patient(request: Request, patient_id: str,
     if not MODELS: raise HTTPException(503, "Models not loaded")
     preds = await _predictions_or_reason(patient_id)
     await log_audit(user["username"], user["role"], "run_prediction", patient_id, patient_id=patient_id)
-    return vis.redact_record({"patient_id": patient_id, "mrn": await patient_mrn(patient_id), "predictions": preds},
-                             user["role"])
+    out = {"patient_id": patient_id, "mrn": await patient_mrn(patient_id), "predictions": preds}
+    if _shows_next_conditions(user["role"]):
+        out["next_conditions"] = await _next_conditions(patient_id)
+    return vis.redact_record(out, user["role"])
 
 
 # ━━━ Reminders (FR-3.2.1) ━━━
@@ -1284,6 +1289,30 @@ def _calibrated_range(model, row, calibrated: bool) -> dict:
     except Exception:
         logger.exception("Calibrated range failed")
         return {"available": False, "p0": None, "p1": None, "reason": "the calibrated range could not be computed"}
+
+
+_NEXT_CONDITIONS: dict = {}
+
+
+def _shows_next_conditions(role: str) -> bool:
+    """FR-3.1.5 candidate: only with NEXT_CONDITIONS_ENABLED, and only for the full clinical view ("*"); the field is
+    in no visibility field group, so redaction would drop it for every other role anyway."""
+    return settings.next_conditions_enabled and vis.sees(role, "*")
+
+
+async def _next_conditions(patient_id: str) -> dict:
+    """The top 3 new condition groups. Only a loaded model is cached, so a file installed later is picked up on the
+    next request. A failure leaves the response intact."""
+    try:
+        model = _NEXT_CONDITIONS.get("model")
+        if model is None:
+            model = next_conditions_model.load(settings.model_dir, settings.next_conditions_sha256)
+            if model is not None:
+                _NEXT_CONDITIONS["model"] = model
+        return await next_conditions_model.for_patient(model, patient_id)
+    except Exception:
+        logger.exception("Next conditions failed")
+        return {"available": False, "reason": "next conditions could not be computed"}
 
 
 def _fairness_note(name: str, features: dict, record: dict | None) -> dict | None:

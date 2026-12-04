@@ -1,0 +1,474 @@
+{
+  "mode": "next-illness",
+  "data": {
+    "source": "postgres",
+    "as_of": "2026-08-21",
+    "index_date": "2026-05-23",
+    "patient_time": "first recorded encounter (falls back to created_at)",
+    "feature_window": "events before the index date",
+    "label_windows": {
+      "er_visit_30d": "ER visit in [index, index+30d)",
+      "care_need_30d": "ER, inpatient or urgent care in [index, index+30d)",
+      "care_need_90d": "ER, inpatient or urgent care in [index, index+90d)"
+    },
+    "n_patients": 10000
+  },
+  "next_illness_index_date": "2025-08-21",
+  "label_window": "[2025-08-21, 2026-08-21)",
+  "split": {
+    "method": "time-ordered by patient_time (app.ml.train.time_split)",
+    "fractions": [
+      0.7,
+      0.1,
+      0.2
+    ],
+    "train": 7000,
+    "calibration": 1000,
+    "test": 2000
+  },
+  "groups": {
+    "hypertension": {
+      "icd10": "I10",
+      "name": "high blood pressure"
+    },
+    "diabetes_type2": {
+      "icd10": "E11",
+      "name": "type 2 diabetes"
+    },
+    "osteoarthritis": {
+      "icd10": "M15-M19",
+      "name": "osteoarthritis"
+    },
+    "asthma": {
+      "icd10": "J45",
+      "name": "asthma"
+    },
+    "depression": {
+      "icd10": "F32-F33",
+      "name": "depression"
+    },
+    "copd": {
+      "icd10": "J44",
+      "name": "COPD"
+    },
+    "anxiety": {
+      "icd10": "F41",
+      "name": "anxiety"
+    },
+    "ckd": {
+      "icd10": "N18",
+      "name": "chronic kidney disease"
+    },
+    "heart_failure": {
+      "icd10": "I50",
+      "name": "heart failure"
+    },
+    "atrial_fibrillation": {
+      "icd10": "I48",
+      "name": "atrial fibrillation"
+    }
+  },
+  "icd10_code_column": {
+    "distinct_codes": 50,
+    "codes_starting_with_E": 1.0,
+    "note": "placeholder codes from the generator; groups come from the condition name"
+  },
+  "input_cols": [
+    "age",
+    "gender_m",
+    "bmi",
+    "smoker",
+    "n_sdoh_risks",
+    "has_hypertension",
+    "has_diabetes_type2",
+    "has_osteoarthritis",
+    "has_asthma",
+    "has_depression",
+    "has_copd",
+    "has_anxiety",
+    "has_ckd",
+    "has_heart_failure",
+    "has_atrial_fibrillation",
+    "n_conditions"
+  ],
+  "new_group_positives": {
+    "train": {
+      "hypertension": 472,
+      "diabetes_type2": 150,
+      "osteoarthritis": 109,
+      "asthma": 96,
+      "depression": 86,
+      "copd": 72,
+      "anxiety": 82,
+      "ckd": 37,
+      "heart_failure": 32,
+      "atrial_fibrillation": 24
+    },
+    "calibration": {
+      "hypertension": 57,
+      "diabetes_type2": 25,
+      "osteoarthritis": 13,
+      "asthma": 21,
+      "depression": 15,
+      "copd": 13,
+      "anxiety": 5,
+      "ckd": 5,
+      "heart_failure": 3,
+      "atrial_fibrillation": 2
+    },
+    "test": {
+      "hypertension": 137,
+      "diabetes_type2": 34,
+      "osteoarthritis": 33,
+      "asthma": 30,
+      "depression": 24,
+      "copd": 32,
+      "anxiety": 19,
+      "ckd": 12,
+      "heart_failure": 5,
+      "atrial_fibrillation": 9
+    }
+  },
+  "patients_with_a_new_group": {
+    "train": 1080,
+    "calibration": 151,
+    "test": 315
+  },
+  "validation_top3_hit_rate": {
+    "frequency": {
+      "value": 0.6755,
+      "ci_95": [
+        0.5826,
+        0.7483
+      ],
+      "patients": 151
+    },
+    "logreg": {
+      "value": 0.6821,
+      "ci_95": [
+        0.5828,
+        0.755
+      ],
+      "patients": 151
+    },
+    "lightgbm": {
+      "value": 0.6358,
+      "ci_95": [
+        0.5561,
+        0.7152
+      ],
+      "patients": 151
+    }
+  },
+  "selected": "logreg",
+  "selected_by": "top-3 hit rate on the calibration slice",
+  "test": {
+    "frequency": {
+      "top3_hit_rate": {
+        "value": 0.6667,
+        "ci_95": [
+          0.6126,
+          0.7207
+        ],
+        "patients": 315
+      },
+      "group_roc_auc": {
+        "hypertension": {
+          "positives": 137,
+          "at_risk": 1457,
+          "roc_auc": 0.5,
+          "roc_auc_95": [
+            0.5,
+            0.5
+          ]
+        },
+        "diabetes_type2": {
+          "positives": 34,
+          "at_risk": 1847,
+          "roc_auc": 0.5,
+          "roc_auc_95": [
+            0.5,
+            0.5
+          ]
+        },
+        "osteoarthritis": {
+          "positives": 33,
+          "at_risk": 1835,
+          "roc_auc": 0.5,
+          "roc_auc_95": [
+            0.5,
+            0.5
+          ]
+        },
+        "asthma": {
+          "positives": 30,
+          "at_risk": 1876,
+          "roc_auc": 0.5,
+          "roc_auc_95": [
+            0.5,
+            0.5
+          ]
+        },
+        "depression": {
+          "positives": 24,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "copd": {
+          "positives": 32,
+          "at_risk": 1912,
+          "roc_auc": 0.5,
+          "roc_auc_95": [
+            0.5,
+            0.5
+          ]
+        },
+        "anxiety": {
+          "positives": 19,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "ckd": {
+          "positives": 12,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "heart_failure": {
+          "positives": 5,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "atrial_fibrillation": {
+          "positives": 9,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        }
+      }
+    },
+    "logreg": {
+      "top3_hit_rate": {
+        "value": 0.6635,
+        "ci_95": [
+          0.6062,
+          0.7238
+        ],
+        "patients": 315
+      },
+      "group_roc_auc": {
+        "hypertension": {
+          "positives": 137,
+          "at_risk": 1457,
+          "roc_auc": 0.506,
+          "roc_auc_95": [
+            0.4567,
+            0.5633
+          ]
+        },
+        "diabetes_type2": {
+          "positives": 34,
+          "at_risk": 1847,
+          "roc_auc": 0.4378,
+          "roc_auc_95": [
+            0.3553,
+            0.5248
+          ]
+        },
+        "osteoarthritis": {
+          "positives": 33,
+          "at_risk": 1835,
+          "roc_auc": 0.5404,
+          "roc_auc_95": [
+            0.4289,
+            0.6379
+          ]
+        },
+        "asthma": {
+          "positives": 30,
+          "at_risk": 1876,
+          "roc_auc": 0.4689,
+          "roc_auc_95": [
+            0.385,
+            0.5603
+          ]
+        },
+        "depression": {
+          "positives": 24,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "copd": {
+          "positives": 32,
+          "at_risk": 1912,
+          "roc_auc": 0.4953,
+          "roc_auc_95": [
+            0.3736,
+            0.6033
+          ]
+        },
+        "anxiety": {
+          "positives": 19,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "ckd": {
+          "positives": 12,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "heart_failure": {
+          "positives": 5,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "atrial_fibrillation": {
+          "positives": 9,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        }
+      }
+    },
+    "lightgbm": {
+      "top3_hit_rate": {
+        "value": 0.619,
+        "ci_95": [
+          0.5651,
+          0.6794
+        ],
+        "patients": 315
+      },
+      "group_roc_auc": {
+        "hypertension": {
+          "positives": 137,
+          "at_risk": 1457,
+          "roc_auc": 0.5015,
+          "roc_auc_95": [
+            0.448,
+            0.5572
+          ]
+        },
+        "diabetes_type2": {
+          "positives": 34,
+          "at_risk": 1847,
+          "roc_auc": 0.5547,
+          "roc_auc_95": [
+            0.4701,
+            0.645
+          ]
+        },
+        "osteoarthritis": {
+          "positives": 33,
+          "at_risk": 1835,
+          "roc_auc": 0.5353,
+          "roc_auc_95": [
+            0.4129,
+            0.6424
+          ]
+        },
+        "asthma": {
+          "positives": 30,
+          "at_risk": 1876,
+          "roc_auc": 0.4378,
+          "roc_auc_95": [
+            0.3533,
+            0.5278
+          ]
+        },
+        "depression": {
+          "positives": 24,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "copd": {
+          "positives": 32,
+          "at_risk": 1912,
+          "roc_auc": 0.4946,
+          "roc_auc_95": [
+            0.3867,
+            0.5935
+          ]
+        },
+        "anxiety": {
+          "positives": 19,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "ckd": {
+          "positives": 12,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "heart_failure": {
+          "positives": 5,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        },
+        "atrial_fibrillation": {
+          "positives": 9,
+          "roc_auc": null,
+          "note": "fewer than 30 test positives"
+        }
+      }
+    }
+  },
+  "baselines": {
+    "fixed_top3": {
+      "groups": [
+        "hypertension",
+        "diabetes_type2",
+        "osteoarthritis"
+      ],
+      "what": "the 3 most common new groups in training, for everyone",
+      "top3_hit_rate": {
+        "value": 0.6349,
+        "ci_95": [
+          0.5837,
+          0.6826
+        ],
+        "patients": 315
+      }
+    },
+    "frequency": {
+      "what": "each group's training rate of new onset, top 3 not already held",
+      "top3_hit_rate": {
+        "value": 0.6667,
+        "ci_95": [
+          0.6126,
+          0.7207
+        ],
+        "patients": 315
+      }
+    }
+  },
+  "ceiling": {
+    "what": "the generator's own ranking: prevalence order among the groups not yet held (it plants no next-diagnosis structure, so per-group ROC-AUC is 0.5 at best in expectation)",
+    "prevalence": {
+      "hypertension": 0.33,
+      "diabetes_type2": 0.11,
+      "osteoarthritis": 0.1,
+      "asthma": 0.08,
+      "depression": 0.07,
+      "copd": 0.06,
+      "anxiety": 0.06,
+      "ckd": 0.03,
+      "heart_failure": 0.02,
+      "atrial_fibrillation": 0.02
+    },
+    "top3_hit_rate": {
+      "value": 0.6667,
+      "ci_95": [
+        0.6126,
+        0.7207
+      ],
+      "patients": 315
+    }
+  },
+  "target": {
+    "requirement": "NFR-4.1.2",
+    "top3_hit_rate": 0.7
+  },
+  "candidate_file": {
+    "file": "next-conditions.pkl",
+    "sha256": "e307020c3ebb85fa434c6741858bbc3e04dc89f96fc41091911d130d59437230"
+  },
+  "created_at": "2026-12-04T17:09:46+00:00"
+}
