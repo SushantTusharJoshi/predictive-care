@@ -1069,7 +1069,31 @@ def _drift_report() -> dict:
     report = drift.drift_report(baseline, X, scores)
     flags = (["psi"] if report["status"] == "drift" else []) + (["ks"] if report["ks"]["flagged"] else []) \
         + auc_flag
-    return {**out, **report, "flags": flags, "alert": bool(flags), "n_live": len(live)}
+    try:
+        cbpe = _cbpe_section(scores, thresholds)
+    except Exception as e:   # never fails the drift report
+        logger.warning("CBPE failed: %s", e)
+        cbpe = {"status": "unknown", "reason": f"the estimate could not be computed ({type(e).__name__})"}
+    return {**out, **report, "cbpe": cbpe, "flags": flags, "alert": bool(flags),
+            "n_live": len(live)}
+
+
+def _cbpe_section(scores: dict, thresholds: dict) -> dict:
+    """NFR-4.1.4 label-free estimate (app/ml/drift.py cbpe_check) against each model's test F1 and ROC-AUC. A
+    `possible_quality_drop` is listed here only: it is not in `flags`, opens no issue and starts no retrain."""
+    from app.ml import drift
+
+    test_values = {t: {"f1": (METRICS.get(t) or {}).get("f1"), "auc": (METRICS.get(t) or {}).get("auc"),
+                       "calibrated": bool((METRICS.get(t) or {}).get("calibrated")),
+                       "calibrated_metrics_valid": (METRICS.get(t) or {}).get("calibrated_metrics_valid")}
+                   for t in scores}
+    targets = drift.cbpe_check(scores, thresholds, test_values)
+    flagged = sorted(t for t, v in targets.items() if v["status"] == "possible_quality_drop")
+    known = [v for v in targets.values() if v["status"] != "unknown"]
+    status = "possible_quality_drop" if flagged else ("ok" if known else "unknown")
+    return {"status": status, "flagged": flagged,
+            "drop_threshold": drift.CBPE_DROP, "targets": targets, "method": drift.CBPE_METHOD,
+            "limits": drift.CBPE_LIMITS}
 
 
 def _retrain_gate() -> dict | None:
