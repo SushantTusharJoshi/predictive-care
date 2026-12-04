@@ -31,8 +31,8 @@ Please do not open a public issue. Use GitHub's private vulnerability reporting 
 
 ## Known open items
 
-- The JWT is kept in `localStorage`, so an XSS bug would expose it. No SSO. Two-factor sign-in (TOTP) is available
-  to real staff accounts and is opt-in per account: enrolment is not forced yet. Code attempts are limited in the
+- The JWT is kept in `localStorage`, so an XSS bug would expose it. No SSO. Two-factor sign-in (TOTP) is required
+  for real staff accounts: until one enrols, every staff route answers 403 (demo accounts and patients are exempt). Code attempts are limited in the
   database with a 24-hour lockout, and an admin can reset an account (see README "Two-factor sign-in").
 - The narrative cache and caps are in-process, per worker. Rate limits are too by default; a Redis
   `RATE_LIMIT_STORAGE_URI` shares them (see the README's Rate limits section).

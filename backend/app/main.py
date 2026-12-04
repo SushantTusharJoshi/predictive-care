@@ -53,11 +53,13 @@ from app.ml.drift import LABEL_WINDOW_DAYS
 from app.ml.explain import top_factors
 from app.ml.intervals import prediction_interval
 from app.ml.sufficiency import insufficient
+from app.ml.venn_abers import calibrated_range
 from app.routers.approvals import apply_decision
 from app.routers.approvals import router as approvals_router
 from app.routers.mfa import login_state as mfa_login_state
 from app.routers.onboarding import router as onboarding_router
 from app.routers.portal import router as portal_router
+from app.services import mfa as mfa_service
 from app.services import visibility as vis
 from app.services.auth import (
     ALL_ROLES,
@@ -184,6 +186,12 @@ def get_retrainer():
     return RETRAINER
 
 
+def auth_users() -> dict:
+    """The configured logins (AUTH_USERS plus demo accounts when on), read when called."""
+    from app.services import auth
+    return auth.USERS
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logging.basicConfig(level=getattr(logging, settings.log_level.upper(), logging.INFO))
@@ -191,6 +199,7 @@ async def lifespan(app: FastAPI):
     wire_onboarding()
     load_models()
     check_default_credentials()
+    mfa_service.warn_if_key_missing(auth_users(), settings.environment)
     logger.info("PredictiveCare v3.1 started")
     yield
     await close_db()
@@ -322,15 +331,16 @@ async def login(request: Request):
     await log_audit(user["username"], user["role"], "login", "auth")
     out = {"token": token, "role": user["role"], "name": user["name"], "username": user["username"],
            "demo": user["demo"]}
-    if mfa_state["enrolment_required"]:  # an admin reset this account's two-factor: set it up again now
+    if mfa_state["enrolment_required"]:  # real staff without two-factor: set it up before any staff route opens
         out["mfa_enrolment_required"] = True
     return out
 
 
 @app.get("/auth/me")
 @limiter.limit(READ)
-async def whoami(request: Request, user=Depends(require_role(ALL_ROLES))):
-    """PC-R1: what this account may do and see, for the portal to build its screens from. No patient data."""
+async def whoami(request: Request, user=Depends(require_role(ALL_ROLES, mfa_setup=True))):
+    """PC-R1: what this account may do and see, for the portal to build its screens from. No patient data.
+    Open to a real staff account still setting up two-factor sign-in, so the nav and that page can load."""
     policy = vis.policy_for(user["role"])
     return {"username": user["username"], "role": user["role"], "name": user["name"], "demo": user["demo"],
             "permissions": effective_permissions(user["role"], user["demo"]),
@@ -1059,7 +1069,31 @@ def _drift_report() -> dict:
     report = drift.drift_report(baseline, X, scores)
     flags = (["psi"] if report["status"] == "drift" else []) + (["ks"] if report["ks"]["flagged"] else []) \
         + auc_flag
-    return {**out, **report, "flags": flags, "alert": bool(flags), "n_live": len(live)}
+    try:
+        cbpe = _cbpe_section(scores, thresholds)
+    except Exception as e:   # never fails the drift report
+        logger.warning("CBPE failed: %s", e)
+        cbpe = {"status": "unknown", "reason": f"the estimate could not be computed ({type(e).__name__})"}
+    return {**out, **report, "cbpe": cbpe, "flags": flags, "alert": bool(flags),
+            "n_live": len(live)}
+
+
+def _cbpe_section(scores: dict, thresholds: dict) -> dict:
+    """NFR-4.1.4 label-free estimate (app/ml/drift.py cbpe_check) against each model's test F1 and ROC-AUC. A
+    `possible_quality_drop` is listed here only: it is not in `flags`, opens no issue and starts no retrain."""
+    from app.ml import drift
+
+    test_values = {t: {"f1": (METRICS.get(t) or {}).get("f1"), "auc": (METRICS.get(t) or {}).get("auc"),
+                       "calibrated": bool((METRICS.get(t) or {}).get("calibrated")),
+                       "calibrated_metrics_valid": (METRICS.get(t) or {}).get("calibrated_metrics_valid")}
+                   for t in scores}
+    targets = drift.cbpe_check(scores, thresholds, test_values)
+    flagged = sorted(t for t, v in targets.items() if v["status"] == "possible_quality_drop")
+    known = [v for v in targets.values() if v["status"] != "unknown"]
+    status = "possible_quality_drop" if flagged else ("ok" if known else "unknown")
+    return {"status": status, "flagged": flagged,
+            "drop_threshold": drift.CBPE_DROP, "targets": targets, "method": drift.CBPE_METHOD,
+            "limits": drift.CBPE_LIMITS}
 
 
 def _retrain_gate() -> dict | None:
@@ -1160,6 +1194,15 @@ def _predict(features: dict) -> dict:
     return scores
 
 
+def _calibrated_range(model, row, calibrated: bool) -> dict:
+    """The calibrated-range block; a failure here leaves the rest of the prediction intact."""
+    try:
+        return calibrated_range(getattr(model, "venn_abers", None), float(model.raw_proba(row)[0]), calibrated)
+    except Exception:
+        logger.exception("Calibrated range failed")
+        return {"available": False, "p0": None, "p1": None, "reason": "the calibrated range could not be computed"}
+
+
 def _predict_with_shap(features: dict) -> dict:
     results = {}
     fc = list(FEATURE_COLS)
@@ -1193,6 +1236,8 @@ def _predict_with_shap(features: dict) -> dict:
                 "top_features": top_features,
                 "explanation": explanation,
                 "interval": prediction_interval(prob, RELIABILITY.get(name), calibrated),
+                # FR-3.1.3 calibrated range (p0, p1) by inductive Venn-Abers; null with a reason for older models
+                "calibrated_range": _calibrated_range(model, row, calibrated),
                 "threshold": round(threshold, 4),
                 "flagged": prob >= threshold,
                 "model_version": MODEL_INFO["version"],
@@ -1271,6 +1316,11 @@ app.include_router(mfa_router)
 from app.routers.dose_verifications import router as dose_verifications_router  # noqa: E402
 
 app.include_router(dose_verifications_router)
+
+# NFR-4.5.2: HL7 v2 ADT A01/A03/A08 ingestion into encounters (off unless HL7_ADT_ENABLED=true)
+from app.routers.hl7_adt import router as hl7_adt_router  # noqa: E402
+
+app.include_router(hl7_adt_router)
 
 # Simulated clinic (app/sim/clinic.py): its tables are created at init_db; /ops/drift reports its ledger
 from app.sim import models as sim_models  # noqa: E402, F401

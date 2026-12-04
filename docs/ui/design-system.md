@@ -158,8 +158,14 @@ around every role home.
 - Titles: every route has its own title, "<screen> | PredictiveCare", from the `metadata` of its own `layout.tsx`
   (the pages are client components, which cannot export metadata). Titles name the screen, never a patient
   (`/patient/[id]` is "Patient record" for everyone).
-- Idle timeout: the frontend has no idle timer today (a session ends when the JWT expires, after
-  `JWT_EXPIRE_HOURS`, and the next call gets 401), so there is no idle warning yet.
+- Idle timeout (`components/IdleWarning.tsx`, `lib/idle.ts`, rendered by the nav on signed-in pages): after 30
+  minutes with no keyboard, pointer, touch or scroll input in any tab (the last activity time is shared through
+  `localStorage`), the session ends the way a 401 does. 2 minutes before, an "Are you still there?" dialog counts
+  down with "Stay signed in" and "Sign out now"; once it is up, only "Stay signed in" resets the clock. The timer is
+  in the browser only: the server does not end an idle session (its `SESSION_TIMEOUT_MINUTES` setting is read by no
+  code), and the JWT itself expires after `JWT_EXPIRE_HOURS`.
+- Disable two-factor form on `/account/two-factor`: a wrong password is shown under the password field, a wrong code
+  under the code field.
 - A 401 from `api()` (`lib/api.ts`) means the session ended: it clears the stored session and goes back to sign-in.
   Two calls are the exception (`ANSWERED_401`): `/auth/login` (wrong password) and `/auth/mfa/verify` (wrong code),
   where the 401 is the answer, so the page shows the message and keeps what was typed. The enrol and disable checks on

@@ -90,6 +90,15 @@ jobs:
               lines += [f"| {t} | {v['status']} | {v.get('live_auc', 'n/a')} | {v.get('test_auc', 'n/a')} | "
                         f"{v.get('drop', 'n/a')} | {v.get('live_minus_test_95ci', 'n/a')} | {v['n_labelled']} | "
                         f"{v['n_positive']} |" for t, v in a["targets"].items()]
+          c = r.get("cbpe") or {}
+          if c.get("targets"):
+              lines += ["", f"### Label-free estimate (CBPE): `{c.get('status')}`", "",
+                        f"Estimated from the live calibrated scores, no outcomes needed; more than {c.get('drop_threshold')} "
+                        "below the test value is a possible quality drop. Listed only: it opens no issue and starts no "
+                        f"retrain. Limits: {c.get('limits')}.", "",
+                        "| Target | Status | Estimated F1 | Test F1 | Estimated AUC | Test AUC |", "|---|---|---|---|---|---|"]
+              lines += [f"| {t} | {v['status']} | {v.get('estimated_f1', 'n/a')} | {v.get('test_f1', 'n/a')} | "
+                        f"{v.get('estimated_auc', 'n/a')} | {v.get('test_auc', 'n/a')} |" for t, v in c["targets"].items()]
           o = r.get("overrides", {})
           lines += ["", f"Clinician overrides: {o.get('n', 0)} total, {o.get('n_last_30d', 0)} in the last 30 days, "
                     f"agreement with the model {o.get('agreement')}."]

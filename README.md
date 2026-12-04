@@ -99,6 +99,11 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
 - On the calibration slice only: pick the best ROC-AUC, choose isotonic or sigmoid calibration by cross-validated
   Brier (skipped, with the reason recorded, below 10 positives or negatives), and pick the F1-maximising threshold.
 - On the test slice, once: ROC-AUC, PR-AUC, precision, recall, F1, Brier, reliability bins and ECE.
+- Calibrated range per prediction (FR-3.1.3, FR-3.3.1; method and numbers in the
+  [model card](docs/model-card.md#explanations)): a calibrated model keeps its calibration slice's raw scores and
+  outcomes, and `/predict` returns `calibrated_range` with `p0` and `p1` by inductive Venn-Abers, shown on the risk
+  card as "Calibrated range". The live model was trained before this, so until the next retrain the block has
+  `p0` and `p1` null with the reason.
 
 ```bash
 cd backend
@@ -465,6 +470,40 @@ what the patient reported, so they still see it as a Yes claim (on every other r
   gets 403.
 - Not built: automated corroboration (a matching refill or a smart bottle) does not confirm an answer on its own yet.
 
+### A "No" is strong evidence, a "Yes" is weak (off by default)
+
+FR-3.2.3 and FR-3.2.4, behind `TRUST_YES_REQUIRES_BACKING` (default `false`, so live scores do not change until it is
+set to `true`). Self-reported adherence is specific but not sensitive: a patient who says they missed a dose almost
+always did, while a "Yes" tends to overstate adherence (Stirratt et al., NIH Adherence Network panel, Translational
+Behavioral Medicine 2015, [doi:10.1007/s13142-015-0315-2](https://doi.org/10.1007/s13142-015-0315-2); in a 2024
+meta-analysis of 65 HIV antiretroviral studies self-report ran 3.94% above indirect measures, 95% CI -4.48 to 13.44,
+and most self-report tools above electronic monitoring, Liao et al.,
+[doi:10.1186/s40249-024-01221-4](https://doi.org/10.1186/s40249-024-01221-4)). With the setting on:
+
+- A "No" or a missed dose (any answer that is not a Yes) counts as not taken in the trust score's 30, 60 and 90-day
+  rates at once and never creates a review; that was already so, and a test now holds it for both settings.
+- A "Yes" counts as taken in those rates only when it is backed: the dose came from a pill box (`source`
+  `smart_pillbox`), a refill of that medication covers the day (from `refill_date` to the day before `refill_date + supply_days`),
+  or a clinician confirmed it in the review queue (this last source goes beyond the research item; a clinician's
+  rejection counts as not taken, whatever backs it). A Yes with none of these is left out of the rates: it moves
+  them neither way. A window with no counted dose keeps the 0.5 default. The components add `unbacked_yes_90d` and
+  `yes_requires_backing`.
+- A "Yes" from a patient with a trust score of 0.85 or above is no longer marked `clinician_verified` on the score
+  alone. The low-trust Yes path above (not taken, pending review) is unchanged.
+- Unchanged either way: latency, the yes-streak penalty, refill alignment, the weights and the 0.6 and 0.85 cut-offs.
+
+Measured on the same local generator cohort as the 60-day rate above (`ingest_synthea --fallback --max-patients 300
+--no-rearrange`: 300 patients, 613 patient-medication pairs with doses in the last 90 days), off against on: 347 pairs
+of 222 patients change band, and the archetype changes with the band in every case (165 Consistent Adherer to
+Occasional Skipper, 179 Occasional Skipper to Chronic Non-Adherer, 3 Consistent Adherer to Chronic Non-Adherer); no
+pair moves up. The mean score change is -0.128 (largest -0.361). The bands go from 215 high, 349 middle, 49 low to 47,
+335 and 231. On that data a pair has on average 24 unbacked Yes answers in 90 days, because the generator gives
+only a quarter of the doses a pill box and draws refills for medications on their own, so most Yes answers have
+no backing and the No answers dominate the rates. Staging and production were not measured.
+
+Limits: the sources study questionnaires and recall, not one-tap reminder answers, so the asymmetry is likely but
+not shown for this setting. With few backed answers the rates rest on few doses.
+
 ### Snooze and the reason for a No
 
 FR-3.2.2. `POST /patients/{id}/respond` takes `response` YES, NO or SNOOZE (anything else is a 422) and, with NO
@@ -526,7 +565,7 @@ raises one alert, and each new run of misses that reaches outreach raises one it
 ## Two-factor sign-in (staff)
 
 NFR-4.3.2. Real staff accounts (physician, nurse, coordinator, pharmacist and admin: `AUTH_USERS` logins and invited
-staff) can turn on TOTP two-factor sign-in at `/account/two-factor` (linked in the nav for those accounts). Demo
+staff) must turn on TOTP two-factor sign-in at `/account/two-factor` (linked in the nav for those accounts). Demo
 accounts never use it: they keep signing in through the demo email form, unchanged, and the staff routes answer 403
 for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/mfa.py),
 [routers/mfa.py](backend/app/routers/mfa.py), [data/models_mfa.py](backend/app/data/models_mfa.py).
@@ -554,6 +593,20 @@ for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/m
 5. `GET /auth/mfa/status` says whether two-factor applies to the caller and is on; staff roles also see whether the
    key is set.
 
+Required, not opt-in: a real staff account that has not enrolled gets `mfa_enrolment_required: true` from
+`/auth/login` (the sign-in page then opens `/account/two-factor`) and `403` with `detail` "Set up two-factor sign-in
+before using staff pages." (`MFA_SETUP_REQUIRED` in [services/auth.py](backend/app/services/auth.py)) on every
+route except `GET /auth/me` and the `/auth/mfa` routes it needs to set two-factor up (status, enrol start and
+confirm, disable; `require_role(..., mfa_setup=True)`). Admin reset is not among them: an admin must have two-factor
+on to remove someone else's. The check runs on every request, with the same lookup as the session version, so a session from
+before enrolment was required is refused too, and so is an account after it turns two-factor off or an admin resets
+it, until it enrols again. Any page that gets that 403 goes to `/account/two-factor` ([lib/api.ts](frontend/lib/api.ts)).
+Demo accounts and the demo email gate are unchanged and never asked; patients are unchanged. Set `MFA_ENCRYPTION_KEY`
+before deploying this: without it enrolment answers 503, so real staff could open only the setup page; the API logs
+an error at startup in that case (when a non-demo staff login is configured, or in production). Tests:
+[test_mfa_required.py](backend/tests/test_mfa_required.py) and
+[mfa-required.test.tsx](frontend/__tests__/mfa-required.test.tsx).
+
 | Rule | How |
 |---|---|
 | Secret at rest | Fernet (AES-128-CBC with HMAC-SHA256) under `MFA_ENCRYPTION_KEY`, in `staff_mfa.secret_enc`; never stored in the clear |
@@ -567,8 +620,7 @@ for them. Patients do not use it. Code: [services/mfa.py](backend/app/services/m
 Set `MFA_ENCRYPTION_KEY` on the API service (generate one with
 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`). Changing it makes
 every stored secret unreadable, so enrolled staff can sign in only with a recovery code until an admin resets them;
-keep it with the other secrets. The four tables are new (created at startup); no existing table changes. Not done
-yet: enrolment is opt-in, not forced.
+keep it with the other secrets. The four tables are new (created at startup); no existing table changes.
 
 ---
 
@@ -677,6 +729,24 @@ rebuilds the features with the training SQL, anchored on the day after the data'
   issue; it never starts a retrain. On an unchanged demo database the data ends at the model's `as_of`, so every target
   reads `not_enough_labels` with 0 labelled; the simulated clinic below closes the windows. A model not trained on
   the database reports `unknown`.
+- `cbpe` (NFR-4.1.4): a label-free estimate per target from the same live scores, needing no outcomes, so it speaks
+  30 or 90 days before `auc_check` can. Confidence-based performance estimation (Kivimaki, Bialek, Kuberski and
+  Nurminen, [arXiv:2505.05295](https://arxiv.org/abs/2505.05295), accepted to Machine Learning; method and stated
+  assumptions in the [NannyML docs](https://nannyml.readthedocs.io/en/stable/how_it_works/performance_estimation.html)):
+  if the scores are calibrated, a patient scored p is a positive with probability p, so the expected confusion matrix
+  at the live threshold gives `estimated_f1`, and the expected share of correctly ordered (positive, negative) pairs
+  gives `estimated_auc` (own code in [ml/drift.py](backend/app/ml/drift.py), `cbpe_check`). A target is
+  `possible_quality_drop` when either estimate is more than 0.03 below its test value (`test_f1`, `test_auc`), and
+  `unknown` for an uncalibrated score. It is listed only: it is not in `flags`, opens no issue and starts no retrain,
+  and `auc_check` on real outcomes stays the final word. Limits, as the sources state them: it cannot see concept
+  drift (the link between features and outcome changing, for example a new treatment), it is only as good as the
+  calibration, and it is unreliable for inputs outside the training range. On the in-memory sanity cohort
+  (`--source memory --n 20000`), estimated on the test slice's own scores, it reads 0.021 to 0.022 above the real
+  test ROC-AUC and 0.009 to 0.022 above the real test F1, so there it reads high, by about two thirds of the 0.03 margin. A
+  bias that way hides drops rather than inventing them: the real AUC would have to fall about 0.05 below the test
+  value before the estimate crosses the margin. Comparing against the estimate on the test slice, stored at training,
+  would remove that bias; it is not built. A target whose calibration did not lower test ECE
+  (`calibrated_metrics_valid` false) gets `unknown`, as does one whose live scores give no estimate. The monitor job summary shows the table.
 - `status`: the worst PSI band, as before (`unknown` with a `reason` when the loaded metrics have no baseline;
   retrain once to add it). `flags` names which of `psi` (PSI drift), `ks` and `auc_drop` fired, and `alert` is true
   when any did.
@@ -754,8 +824,10 @@ clinician's judgment, not an outcome:
   than the current model's, no other target's is lower, and no pair of groups in the bias audit has an AUC gap more
   than 0.01 wider than the current model's (AUCs and gaps compared unrounded; groups below 20 positives or 20
   negatives are listed in `groups_too_small`, not compared). `PROMOTION_BIAS_RULE=max_gap_interval` swaps that pair
-  check for a softer one under test (largest gap per dimension, blocked only when its paired 95% bootstrap interval
-  of the widening is wholly above 0.01); unset or any other value keeps the pair check, see
+  check for a softer one under test (largest gap per dimension, blocked when its paired 95% bootstrap interval
+  of the widening is wholly above 0.01 or when the widening itself is above `PROMOTION_BIAS_POINT_CAP`, default
+  0.03; groups with fewer than `PROMOTION_BIAS_MIN_POSITIVES` test positives, default 30, are left out and listed in
+  `too_small_to_judge`); unset or any other value keeps the pair check, which reads neither setting, see
   [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Agreement with overrides plays no part. `promotion` in
   `metrics.json` notes that the decision read the test slice, so a promoted model's test numbers are no longer an
   untouched estimate. Otherwise the candidate is written
@@ -883,6 +955,43 @@ The model's risk bands as cards in an EHR's patient view. Read only. Code: `back
 - Not yet: the CDS Hooks trust model (an EHR-signed JWT checked against the EHR's keys) and FHIR prefetch; the
   caller uses a PredictiveCare sign-in token, and the service reads its own database.
 
+## HL7 v2 ADT ingestion
+
+NFR-4.5.2. ADT A01 (admit), A03 (discharge) and A08 (update) messages become rows in the existing `encounters`
+table. Parser and writes in [integrations/hl7_adt.py](backend/app/integrations/hl7_adt.py) (our own parser, no new
+dependency), route in [routers/hl7_adt.py](backend/app/routers/hl7_adt.py). Off unless `HL7_ADT_ENABLED=true`: an
+HL7 encounter is real data that the features and the serving date (the day after the latest encounter) read.
+
+- Entry points: `POST /ops/hl7/adt` with `{"messages": ["MSH|^~\\&|...", ...]}` (1 to 100 messages) or
+  `{"message": "..."}`, for the machine token (`OPS_TOKEN`) or a signed-in real admin; demo accounts and every other
+  role get 403, no or a wrong token 401, and 503 while ingestion is off. From a file:
+  `cd backend && HL7_ADT_ENABLED=true python -m app.integrations.hl7_adt feed.hl7` (exit 0 when every message got AA).
+- Reads MSH, EVN, PID, PV1 and DG1. Segments end in `\r` (`\n`, `\r\n` and MLLP framing are accepted); the separators
+  come from MSH-1 and MSH-2; repetitions (PID-3), components and subcomponents are split, and escape sequences
+  (`\F\` `\S\` `\T\` `\R\` `\E\`, `\Xhh\`, formatting codes) are decoded. Batch envelopes (FHS, BHS) are allowed in a file.
+- Mapping: the patient is the one whose MRN is PID-3 (the identifier typed MR, else an untyped one). A01 writes a new
+  encounter: date PV1-44 (else EVN-6), type from the patient class PV1-2 (E `er`, I `inpatient`, O `office_visit`;
+  other classes get AE), reason from DG1 (the admitting diagnosis, else the first), attending doctor PV1-7. The visit
+  number PV1-19 is required. A03 sets `discharge_disposition` (PV1-36, else `discharged`); A08 updates the fields it
+  carries, and `""` clears an optional one. Both reach only the encounter that the HL7 A01 of the same sender
+  (MSH-3, MSH-4), patient and visit created. One older (MSH-7) than a message already applied to that encounter
+  changes nothing (AA, outcome `stale`).
+- One ACK per message (`ACK^<event>^ACK`, MSA-2 the original control ID). AA: stored; a duplicate (the same MSH-10
+  from the same MSH-3 and MSH-4 writes once); or an unknown MRN, which is left out (a feed carries every patient, only
+  enrolled ones are kept). AE, with nothing written, so a resend can succeed later: a malformed message, an A03 or A08
+  with no HL7 admit for the visit, or a second A01 for the same visit.
+- Additive: a new table `hl7_adt_messages` ([data/models_hl7.py](backend/app/data/models_hl7.py)) marks which
+  encounters came from HL7 (`source` `hl7v2`, sender, control ID, event, visit number). Encounter rows written any
+  other way are never changed or deleted. Each message is its own transaction; two unique keys (sender and control ID;
+  one A01 per sender, patient and visit) keep concurrent copies to one write.
+- Privacy: logs and the audit trail (`hl7_adt_ingest`, one row per message, with the patient when matched) carry the
+  control ID, event, ACK code and outcome only, never message text; a bad request body gets a 400 (over 8 MB, 413)
+  that does not echo it.
+- Limits: no MLLP listener (a feed engine posts to the route); A02 transfers, A04 registrations and merges are not
+  read; the encounters table has no discharge date, so A03 records the disposition only; the visit number is PV1-19's
+  first component (its assigning authority is not read); HL7 encounters do not update the claim reliability that a
+  recorded ER visit does.
+
 ## Deploy
 
 - The backend image is `backend/Dockerfile`; it starts `uvicorn app.main:app` (`app.main_pg:app` still works as an
@@ -895,8 +1004,9 @@ The model's risk bands as cards in an EHR's patient view. Read only. Code: `back
   `FRONTEND_URL=https://predictive-care.vercel.app`, `DEMO_LOGINS=true` for the public demo, `GROQ_API_KEY`,
   `OPS_TOKEN` for `/ops`, and the pools from [Database connections](#database-connections): `DB_POOL_SIZE=40`,
   `DB_MAX_OVERFLOW=20`, `DB_SYNC_POOL_SIZE=5`, `DB_SYNC_MAX_OVERFLOW=5`. The models volume is mounted at
-  `/app/data/models`, the default `MODEL_DIR`.
-  Optional: `MFA_ENCRYPTION_KEY` (staff two-factor sign-in; without it enrolment is refused), `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
+  `/app/data/models`, the default `MODEL_DIR`. `MFA_ENCRYPTION_KEY` (required whenever real staff sign in:
+  two-factor is required for them, and without the key enrolment is refused, so they can open only the setup page).
+  Optional: `NARRATIVE_PROVIDER`, `BEDROCK_MODEL_ID`, `AWS_REGION`, `GUARDRAIL_ID`, `GUARDRAIL_VERSION`,
   `BEDROCK_DAILY_CAP`, `GUARDRAIL_DAILY_CAP`, `MODEL_S3_URI`, `MODEL_VERSION`, `DRIFT_MAX_PATIENTS`, `TRUST_UNVERIFIED_THRESHOLD` (default 0.6). AWS policy:
   [infra/aws/](infra/aws/README.md).
 - Deploys are automatic: [deploy.yml](.github/workflows/deploy.yml) runs when the CI workflow (lint, test,
@@ -1050,7 +1160,7 @@ sorts on the patient list.
 | Bias audit (archetype, age band, gender, insurance, race, ethnicity) not yet in the live model's metrics | The live numbers appear after the next training run; no quarterly schedule yet |
 | Narrative cache and daily caps are in-process; rate limits are too unless `RATE_LIMIT_STORAGE_URI` points at Redis | Each worker counts separately; restarts reset them |
 | Live Bedrock and Guardrails calls unverified; the app's Groq client is stub-tested | Groq prompts were run live only through the CI eval |
-| JWT in `localStorage`, no SSO; two-factor sign-in is opt-in per staff account, not forced | See [SECURITY.md](SECURITY.md) |
+| JWT in `localStorage`, no SSO | See [SECURITY.md](SECURITY.md) |
 | Ingest uses ORM inserts | Large cohorts (100K patients) take hours to load |
 | Retraining runs inside the API process | Requests slow down while it trains; one worker only, or two runs could overlap |
 | Drift is anchored on the data's latest encounter | On an unchanged synthetic database the check compares a population with itself; the simulated clinic (`app.sim.clinic`) moves the data, with simulated drift and outcomes |

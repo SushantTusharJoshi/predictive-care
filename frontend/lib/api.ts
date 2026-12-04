@@ -23,8 +23,24 @@ export async function api(path: string, opts?: RequestInit) {
     }
     throw new Error('Unauthorized');
   }
-  if (!r.ok) throw new ApiError(r.status, await r.text());
+  if (!r.ok) {
+    const text = await r.text();
+    if (r.status === 403 && needsTwoFactorSetup(text) && typeof window !== 'undefined'
+        && window.location.pathname !== TWO_FACTOR_PAGE) {
+      window.location.href = TWO_FACTOR_PAGE;
+    }
+    throw new ApiError(r.status, text);
+  }
   return r.json();
+}
+
+// A real staff account must set up two-factor sign-in before any staff route answers (NFR-4.3.2): the server says so
+// with this 403 (MFA_SETUP_REQUIRED in backend/app/services/auth.py), and any page then goes to the setup page.
+export const MFA_SETUP_REQUIRED = 'Set up two-factor sign-in before using staff pages.';
+export const TWO_FACTOR_PAGE = '/account/two-factor';
+
+export function needsTwoFactorSetup(body: string): boolean {
+  try { return JSON.parse(body)?.detail === MFA_SETUP_REQUIRED; } catch { return false; }
 }
 
 // A refused or failed call. The server is the source of truth for access: screens check status 403

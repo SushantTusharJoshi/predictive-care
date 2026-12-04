@@ -29,6 +29,8 @@ PG_URL = os.getenv("PC_TEST_DATABASE_URL", "")
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "postgres: needs a real Postgres (PC_TEST_DATABASE_URL); skipped without one")
+    config.addinivalue_line("markers", "mfa_gate: real staff without a two-factor record are not enrolled "
+                                       "(see _staff_personas_have_two_factor)")
 
 
 def pytest_collection_modifyitems(config, items):
@@ -236,6 +238,31 @@ def mfa_store(request):
     routes.set_mfa_store(store)
     yield store
     routes.set_mfa_store(None)
+
+
+@pytest.fixture(autouse=True)
+def _staff_personas_have_two_factor(request, monkeypatch, mfa_store):
+    """Two-factor sign-in is required for real staff (NFR-4.3.2): auth.require_role answers 403 to a real staff
+    account that has not enrolled. Tests written about other rules (rate limits, invites, audit) use real staff names
+    as stand-ins for accounts that finished that setup, so for the session check an account with no two-factor record
+    at all counts as enrolled. An account with a record (tests/test_mfa.py) always gets the real rule, and tests of the
+    requirement itself are marked `mfa_gate` (tests/test_mfa_required.py) and get it for every account. The tests this
+    covers run in a state production cannot reach (a real staff account with no record passing the gate), so they
+    are no evidence for the gate: tests/test_mfa_required.py is."""
+    if request.node.get_closest_marker("mfa_gate"):
+        return
+    from app.routers import mfa as routes
+    from app.services import auth
+
+    real = auth._mfa_state_lookup
+
+    async def lookup(username):
+        state = await real(username)
+        if state is not None and not state["enrolled"] and await routes.get_mfa_store().get(username) is None:
+            return {**state, "enrolled": True}
+        return state
+
+    monkeypatch.setattr(auth, "_mfa_state_lookup", lookup)
 
 
 DEMO_EMAIL = "demo.visitor@example.test"

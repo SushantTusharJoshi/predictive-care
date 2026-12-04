@@ -10,6 +10,7 @@ import logging
 
 from sqlalchemy import text
 
+from app.config import get_settings
 from app.data.database_pg import get_session
 from app.data.models_pg import TrustScore
 
@@ -130,31 +131,65 @@ def with_archetype(result: dict) -> dict:
     return result
 
 
+# FR-3.2.3 and FR-3.2.4, asymmetric evidence (TRUST_YES_REQUIRES_BACKING, off by default). Self-report is specific
+# but not sensitive: a patient who says they missed a dose almost always did, while a "Yes" overstates adherence
+# (Stirratt et al. 2015, https://doi.org/10.1007/s13142-015-0315-2). With the setting on, each dose in the 30, 60 and
+# 90-day rates counts as:
+#   a "No" or any other answer that is not a Yes (missed, no response)   0, at once, with no review
+#   a "Yes" a clinician rejected in the review queue                      0, whatever backs it
+#   a "Yes" backed by a pill-box record, a refill whose supply covers that day, or a clinician's confirmation   1
+#   a "Yes" with none of these                                              left out: weak evidence, it moves the
+#                                                                           rate neither way
+# A window with no counted dose keeps the 0.5 default. Latency, the yes-streak and refill alignment read the claims
+# as before. With the setting off the rates read every claim, exactly as before.
+CLAIM_SQL = "COALESCE(patient_response = 'YES', taken)"
+REJECTED_SQL = ("EXISTS (SELECT 1 FROM dose_verifications v WHERE v.event_id = e.event_id "
+                "AND v.status = 'rejected')")
+BACKED_SQL = """(e.source = 'smart_pillbox'
+    OR EXISTS (SELECT 1 FROM dose_verifications v WHERE v.event_id = e.event_id AND v.status = 'confirmed')
+    OR EXISTS (SELECT 1 FROM pharmacy_refills r WHERE r.patient_id = e.patient_id
+               AND r.medication_name = e.medication_name
+               AND e.event_date >= r.refill_date AND e.event_date < r.refill_date + r.supply_days))"""
+
+
+def dose_value_sql(requires_backing: bool) -> str:
+    """The SQL value of one dose in the rolling rates: 1 taken, 0 not taken, NULL left out of the average."""
+    if not requires_backing:
+        return f"(CASE WHEN {CLAIM_SQL} THEN 1.0 ELSE 0.0 END)"
+    return f"(CASE WHEN NOT {CLAIM_SQL} THEN 0.0 WHEN {REJECTED_SQL} THEN 0.0 WHEN {BACKED_SQL} THEN 1.0 END)"
+
+
 async def compute_trust_score(patient_id: str, medication_name: str) -> dict:
     """Compute and persist trust score for one patient-medication pair."""
+    requires_backing = get_settings().trust_yes_requires_backing
+    dose = dose_value_sql(requires_backing)
     async with get_session() as session:
         row = await session.execute(
-            text("""
+            text(f"""
                 -- the rates, latencies and streak read the patient's claim (a Yes), so a low-trust Yes that waits
-                -- for review (taken false, FR-3.2.4) still counts as reported; on every other row claim = taken
+                -- for review (taken false, FR-3.2.4) still counts as reported; on every other row claim = taken.
+                -- With TRUST_YES_REQUIRES_BACKING on, a Yes counts in the rates only when backed (dose_value_sql).
                 WITH adh AS (
                     SELECT
                         -- 30-day rate
                         COALESCE(AVG(CASE WHEN event_date >= CURRENT_DATE - 30
-                            THEN (CASE WHEN COALESCE(patient_response = 'YES', taken) THEN 1.0 ELSE 0.0 END) END), 0.5) as rate_30d,
+                            THEN {dose} END), 0.5) as rate_30d,
                         -- 60-day rate
                         COALESCE(AVG(CASE WHEN event_date >= CURRENT_DATE - 60
-                            THEN (CASE WHEN COALESCE(patient_response = 'YES', taken) THEN 1.0 ELSE 0.0 END) END), 0.5) as rate_60d,
+                            THEN {dose} END), 0.5) as rate_60d,
                         -- 90-day rate
                         COALESCE(AVG(CASE WHEN event_date >= CURRENT_DATE - 90
-                            THEN (CASE WHEN COALESCE(patient_response = 'YES', taken) THEN 1.0 ELSE 0.0 END) END), 0.5) as rate_90d,
+                            THEN {dose} END), 0.5) as rate_90d,
+                        -- a Yes in the last 90 days with no backing (only read with the setting on)
+                        COUNT(*) FILTER (WHERE event_date >= CURRENT_DATE - 90
+                            AND {dose} IS NULL) as unbacked_yes_90d,
                         -- Response latency stats (sub-3-second = suspicious)
                         COALESCE(AVG(CASE WHEN COALESCE(patient_response = 'YES', taken) AND response_latency_min IS NOT NULL
                             THEN response_latency_min END), 15) as avg_latency,
                         COALESCE(STDDEV(CASE WHEN COALESCE(patient_response = 'YES', taken) AND response_latency_min IS NOT NULL
                             THEN response_latency_min END), 5) as latency_stddev,
                         COUNT(*) as total_events
-                    FROM adherence_events
+                    FROM adherence_events e
                     WHERE patient_id = CAST(:pid AS uuid) AND medication_name = :med
                 ),
                 refills AS (
@@ -215,6 +250,9 @@ async def compute_trust_score(patient_id: str, medication_name: str) -> dict:
             "streak_penalty": round(penalty, 3),
             "refill_ratio": round(refill_ratio, 3),
         }
+        if requires_backing:
+            components["yes_requires_backing"] = True
+            components["unbacked_yes_90d"] = int(r.unbacked_yes_90d or 0)
 
         # Persist
         ts = TrustScore(

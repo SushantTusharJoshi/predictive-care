@@ -197,6 +197,24 @@ describe('patient record', () => {
     expect(screen.queryByText(/uncalibrated score/i)).toBeNull();
   });
 
+  it('shows the calibrated range next to the similar-patients interval, or why there is none (FR-3.1.3)', async () => {
+    const predictions = { er_visit_30d: { probability: 0.18, risk_level: 'low', calibrated: true, top_features: [],
+      calibrated_range: { available: true, p0: 0.1534, p1: 0.2216, width: 0.0682, n_calibration: 1000, method: 'm' } },
+      care_need_30d: { probability: 0.2, risk_level: 'low', calibrated: true, top_features: [],
+        calibrated_range: { available: false, p0: null, p1: null,
+          reason: 'this model was trained before calibrated ranges were stored; the next retrain adds them' } },
+      care_need_90d: { probability: 0.4, risk_level: 'moderate', calibrated: false, top_features: [],
+        calibrated_range: { available: false, p0: null, p1: null, reason: 'uncalibrated score' } } };
+    await openRecord('physician', { ...DETAIL, predictions });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Risk predictions' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: 'Risk predictions' }));
+    expect(screen.getAllByText('Calibrated range').length).toBe(2);
+    expect(screen.getByText(/^15\.3 to/).textContent).toMatch(/^15\.3 to 22\.2% \(from the calibration data; the risk above/);
+    expect(screen.getByText(/^This model was trained before calibrated ranges were stored/)).toBeTruthy();
+    expect(screen.queryByText(/uncalibrated score/i)).toBeNull();
+    expect(screen.queryByText(/confidence interval/i)).toBeNull();
+  });
+
   it('shows units and an above-threshold word on vitals', async () => {
     const vitals = [{ vital_id: 'v1', vital_date: '2026-11-01', systolic_bp: 152, diastolic_bp: 90, heart_rate: 71,
       temperature: 98.6, spo2: 97, weight_lbs: 180.4 }];

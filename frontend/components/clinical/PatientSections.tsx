@@ -230,6 +230,18 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
                   {info.interval && info.interval.available === false && info.calibrated !== false && (
                     <div><dt>Patients with similar scores</dt><dd>{sentence(info.interval.reason)}</dd></div>
                   )}
+                  {/* FR-3.1.3 calibrated range p0 to p1, inductive Venn-Abers (backend/app/ml/venn_abers.py) */}
+                  {info.calibrated_range && info.calibrated_range.available === true && (
+                    <div><dt>Calibrated range</dt><dd className="ui-tabular">
+                      {(Number(info.calibrated_range.p0) * 100).toFixed(1)} to{' '}
+                      {(Number(info.calibrated_range.p1) * 100).toFixed(1)}%
+                      <span className="ui-text-secondary"> (from the calibration data; the risk above comes from the
+                        model&apos;s own calibrator and can sit outside this range)</span>
+                    </dd></div>
+                  )}
+                  {info.calibrated_range && info.calibrated_range.available === false && info.calibrated !== false && (
+                    <div><dt>Calibrated range</dt><dd>{sentence(info.calibrated_range.reason)}</dd></div>
+                  )}
                   {info.threshold != null && (
                     <div><dt>Flag threshold</dt><dd className="ui-tabular">{(Number(info.threshold) * 100).toFixed(1)}%</dd></div>
                   )}
@@ -400,27 +412,43 @@ export function ClaimCheck({ check }: { check: any }) {
 export function RemindersSection({ lazy, onRetry }: { lazy: Lazy; onRetry: () => void }) {
   return (
     <LazyState lazy={lazy} what="medication reminders" onRetry={onRetry}>
-      {data => (
-        <DataTable caption="Reminder schedule and doses taken in the last 7 days"
-          rows={data.medications || []} rowKey={(m: any) => m.medication_id} maxHeight={null}
-          emptyTitle="No active medications with reminders for this patient." columns={[
-            { key: 'medication_name', header: 'Medication', rowHeader: true, render: (m: any) => sentence(m.medication_name) },
-            { key: 'dose', header: 'Dose', render: (m: any) => [m.dosage, pretty(m.frequency)].filter(Boolean).join(', ') || '-' },
-            { key: 'due', header: 'Dose due', numeric: true, render: (m: any) => m.reminder_timeline?.due_time || '-' },
-            { key: 'warnings', header: 'Reminders sent at', numeric: true,
-              render: (m: any) => (m.reminder_timeline
-                ? `${m.reminder_timeline.warning_15min}, ${m.reminder_timeline.warning_5min}` : '-') },
-            { key: 'recent_rate', header: 'Taken, last 7 days', numeric: true, render: (m: any) => {
-              const events = m.recent_adherence || [];
-              const taken = events.filter((e: any) => e.taken).length;
-              return events.length ? `${num(m.recent_rate)}% (${taken} of ${events.length})` : 'No doses recorded';
-            } },
-            { key: 'missed', header: 'Missed on', render: (m: any) => {
-              const missed = (m.recent_adherence || []).filter((e: any) => !e.taken);
-              return missed.length ? missed.map((e: any) => formatDate(e.event_date).replace(/, \d{4}$/, '')).join(', ') : 'None';
-            } },
-          ]} />
-      )}
+      {data => {
+        // the same Simulated label as the Adherence tab: these counts and dates come from the same dose reports
+        const reports = (data.medications || []).flatMap((m: any) => m.recent_adherence || []);
+        const simulatedDoses = reports.filter(isSimulated).length;
+        return (
+          <Stack gap={4}>
+            {simulatedDoses > 0 && (
+              <p data-testid="simulated-reminder-doses"><SimulatedBadge /> {num(simulatedDoses)} of {num(reports.length)} dose
+                reports in the last 7 days are simulated.</p>
+            )}
+            <DataTable caption="Reminder schedule and doses taken in the last 7 days"
+              rows={data.medications || []} rowKey={(m: any) => m.medication_id} maxHeight={null}
+              emptyTitle="No active medications with reminders for this patient." columns={[
+                { key: 'medication_name', header: 'Medication', rowHeader: true, render: (m: any) => sentence(m.medication_name) },
+                { key: 'dose', header: 'Dose', render: (m: any) => [m.dosage, pretty(m.frequency)].filter(Boolean).join(', ') || '-' },
+                { key: 'due', header: 'Dose due', numeric: true, render: (m: any) => m.reminder_timeline?.due_time || '-' },
+                { key: 'warnings', header: 'Reminders sent at', numeric: true,
+                  render: (m: any) => (m.reminder_timeline
+                    ? `${m.reminder_timeline.warning_15min}, ${m.reminder_timeline.warning_5min}` : '-') },
+                { key: 'recent_rate', header: 'Taken, last 7 days', numeric: true, render: (m: any) => {
+                  const events = m.recent_adherence || [];
+                  const taken = events.filter((e: any) => e.taken).length;
+                  if (!events.length) return 'No doses recorded';
+                  return <>{`${num(m.recent_rate)}% (${taken} of ${events.length})`}{events.some(isSimulated) && <> <SimulatedBadge /></>}</>;
+                } },
+                { key: 'missed', header: 'Missed on', render: (m: any) => {
+                  const missed = (m.recent_adherence || []).filter((e: any) => !e.taken);
+                  if (!missed.length) return 'None';
+                  return missed.map((e: any, i: number) => (
+                    <span key={`${e.event_date}-${i}`}>{i > 0 && ', '}{formatDate(e.event_date).replace(/, \d{4}$/, '')}
+                      {isSimulated(e) && <> <SimulatedBadge /></>}</span>
+                  ));
+                } },
+              ]} />
+          </Stack>
+        );
+      }}
     </LazyState>
   );
 }

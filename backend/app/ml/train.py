@@ -39,7 +39,7 @@ from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from app.ml import artifacts, drift, feedback, retrain
+from app.ml import artifacts, drift, feedback, retrain, venn_abers
 from app.ml.risk_model import RiskModel
 
 logger = logging.getLogger(__name__)
@@ -690,6 +690,14 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) ->
                                               and ece_cal <= ece_raw)
     if applied and not test_m["calibrated_metrics_valid"]:
         info["calibration"]["note"] = "calibration did not lower test ECE; calibrated metrics are not claimed"
+    # FR-3.1.3 calibrated range (app/ml/venn_abers.py): keep the calibration slice's raw scores and outcomes on the
+    # model, and report the mean range width on the test slice. Reporting only: nothing above reads it.
+    if applied:
+        model.venn_abers = venn_abers.fit(model.raw_proba(Xcal), ycal)
+        test_m["calibrated_range"] = {"mean_width": venn_abers.mean_width(model.venn_abers, raw_te),
+                                      "n": min(len(Xte), venn_abers.MAX_WIDTH_SAMPLE), "method": venn_abers.METHOD}
+    else:
+        test_m["calibrated_range"] = None
     info["test"] = test_m
     model.score_quantiles = np.quantile(model.predict_proba(Xtr)[:, 1], np.linspace(0, 1, 101)).round(6)
     if FAIRNESS_GROUP in test.columns:
