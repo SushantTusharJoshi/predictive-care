@@ -839,14 +839,17 @@ Read only (no create, update or delete route), JSON only (`application/fhir+json
 | `GET /fhir/MedicationRequest?patient=<id>` | medications | physician, nurse, pharmacist, patient (own) |
 
 - Access is the patient routes' access: the same bearer token, care-team scope and field groups
-  (`services/visibility.py`). An off-team or unknown patient is a 403. A Patient resource is built from
+  (`services/visibility.py`). An off-team or unknown patient is a 403 for every role (the pharmacist, who sees
+  every patient, gets the 403 for an unknown or malformed id too). A Patient resource is built from
   `redact_record`, so a field a role cannot see on `GET /patients/{id}` is not in it (the pharmacist gets no
   address or phone; the admin gets the MRN and gender only, with the MRN as the resource id). A resource type
   outside the role's field groups is a 403 (the roles column above).
 - Each allowed read writes an audit row (`fhir_read_patient`, `fhir_search_condition`, ...), and each refused or
-  failed one a refusal row, as for `/patients`. Errors are OperationOutcome resources.
-- Codes: Condition carries the ICD-10-CM code when the row has one. MedicationRequest carries the RxNorm code when
-  the row has one. Vital signs carry the LOINC codes of the FHIR R4 vital signs profile (85354-9 blood pressure
+  failed one a refusal row, as for `/patients`. Errors are OperationOutcome resources, except 429 and 500,
+  which keep the app's own JSON body.
+- Codes: Condition carries the ICD-10-CM code when the row has one, except for synthetic patients: the generator
+  writes a random E10 to E14 placeholder whatever the condition, so their Conditions have `code.text` only.
+  MedicationRequest carries the RxNorm code when the row has one. Vital signs carry the LOINC codes of the FHIR R4 vital signs profile (85354-9 blood pressure
   panel with 8480-6 and 8462-4, 8867-4 heart rate, 8310-5 temperature in degF, 2708-6 oxygen saturation, 29463-7
   weight in lb, 8302-2 height in inches), chosen by the vitals column. Labs carry a LOINC code only when
   `lab_results.loinc_code` is filled; the synthetic generator does not fill it, so synthetic labs have

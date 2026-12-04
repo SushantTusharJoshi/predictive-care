@@ -55,7 +55,8 @@ def test_queries_read_each_table_for_one_patient(pg_db):
 
     # the rows map to resources with the expected codes
     subject = f"Patient/{pid}"
-    assert fr.condition(c, subject, row["source"])["code"]["coding"][0]["code"] == "I10"
+    assert fr.condition(c, subject, "signup")["code"]["coding"][0]["code"] == "I10"
+    assert fr.condition(c, subject, row["source"])["code"] == {"text": "hypertension"}   # synthetic: text only
     obs = fr.vital_observations(vitals[0], subject, row["source"])
     assert [o["code"]["coding"][0]["code"] for o in obs] == ["85354-9", "8867-4"]
     assert fr.HTEST_TAG in obs[0]["meta"]["tag"]

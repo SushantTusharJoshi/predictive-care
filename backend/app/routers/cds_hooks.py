@@ -20,12 +20,24 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from app.data.database_pg import log_audit
-from app.routers.fhir import RefusalAuditedRoute
+from app.routers.fhir import RefusalAuditedRoute, _short_ref
 from app.services import visibility as vis
 from app.services.auth import require_role, roles_with
 from app.services.rate_limit import READ, limiter
 
-router = APIRouter(tags=["cds-hooks"], route_class=RefusalAuditedRoute)
+
+class CdsRoute(RefusalAuditedRoute):
+    async def patient_ref(self, request: Request) -> str | None:
+        """The patient is context.patientId in the body (already read and cached by the handler)."""
+        try:
+            body = await request.json()
+        except Exception:
+            return None
+        context = body.get("context") if isinstance(body, dict) else None
+        return _short_ref(context.get("patientId")) if isinstance(context, dict) else None
+
+
+router = APIRouter(tags=["cds-hooks"], route_class=CdsRoute)
 
 SERVICE_ID = "patient-risk"
 SERVICE = {

@@ -249,7 +249,8 @@ def test_conditions(client, fhir):
     resp = _get(client, "physician", f"/fhir/Condition?patient=Patient/{P1}")
     assert resp.status_code == 200
     [c] = check_bundle(resp.json())
-    assert c["code"]["coding"][0] == {"system": fr.ICD10CM, "code": "E11.9", "display": "diabetes type2"}
+    # synthetic diagnosis codes are random placeholders (ingest_synthea.py), so a synthetic Condition has text only
+    assert c["code"] == {"text": "diabetes type2"}
     assert c["clinicalStatus"]["coding"][0]["code"] == "active"   # "managed" is an active condition
     assert c["subject"] == {"reference": f"Patient/{P1}"} and c["onsetDateTime"] == "2019-04-02"
     assert fhir.await_args.kwargs["details"] == {"fhir": "Condition", "resources_returned": 1}
@@ -319,6 +320,25 @@ def test_no_write_routes(client, fhir):
     for method in ("post", "put", "patch", "delete"):
         assert getattr(client, method)(f"/fhir/Patient/{P1}", headers=auth_header(token)).status_code == 405
         assert getattr(client, method)("/fhir/Condition", headers=auth_header(token)).status_code == 405
+
+
+def test_icd10_coding_only_for_non_synthetic_patients():
+    coded = fr.condition(CONDITIONS[0], f"Patient/{P1}", "signup")
+    assert coded["code"]["coding"] == [{"system": fr.ICD10CM, "code": "E11.9", "display": "diabetes type2"}]
+    assert "coding" not in fr.condition(CONDITIONS[0], f"Patient/{P1}", "synthetic")["code"]
+
+
+def test_pharmacist_unknown_or_malformed_id_is_403_not_404_or_500(client, fhir):
+    """The pharmacist sees every patient, so authorize_patient passes any id: a missing row is still a 403."""
+    for ref in ("00000000-0000-0000-0000-0000000000ff", "not-a-uuid"):
+        check_outcome(_get(client, "pharmacist", f"/fhir/Patient/{ref}"), 403)
+        check_outcome(_get(client, "pharmacist", f"/fhir/MedicationRequest?patient={ref}"), 403)
+    fhir.assert_not_awaited()
+
+
+def test_malformed_id_reads_no_row():
+    import asyncio
+    assert asyncio.run(fhir_store.patient("not-a-uuid")) is None
 
 
 def test_signup_patient_is_not_tagged_as_test_data():

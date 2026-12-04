@@ -47,14 +47,13 @@ def _caller(request: Request) -> tuple[str, str]:
     return (payload.get("sub", "unknown"), payload.get("role", "")) if payload else ("anonymous", "")
 
 
-def _patient_ref(request: Request) -> str | None:
-    """The patient the request named (path id or ?patient=), for the refusal row; as written, at most 50 chars."""
-    ref = request.path_params.get("resource_id") or request.query_params.get("patient") or ""
-    ref = ref.removeprefix("Patient/")
+def _short_ref(ref) -> str | None:
+    """A patient reference as written, for the refusal row (audit_log.patient_id_accessed holds 50 chars)."""
+    ref = ref.removeprefix("Patient/").strip() if isinstance(ref, str) else ""
     return ref if 0 < len(ref) <= 50 else None
 
 
-async def audit_refusal(request: Request, status: int) -> None:
+async def audit_refusal(request: Request, status: int, patient_ref: str | None = None) -> None:
     """The same refusal row main.audit_refused_phi_access writes for /patients routes (app/data/audit_store.py):
     route template, method, status, IP and user agent; never the body or the response. /fhir and /cds-services
     are not in middleware/hipaa.PHI_PATHS, so they are recorded here instead (adding them there too would count
@@ -63,7 +62,7 @@ async def audit_refusal(request: Request, status: int) -> None:
     route = getattr(request.scope.get("route"), "path", None) or request.url.path[:100]
     try:
         await record_refusal(username=username, role=role, method=request.method, route=route,
-                             patient_id=_patient_ref(request), status=status, ip=client_ip(request),
+                             patient_id=patient_ref, status=status, ip=client_ip(request),
                              user_agent=request.headers.get("user-agent", "")[:500])
     except Exception:
         logger.exception("Audit write failed for refused request %s %s", request.method, route)
@@ -76,23 +75,30 @@ class RefusalAuditedRoute(APIRoute):
     def error_response(self, status: int, detail: str, headers: dict | None):
         return None
 
+    async def patient_ref(self, request: Request) -> str | None:
+        """The patient the request named: the path id or ?patient=."""
+        return _short_ref(request.path_params.get("resource_id") or request.query_params.get("patient"))
+
     def get_route_handler(self):
         handler = super().get_route_handler()
+
+        async def audit(request: Request, status: int) -> None:
+            await audit_refusal(request, status, await self.patient_ref(request))
 
         async def audited(request: Request):
             try:
                 response = await handler(request)
             except RateLimitExceeded:
-                await audit_refusal(request, 429)
+                await audit(request, 429)
                 raise   # main.rate_limited answers, with Retry-After
             except StarletteHTTPException as exc:
-                await audit_refusal(request, exc.status_code)
+                await audit(request, exc.status_code)
                 out = self.error_response(exc.status_code, str(exc.detail), getattr(exc, "headers", None))
                 if out is None:
                     raise
                 return out
             except RequestValidationError as exc:
-                await audit_refusal(request, 422)
+                await audit(request, 422)
                 # the field and the rule only, never the value the caller sent (it may be a patient id)
                 msg = "; ".join(f"{'.'.join(str(p) for p in e.get('loc', ()))}: {e.get('msg', '')}"
                                 for e in exc.errors())
@@ -101,10 +107,10 @@ class RefusalAuditedRoute(APIRoute):
                     raise
                 return out
             except Exception:
-                await audit_refusal(request, 500)
+                await audit(request, 500)
                 raise
             if response.status_code >= 400:
-                await audit_refusal(request, response.status_code)
+                await audit(request, response.status_code)
             return response
 
         return audited
@@ -133,11 +139,12 @@ def _resource_id(record: dict, role: str) -> str:
 
 
 async def _load(user: dict, ref: str) -> tuple[str, dict]:
-    """Authorize the patient (403 for off-team or unknown), then read its row."""
+    """Authorize the patient (403 for off-team or unknown), then read its row. A role that sees every patient (the
+    pharmacist) passes authorize_patient with any id, so a missing row is the same 403, never a 404 or 500."""
     patient_id = await vis.authorize_patient(user, ref.removeprefix("Patient/").strip())
     row = await store.patient(patient_id)
     if row is None:
-        raise HTTPException(404, "Patient not found")
+        raise HTTPException(403, "This patient is not visible to your account")
     return patient_id, row
 
 

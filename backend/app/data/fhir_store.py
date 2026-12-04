@@ -21,8 +21,12 @@ def _iso(value) -> str | None:
 
 
 async def patient(patient_id: str) -> dict | None:
-    """The patient row with the keys services/visibility.FIELD_GROUPS knows, plus `source`."""
-    pid = uuid_mod.UUID(patient_id)
+    """The patient row with the keys services/visibility.FIELD_GROUPS knows, plus `source`; None when there is
+    none (a reference that is not a UUID included)."""
+    try:
+        pid = uuid_mod.UUID(patient_id)
+    except ValueError:
+        return None
     async with get_session() as session:
         p = (await session.execute(select(Patient).where(Patient.patient_id == pid))).scalar_one_or_none()
         if p is None:

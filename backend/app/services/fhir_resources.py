@@ -2,7 +2,7 @@
 
 Mapping:
     patients          -> Patient        (MRN as identifier; name, birthDate, telecom, address only when the role sees them)
-    diagnoses         -> Condition      (ICD-10-CM code when the row has one)
+    diagnoses         -> Condition      (ICD-10-CM code when the row has one, except for synthetic patients)
     medications       -> MedicationRequest (RxNorm code when the row has one; intent "order")
     lab_results       -> Observation    category laboratory (LOINC only when the row has loinc_code; otherwise
                                         code.text only. The synthetic generator does not fill loinc_code.)
@@ -95,8 +95,11 @@ def patient(record: dict, resource_id: str, source: str | None) -> dict:
 
 
 def condition(row: dict, subject: str, source: str | None) -> dict:
+    """The ICD-10-CM coding only for non-synthetic patients: the synthetic generator (ingest_synthea.py) writes a
+    random E10.x to E14.x placeholder whatever the condition, which an EHR would read as a real code."""
     text = (row.get("condition") or "").replace("_", " ")
-    coding = [_clean({"system": ICD10CM, "code": row["icd10_code"], "display": text})] if row.get("icd10_code") else None
+    real_code = row.get("icd10_code") and (source or "synthetic") != "synthetic"
+    coding = [_clean({"system": ICD10CM, "code": row["icd10_code"], "display": text})] if real_code else None
     status = CLINICAL_STATUS.get(str(row.get("status") or "").lower())
     severity = SEVERITY.get(str(row.get("severity") or "").lower())
     return _clean({

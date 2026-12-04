@@ -122,6 +122,7 @@ def test_unknown_patient_is_403_and_audited(client, hooks, refusals):
     main._predictions_or_reason.assert_not_awaited()
     [row] = refusals.rows
     assert (row["username"], row["action"], row["resource"]) == ("physician", "access_denied", URL)
+    assert row["patient_id_accessed"] == "00000000-0000-0000-0000-0000000000ff"   # from context.patientId
 
 
 def test_off_team_patient_is_403(client, hooks):
