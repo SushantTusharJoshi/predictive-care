@@ -8,6 +8,7 @@ import {
 } from '../ui';
 import { featureLabel, formatDate, formatTime, num, pretty, sentence, sexLabel, targetLabel, withUnit } from './format';
 import { FairnessNote } from './FairnessNote';
+import { NextConditions } from './NextConditions';
 import { OverridePrediction, RatePrediction } from './PredictionReview';
 import { isSimulated, SimulatedBadge } from './Simulated';
 
@@ -278,6 +279,8 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
           </Card>
         ))}
       </Grid>
+
+      <NextConditions data={patient.next_conditions} />
 
       {narrative && (
         <Card title={`Explanation: ${targetLabel(narrative.type)}`}>
