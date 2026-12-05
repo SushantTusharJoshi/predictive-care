@@ -3,6 +3,7 @@
     cd backend
     python -I scripts/retrain_candidates_experiment.py train                    # every candidate, target and input set
     python -I scripts/retrain_candidates_experiment.py gate --model-dir DIR     # finished candidates, stored extras, gate
+    python -I scripts/retrain_candidates_experiment.py gate --out-file PATH     # the same gate run, written to PATH
 
 Local Postgres only (DATABASE_URL_SYNC). Nothing here changes the live pipeline: `python -m app.ml.train` still trains
 app.ml.train.TARGETS on FEATURE_COLS with the four live candidates, and nothing writes current.json or metrics.json
@@ -12,7 +13,8 @@ missed appointments) and `all` (+ the trend inputs, TREND_FEATURE_COLS). Candida
 stacked meta-learner (app.ml.train.fit_stacked). Selection is the live rule on the calibration (validation) slice
 only (best ROC-AUC, ties to the simpler model); the test slice is read once for the report, with 95% patient
 bootstrap intervals, and the ceiling is the planted rule's own risk on the test patients. Writes
-docs/metrics/retrain-<mode>-2026-12-05.json (or --out).
+docs/metrics/retrain-<mode>-2026-12-05.json (or --out, or --out-file). The gate run also records, per target,
+which bias dimensions each rule can judge on the test slice (judged_dimensions; 2026-12-05 gate blind spots).
 """
 from __future__ import annotations
 
@@ -68,6 +70,29 @@ def load_frame() -> tuple[pd.DataFrame, dict]:
     cols = INPUT_SETS["all"]
     df[cols] = df[cols].astype(float).fillna(0)
     return df, info
+
+
+def judged_dimensions(test: pd.DataFrame, target: str, min_positives: int = retrain.BIAS_MIN_POSITIVES) -> dict:
+    """Which bias-audit dimensions (app.ml.train.demographic_groups) each gate rule can judge on this test slice. It
+    depends on group sizes only (positives and negatives per group), not on any model's scores. `pair`: two or more
+    groups with MIN_GROUP_FOR_AUC positives and negatives (the pair rule). Under the soft rule, as app.ml.retrain
+    promotion_gate applies it: `soft` has two or more such groups that also reach min_positives; a dimension with
+    fewer than two groups at min_positives falls back to the pair rule and is `pair_fallback` when that has a pair to
+    compare; the rest is `neither`."""
+    y = test[target].astype(int).to_numpy()
+    out = {"pair": [], "soft": [], "pair_fallback": [], "neither": []}
+    for dim, groups in tr.demographic_groups(test).items():
+        g = np.asarray(groups).astype(str)
+        sizes = [(int(y[g == n].sum()), int((g == n).sum()) - int(y[g == n].sum())) for n in sorted(set(g.tolist()))]
+        stable = [pos for pos, neg in sizes if pos >= tr.MIN_GROUP_FOR_AUC and neg >= tr.MIN_GROUP_FOR_AUC]
+        at_min = sum(pos >= min_positives for pos, _ in sizes)
+        if len(stable) >= 2:
+            out["pair"].append(dim)
+        if at_min < 2:
+            out["pair_fallback" if len(stable) >= 2 else "neither"].append(dim)
+        else:
+            out["soft" if sum(pos >= min_positives for pos in stable) >= 2 else "neither"].append(dim)
+    return out
 
 
 def _ceiling(test, target, risk) -> dict:
@@ -177,11 +202,15 @@ def finish_candidate(model, target, train, cal, test, table: dict, selected_by: 
     return model, info
 
 
-def stored_summary(info: dict, test: pd.DataFrame, target: str) -> dict:
-    """What the committed json keeps of one finished candidate (the bundle's metrics keep everything)."""
+def stored_summary(info: dict, test: pd.DataFrame, target: str, model=None) -> dict:
+    """What the committed json keeps of one finished candidate (the bundle's metrics keep everything). With the model,
+    also its test ROC-AUC's 95% patient bootstrap interval."""
     t, audit = info["test"], info["bias_audit"]
+    interval = {} if model is None else {"test_roc_auc_95": fx._interval(
+        test["patient_id"], test[target].astype(int).to_numpy(),
+        model.predict_proba(test[model.feature_cols].astype(float))[:, 1])}
     return {"algorithm": info["selected"], "calibration": info["calibration"].get("method") or info["calibration"]["status"],
-            "threshold": info["threshold"]["value"], "test_roc_auc": t["roc_auc"], "test_pr_auc": t["pr_auc"],
+            "threshold": info["threshold"]["value"], "test_roc_auc": t["roc_auc"], **interval, "test_pr_auc": t["pr_auc"],
             "calibrated_metrics_valid": t["calibrated_metrics_valid"], "calibrated_range": t["calibrated_range"],
             "cbpe_reference": t["cbpe_reference"], **({"stack": info["stack"]} if "stack" in info else {}),
             "bias_audit": {"review_needed": audit["review_needed"], "review_flags": audit["review_flags"],
@@ -208,9 +237,16 @@ def gate_decisions(bundle: dict, incumbent: dict, test: pd.DataFrame, rounds: in
                 "bias_blocks": [r for r in g["reasons"] if r not in auc_reasons],
                 "per_target": {t: {k: e.get(k) for k in ("candidate_roc_auc", "current_roc_auc", "positives",
                                                         "too_small_to_judge", "pair_fallback", "not_judged",
-                                                        "max_gap_by_dimension") if k in e}
+                                                        "max_gap_by_dimension", "max_gap_widening") if k in e}
                                for t, e in g["targets"].items()}}
     return out
+
+
+def minus_current(model, current, test: pd.DataFrame, target: str) -> list | None:
+    """Candidate minus current test ROC-AUC, 95% paired patient bootstrap (both scored on the same resampled rows)."""
+    y = test[target].astype(int).to_numpy()
+    p_c, p_i = (m.predict_proba(test[m.feature_cols].astype(float))[:, 1] for m in (model, current))
+    return fx.bp.paired_bootstrap(test["patient_id"], y, p_i, p_c)["roc_auc_diff_95"]
 
 
 # the bundles the gate judges: every candidate (and the calibration-slice pick) on the `all` and `prior` input sets,
@@ -244,14 +280,20 @@ def run_gate(args) -> dict:
                 infos.setdefault(key, {})[target] = done[alg][1]
         logger.info("%s: current %s %s; candidates %s", target, inc_info[target]["selected"],
                     inc_info[target]["test"]["roc_auc"], {k: v[target]["test"]["roc_auc"] for k, v in infos.items()})
+    risk = fx.planted_risk_for(test["patient_id"], info["index_date"]).to_numpy()
     out = {"mode": "gate", "data": {**info, "n_patients": len(df)},
            "split": {"train": len(train), "calibration": len(cal), "test": len(test)},
+           "ceiling": {t: _ceiling(test, t, risk) for t in ALL_TARGETS},
+           "judged_dimensions": {t: judged_dimensions(test, t) for t in ALL_TARGETS},
            "input_sets": {k: INPUT_SETS[k] for k in GATE_SETS}, "selected_on_calibration": selected,
            "current_model": {t: {"algorithm": i["selected"], "test_roc_auc": i["test"]["roc_auc"],
-                                 "stored": stored_summary(i, test, t)} for t, i in inc_info.items()},
+                                 "stored": stored_summary(i, test, t, incumbent[t]["model"])}
+                             for t, i in inc_info.items()},
            "rules": GATE_RULES, "target_groups": TARGET_GROUPS, "bootstrap_rounds": args.rounds, "candidates": {}}
     for name, bundle in bundles.items():
-        res = {"stored": {t: stored_summary(infos[name][t], test, t) for t in ALL_TARGETS},
+        res = {"stored": {t: stored_summary(infos[name][t], test, t, bundle[t]["model"]) for t in ALL_TARGETS},
+               "minus_current_roc_auc_95": {t: minus_current(bundle[t]["model"], incumbent[t]["model"], test, t)
+                                            for t in ALL_TARGETS},
                "gate": gate_decisions(bundle, incumbent, test, args.rounds)}
         logger.info("%s: %s", name, {g: {r: v["promote"] for r, v in d.items()} for g, d in res["gate"].items()})
         out["candidates"][name] = res
@@ -275,11 +317,13 @@ def main(argv=None):
     ap.add_argument("--rounds", type=int, default=retrain.BIAS_BOOTSTRAP_ROUNDS, help="gate bootstrap rounds")
     ap.add_argument("--model-dir", help="gate: also write each candidate's versioned bundle here (never current.json)")
     ap.add_argument("--out", help="output directory (default docs/metrics)")
+    ap.add_argument("--out-file", help="output file (instead of --out and the default name)")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     result = {"train": run_train, "gate": run_gate}[args.mode](args)
     result["created_at"] = datetime.now(UTC).isoformat(timespec="seconds")
-    path = (Path(args.out) if args.out else REPO / "docs" / "metrics") / f"retrain-{args.mode}-2026-12-05.json"
+    path = Path(args.out_file) if args.out_file else (
+        (Path(args.out) if args.out else REPO / "docs" / "metrics") / f"retrain-{args.mode}-2026-12-05.json")
     path.write_text(json.dumps(result, indent=2, default=str) + "\n")
     logger.info("wrote %s", path)
     return result
