@@ -208,6 +208,8 @@ SCHEDULING_COLUMN_DDL = (
     "ALTER TABLE scheduling_recommendations ADD COLUMN IF NOT EXISTS reason_category VARCHAR(30)",
     # FR-3.3.2: nullable, so rows made before it keep null (no specialty)
     "ALTER TABLE scheduling_recommendations ADD COLUMN IF NOT EXISTS recommended_specialty VARCHAR(40)",)
+# FR-3.4.3: the model version behind a rating; nullable, so older rows keep null ("unknown" in the report)
+HITL_COLUMN_DDL = ("ALTER TABLE hitl_actions ADD COLUMN IF NOT EXISTS model_version VARCHAR(64)",)
 
 # Sign-up and invited staff usernames are email addresses (up to 254), so every column that stores one is
 # VARCHAR(254); tables created before that had VARCHAR(100). Only a narrower column is altered, so a restart
@@ -276,7 +278,7 @@ async def init_db():
         from app.data.patient_accounts import ensure_schema
         await conn.run_sync(ensure_schema)
         # create_all adds no columns to an existing table: the approval columns are added here
-        for stmt in SCHEDULING_COLUMN_DDL:
+        for stmt in SCHEDULING_COLUMN_DDL + HITL_COLUMN_DDL:
             await conn.execute(text(stmt))
         await conn.run_sync(widen_account_names)
         await conn.run_sync(add_audit_aggregate_columns)
@@ -945,14 +947,14 @@ async def action_scheduling_recommendation(rec_id: str, action: str, clinician: 
 async def log_hitl_action(patient_id: str, clinician: str, action_type: str,
                            prediction_type: str = "", original_value: float = None,
                            overridden_value: float = None, reason: str = "",
-                           feedback_rating: str = ""):
+                           feedback_rating: str = "", model_version: str | None = None):
     async with get_session() as session:
         action = HitlAction(
             patient_id=uuid_mod.UUID(patient_id) if patient_id else None,
             clinician_username=clinician, action_type=action_type,
             prediction_type=prediction_type, original_value=original_value,
             overridden_value=overridden_value, reason=reason,
-            feedback_rating=feedback_rating,
+            feedback_rating=feedback_rating, model_version=model_version,
         )
         session.add(action)
 

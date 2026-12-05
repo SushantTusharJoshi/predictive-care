@@ -257,6 +257,8 @@ class HitlAction(Base):
     overridden_value = Column(Float)
     reason = Column(Text)
     feedback_rating = Column(String(20))
+    # FR-3.4.3: the served model version when a rating was saved (app.ml.ratings); null for older rows
+    model_version = Column(String(64))
     created_at = Column(DateTime, server_default=func.now())
     __table_args__ = (Index("ix_hitl_clinician", "clinician_username"), Index("ix_hitl_patient", "patient_id"))
 

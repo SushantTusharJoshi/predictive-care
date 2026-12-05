@@ -978,8 +978,10 @@ async def action_recommendation(request: Request, rec_id: str, body: ScheduleAct
 async def clinician_feedback(request: Request, patient_id: str, body: FeedbackRequest,
     user=Depends(require_role(roles_with("override_predictions"), permission="override_predictions"))):
     patient_id = await vis.authorize_patient(user, patient_id)
+    # FR-3.4.3: the served version, so the monitoring report can split ratings by model (app/ml/ratings.py)
     await log_hitl_action(patient_id, user["username"], "feedback",
-        prediction_type=body.prediction_type, feedback_rating=body.rating, reason=body.reason)
+        prediction_type=body.prediction_type, feedback_rating=body.rating, reason=body.reason,
+        model_version=MODEL_INFO["version"])
     await log_audit(user["username"], user["role"], "submit_feedback", patient_id, patient_id=patient_id)
     return {"status": "recorded", "rating": body.rating}
 
@@ -1088,6 +1090,18 @@ def _auc_section(models: dict, cols: list[str]) -> dict:
     return {**base, "data_latest": str(latest) if latest else None, "status": status, "targets": targets}
 
 
+def _ratings_section() -> dict:
+    """FR-3.4.3: clinician ratings per target and model version (app/ml/ratings.py). Listed only: never a flag.
+    Never raises: a failure is reported as status unknown with the reason."""
+    from app.ml import ratings
+
+    try:
+        return {"status": "ok", **ratings.summarize(ratings.load_ratings())}
+    except Exception as e:
+        logger.warning("Ratings summary failed: %s", e)
+        return {"status": "unknown", "reason": f"ratings could not be loaded ({type(e).__name__})"}
+
+
 def _drift_report() -> dict:
     """Runs in a worker thread: live features and overrides come from the sync engine."""
     from app.ml import drift, feedback
@@ -1100,6 +1114,7 @@ def _drift_report() -> dict:
     out = {"model_version": MODEL_INFO["version"], "generated_at": datetime.now(UTC).isoformat(),
            "bands": {"ok": "< 0.1", "watch": "0.1 to 0.25", "drift": "> 0.25"},
            "overrides": feedback.live_agreement(feedback.load_overrides(), thresholds),
+           "ratings": _ratings_section(),
            "auc_check": auc, **drift.storage_section(settings.db_volume_limit_mb),
            **sim_clinic.status_section()}  # which live rows the simulated clinic wrote (app/sim/clinic.py)
     auc_flag = ["auc_drop"] if auc["status"] == "drop" else []

@@ -1066,6 +1066,12 @@ shown only to a role with `override_predictions` (physicians; not nurses, admins
 invalid input and the API's 422 detail show in the form; the saved rating or override shows after the save. The model
 score itself does not change.
 
+FR-3.4.3 ratings in monitoring: each rating also stores the served model version (`hitl_actions.model_version`, a
+nullable column added at startup; older ratings count as "unknown"). `GET /ops/drift` has a `ratings` section
+([ml/ratings.py](backend/app/ml/ratings.py)) with, per target and model version, the count and share of correct,
+partially correct and incorrect ratings, and the monitor job summary shows it as a table. It is listed only: it is not a
+drift flag, opens no issue and starts no retrain, and training does not read ratings.
+
 FR-3.3.1 next visits on the page: the Overview tab of the clinician patient page (physician and nurse) has a "Next
 visits" list built from the `upcoming_visits` that `GET /patients/{id}` already sends to roles that see visits, earliest
 first: Scheduled (a booked date, or a visit the patient entered at sign-up), Recommended, not booked yet (approved or
