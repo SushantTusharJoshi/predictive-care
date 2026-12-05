@@ -1403,6 +1403,11 @@ from app.routers.password_reset import router as password_reset_router  # noqa: 
 app.include_router(password_reset_router)
 app.include_router(notifications_router)
 
+# ━━━ NFR-4.1.5 quarterly bias audit, machine token (app/routers/bias_audit_ops.py) ━━━
+from app.routers.bias_audit_ops import router as bias_audit_router  # noqa: E402
+
+app.include_router(bias_audit_router)
+
 # ━━━ Staff invitations (app/routers/staff_invites.py) ━━━
 from app.routers.staff_invites import router as staff_invites_router  # noqa: E402
 from app.routers.staff_invites import team_router as care_team_requests_router  # noqa: E402

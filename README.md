@@ -1066,6 +1066,16 @@ shown only to a role with `override_predictions` (physicians; not nurses, admins
 invalid input and the API's 422 detail show in the form; the saved rating or override shows after the save. The model
 score itself does not change.
 
+Quarterly bias audit (NFR-4.1.5): `GET /ops/bias-audit` (machine token, like `/ops/drift`;
+[routers/bias_audit_ops.py](backend/app/routers/bias_audit_ops.py)) runs the same `bias_audit` on the live labelled
+patients the AUC check uses (features from before the served model's data end, outcomes in the windows after it;
+[ml/live_bias_audit.py](backend/app/ml/live_bias_audit.py)), scored by the served models at their own thresholds. A
+target whose outcome window has not closed is listed as `not_enough_labels`; a model not trained on the database is
+`unknown`. [bias-audit.yml](.github/workflows/bias-audit.yml) calls it at 07:41 UTC on the first day of January,
+April, July and October (and on demand); an AUC gap above 0.05 between two stable groups sets `review_needed`, adds a
+warning and opens or updates the one open issue labelled `bias-review`. Reporting only: no model, threshold or gate
+changes and no retrain. Needs the same `OPS_TOKEN` secret and `API_BASE` variable as notify.yml.
+
 FR-3.4.3 ratings in monitoring: each rating also stores the served model version (`hitl_actions.model_version`, a
 nullable column added at startup; older ratings count as "unknown"). `GET /ops/drift` has a `ratings` section
 ([ml/ratings.py](backend/app/ml/ratings.py)) with, per target and model version, the count and share of correct,
@@ -1451,7 +1461,7 @@ hit rate equals the frequency baseline (the generator plants no next-diagnosis s
 |---|---|
 | Synthetic data; the feature-outcome link is planted by a documented rule | Metrics show the pipeline recovers a known signal; nothing here says how the model would do on real patients |
 | Demo cohort of 10,000 synthetic patients | Test ROC-AUC 0.62 to 0.66 on a planted signal; no external validation |
-| Bias audit (archetype, age band, gender, insurance, race, ethnicity) not yet in the live model's metrics | The live numbers appear after the next training run; no quarterly schedule yet |
+| Bias audit (archetype, age band, gender, insurance, race, ethnicity) not yet in the live model's metrics | The live numbers appear after the next training run; the quarterly live audit (bias-audit.yml) reports `not_enough_labels` until outcome windows after the model's data end have closed |
 | Narrative cache and daily caps are in-process; rate limits are too unless `RATE_LIMIT_STORAGE_URI` points at Redis | Each worker counts separately; restarts reset them |
 | Live Bedrock and Guardrails calls unverified; the app's Groq client is stub-tested | Groq prompts were run live only through the CI eval |
 | JWT in `localStorage`, no SSO | See [SECURITY.md](SECURITY.md) |
