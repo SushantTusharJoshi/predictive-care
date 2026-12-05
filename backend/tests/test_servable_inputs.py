@@ -304,3 +304,52 @@ class TestPopulationSwitch:
         monkeypatch.setattr(db, "_SERVE_CANDIDATE_INPUTS", False)
         drift.load_labelled(model_as_of, engine)
         assert len(calls) == 1
+
+
+@pytest.mark.usefixtures("_restore")
+class TestSwapAndRetrain:
+    def test_a_refused_target_stays_refused_through_a_re_apply(self, monkeypatch):
+        """apply_bundle never empties the refusal list mid-swap: a request between two steps still sees the flag."""
+        from tests.test_unservable_inputs import UNKNOWN
+
+        states = []
+
+        class Recording(dict):
+            def _note(self):
+                states.append("er_visit_30d" in self)
+
+            def clear(self):
+                super().clear()
+                self._note()
+
+            def update(self, *a, **k):
+                super().update(*a, **k)
+                self._note()
+
+            def __delitem__(self, key):
+                super().__delitem__(key)
+                self._note()
+
+        cols = [*tr.FEATURE_COLS, UNKNOWN]
+        flagged = Recording({"er_visit_30d": [UNKNOWN]})
+        monkeypatch.setattr(m, "UNSERVABLE_INPUTS", flagged)
+        m.MODELS.clear()
+        m.MODELS["er_visit_30d"] = {"model": RecordingModel(cols)}
+        m.apply_bundle({"models": {"er_visit_30d": {"model": RecordingModel(cols)}}, "feature_cols": cols}, {},
+                       {"version": "again", "sha256": "x"})
+        assert states and all(states) and m.UNSERVABLE_INPUTS == {"er_visit_30d": [UNKNOWN]}
+
+    def test_retrain_reads_the_population_without_candidate_inputs(self, monkeypatch, tmp_path):
+        """train.main's drift reference and override features read FEATURE_COLS only, whatever the served bundle."""
+        from app.ml import drift, feedback
+
+        df, info = tr.load_memory(n=600, seed=3)
+        calls = []
+        monkeypatch.setattr(tr, "load_postgres", lambda as_of=None, limit=None: (df.copy(), info))
+        monkeypatch.setattr(drift, "load_live", lambda **k: calls.append(k) or df.copy())
+        monkeypatch.setattr(feedback, "load_overrides",
+                            lambda: pd.DataFrame([{c: None for c in feedback.COLUMNS}], columns=feedback.COLUMNS))
+        monkeypatch.setattr(feedback, "model_agreement", lambda *a, **k: {})
+        monkeypatch.setattr(db, "_SERVE_CANDIDATE_INPUTS", True)
+        tr.main(["--source", "postgres", "--no-knn", "--model-dir", str(tmp_path)])
+        assert len(calls) == 2 and all(k.get("candidates") is False for k in calls)

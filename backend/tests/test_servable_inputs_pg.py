@@ -132,21 +132,28 @@ def _add_rows_on_and_after(engine, pid: str, idx: date):
                                   "VALUES (gen_random_uuid(), :p, :c, :d)"), {"p": pid, "c": condition, "d": day})
 
 
-def test_serving_ignores_rows_on_or_after_the_scoring_date(simulated):
+def test_serving_ignores_rows_on_or_after_the_scoring_date(simulated, monkeypatch):
+    from app.ml import drift
+
     with simulated.connect() as conn:
         latest = conn.execute(text(db._DATA_AS_OF_SQL)).scalar()
     idx = db.serving_index_date(latest)
+    # the population path anchors on the latest encounter, which the added rows would move: pin it to this date
+    monkeypatch.setattr(db, "_DATA_AS_OF_SQL", f"SELECT CAST('{latest}' AS date)")
     trained = _training_inputs(simulated, idx)
     pids = [p for p in trained.index if _served(p, idx) is not None][:3]
     assert pids
     before = {p: _served(p, idx) for p in pids}
     before_pop = trained.loc[pids]
+    before_live = drift.load_live(simulated, candidates=True).set_index("patient_id").loc[pids, tr.SERVING_INPUT_COLS]
     for p in pids:
         _add_rows_on_and_after(simulated, p, idx)
     for p in pids:
         after = _served(p, idx)
         assert {c: after[c] for c in tr.SERVING_INPUT_COLS} == {c: before[p][c] for c in tr.SERVING_INPUT_COLS}, p
     pd.testing.assert_frame_equal(_training_inputs(simulated, idx).loc[pids], before_pop)
+    after_live = drift.load_live(simulated, candidates=True).set_index("patient_id").loc[pids, tr.SERVING_INPUT_COLS]
+    pd.testing.assert_frame_equal(after_live, before_live)
     # the added rows are real inputs: scored on a later date they do change the inputs (the check can fail)
     later = _served(pids[0], idx + timedelta(days=200))
     assert later["days_since_surgery"] <= 80 and later["missed_appts_90d"] >= 1   # surgery at idx + 120

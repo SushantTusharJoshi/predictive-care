@@ -1082,15 +1082,16 @@ def main(argv=None):
         if not args.no_knn:
             from app.ml.similar_patients import build_knn_payload_from_pg
             knn = build_knn_payload_from_pg()
+        # candidates=False: training reads FEATURE_COLS only, whatever the served bundle reads
         try:  # the drift reference: the same population /ops/drift loads, with the same limit
             from app.config import get_settings
-            reference = drift.load_live(limit=get_settings().drift_max_patients)
+            reference = drift.load_live(limit=get_settings().drift_max_patients, candidates=False)
         except Exception as e:
             logger.warning("Live drift reference skipped, using the training population (%s)", type(e).__name__)
             reference = None
         try:  # PC-F6: overrides are always scored against the new model (agreement)
             overrides = feedback.load_overrides()
-            override_features = drift.load_live() if len(overrides) else None
+            override_features = drift.load_live(candidates=False) if len(overrides) else None
         except Exception as e:
             logger.warning("Override feedback skipped (%s)", type(e).__name__)
             overrides = None

@@ -189,8 +189,8 @@ def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     for name in [n for n in MODELS if n not in new_models]:
         del MODELS[name]
     FEATURE_COLS[:] = bundle["feature_cols"]
-    UNSERVABLE_INPUTS.clear()
-    UNSERVABLE_INPUTS.update(unservable)
+    for name in [n for n in UNSERVABLE_INPUTS if n not in unservable]:   # never cleared: no gap without refusals
+        del UNSERVABLE_INPUTS[name]
     serve_candidate_inputs(reads)   # off only now that the old models are gone
     for name, missing in UNSERVABLE_INPUTS.items():
         logger.error("Model %s for %s names inputs the serving row does not provide (%s); it will not be scored",
