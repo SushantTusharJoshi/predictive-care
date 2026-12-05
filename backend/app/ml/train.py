@@ -285,6 +285,144 @@ def load_appointments(patient_ids, index_date, engine=None) -> pd.DataFrame:
     return appointment_features(patient_ids, rows, index_date)
 
 
+# ━━━ FR-3.1.2 / NFR-4.2.2 trend inputs (candidates only; FEATURE_COLS and the live model do not use them) ━━━
+
+# Visits for the patient's own condition groups, seasonality, time since surgery, lab slopes and rolling vitals,
+# each built only from rows dated strictly before the index date. Not in FEATURE_COLS, so `python -m app.ml.train`,
+# serving and drift are unchanged; backend/scripts/retrain_candidates_experiment.py trains with them as candidates.
+TREND_FEATURE_COLS = [
+    "same_group_visits_12m", "index_season", "acute_same_season_last_year", "days_since_surgery",
+    "hba1c_slope", "creatinine_slope",
+    "sbp_30d", "sbp_60d", "sbp_90d", "hr_30d", "hr_60d", "hr_90d",
+]
+# A visit counts for a condition group when its chief complaint names that group; the generator's other complaints
+# (vaccination, routine_checkup, acute_illness, medication_review, follow_up) name none.
+CONDITION_GROUPS = {"copd": "respiratory", "asthma": "respiratory", "hypertension": "cardiovascular",
+                    "atrial_fibrillation": "cardiovascular", "heart_failure": "cardiovascular",
+                    "diabetes_type2": "metabolic_renal", "ckd": "metabolic_renal"}
+COMPLAINT_GROUPS = {"shortness_of_breath": "respiratory", "chest_pain": "cardiovascular",
+                    "lab_review": "metabolic_renal"}
+# Surgery: an encounter of type `surgery` or whose chief complaint mentions surgery or post-op. No data path writes
+# one today (generator, HL7 ADT and the visit form have no surgical class), so the input is the cap for everyone
+# until one does.
+SURGERY_TYPES = ("surgery",)
+SURGERY_WORDS = ("surg", "post-op", "postop", "post_op")
+SURGERY_CAP_DAYS = 730            # no surgery in the last two years reads as 730
+SLOPE_LABS = {"hba1c": "hba1c_slope", "creatinine": "creatinine_slope"}
+SLOPE_LAST_N = 3                  # slope over the patient's last 3 results; fewer than 2 (or one date) gives 0
+ROLLING_DAYS = (30, 60, 90)
+VITAL_DEFAULTS = {"systolic_bp": 120.0, "heart_rate": 75.0}   # the live avg_sbp / avg_hr defaults
+assert not LEAKY_FEATURES & set(TREND_FEATURE_COLS), "label leakage in TREND_FEATURE_COLS"
+
+
+def season_of(day) -> int:
+    """Meteorological season of a date: 0 winter (Dec to Feb), 1 spring, 2 summer, 3 autumn."""
+    return (pd.Timestamp(day).month % 12) // 3
+
+
+def _slope_per_30d(g: pd.DataFrame) -> float:
+    g = g.sort_values("lab_date").tail(SLOPE_LAST_N)
+    days = (g["lab_date"] - g["lab_date"].min()).dt.days.to_numpy(dtype=float)
+    if len(g) < 2 or np.ptp(days) == 0:
+        return 0.0
+    return float(np.polyfit(days, g["value"].to_numpy(dtype=float), 1)[0] * 30)
+
+
+def trend_features(patient_ids, encounters: pd.DataFrame, diagnoses: pd.DataFrame, labs: pd.DataFrame,
+                   vitals: pd.DataFrame, index_date) -> pd.DataFrame:
+    """TREND_FEATURE_COLS per patient from rows strictly before index_date (rows on or after it are ignored).
+
+    encounters: patient_id, encounter_date, encounter_type, chief_complaint. diagnoses: patient_id, condition,
+    onset_date (missing onset counts as before). labs: patient_id, test_name, value, lab_date. vitals: patient_id,
+    vital_date, systolic_bp, heart_rate.
+
+    - same_group_visits_12m: visits in the 365 days before the index date whose chief complaint names a condition
+      group the patient was diagnosed with before it (COMPLAINT_GROUPS, CONDITION_GROUPS).
+    - index_season: season_of(index date). One training frame has one index date, so it is the same for every
+      patient there; it can only matter across retrains run in different seasons.
+    - acute_same_season_last_year: ER, inpatient or urgent care visits in the same 90 days one year earlier
+      ([index - 365, index - 275)), the label window's season last year.
+    - days_since_surgery: days since the latest surgical encounter, capped at SURGERY_CAP_DAYS (none: the cap).
+    - hba1c_slope, creatinine_slope: least-squares slope per 30 days over the last 3 results (0 with fewer than 2).
+    - sbp_/hr_30d, 60d, 90d: mean in the N days before the index date; no reading in the window falls back to the
+      patient's mean over all earlier readings, then to the live defaults (120, 75).
+    """
+    idx = pd.Timestamp(index_date)
+    ids = pd.Index(pd.Series(patient_ids).astype(str), name="patient_id")
+    out = pd.DataFrame(index=ids)
+
+    e = encounters.assign(patient_id=encounters["patient_id"].astype(str),
+                          encounter_date=pd.to_datetime(encounters["encounter_date"]))
+    e = e[e["encounter_date"] < idx]
+    d = diagnoses.assign(patient_id=diagnoses["patient_id"].astype(str),
+                         onset_date=pd.to_datetime(diagnoses["onset_date"]))
+    d = d[d["onset_date"].isna() | (d["onset_date"] < idx)]
+    d_group = d["condition"].map(CONDITION_GROUPS)
+    held = set(zip(d.loc[d_group.notna(), "patient_id"], d_group.dropna(), strict=True))
+    last_year = e[e["encounter_date"] >= idx - pd.Timedelta(days=HISTORY_DAYS)]
+    group = last_year["chief_complaint"].map(COMPLAINT_GROUPS)
+    same = pd.Series([isinstance(g, str) and (p, g) in held for p, g in zip(last_year["patient_id"], group,
+                                                                              strict=True)],
+                     index=last_year.index, dtype=bool)
+    out["same_group_visits_12m"] = last_year[same].groupby("patient_id").size()
+    out["index_season"] = season_of(idx)
+    season = e[(e["encounter_date"] >= idx - pd.Timedelta(days=365)) & (e["encounter_date"] < idx - pd.Timedelta(days=275))]
+    out["acute_same_season_last_year"] = season["encounter_type"].isin(ACUTE_TYPES).groupby(season["patient_id"]).sum()
+    complaint = e["chief_complaint"].fillna("").str.lower()
+    surg = e[e["encounter_type"].isin(SURGERY_TYPES) | complaint.map(lambda c: any(w in c for w in SURGERY_WORDS))]
+    since = (idx - surg.groupby("patient_id")["encounter_date"].max()).dt.days
+    out["days_since_surgery"] = since.clip(upper=SURGERY_CAP_DAYS)
+
+    lab = labs.assign(patient_id=labs["patient_id"].astype(str), lab_date=pd.to_datetime(labs["lab_date"]))
+    lab = lab[(lab["lab_date"] < idx) & lab["value"].notna()]
+    for test_name, col in SLOPE_LABS.items():
+        rows = lab[lab["test_name"] == test_name]
+        out[col] = (rows.groupby("patient_id")[["lab_date", "value"]].apply(_slope_per_30d)
+                    if len(rows) else pd.Series(dtype=float))
+
+    v = vitals.assign(patient_id=vitals["patient_id"].astype(str), vital_date=pd.to_datetime(vitals["vital_date"]))
+    v = v[v["vital_date"] < idx]
+    for src, prefix in (("systolic_bp", "sbp"), ("heart_rate", "hr")):
+        overall = v.groupby("patient_id")[src].mean().reindex(ids).fillna(VITAL_DEFAULTS[src])
+        for days in ROLLING_DAYS:
+            w = v[v["vital_date"] >= idx - pd.Timedelta(days=days)]
+            out[f"{prefix}_{days}d"] = w.groupby("patient_id")[src].mean().reindex(ids).fillna(overall)
+
+    out = out.reindex(columns=TREND_FEATURE_COLS)
+    out["days_since_surgery"] = out["days_since_surgery"].fillna(SURGERY_CAP_DAYS)
+    return out.fillna(0).astype(float)
+
+
+_TREND_ENCOUNTERS_SQL = """
+SELECT patient_id::text AS patient_id, encounter_date, encounter_type, chief_complaint FROM encounters
+WHERE encounter_date < CAST(:idx AS date) AND encounter_date >= CAST(:idx AS date) - :days
+"""
+_TREND_LABS_SQL = """
+SELECT patient_id::text AS patient_id, test_name, value, lab_date FROM lab_results
+WHERE lab_date < CAST(:idx AS date) AND test_name IN ('hba1c', 'creatinine')
+"""
+_TREND_VITALS_SQL = """
+SELECT patient_id::text AS patient_id, vital_date, systolic_bp, heart_rate FROM vitals
+WHERE vital_date < CAST(:idx AS date)
+"""
+
+
+def load_trends(patient_ids, index_date, engine=None) -> pd.DataFrame:
+    """trend_features from Postgres; every query reads only rows before the index date as well."""
+    from sqlalchemy import text
+
+    if engine is None:
+        from app.data.database_pg import get_sync_engine
+        engine = get_sync_engine()
+    with engine.connect() as conn:
+        enc = pd.read_sql(text(_TREND_ENCOUNTERS_SQL), conn,
+                          params={"idx": index_date, "days": max(SURGERY_CAP_DAYS, HISTORY_DAYS)})
+        dx = pd.read_sql(text(_HISTORY_DIAGNOSES_SQL), conn, params={"idx": index_date})
+        labs = pd.read_sql(text(_TREND_LABS_SQL), conn, params={"idx": index_date})
+        vit = pd.read_sql(text(_TREND_VITALS_SQL), conn, params={"idx": index_date})
+    return trend_features(patient_ids, enc, dx, labs, vit, index_date)
+
+
 def load_memory(n: int = 2000, seed: int = SEED) -> tuple[pd.DataFrame, dict]:
     """Tiny in-memory synthetic cohort with a known logistic signal (for tests)."""
     rng = np.random.default_rng(seed)
