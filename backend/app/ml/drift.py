@@ -339,13 +339,22 @@ def auc_difference_interval(y, p, test_auc: float, n_boot: int = AUC_BOOTSTRAP,
     return (round(float(np.percentile(diffs, 2.5)), 4), round(float(np.percentile(diffs, 97.5)), 4))
 
 
-def load_labelled(model_as_of: date, engine=None) -> tuple[pd.DataFrame, date | None]:
+def _with_candidates(candidates: bool | None) -> bool:
+    """Whether a population load adds the 16 candidate inputs: `candidates`, or when None the served bundle's switch
+    (database_pg.serve_candidate_inputs: on only when a served model reads one of them)."""
+    from app.data.database_pg import candidate_inputs_served
+
+    return candidate_inputs_served() if candidates is None else bool(candidates)
+
+
+def load_labelled(model_as_of: date, engine=None, candidates: bool | None = None) -> tuple[pd.DataFrame, date | None]:
     """Patients with features from before the model's data end and outcomes in the windows after it, and the
-    data's latest encounter date (which decides whether each window has closed)."""
+    data's latest encounter date (which decides whether each window has closed). With candidates (see
+    _with_candidates) the 16 candidate inputs as well, from rows before the same date."""
     from sqlalchemy import text
 
     from app.data.database_pg import get_sync_engine
-    from app.ml.train import FEATURE_COLS, load_postgres
+    from app.ml.train import FEATURE_COLS, load_postgres, with_candidate_inputs
 
     engine = engine or get_sync_engine()
     with engine.connect() as conn:
@@ -353,24 +362,27 @@ def load_labelled(model_as_of: date, engine=None) -> tuple[pd.DataFrame, date | 
     if latest is None or latest < model_as_of + timedelta(days=min(LABEL_WINDOW_DAYS.values())):
         return pd.DataFrame(), latest
     # load_postgres puts the index date at as_of - 90 days, so this index date is the model's data end
-    df, _ = load_postgres(engine, as_of=model_as_of + timedelta(days=90))
+    df, info = load_postgres(engine, as_of=model_as_of + timedelta(days=90))
     df[FEATURE_COLS] = df[FEATURE_COLS].astype(float).fillna(0)
+    if _with_candidates(candidates):   # every servable input (train.SERVING_INPUT_COLS), before the same date
+        df = with_candidate_inputs(df, info["index_date"], engine)
     return df, latest
 
 
-def load_live(engine=None, limit: int | None = None) -> pd.DataFrame:
+def load_live(engine=None, limit: int | None = None, candidates: bool | None = None) -> pd.DataFrame:
     """The live population with the training feature definitions, as serving sees it.
 
     Serving anchors features on the day after the data's latest encounter (database_pg),
     not on today, so a database whose events stopped in the past does not read as
     all-zero adherence. load_postgres puts the index date at as_of - 90 days, so
     as_of = anchor + 90 days gives features from everything before the anchor. Its
-    label columns look into the future and are ignored here.
+    label columns look into the future and are ignored here. With candidates (see
+    _with_candidates) the 16 candidate inputs as well, from rows before the anchor.
     """
     from sqlalchemy import text
 
     from app.data.database_pg import _DATA_AS_OF_SQL, get_sync_engine
-    from app.ml.train import FEATURE_COLS, load_postgres
+    from app.ml.train import FEATURE_COLS, load_postgres, with_candidate_inputs
 
     engine = engine or get_sync_engine()
     with engine.connect() as conn:
@@ -378,6 +390,8 @@ def load_live(engine=None, limit: int | None = None) -> pd.DataFrame:
     anchor = (latest + timedelta(days=1)) if latest else date.today()
     df, _ = load_postgres(engine, as_of=anchor + timedelta(days=90), limit=limit)
     df[FEATURE_COLS] = df[FEATURE_COLS].astype(float).fillna(0)
+    if _with_candidates(candidates):   # every servable input (train.SERVING_INPUT_COLS), before the anchor
+        df = with_candidate_inputs(df, anchor, engine)
     return df
 
 

@@ -48,6 +48,7 @@ from app.data.database_pg import (
     search_mode,
     search_patient_ids,
     search_patients,
+    serve_candidate_inputs,
 )
 from app.data.models_scores import stored_scores_for  # also registers the NFR-4.4.2 score tables for init_db
 from app.data.patient_accounts import wire_onboarding
@@ -108,6 +109,9 @@ MODEL_INFO = {"version": None, "sha256": None, "as_of": None, "source": None}
 DRIFT_BASELINE = {}
 RELIABILITY = {}   # FR-3.1.3: per target, the test-slice reliability table from metrics.json (app.ml.intervals)
 CBPE_REFERENCE = {}   # NFR-4.1.4: per target, the loaded model's stored cbpe_reference (None when it has none)
+# Per target, the inputs its model names that the serving row does not provide (unservable_inputs, set by
+# apply_bundle). Such a model is never scored: a missing input is refused, never filled with 0.
+UNSERVABLE_INPUTS: dict[str, list[str]] = {}
 RETRAINER = None
 
 
@@ -138,6 +142,36 @@ def metrics_view(metrics: dict) -> dict:
     return view
 
 
+def unservable_inputs(bundle: dict) -> dict[str, list[str]]:
+    """Per target, the inputs its model reads that the serving row does not provide; targets that are fine are left
+    out. A model reads its own feature_cols (the bundle's feature_cols when it has none). Serving computes only
+    database_pg.served_input_cols() and _feature_row builds the row from the bundle's feature_cols, so an input
+    missing from either would reach the model as 0."""
+    from app.data.database_pg import served_input_cols
+
+    served = set(served_input_cols())
+    row = list(bundle.get("feature_cols") or [])
+    out = {}
+    for name, entry in (bundle.get("models") or {}).items():
+        own = getattr(entry.get("model"), "feature_cols", None) or row
+        missing = [c for c in own if c not in served or c not in row]
+        if missing:
+            out[name] = missing
+    return out
+
+
+def reads_candidate_inputs(bundle: dict) -> bool:
+    """True when a model in the bundle reads one of the 16 candidate inputs (app.ml.train.CANDIDATE_INPUT_COLS);
+    only then does the per-patient serving path compute them (database_pg.serve_candidate_inputs)."""
+    from app.ml.train import CANDIDATE_INPUT_COLS
+
+    row = list(bundle.get("feature_cols") or [])
+    reads = set(row)
+    for entry in (bundle.get("models") or {}).values():
+        reads |= set(getattr(entry.get("model"), "feature_cols", None) or row)
+    return bool(reads & set(CANDIDATE_INPUT_COLS))
+
+
 def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     """Serve a verified bundle: at startup, and as the hot-swap after a verified retrain.
 
@@ -146,10 +180,21 @@ def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     """
     global KNN_INDEX
     new_models = bundle["models"]
+    unservable = unservable_inputs(bundle)
+    UNSERVABLE_INPUTS.update(unservable)   # before the swap, so a refused model is never scored, not even once
+    reads = reads_candidate_inputs(bundle)
+    if reads:   # on before the swap, so a new model that reads them never meets a row without them
+        serve_candidate_inputs(True)
     MODELS.update(new_models)
     for name in [n for n in MODELS if n not in new_models]:
         del MODELS[name]
     FEATURE_COLS[:] = bundle["feature_cols"]
+    UNSERVABLE_INPUTS.clear()
+    UNSERVABLE_INPUTS.update(unservable)
+    serve_candidate_inputs(reads)   # off only now that the old models are gone
+    for name, missing in UNSERVABLE_INPUTS.items():
+        logger.error("Model %s for %s names inputs the serving row does not provide (%s); it will not be scored",
+                     manifest.get("version"), name, ", ".join(missing))
     METRICS.clear()
     METRICS.update(metrics_view(metrics))
     DRIFT_BASELINE.clear()
@@ -454,7 +499,7 @@ def _population_scores(every_patient: bool = False) -> dict[str, dict[str, float
     (the nightly batch, app/ml/batch_score.py, NFR-4.4.2)."""
     from app.ml import drift
 
-    models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
+    models = scorable_models()
     live = drift.load_live(limit=None if every_patient else settings.drift_max_patients)
     if live.empty:
         return {}
@@ -550,11 +595,16 @@ async def _attach_list_risk(patients: list[dict]) -> None:
     feats = await asyncio.gather(*(features_for(p.get("patient_id")) for p in patients))
     have = [i for i, f in enumerate(feats) if f]
     scores: list[dict] = [{} for _ in patients]
+    rows = None
     if have:
-        rows = pd.concat([_feature_row(feats[i]) for i in have], ignore_index=True)
+        try:
+            rows = pd.concat([_feature_row(feats[i]) for i in have], ignore_index=True)
+        except MissingInputError:
+            logger.exception("List risk not scored")
+    if rows is not None:
         for name, data in MODELS.items():
             model = data.get("model")
-            if not model:
+            if not model or _refused(name):
                 continue
             try:
                 probs = model.predict_proba(rows)[:, 1]
@@ -1111,7 +1161,7 @@ def _drift_report() -> dict:
     from app.ml import drift, feedback
     from app.sim import clinic as sim_clinic
 
-    models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
+    models = scorable_models()
     cols, baseline = list(FEATURE_COLS), dict(DRIFT_BASELINE)
     thresholds = {t: float(getattr(m, "threshold", 0.5)) for t, m in models.items()}
     auc = _auc_section(models, cols)
@@ -1217,7 +1267,7 @@ def _alert_assessments() -> dict:
     from app.ml import drift
     from app.services.care_alerts import assess
 
-    models = {t: e["model"] for t, e in dict(MODELS).items() if e.get("model")}
+    models = scorable_models()
     thresholds = {t: float(getattr(m, "threshold", 0.5)) for t, m in models.items()}
     calibrated = {t: bool(getattr(m, "calibrator", None)) for t, m in models.items()}
     live = drift.load_live(limit=settings.drift_max_patients)
@@ -1292,11 +1342,40 @@ async def ops_batch_score_status(request: Request, run_id: str, ops=Depends(requ
 
 
 # ━━━ ML helpers ━━━
+class MissingInputError(ValueError):
+    """A candidate input the served model reads is absent from the serving row; it is never filled with 0."""
+
+
 def _feature_row(features: dict) -> pd.DataFrame:
     """One row in training column order. Keys are matched case-insensitively
-    (get_patient_features returns gender_M; training uses gender_m)."""
+    (get_patient_features returns gender_M; training uses gender_m). The 16 candidate inputs are only in the row
+    when serving computed them (database_pg.serve_candidate_inputs), so one that is absent raises MissingInputError
+    instead of reaching the model as 0."""
+    from app.ml.train import CANDIDATE_INPUT_COLS
+
     lower = {k.lower(): v for k, v in features.items()}
+    missing = [c for c in FEATURE_COLS if c in CANDIDATE_INPUT_COLS and c.lower() not in lower]
+    if missing:
+        raise MissingInputError(f"the serving row lacks {', '.join(missing)}")
     return pd.DataFrame([{c: float(lower.get(c.lower(), 0) or 0) for c in FEATURE_COLS}])
+
+
+REFUSED_PREDICTION = "Prediction unavailable: this model needs inputs the service does not compute"
+
+
+def _refused(name: str) -> bool:
+    """True (with a logged error) when the target's model was flagged at load for inputs the serving row does not
+    provide (UNSERVABLE_INPUTS): it is refused rather than scored on 0 for the missing inputs."""
+    missing = UNSERVABLE_INPUTS.get(name)
+    if missing:
+        logger.error("Refused to score %s: the model needs inputs the serving row does not provide (%s)",
+                     name, ", ".join(missing))
+    return bool(missing)
+
+
+def scorable_models() -> dict:
+    """{target: model} for the loaded models that can be scored; a refused model (_refused) is left out."""
+    return {t: e["model"] for t, e in dict(MODELS).items() if e.get("model") and not _refused(t)}
 
 
 def _predict(features: dict) -> dict:
@@ -1304,7 +1383,7 @@ def _predict(features: dict) -> dict:
     for name, data in MODELS.items():
         try:
             model = data.get("model")
-            if not model: continue
+            if not model or _refused(name): continue
             row = _feature_row(features)
             scores[name] = round(float(model.predict_proba(row)[0, 1]), 4)
         except Exception:
@@ -1365,6 +1444,9 @@ def _predict_with_shap(features: dict, record: dict | None = None) -> dict:
             model = data.get("model")
             explainer = data.get("explainer")
             if not model: continue
+            if _refused(name):
+                results[name] = {"error": REFUSED_PREDICTION}
+                continue
             row = _feature_row(features)
             prob = float(model.predict_proba(row)[0, 1])
             top_features = []

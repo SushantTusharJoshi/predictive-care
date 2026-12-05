@@ -53,10 +53,13 @@ def execute(run_id: str, version: str | None) -> dict:
     import app.main as m
     from app.data import models_scores as store
 
-    targets = sorted(t for t, e in dict(m.MODELS).items() if e.get("model"))
+    loaded = sorted(t for t, e in dict(m.MODELS).items() if e.get("model"))
+    targets = sorted(m.scorable_models())   # a model refused at load (m.UNSERVABLE_INPUTS) is never stored
     try:
-        if not targets or not m.FEATURE_COLS or not version:
+        if not loaded or not m.FEATURE_COLS or not version:
             raise BatchScoreError("models not loaded")
+        if not targets:
+            raise BatchScoreError("every loaded model needs inputs the serving row does not provide")
         calibrated = {t: m._is_calibrated(m.MODELS[t]) for t in targets}
         population = m._population_scores(every_patient=True)
         if m.MODEL_INFO["version"] != version:
