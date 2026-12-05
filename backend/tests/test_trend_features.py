@@ -131,3 +131,36 @@ class TestTrendFeatures:
                  pd.DataFrame(columns=["patient_id", "vital_date", "systolic_bp", "heart_rate"]))
         f = tr.trend_features(["p9"], *empty, IDX)
         assert f.loc["p9"].tolist() == [0, 1, 0, tr.SURGERY_CAP_DAYS, 0, 0, 120, 120, 120, 75, 75, 75]
+
+
+@pytest.mark.postgres
+def test_load_trends_reads_only_rows_before_the_index_date(pg_db):
+    import uuid
+
+    from sqlalchemy import text
+
+    pid = str(uuid.uuid4())
+    with pg_db.sync.begin() as conn:
+        conn.execute(text("INSERT INTO patients (patient_id, first_name, last_name, mrn) VALUES (:p, 'F', 'L', 'T2')"),
+                     {"p": pid})
+        for days, kind, why in ((-5, "office_visit", "chest_pain"), (-300, "er", "acute_illness"),
+                                (-60, "office_visit", "post-op review"), (0, "er", "chest_pain"),
+                                (3, "office_visit", "surgery follow up")):
+            conn.execute(text("INSERT INTO encounters (encounter_id, patient_id, encounter_date, encounter_type, "
+                              "chief_complaint) VALUES (gen_random_uuid(), :p, :d, :t, :c)"),
+                         {"p": pid, "d": IDX + timedelta(days), "t": kind, "c": why})
+        conn.execute(text("INSERT INTO diagnoses (diagnosis_id, patient_id, condition, onset_date) "
+                          "VALUES (gen_random_uuid(), :p, 'hypertension', :d)"), {"p": pid, "d": IDX - timedelta(400)})
+        for days, value in ((-90, 6.0), (-30, 7.0), (0, 20.0), (5, 30.0)):
+            conn.execute(text("INSERT INTO lab_results (lab_id, patient_id, test_name, value, lab_date) "
+                              "VALUES (gen_random_uuid(), :p, 'hba1c', :v, :d)"),
+                         {"p": pid, "v": value, "d": IDX + timedelta(days)})
+        for days, sbp, hr in ((-10, 150, 90), (-70, 130, 70), (0, 250, 200), (2, 250, 200)):
+            conn.execute(text("INSERT INTO vitals (vital_id, patient_id, vital_date, systolic_bp, heart_rate) "
+                              "VALUES (gen_random_uuid(), :p, :d, :s, :h)"),
+                         {"p": pid, "d": IDX + timedelta(days), "s": sbp, "h": hr})
+    f = tr.load_trends([pid], IDX, engine=pg_db.sync).loc[pid]
+    assert f["same_group_visits_12m"] == 1 and f["acute_same_season_last_year"] == 1
+    assert f["days_since_surgery"] == 60
+    assert f["hba1c_slope"] == pytest.approx(0.5)            # 6.0 to 7.0 over 60 days
+    assert [f["sbp_30d"], f["sbp_90d"], f["hr_60d"]] == [150, 140, 90]

@@ -40,7 +40,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 from app.ml import artifacts, drift, feedback, retrain, venn_abers
-from app.ml.risk_model import RiskModel
+from app.ml.risk_model import STACK_MEMBERS, RiskModel
 
 logger = logging.getLogger(__name__)
 
@@ -509,6 +509,34 @@ def fit_candidates(X: pd.DataFrame, y: pd.Series, sample_weight=None) -> dict[st
         "lightgbm": RiskModel("lightgbm", cols, lgb=lgbm),
         "ensemble": RiskModel("ensemble", cols, xgb=xgbm, lgb=lgbm),
     }
+
+
+# NFR-4.1.3 stacked meta-learner (a candidate only; fit_candidates and the live selection do not use it). The weights
+# say how far each member's log-odds predicted outcomes it had not seen: a logistic regression on the members'
+# out-of-fold log-odds from STACK_FOLDS folds of the training slice. The calibration slice is not used, so it stays
+# clean for choosing between candidates and for calibration, as in live training.
+STACK_FOLDS = 5
+
+
+def fit_stacked(X: pd.DataFrame, y: pd.Series, candidates: dict[str, RiskModel] | None = None) -> RiskModel:
+    """A stacked RiskModel over STACK_MEMBERS. `candidates`: fit_candidates(X, y) already fitted on the whole
+    training slice (fitted here when None); those fits are the members, and the out-of-fold refits only set the
+    weights."""
+    y = pd.Series(np.asarray(y).astype(int), index=X.index)
+    candidates = candidates or fit_candidates(X, y)
+    oof = np.zeros((len(y), len(STACK_MEMBERS)))
+    folds = StratifiedKFold(n_splits=min(STACK_FOLDS, int(y.sum()), int(len(y) - y.sum())), shuffle=True,
+                            random_state=SEED)
+    for tr_idx, va_idx in folds.split(X, y):
+        fold = fit_candidates(X.iloc[tr_idx], y.iloc[tr_idx])
+        oof[va_idx] = np.column_stack([fold[n].margin(X.iloc[va_idx]) for n in STACK_MEMBERS])
+    meta = LogisticRegression(max_iter=1000).fit(oof, y)
+    stack = {"weights": {n: round(float(w), 6) for n, w in zip(STACK_MEMBERS, meta.coef_[0], strict=True)},
+             "intercept": round(float(meta.intercept_[0]), 6), "fitted_on": f"{folds.get_n_splits()}-fold "
+             "out-of-fold log-odds on the training slice"}
+    first = candidates[STACK_MEMBERS[0]]
+    return RiskModel("stacked", list(X.columns), logreg=first.logreg, xgb=candidates["xgboost"].xgb,
+                     lgb=candidates["lightgbm"].lgb, stack=stack)
 
 
 def _safe_auc(y, p, fn):
