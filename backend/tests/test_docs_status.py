@@ -82,3 +82,11 @@ def test_built_features_are_not_called_not_built():
     for built in ("nightly batch scoring (NFR-4.4.2)", "the next-illness top 3 model (FR-3.1.5)"):
         not_built = next(line for line in card.split("\n- ") if line.startswith("Not built"))
         assert built not in not_built
+
+
+def test_the_text_under_the_table_agrees_with_it():
+    text = " ".join(_status_table().split())
+    assert "the three NOT BUILT rows above" in text and "eight NOT BUILT" not in text
+    assert "not on staging until it is merged and deployed" not in text
+    for pr in ("#125", "#133", "#136"):
+        assert f"Changed in PR {pr} (on staging" in text and "the 2026-12-04 re-run checked it there" in text
