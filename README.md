@@ -1066,6 +1066,12 @@ shown only to a role with `override_predictions` (physicians; not nurses, admins
 invalid input and the API's 422 detail show in the form; the saved rating or override shows after the save. The model
 score itself does not change.
 
+FR-3.3.1 next visits on the page: the Overview tab of the clinician patient page (physician and nurse) has a "Next
+visits" list built from the `upcoming_visits` that `GET /patients/{id}` already sends to roles that see visits, earliest
+first: Scheduled (a booked date, or a visit the patient entered at sign-up), Recommended, not booked yet (approved or
+modified by a clinician) and Pending clinician approval, each at its booked date or the start of its window. It is
+read only and books nothing. The API is unchanged, so the caregiver summary and every other role's view are unchanged.
+
 PC-F6, clinician overrides ([ml/feedback.py](backend/app/ml/feedback.py)). Each training run scores the patients
 behind the overrides with the new model and records the agreement in `metrics.json` (`override_feedback`, with the
 rule and the count). Below 200 overrides (`MIN_OVERRIDES_FOR_LABELS`) that is all they do: training reads none of
