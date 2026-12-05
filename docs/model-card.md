@@ -23,22 +23,36 @@ first-event day drawn uniformly in [0, 30)) the rates are 5.05% (`care_need_7d`)
 `er_visit_30d` and `care_need_30d` independently, so there an ER label is not a subset of the care-need one; the
 Postgres labels nest as their definitions do.
 
-## Status: live, candidate, not built (acceptance re-run of 2026-12-03, staging)
+## Status: live, candidate, not built (acceptance re-run of 2026-12-04, staging)
+
+The re-run checked staging at main 2a3c115 (PR #136). "Tests only" means the repo's tests prove it but it was not
+seen working on staging.
 
 - Live: the three targets above, one model each on the 17 features in `train.FEATURE_COLS` (staging
   `20261129T024855Z-a230e92`: er_visit_30d LightGBM 0.652, care_need_30d logistic regression 0.656, care_need_90d
   logistic regression 0.659 test ROC-AUC). The re-run marked NFR-4.1.2 (quality targets 0.78 and 0.75) FAIL,
   NFR-4.1.1 (tree models primary) PARTIAL because trees win on 1 of 3 targets, NFR-4.1.5 (bias audit) PARTIAL because
-  the live metrics have no `bias_audit` yet, and NFR-4.1.4 (drift) PASS on tests only.
+  the live metrics have no `bias_audit` yet, and NFR-4.1.4 (drift, with the CBPE estimate) PASS on tests only.
 - NFR-4.1.2 next-illness part (top-3 hit rate 0.70): not reachable on synthetic data (generator plants no next-diagnosis pattern; ceiling 0.667, [next-illness-2026-12-04.json](metrics/next-illness-2026-12-04.json)); judged on real data only. No structure is planted to reach it (owner, 2026-12-04).
+- Live on staging with that model: the top 5 factors with a percent share per prediction (FR-3.4.4, PASS) and the
+  outcome rate of held-out patients with similar scores, with its 95% interval (FR-3.1.3). The calibrated range and
+  the CBPE reference are empty for it, because it was trained before they were stored; the next retrain fills them.
+- Around the model, not changes to it: nightly batch scoring stores each patient's scores with the model version
+  (NFR-4.4.2, tests only: no run on staging yet); the CDS Hooks service shows the same scores and top 5 factors
+  (NFR-4.5.3, PASS); the FHIR R4 read API serves patient data, not scores (NFR-4.5.1, PASS); HL7 v2 ADT ingestion
+  feeds encounters, off on staging (NFR-4.5.2, tests only);
+  fairness rates by group and the risk card note (#134; on staging the note reads "Not audited for this model
+  version"); clinician reliance logging (#135). Merged after the re-run, tests only: the caregiver portal (#137), which
+  shows a caregiver reminders, adherence rates and approved visits and no risk score, and the simulated wearables
+  feed (#138), which is not a model input; its trust-score device signal sits behind `TRUST_DEVICE_SIGNAL`, off.
 - Candidates, never served: the 7-day and 14-day labels above, the history inputs `prior_er_12m`, `prior_acute_12m`,
-  `severity_index`, the appointment input `missed_appts_90d`, and the fixed-average tree ensemble. A candidate reaches
-  serving only through `FEATURE_COLS` or `TARGETS` and a retrain that passes the promotion gate.
-- Not built: the next-illness top 3 model (FR-3.1.5), condition, season, surgery and lab-trend inputs (FR-3.1.2), a
-  stacked meta-learner (NFR-4.1.3), nightly batch scoring (NFR-4.4.2) and a quarterly bias-audit schedule.
-- In PR #125, not yet deployed: the top 5 factors with a percent share per prediction (FR-3.4.4), the outcome rate of held-out
-  patients with similar scores, with its 95% interval (FR-3.1.3), and race and ethnicity in the bias audit with review flags (NFR-4.1.5). Neither changes the live model, its thresholds or the
-  promotion gate.
+  `severity_index`, the appointment input `missed_appts_90d`, the fixed-average tree ensemble, and the next-illness
+  top 3 model (FR-3.1.5, PARTIAL; served only with `NEXT_CONDITIONS_ENABLED=true` and its pinned sha256; test top-3
+  hit rate 0.664, the frequency baseline 0.667). The softer gate rule (`PROMOTION_BIAS_RULE=max_gap_interval`) is
+  off; the default stays `pair`. A candidate reaches serving only through `FEATURE_COLS` or `TARGETS` and a retrain
+  that passes the promotion gate.
+- Not built: condition, season, surgery and lab-trend inputs (FR-3.1.2), a stacked meta-learner (NFR-4.1.3), an
+  outcome component in the trust score (FR-3.2.3) and, at the re-run, a quarterly bias-audit schedule.
 
 Intended use: a portfolio demo of a time-honest training pipeline, calibration, explanations and a clinician gate. Not intended for any real patient.
 
