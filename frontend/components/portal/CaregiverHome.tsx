@@ -44,7 +44,9 @@ function when(v: Summary['upcoming_visits'][number]): string {
 }
 
 export const ENDED = 'You no longer have access to this person’s reminders. They may have removed it.';
-export const YOU_ENDED = 'You stopped seeing this person’s reminders. They can invite you again.';
+export function youEnded(name: string | null): string {
+  return `You stopped seeing ${name || 'this person'}’s reminders. They can invite you again.`;
+}
 
 export default function CaregiverHome() {
   const [people, setPeople] = useState<Person[] | null>(null);
@@ -56,7 +58,7 @@ export default function CaregiverHome() {
   const [ending, setEnding] = useState(false);
   const [endBusy, setEndBusy] = useState(false);
   const [endError, setEndError] = useState('');
-  const [ended, setEnded] = useState(false);
+  const [ended, setEnded] = useState<string | null>(null);   // who the caregiver just stopped seeing
 
   const load = useCallback(() => api('/patients/me/caregiving')
     .then(res => {
@@ -87,7 +89,7 @@ export default function CaregiverHome() {
     try {
       await api(`/patients/me/caregiving/${encodeURIComponent(person.link_id)}/end`, { method: 'POST' });
       setEnding(false);
-      setEnded(true);
+      setEnded(person.first_name || '');
       load();
     } catch {
       setEnding(false);
@@ -102,7 +104,7 @@ export default function CaregiverHome() {
   if (people.length === 0) {
     return (
       <Stack gap={4}>
-        {ended && <Alert tone="success">{YOU_ENDED}</Alert>}
+        {ended !== null && <Alert tone="success">{youEnded(ended)}</Alert>}
         <EmptyState icon="inbox" title="No one has shared their reminders with you."
           description="When someone invites you and you accept, their reminders show here. If someone removed your access, they no longer show." />
       </Stack>
@@ -118,7 +120,7 @@ export default function CaregiverHome() {
         </p>
         {people.length > 1 && (
           <Field label="Whose reminders">
-            <Select value={chosen} onChange={e => setChosen(e.target.value)}>
+            <Select value={chosen} onChange={e => { setChosen(e.target.value); setEnded(null); setEndError(''); }}>
               {people.map(p => <option key={p.patient_id} value={p.patient_id}>{p.first_name || 'Patient'}</option>)}
             </Select>
           </Field>
@@ -126,7 +128,7 @@ export default function CaregiverHome() {
         {state === 'loading' && <Skeleton lines={4} height={20} label="Loading reminders" />}
         {state === 'ended' && <Alert tone="warning">{ENDED}</Alert>}
         {state === 'failed' && <Alert tone="warning">We could not load this page. Try again in a moment.</Alert>}
-        {ended && <Alert tone="success">{YOU_ENDED}</Alert>}
+        {ended !== null && <Alert tone="success">{youEnded(ended)}</Alert>}
         {endError && <Alert tone="danger">{endError}</Alert>}
         {summary && (
           <>
@@ -191,7 +193,7 @@ export default function CaregiverHome() {
             </Card>
           </>
         )}
-        {canEnd && person && (
+        {canEnd && person && state !== 'ended' && (
           <Card title="Stop seeing these reminders"
             description={`${person.first_name || 'This person'} can invite you again later if they want to.`}>
             <Button variant="secondary" onClick={() => setEnding(true)}>

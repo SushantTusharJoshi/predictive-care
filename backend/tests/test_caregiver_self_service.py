@@ -184,7 +184,9 @@ def test_caregiver_reset_has_the_patient_limits(reset, monkeypatch):
 
 
 def test_a_caregiver_reset_only_reaches_the_caregiver_store():
-    shared = "both.kinds@example.org"   # the app never lets two kinds share an address; here to prove the stores stay apart
+    # accept refuses an address another kind of login holds (services/caregivers.py, accept), so the app never creates
+    # this; here to prove the stores stay apart
+    shared = "both.kinds@example.org"
     staff, patients, carers = (InMemoryCredentialStore({shared: shared}) for _ in range(3))
     creds = AccountCredentials(staff=staff, patients=patients, caregivers=carers)
     assert run(creds.update_password_hash(f"{CAREGIVER}:{shared}", "c-hash"))

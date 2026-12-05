@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import CaregiverHome, { YOU_ENDED } from '../components/portal/CaregiverHome';
+import CaregiverHome, { youEnded } from '../components/portal/CaregiverHome';
 import { AcceptCaregiverForm } from '../app/caregiver/accept/AcceptForm';
 import { resetMe } from '../lib/session';
 import { calls, signIn, stubFetch } from './helpers/portal';
@@ -35,11 +35,42 @@ describe('caregiver ends its own access', () => {
     expect(dialog.textContent).toContain('You will no longer see Ana’s reminders');
     expect(calls(fetchMock).some(c => c.method === 'POST')).toBe(false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Stop seeing reminders' }));
-    await screen.findByText(YOU_ENDED);
+    await screen.findByText(youEnded('Ana'));
     expect(calls(fetchMock).filter(c => c.method === 'POST'))
       .toEqual([{ path: '/patients/me/caregiving/l-1/end', method: 'POST', body: undefined }]);
     expect(screen.getByText('No one has shared their reminders with you.')).toBeTruthy();
     await expectNoAxeViolations(container);
+  });
+
+  it('ending one of two people names that person and keeps the other one', async () => {
+    signIn('caregiver');
+    const BEN = { link_id: 'l-2', patient_id: 'pid-ben', first_name: 'Ben' };
+    let ended = false;
+    stubFetch({
+      '/patients/me/caregiving': () => ({ patients: ended ? [BEN] : [ANA, BEN], can_end: true }),
+      [`/patients/${PID}/caregiver-summary`]: SUMMARY,
+      '/patients/pid-ben/caregiver-summary': { ...SUMMARY, patient_id: 'pid-ben' },
+      '/patients/me/caregiving/l-1/end': () => { ended = true; return { status: 'ended', id: 'l-1' }; },
+    });
+    render(<CaregiverHome />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop seeing Ana’s reminders' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stop seeing reminders' }));
+    await screen.findByText(youEnded('Ana'));
+    expect(await screen.findByText(/What Ben shared with you/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stop seeing Ben’s reminders' })).toBeTruthy();
+  });
+
+  it('no end control once the patient has already removed access', async () => {
+    signIn('caregiver');
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const p = new URL(String(input)).pathname;
+      if (p === '/patients/me/caregiving') return new Response(JSON.stringify({ patients: [ANA], can_end: true }), { status: 200 });
+      return new Response(JSON.stringify({ detail: 'no' }), { status: 403 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<CaregiverHome />);
+    await screen.findByText(/no longer have access/);
+    expect(screen.queryByRole('button', { name: /Stop seeing/ })).toBeNull();
   });
 
   it('cancel keeps access and sends nothing', async () => {

@@ -476,7 +476,7 @@ token version).
 | Accept | `POST /auth/caregiver-invites/accept` `{token, password}` | anyone with the link | Creates the caregiver account on first use (password at least 12 characters); a caregiver who already has an account (invited by another patient) enters that account's password instead; a wrong one counts as a failed sign-in of that account (the same per-account limit as `/auth/login`, then 429). Unknown, used, revoked and expired tokens get one answer. Under `/auth`, so a 422 never echoes the token or password |
 | Revoke | `POST /patients/me/caregivers/{id}/revoke` | the patient, its own links | Pending or active. Takes effect on the caregiver's next request: every caregiver request reads the link again |
 | Revoke | `GET /caregiver-links`, `POST /caregiver-links/{id}/revoke` | a real admin | The list is de-identified (MRN, masked address, status). The demo admin may list, not revoke |
-| End | `POST /patients/me/caregiving/{id}/end` | a real caregiver, its own active links | Takes effect at once; the patient sees the link as revoked (`revoked_by_role` = `caregiver`). An unknown id, another caregiver's link, a pending invitation and a link already ended all get one 403. The demo caregiver may not end its link (its login is public) |
+| End | `POST /patients/me/caregiving/{id}/end` | a real caregiver, its own active links | Takes effect at once; the patient sees the link as revoked, and the admin list shows `revoked_by` = `caregiver`. An unknown id, another caregiver's link, a pending invitation and a link already ended all get one 403. The demo caregiver may not end its link (its login is public) |
 | Read | `GET /patients/me/caregiving` | caregiver | Patients with an active link to it: link id, patient id, first name, and `can_end` (false for the demo caregiver) |
 | Read | `GET /patients/{patient_id}/caregiver-summary` | caregiver with an active link to that patient | `reminders` (medication name and time of each active medication's reminders), `adherence` (taken rate over 7, 30 and 90 days and a 30-day rate per active medication, anchored on the patient's latest answer, `as_of`), `upcoming_visits` (approved, modified and self-reported visits whose date or window is not over; a pending recommendation is a model suggestion no clinician approved, so it is left out) |
 
@@ -636,7 +636,7 @@ medication is no longer active. The `snooze_10min` time and the SNOOZE reply's `
 NFR-4.2.1. `GET /patients/{id}/wearables?days=30` (or `days=90`; any other window is a 422) returns the patient's
 daily steps, resting heart rate and sleep hours from `wearable_daily`, oldest first
 ([routers/wearables.py](backend/app/routers/wearables.py)). The window ends on the database's date (`CURRENT_DATE`),
-the same clock as the trust score's windows, so the card and the trust score's device signal count the same days
+the same clock as the trust score's windows, so the card and the trust score never disagree about which day is today
 ([test_wearables_db_date.py](backend/tests/test_wearables_db_date.py)). Every row today is written by the simulated clinic
 (`app.sim.clinic`, about 40% of simulated patients own a wearable), so the response carries `label` "Simulated
 wearable data", `simulated: true`, a `source` and `simulated` flag on every reading, and `sources` naming the device
