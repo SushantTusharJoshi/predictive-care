@@ -73,6 +73,10 @@ describe('Suggest follow-up per target (FR-3.3.2)', () => {
     const done = await screen.findByText(/^Suggested: Primary care, cardiology \(from heart failure\)/);
     expect(done.textContent).toContain('pending clinician approval on the Approvals page; nothing is booked');
     expect(followUpPosts(fetchMock)).toEqual([{ prediction_type: 'care_need_90d' }]);
+    // one suggestion per page load: no duplicate pending recommendation from a second click
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button);
+    expect(followUpPosts(fetchMock)).toHaveLength(1);
   });
 
   it('has no axe violations on a one-target page with the result shown', async () => {

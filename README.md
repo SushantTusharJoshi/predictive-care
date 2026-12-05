@@ -68,7 +68,8 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   (`recommended_specialty`, a nullable column added at startup) and shown, with the diagnosis it came from, only to
   roles that see diagnoses (physician and nurse; not the coordinator or the admin, whose replies and queue rows leave
   it out). Each risk card on the clinician patient page has a "Suggest follow-up" button that sends that card's
-  target; it only creates the pending recommendation and never books a visit (FR-3.4.1).
+  target; it only creates the pending recommendation and never books a visit (FR-3.4.1), and it is disabled after a
+  successful suggestion so a second click does not queue a duplicate.
 - Every access to patient data, allowed or refused, is counted in audit_log (patient, search, stats, prediction,
   schedule, approvals, oversight, prescriptions, care-team alerts and `/audit` routes), with an `outcome` field; refusals under a
   flood share aggregated rows with a count. Enforced by tests.
@@ -1085,8 +1086,9 @@ drift flag, opens no issue and starts no retrain, and training does not read rat
 FR-3.3.1 next visits on the page: the Overview tab of the clinician patient page (physician and nurse) has a "Next
 visits" list built from the `upcoming_visits` that `GET /patients/{id}` already sends to roles that see visits, earliest
 first: Scheduled (a booked date, or a visit the patient entered at sign-up), Recommended, not booked yet (approved or
-modified by a clinician) and Pending clinician approval, each at its booked date or the start of its window. It is
-read only and books nothing. The API is unchanged, so the caregiver summary and every other role's view are unchanged.
+modified by a clinician) and Pending clinician approval, each at its booked date or the start of its window. A booked
+date before today is a past visit and is left out; a recommended or pending window stays even after it has passed. It
+is read only and books nothing. The API is unchanged, so the caregiver summary and every other role's view are unchanged.
 
 PC-F6, clinician overrides ([ml/feedback.py](backend/app/ml/feedback.py)). Each training run scores the patients
 behind the overrides with the new model and records the agreement in `metrics.json` (`override_feedback`, with the

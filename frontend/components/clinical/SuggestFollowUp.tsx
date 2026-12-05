@@ -32,7 +32,8 @@ export function SuggestFollowUp({ patientId, target }: { patientId: string; targ
   return (
     <Stack gap={3}>
       <div>
-        <Button icon="calendar" loading={sending} loadingText="Suggesting" onClick={suggest}
+        {/* one suggestion per page load: a second click would queue a duplicate pending recommendation */}
+        <Button icon="calendar" loading={sending} loadingText="Suggesting" onClick={suggest} disabled={result?.ok}
           aria-label={`Suggest follow-up for ${targetLabel(target)}`}>
           Suggest follow-up
         </Button>

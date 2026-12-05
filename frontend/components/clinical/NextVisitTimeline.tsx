@@ -4,7 +4,8 @@ import { formatDate, sentence } from './format';
 
 // FR-3.3.1: the patient's next visits in date order, from upcoming_visits on GET /patients/{id} (the server sends it
 // only to roles that see visits). Scheduled: a booked date, or a visit the patient entered at sign-up. Recommended:
-// approved or modified by a clinician, not booked yet. Pending: waiting for a clinician's decision. Read only.
+// approved or modified by a clinician, not booked yet. Pending: waiting for a clinician's decision. A booked date before
+// today is a past visit and is left out; a recommended or pending window stays, even when it has passed. Read only.
 
 type Visit = { recommendation_id?: string | null; visit_type?: string | null; window_start?: string | null;
   window_end?: string | null; status?: string | null; visit_date?: string | null };
@@ -26,8 +27,14 @@ export function visitDate(v: Visit): string | null {
   return v.visit_date || v.window_start || null;
 }
 
-export function timeline(visits: Visit[]): (Visit & { kind: Kind; at: string | null })[] {
+// Today as YYYY-MM-DD in the browser's own time zone
+export function localToday(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+export function timeline(visits: Visit[], today: string = localToday()): (Visit & { kind: Kind; at: string | null })[] {
   return visits
+    .filter(v => !(v.visit_date && v.visit_date < today))
     .map(v => ({ ...v, kind: visitKind(v), at: visitDate(v) }))
     .filter((v): v is Visit & { kind: Kind; at: string | null } => v.kind !== null)
     .sort((a, b) => (a.at === b.at ? 0 : a.at === null ? 1 : b.at === null ? -1 : a.at < b.at ? -1 : 1));

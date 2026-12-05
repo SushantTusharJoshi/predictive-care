@@ -1,8 +1,9 @@
 """FR-3.4.3: clinician ratings of a score (correct, partially correct, incorrect) in the monitoring report.
 
 A rating is a hitl_actions row with action_type 'feedback' (POST /patients/{id}/feedback). From this change on it
-also stores the model version that served the page (hitl_actions.model_version); ratings saved before that have no
-version and are counted under "unknown". The summary gives, per target and model version, the count of each rating
+also stores the model version the API serves when the rating is saved (hitl_actions.model_version; after a hot swap
+between page load and save, that is the new version); ratings saved before that have no version and are counted under
+"unknown". The summary gives, per target and model version, the count of each rating
 and its share of that group's ratings. It is reported only: it is not a drift flag, opens no issue and starts no
 retrain, and training does not read ratings.
 """

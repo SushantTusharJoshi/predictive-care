@@ -34,7 +34,7 @@ Postgres labels nest as their definitions do.
   `severity_index`, the appointment input `missed_appts_90d`, and the fixed-average tree ensemble. A candidate reaches
   serving only through `FEATURE_COLS` or `TARGETS` and a retrain that passes the promotion gate.
 - Not built: the next-illness top 3 model (FR-3.1.5), condition, season, surgery and lab-trend inputs (FR-3.1.2), a
-  stacked meta-learner (NFR-4.1.3), nightly batch scoring (NFR-4.4.2) and a quarterly bias-audit schedule.
+  stacked meta-learner (NFR-4.1.3) and nightly batch scoring (NFR-4.4.2).
 - In PR #125, not yet deployed: the top 5 factors with a percent share per prediction (FR-3.4.4), the outcome rate of held-out
   patients with similar scores, with its 95% interval (FR-3.1.3), and race and ethnicity in the bias audit with review flags (NFR-4.1.5). Neither changes the live model, its thresholds or the
   promotion gate.
