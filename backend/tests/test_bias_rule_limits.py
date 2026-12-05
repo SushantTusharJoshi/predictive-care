@@ -111,10 +111,13 @@ class TestMinimumPositives:
         cand = np.where(test.gender_m == 1, _score(y, noise, 4.0), cur)        # much sharper for the small group
         gate = _gate(cand, cur, test, rule=SOFT, rounds=50)
         entry = gate["targets"]["er_visit_30d"]
-        assert gate["promote"] is True, gate["reasons"]
         assert entry["too_small_to_judge"] == ["gender: M (26 positives, fewer than 30)"]
         assert "gender" not in entry["max_gap_by_dimension"]                   # one judged group left: not compared
         assert "age_band" in entry["max_gap_by_dimension"]
+        # owner, 2026-12-05: with one judged group left, gender falls back to the pair rule, which blocks this
+        # candidate (it used to promote here, unjudged)
+        assert gate["promote"] is False
+        assert [(b["dimension"], b["blocked_by"]) for b in entry["bias_widened"]] == [("gender", ["pair_fallback"])]
 
     def test_with_a_lower_minimum_the_same_group_is_judged_and_blocks(self):
         test, y, noise = _small_group_frame()
