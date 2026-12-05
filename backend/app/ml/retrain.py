@@ -31,8 +31,10 @@ paired 95% patient bootstrap interval; it blocks when the whole interval is abov
 BIAS_GAP_WIDENING, or when the widening itself is above PROMOTION_BIAS_POINT_CAP (default
 BIAS_POINT_CAP). Groups with fewer than PROMOTION_BIAS_MIN_POSITIVES test positives (default
 BIAS_MIN_POSITIVES) are left out of it and listed as too small to judge; a dimension with no group at or above
-that minimum is reported as not judged and falls back to the pair rule above (owner, 2026-12-04); `not_judged` says
-when even the pair rule has no stable pair there, and names a dimension with only one group at the minimum. Any other rule value falls back to `pair`, which reads neither of the two settings.
+that minimum is reported as not judged and falls back to the pair rule above (owner, 2026-12-04), and so does a
+dimension with exactly one group at the minimum, where this rule has no gap to compare (owner, 2026-12-05);
+`not_judged` names both kinds and says when even the pair rule has no stable pair there. Any other rule value falls
+back to `pair`, which reads neither of the two settings.
 
 Agreement with overrides plays no part. The decision is made before anything is
 written: a rejected candidate gets only its versioned files (models-<version>.pkl,
@@ -275,8 +277,8 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
                  "per dimension, the largest bias-audit AUC gap between stable groups with at least "
                  f"{min_positives} test positives, candidate minus current: blocked when the whole paired 95% "
                  f"bootstrap interval ({rounds} rounds) of the widening is above {BIAS_GAP_WIDENING}, or when the "
-                 f"widening itself is above {point_cap}; a dimension with no group of at least {min_positives} "
-                 "test positives falls back to the pair rule")
+                 f"widening itself is above {point_cap}; a dimension with fewer than two groups of at least "
+                 f"{min_positives} test positives falls back to the pair rule")
     out = {"applied": True, "slice": "test (observed outcomes, no override rows)",
            "decided_on": "the candidate's test slice: the promote decision read it, so for a promoted model the test "
                          "metrics also took part in choosing it and are no longer an untouched estimate",
@@ -327,13 +329,14 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
             entry["max_gap_by_dimension"] = widening = max_gap_widening(test, y, p_c, p_i, judged, rounds)
             entry["not_judged"] = [f"{dim}: no bootstrap round kept two groups with both classes"
                                    for dim, w in widening.items() if w["widened_by_95"] is None]
-            # STEP: a dimension with no group at the minimum is not judged by this rule; the pair rule checks it
+            # STEP: a dimension with fewer than two groups at the minimum has no gap this rule can compare (none, or
+            # only one group, owner 2026-12-05); the pair rule checks it
             from app.ml.train import MIN_GROUP_FOR_AUC
 
             at_min: dict[str, int] = {}
             for (dim, _), pos in positives.items():
                 at_min[dim] = at_min.get(dim, 0) + (pos >= min_positives)
-            fallback = sorted(dim for dim, n in at_min.items() if n == 0)
+            fallback = sorted(dim for dim, n in at_min.items() if n < 2)
             entry["pair_fallback"] = fallback
             with_pairs = {key[0] for key in shared}
             entry["not_judged"] += [
@@ -341,9 +344,15 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
                 if dim in with_pairs else
                 f"{dim}: no group with at least {min_positives} test positives, and no two groups with "
                 f"{MIN_GROUP_FOR_AUC} positives and {MIN_GROUP_FOR_AUC} negatives for the pair rule, so neither rule "
-                "judged it" for dim in fallback]
+                "judged it" for dim in fallback if at_min[dim] == 0]
             entry["not_judged"] += [f"{dim}: only one group with at least {min_positives} test positives, so this "
                                     "rule has no gap to compare" for dim, n in sorted(at_min.items()) if n == 1]
+            entry["not_judged"] += [
+                f"{dim}: only one group with at least {min_positives} test positives, so the pair rule judged it"
+                if dim in with_pairs else
+                f"{dim}: only one group with at least {min_positives} test positives, and no two groups with "
+                f"{MIN_GROUP_FOR_AUC} positives and {MIN_GROUP_FOR_AUC} negatives for the pair rule, so neither rule "
+                "judged it" for dim in fallback if at_min[dim] == 1]
             for dim, w in widening.items():
                 ci = w["widened_by_95"]
                 over_interval = ci is not None and ci[0] > BIAS_GAP_WIDENING
@@ -367,7 +376,8 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
                 why = f"more than {BIAS_GAP_WIDENING}"
                 if rule != "pair":   # the pair rule's own output stays as it was
                     hit["blocked_by"] = ["pair_fallback"]
-                    why += f"; pair rule, as no {key[0]} group has at least {min_positives} test positives"
+                    why += (f"; pair rule, as {'only one' if at_min[key[0]] else 'no'} {key[0]} group has at least "
+                            f"{min_positives} test positives")
                 entry["bias_widened"].append(hit)
                 reasons.append(f"{target}: {key[0]} AUC gap {key[1]} vs {key[2]} widens from {gaps_i[key]:.4f} to "
                                f"{gaps_c[key]:.4f} (by {widened:.5f}, {why})")

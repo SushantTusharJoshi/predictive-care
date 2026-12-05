@@ -77,16 +77,20 @@ def test_a_lower_minimum_judges_the_dimension_with_the_soft_rule_again():
     assert all("pair_fallback" not in b["blocked_by"] for b in entry["bias_widened"] if b["dimension"] == "gender")
 
 
-def test_a_dimension_with_a_group_at_the_minimum_keeps_the_soft_rule():
-    """Gender here has one group at the minimum (others) and one under it (26 men): no fallback, as before."""
+def test_a_dimension_with_one_group_at_the_minimum_falls_back_too():
+    """Gender here has one group at the minimum (others) and one under it (26 men). Until 2026-12-05 it kept the soft
+    rule, which had no gap to compare there; the owner then extended the fallback to this case
+    (test_bias_rule_one_group.py), so the pair rule judges it. Age band, with every band at the minimum, keeps the
+    soft rule."""
     from tests.test_bias_rule_limits import _small_group_frame
 
     test, y, noise = _small_group_frame()
     cur = _score(y, noise, 1.0)
     cand = np.where(test.gender_m == 1, _score(y, noise, 4.0), cur)
     entry = _gate(cand, cur, test, rule=SOFT, rounds=20)["targets"]["er_visit_30d"]
-    assert entry["pair_fallback"] == []
-    assert not any("pair rule judged it" in n for n in entry["not_judged"])
+    assert entry["pair_fallback"] == ["gender"]
+    assert "gender: only one group with at least 30 test positives, so the pair rule judged it" in entry["not_judged"]
+    assert not any(n.startswith("age_band:") for n in entry["not_judged"])
 
 
 def test_a_dimension_with_one_group_at_the_minimum_is_named_as_not_compared():
