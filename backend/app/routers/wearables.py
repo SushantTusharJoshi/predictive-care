@@ -18,7 +18,7 @@ import uuid as uuid_mod
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.config import get_settings
 from app.data import database_pg as db
@@ -45,8 +45,12 @@ def _summary(rows: list[dict]) -> dict:
 
 
 async def readings(patient_id: str, days: int, today: date | None = None) -> list[dict]:
-    """The patient's rows from the last `days` days (today included), oldest first."""
-    since = (today or date.today()) - timedelta(days=days - 1)
+    """The patient's rows from the last `days` days (today included), oldest first.
+
+    Today is the database's date (CURRENT_DATE), the same clock as the trust score's windows
+    (app/services/trust_score.py, app/services/trust_device.py), so the card and the trust score's device signal
+    count the same days even when the API server's local date differs. `today` overrides it (tests only)."""
+    since = today - timedelta(days=days - 1) if today is not None else func.current_date() - (days - 1)
     async with db.get_session() as session:
         rows = (await session.execute(
             select(WearableDaily).where(WearableDaily.patient_id == uuid_mod.UUID(patient_id),

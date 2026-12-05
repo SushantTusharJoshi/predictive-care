@@ -635,7 +635,9 @@ medication is no longer active. The `snooze_10min` time and the SNOOZE reply's `
 
 NFR-4.2.1. `GET /patients/{id}/wearables?days=30` (or `days=90`; any other window is a 422) returns the patient's
 daily steps, resting heart rate and sleep hours from `wearable_daily`, oldest first
-([routers/wearables.py](backend/app/routers/wearables.py)). Every row today is written by the simulated clinic
+([routers/wearables.py](backend/app/routers/wearables.py)). The window ends on the database's date (`CURRENT_DATE`),
+the same clock as the trust score's windows, so the card and the trust score's device signal count the same days
+([test_wearables_db_date.py](backend/tests/test_wearables_db_date.py)). Every row today is written by the simulated clinic
 (`app.sim.clinic`, about 40% of simulated patients own a wearable), so the response carries `label` "Simulated
 wearable data", `simulated: true`, a `source` and `simulated` flag on every reading, and `sources` naming the device
 source ("Simulated wearable feed (no real device is connected)"). A row with `source = 'recorded'` would be shown as
