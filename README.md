@@ -1083,7 +1083,9 @@ clinician's judgment, not an outcome:
   check for a softer one under test (largest gap per dimension, blocked when its paired 95% bootstrap interval
   of the widening is wholly above 0.01 or when the widening itself is above `PROMOTION_BIAS_POINT_CAP`, default
   0.03; groups with fewer than `PROMOTION_BIAS_MIN_POSITIVES` test positives, default 30, are left out and listed in
-  `too_small_to_judge`); unset or any other value keeps the pair check, which reads neither setting, see
+  `too_small_to_judge`, and a dimension with no group at or above that minimum is listed in `not_judged` and
+  `pair_fallback` and checked with the pair rule instead, so it is never left unchecked); unset or any other value
+  keeps the pair check, which reads neither setting and gives the same output as before, see
   [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Agreement with overrides plays no part. `promotion` in
   `metrics.json` notes that the decision read the test slice, so a promoted model's test numbers are no longer an
   untouched estimate. Otherwise the candidate is written

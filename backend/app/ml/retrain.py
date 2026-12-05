@@ -30,8 +30,9 @@ dimension, the largest AUC gap between stable groups, candidate minus current, w
 paired 95% patient bootstrap interval; it blocks when the whole interval is above
 BIAS_GAP_WIDENING, or when the widening itself is above PROMOTION_BIAS_POINT_CAP (default
 BIAS_POINT_CAP). Groups with fewer than PROMOTION_BIAS_MIN_POSITIVES test positives (default
-BIAS_MIN_POSITIVES) are left out of it and listed as too small to judge. Any other rule value
-falls back to `pair`, which reads neither of the two settings.
+BIAS_MIN_POSITIVES) are left out of it and listed as too small to judge; a dimension with no group at or above
+that minimum is reported as not judged and falls back to the pair rule above, so it is never left unchecked (owner,
+2026-12-04). Any other rule value falls back to `pair`, which reads neither of the two settings.
 
 Agreement with overrides plays no part. The decision is made before anything is
 written: a rejected candidate gets only its versioned files (models-<version>.pkl,
@@ -274,7 +275,8 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
                  "per dimension, the largest bias-audit AUC gap between stable groups with at least "
                  f"{min_positives} test positives, candidate minus current: blocked when the whole paired 95% "
                  f"bootstrap interval ({rounds} rounds) of the widening is above {BIAS_GAP_WIDENING}, or when the "
-                 f"widening itself is above {point_cap}")
+                 f"widening itself is above {point_cap}; a dimension with no group of at least {min_positives} "
+                 "test positives falls back to the pair rule")
     out = {"applied": True, "slice": "test (observed outcomes, no override rows)",
            "decided_on": "the candidate's test slice: the promote decision read it, so for a promoted model the test "
                          "metrics also took part in choosing it and are no longer an untouched estimate",
@@ -315,6 +317,7 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
         gaps_c, gaps_i = _pair_gaps(aucs_c), _pair_gaps(aucs_i)
         entry["groups_too_small"] = small
         shared = sorted(set(gaps_c) & set(gaps_i))
+        fallback: list[str] = []
         if rule == "max_gap_interval":
             # STEP: groups with too few test positives for their AUC to say much are left out, and listed
             positives = _group_positives(test, y)
@@ -324,6 +327,12 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
             entry["max_gap_by_dimension"] = widening = max_gap_widening(test, y, p_c, p_i, judged, rounds)
             entry["not_judged"] = [f"{dim}: no bootstrap round kept two groups with both classes"
                                    for dim, w in widening.items() if w["widened_by_95"] is None]
+            # STEP: a dimension with no group at the minimum is not judged by this rule; the pair rule checks it
+            fallback = sorted({d for d, _ in positives} - {d for (d, _), pos in positives.items()
+                                                           if pos >= min_positives})
+            entry["pair_fallback"] = fallback
+            entry["not_judged"] += [f"{dim}: no group with at least {min_positives} test positives, so the pair rule "
+                                    "judged it" for dim in fallback]
             for dim, w in widening.items():
                 ci = w["widened_by_95"]
                 over_interval = ci is not None and ci[0] > BIAS_GAP_WIDENING
@@ -339,14 +348,18 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
                     why.append(f"above the point cap {point_cap}" + ("" if over_interval else f"; {interval}"))
                 reasons.append(f"{target}: {dim} largest AUC gap widens from {w['current_gap']:.4f} to "
                                f"{w['candidate_gap']:.4f} (by {w['widened_by']:.5f}, " + ", and ".join(why) + ")")
-        for key in shared if rule == "pair" else ():
+        for key in shared if rule == "pair" else [k for k in shared if k[0] in fallback]:
             widened = gaps_c[key] - gaps_i[key]
             if widened > BIAS_GAP_WIDENING:
-                entry["bias_widened"].append({"dimension": key[0], "groups": list(key[1:]),
-                                              "candidate_gap": round(gaps_c[key], 6),
-                                              "current_gap": round(gaps_i[key], 6), "widened_by": round(widened, 6)})
+                hit = {"dimension": key[0], "groups": list(key[1:]), "candidate_gap": round(gaps_c[key], 6),
+                       "current_gap": round(gaps_i[key], 6), "widened_by": round(widened, 6)}
+                why = f"more than {BIAS_GAP_WIDENING}"
+                if rule != "pair":   # the pair rule's own output stays as it was
+                    hit["blocked_by"] = ["pair_fallback"]
+                    why += f"; pair rule, as no {key[0]} group has at least {min_positives} test positives"
+                entry["bias_widened"].append(hit)
                 reasons.append(f"{target}: {key[0]} AUC gap {key[1]} vs {key[2]} widens from {gaps_i[key]:.4f} to "
-                               f"{gaps_c[key]:.4f} (by {widened:.5f}, more than {BIAS_GAP_WIDENING})")
+                               f"{gaps_c[key]:.4f} (by {widened:.5f}, {why})")
         entry["max_gap_widening"] = round(max(gaps_c[k] - gaps_i[k] for k in shared), 6) if shared else None
         out["targets"][target] = entry
     out.update(promote=not reasons, reasons=reasons)
