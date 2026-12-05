@@ -64,6 +64,15 @@ def _fresh_rate_limits():
 
 
 @pytest.fixture(autouse=True)
+def _no_diagnoses_lookup(monkeypatch, request):
+    """FR-3.3.2: the follow-up route reads the patient's diagnoses for a specialty; the database is mocked, so by
+    default the patient has none. tests/test_follow_up_specialty.py sets its own. Postgres tests keep the real one."""
+    if request.node.get_closest_marker("postgres"):
+        return
+    monkeypatch.setattr("app.main.patient_diagnoses", AsyncMock(return_value=[]))
+
+
+@pytest.fixture(autouse=True)
 def _care_team_lookups(monkeypatch, request):
     """The database is mocked, so the PC-R1 lookups are too: by default every staff account is on every
     patient's care team and recommendations belong to patient ...001. tests/test_visibility.py replaces

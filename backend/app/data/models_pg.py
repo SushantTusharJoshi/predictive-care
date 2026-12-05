@@ -240,6 +240,8 @@ class SchedulingRecommendation(Base):
     modification_reason = Column(Text)
     # PC-F5: reject and modify carry a category with the free text; the admin sees the category only
     reason_category = Column(String(30))
+    # FR-3.3.2: specialty from the patient's diagnoses when it was created (app.services.specialty); null for none
+    recommended_specialty = Column(String(40))
     created_at = Column(DateTime, server_default=func.now())
     __table_args__ = (Index("ix_sched_patient", "patient_id"), Index("ix_sched_status", "status"))
 
@@ -255,6 +257,8 @@ class HitlAction(Base):
     overridden_value = Column(Float)
     reason = Column(Text)
     feedback_rating = Column(String(20))
+    # FR-3.4.3: the served model version when a rating was saved (app.ml.ratings); null for older rows
+    model_version = Column(String(64))
     created_at = Column(DateTime, server_default=func.now())
     __table_args__ = (Index("ix_hitl_clinician", "clinician_username"), Index("ix_hitl_patient", "patient_id"))
 

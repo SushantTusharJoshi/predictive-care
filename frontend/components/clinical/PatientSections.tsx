@@ -11,6 +11,7 @@ import { FairnessNote } from './FairnessNote';
 import { NextConditions } from './NextConditions';
 import { OverridePrediction, RatePrediction } from './PredictionReview';
 import { isSimulated, SimulatedBadge } from './Simulated';
+import { SuggestFollowUp } from './SuggestFollowUp';
 
 export type Lazy = { status: 'idle' | 'loading' | 'error' } | { status: 'ok'; data: any };
 
@@ -262,6 +263,10 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
                     Explain this score in plain words
                   </Button>
                 </div>
+              )}
+              {/* FR-3.3.2: a pending follow-up for this target only; the API keeps the role rules */}
+              {canSuggest && !info.error && patient.patient_id && (
+                <SuggestFollowUp patientId={patient.patient_id} target={name} />
               )}
               {/* FR-3.4.3 and FR-3.4.2: only for a role with override_predictions; the API enforces the same */}
               {canReview && !info.error && Number.isFinite(Number(info.probability)) && (patient.patient_id) && (

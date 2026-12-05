@@ -42,6 +42,7 @@ from app.data.database_pg import (
     list_pending_recommendations,
     log_audit,
     log_hitl_action,
+    patient_diagnoses,
     patient_mrn,
     patients_by_ids,
     search_mode,
@@ -93,6 +94,7 @@ from app.services.reminders import (
     record_patient_response,
 )
 from app.services.risk_bands import band_for
+from app.services.specialty import specialty_for
 from app.services.trust_score import compute_all_trust_scores, compute_trust_score, with_archetype
 
 logger = logging.getLogger(__name__)
@@ -930,16 +932,23 @@ async def create_recommendation(request: Request, patient_id: str, body: Schedul
     target = requested or max(preds.items(), key=lambda x: x[1])[0]
     # FR-3.3.2: visit type and window from the target and its risk band (app/services/recommendation_window.py)
     plan = visit_window(target, preds[target], date.today())
+    # FR-3.3.2: the specialty from the patient's diagnoses (app/services/specialty.py); None when none matches
+    specialty = specialty_for(await patient_diagnoses(patient_id))
     result = await create_scheduling_recommendation(
         patient_id, plan.prediction_type, plan.predicted_probability, plan.visit_type, plan.window_start,
-        plan.window_end)
+        plan.window_end, specialty=specialty["specialty"] if specialty else None)
     await log_audit(user["username"], user["role"], "create_schedule_rec", patient_id, patient_id=patient_id,
                     details={"prediction_type": target, "requested": requested is not None, "risk_band": plan.risk_band})
     if not sees_risk:
-        # no score, band, target or percentage for a role without the predictions group (visibility.py)
+        # no score, band, target or percentage for a role without the predictions group (visibility.py), and no
+        # specialty: it would reveal the diagnoses
         return {**result, "visit_type": plan.visit_type, "window_start": str(plan.window_start),
                 "window_end": str(plan.window_end)}
-    return {**result, **plan.as_dict()}
+    out = {**result, **plan.as_dict()}
+    if vis.sees(user["role"], "diagnoses"):
+        out["specialty"] = specialty["specialty"] if specialty else None
+        out["specialty_from"] = specialty["condition"] if specialty else None
+    return out
 
 
 @app.get("/schedule/pending")
@@ -973,8 +982,10 @@ async def action_recommendation(request: Request, rec_id: str, body: ScheduleAct
 async def clinician_feedback(request: Request, patient_id: str, body: FeedbackRequest,
     user=Depends(require_role(roles_with("override_predictions"), permission="override_predictions"))):
     patient_id = await vis.authorize_patient(user, patient_id)
+    # FR-3.4.3: the served version, so the monitoring report can split ratings by model (app/ml/ratings.py)
     await log_hitl_action(patient_id, user["username"], "feedback",
-        prediction_type=body.prediction_type, feedback_rating=body.rating, reason=body.reason)
+        prediction_type=body.prediction_type, feedback_rating=body.rating, reason=body.reason,
+        model_version=MODEL_INFO["version"])
     await log_audit(user["username"], user["role"], "submit_feedback", patient_id, patient_id=patient_id)
     return {"status": "recorded", "rating": body.rating}
 
@@ -1083,6 +1094,18 @@ def _auc_section(models: dict, cols: list[str]) -> dict:
     return {**base, "data_latest": str(latest) if latest else None, "status": status, "targets": targets}
 
 
+def _ratings_section() -> dict:
+    """FR-3.4.3: clinician ratings per target and model version (app/ml/ratings.py). Listed only: never a flag.
+    Never raises: a failure is reported as status unknown with the reason."""
+    from app.ml import ratings
+
+    try:
+        return {"status": "ok", **ratings.summarize(ratings.load_ratings())}
+    except Exception as e:
+        logger.warning("Ratings summary failed: %s", e)
+        return {"status": "unknown", "reason": f"ratings could not be loaded ({type(e).__name__})"}
+
+
 def _drift_report() -> dict:
     """Runs in a worker thread: live features and overrides come from the sync engine."""
     from app.ml import drift, feedback
@@ -1095,6 +1118,7 @@ def _drift_report() -> dict:
     out = {"model_version": MODEL_INFO["version"], "generated_at": datetime.now(UTC).isoformat(),
            "bands": {"ok": "< 0.1", "watch": "0.1 to 0.25", "drift": "> 0.25"},
            "overrides": feedback.live_agreement(feedback.load_overrides(), thresholds),
+           "ratings": _ratings_section(),
            "auc_check": auc, **drift.storage_section(settings.db_volume_limit_mb),
            **sim_clinic.status_section()}  # which live rows the simulated clinic wrote (app/sim/clinic.py)
     auc_flag = ["auc_drop"] if auc["status"] == "drop" else []
@@ -1384,6 +1408,11 @@ from app.routers.password_reset import router as password_reset_router  # noqa: 
 
 app.include_router(password_reset_router)
 app.include_router(notifications_router)
+
+# ━━━ NFR-4.1.5 quarterly bias audit, machine token (app/routers/bias_audit_ops.py) ━━━
+from app.routers.bias_audit_ops import router as bias_audit_router  # noqa: E402
+
+app.include_router(bias_audit_router)
 
 # ━━━ Staff invitations (app/routers/staff_invites.py) ━━━
 from app.routers.staff_invites import router as staff_invites_router  # noqa: E402

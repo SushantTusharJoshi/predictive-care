@@ -23,6 +23,7 @@ type Item = {
   recommendation_id: string; patient_id?: string; mrn?: string; patient_name?: string;
   prediction_type?: string; predicted_probability?: number; risk_band?: string | null; threshold?: number;
   visit_type: string; window_start: string; window_end: string; status: string; created_at: string;
+  specialty?: string | null;   // FR-3.3.2, from the diagnoses; absent for roles that do not see diagnoses
   decided_by?: string | null; decided_at?: string | null; reason_category?: string | null; reason?: string | null;
   scheduled_for?: string | null; scheduled_by?: string | null; flag?: Flag | null;
 };
@@ -262,6 +263,7 @@ export default function ApprovalsPage() {
     render: r => (
       <Stack gap={1}>
         <span>{sentence(r.visit_type)}</span>
+        {r.specialty && <span className="ui-text-secondary ui-text-sm">Specialty: {sentence(r.specialty)}</span>}
         <span className="ui-text-secondary ui-text-sm ui-tabular ui-nowrap">{r.window_start} to {r.window_end}</span>
       </Stack>
     ),

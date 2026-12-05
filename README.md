@@ -43,7 +43,11 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   held-out data.
 - Versioned model files that the API refuses to load if their sha256 does not match.
 - SHAP explanations for every prediction (the top 5 factors in plain words with a percent share, FR-3.4.4), and LLM
-  narratives that are shown only if they agree with that SHAP output.
+  narratives that are shown only if they agree with that SHAP output. The template narrative, shown when no LLM
+  narrative passes, names the same top 5 with the same shares, largest first; eight features use wording the
+  narrative checks accept ("Recent adherence (last 90 days)" for "Doses taken in the last 90 days", "Medicaid" for
+  "Medicaid insurance"), and an uncalibrated score's template names the factors without shares, as it carries no
+  percent at all.
 - A medication trust score and tiered reminders (15 minutes, 5 minutes, due, 10 minutes missed).
 - A clinician gate: the system recommends, a physician or nurse on the patient's care team approves on the Approvals
   page. The admin never approves or overrides; demo caregivers act with their full role unless `DEMO_READ_ONLY=true`.
@@ -56,7 +60,16 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   30 or 30 to 60 days or a telehealth check-in in 30 to 90. For a role that sees predictions (physician) the reply
   carries the target, score, band, window and rule; a role without them (the coordinator) gets only the
   recommendation id, status, visit type and window, and may not name a target (403), since the window would reveal
-  that target's band. It stays pending until a clinician decides. No specialty is chosen yet.
+  that target's band. It stays pending until a clinician decides. The specialty comes from the patient's unresolved
+  diagnoses ([services/specialty.py](backend/app/services/specialty.py)): heart failure, atrial fibrillation,
+  coronary disease and hypertension give cardiology, kidney disease nephrology, COPD and asthma pulmonology,
+  diabetes endocrinology, depression and anxiety behavioral health, arthritis rheumatology; the most severe diagnosis
+  wins, then the more acute condition; none matching gives null. It is stored with the recommendation
+  (`recommended_specialty`, a nullable column added at startup) and shown, with the diagnosis it came from, only to
+  roles that see diagnoses (physician and nurse; not the coordinator or the admin, whose replies and queue rows leave
+  it out). Each risk card on the clinician patient page has a "Suggest follow-up" button that sends that card's
+  target; it only creates the pending recommendation and never books a visit (FR-3.4.1), and it is disabled after a
+  successful suggestion so a second click does not queue a duplicate.
 - Every access to patient data, allowed or refused, is counted in audit_log (patient, search, stats, prediction,
   schedule, approvals, oversight, prescriptions, care-team alerts and `/audit` routes), with an `outcome` field; refusals under a
   flood share aggregated rows with a count. Enforced by tests.
@@ -1073,6 +1086,29 @@ shown only to a role with `override_predictions` (physicians; not nurses, admins
 invalid input and the API's 422 detail show in the form; the saved rating or override shows after the save. The model
 score itself does not change.
 
+Quarterly bias audit (NFR-4.1.5): `GET /ops/bias-audit` (machine token, like `/ops/drift`;
+[routers/bias_audit_ops.py](backend/app/routers/bias_audit_ops.py)) runs the same `bias_audit` on the live labelled
+patients the AUC check uses (features from before the served model's data end, outcomes in the windows after it;
+[ml/live_bias_audit.py](backend/app/ml/live_bias_audit.py)), scored by the served models at their own thresholds. A
+target whose outcome window has not closed is listed as `not_enough_labels`; a model not trained on the database is
+`unknown`. [bias-audit.yml](.github/workflows/bias-audit.yml) calls it at 07:41 UTC on the first day of January,
+April, July and October (and on demand); an AUC gap above 0.05 between two stable groups sets `review_needed`, adds a
+warning and opens or updates the one open issue labelled `bias-review`. Reporting only: no model, threshold or gate
+changes and no retrain. Needs the same `OPS_TOKEN` secret and `API_BASE` variable as notify.yml.
+
+FR-3.4.3 ratings in monitoring: each rating also stores the served model version (`hitl_actions.model_version`, a
+nullable column added at startup; older ratings count as "unknown"). `GET /ops/drift` has a `ratings` section
+([ml/ratings.py](backend/app/ml/ratings.py)) with, per target and model version, the count and share of correct,
+partially correct and incorrect ratings, and the monitor job summary shows it as a table. It is listed only: it is not a
+drift flag, opens no issue and starts no retrain, and training does not read ratings.
+
+FR-3.3.1 next visits on the page: the Overview tab of the clinician patient page (physician and nurse) has a "Next
+visits" list built from the `upcoming_visits` that `GET /patients/{id}` already sends to roles that see visits, earliest
+first: Scheduled (a booked date, or a visit the patient entered at sign-up), Recommended, not booked yet (approved or
+modified by a clinician) and Pending clinician approval, each at its booked date or the start of its window. A booked
+date before today is a past visit and is left out; a recommended or pending window stays even after it has passed. It
+is read only and books nothing. The API is unchanged, so the caregiver summary and every other role's view are unchanged.
+
 PC-F6, clinician overrides ([ml/feedback.py](backend/app/ml/feedback.py)). Each training run scores the patients
 behind the overrides with the new model and records the agreement in `metrics.json` (`override_feedback`, with the
 rule and the count). Below 200 overrides (`MIN_OVERRIDES_FOR_LABELS`) that is all they do: training reads none of
@@ -1439,8 +1475,9 @@ patients with similar scores, with its 95% interval, on /predict and the risk ca
 `NOTIFY_DOSE_TIERS` (off by default); FR-3.3.2 follow-up window and visit type from the requested target and band; FR-3.3.1 adherence and trust
 sorts on the patient list.
 
-Changed in PR #133 (on staging; the 2026-12-04 re-run checked it there, tests only, because no batch run has happened
-on staging yet and list rows read "not scored yet"): NFR-4.4.2 nightly batch scoring with stored scores and run times
+Changed in PR #133 (on staging; the 2026-12-04 re-run checked it there, tests only, because no batch run had happened
+on staging yet and list rows read "not scored yet"; a first staging run right after the re-run scored 10,000 patients in
+9.6 s, 30,000 rows, status succeeded, so the next re-run can check it live): NFR-4.4.2 nightly batch scoring with stored scores and run times
 ([Nightly batch scores](#nightly-batch-scores-nfr-442)); FR-3.3.1 the stored band, model version and scored date on
 physician and admin list rows.
 
@@ -1459,7 +1496,7 @@ hit rate equals the frequency baseline (the generator plants no next-diagnosis s
 |---|---|
 | Synthetic data; the feature-outcome link is planted by a documented rule | Metrics show the pipeline recovers a known signal; nothing here says how the model would do on real patients |
 | Demo cohort of 10,000 synthetic patients | Test ROC-AUC 0.62 to 0.66 on a planted signal; no external validation |
-| Bias audit (archetype, age band, gender, insurance, race, ethnicity) not yet in the live model's metrics | The live numbers appear after the next training run; no quarterly schedule yet |
+| Bias audit (archetype, age band, gender, insurance, race, ethnicity) not yet in the live model's metrics | The live numbers appear after the next training run; the quarterly live audit (bias-audit.yml) reports `not_enough_labels` until outcome windows after the model's data end have closed |
 | Narrative cache and daily caps are in-process; rate limits are too unless `RATE_LIMIT_STORAGE_URI` points at Redis | Each worker counts separately; restarts reset them |
 | Live Bedrock and Guardrails calls unverified; the app's Groq client is stub-tested | Groq prompts were run live only through the CI eval |
 | JWT in `localStorage`, no SSO | See [SECURITY.md](SECURITY.md) |

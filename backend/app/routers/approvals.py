@@ -77,6 +77,8 @@ def _present(row: dict, role: str, thresholds, flag: dict | None, calibrated=Non
     if not vis.sees(role, "predictions"):
         return vis.redact_recommendation({k: row.get(k) for k in COORDINATOR_FIELDS}, role)
     out = dict(row)
+    if not vis.sees(role, "diagnoses"):
+        out.pop("specialty", None)   # FR-3.3.2: it comes from the diagnoses, which the admin does not see
     out["risk_band"] = svc.risk_band(row.get("prediction_type"), row.get("predicted_probability"), calibrated)
     out["threshold"] = oversight._threshold(row.get("prediction_type"), thresholds)
     if role == FLAG_REVIEWER:

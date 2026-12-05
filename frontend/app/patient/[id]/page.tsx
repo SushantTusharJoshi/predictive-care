@@ -11,6 +11,7 @@ import {
 import { formatTime } from '../../../components/clinical/format';
 import { RecordVisitDialog } from '../../../components/clinical/RecordDialogs';
 import { AllergiesCard } from '../../../components/clinical/Allergies';
+import { NextVisitTimeline } from '../../../components/clinical/NextVisitTimeline';
 import { WearablesSection, WEARABLE_ROLES } from '../../../components/clinical/Wearables';
 import '../../../components/clinical/clinical.css';
 import { RoleGate } from '../../../components/RoleDenied';
@@ -139,6 +140,8 @@ function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
             canRecord={can(me, 'record_allergies')} canCorrect={can(me, 'correct_allergies')} onChanged={refresh} />
         )}
         <OverviewSection patient={patient} />
+        {/* FR-3.3.1: physician and nurse; the server sends upcoming_visits only to roles that see visits */}
+        {clinical && Array.isArray(patient.upcoming_visits) && <NextVisitTimeline visits={patient.upcoming_visits} />}
       </Stack>
     ) },
     ...(canViewPredictions ? [{ id: 'predictions', label: 'Risk predictions', content: (

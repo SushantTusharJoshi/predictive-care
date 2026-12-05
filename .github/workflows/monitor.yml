@@ -10,6 +10,7 @@
 #            summary says so and the job adds a warning; it opens no issue and starts no retrain.
 #   storage: every run writes the database volume estimate to the job summary; at `alert` (90% or more)
 #            it opens or updates the one open issue labelled `storage`. Storage never triggers a retrain.
+#   ratings: clinician ratings per target and model version (FR-3.4.3) go to the job summary only; never a flag.
 # Skips with a notice when the secret or the variable is missing.
 name: Monitor
 
@@ -109,6 +110,23 @@ jobs:
           o = r.get("overrides", {})
           lines += ["", f"Clinician overrides: {o.get('n', 0)} total, {o.get('n_last_30d', 0)} in the last 30 days, "
                     f"agreement with the model {o.get('agreement')}."]
+          # FR-3.4.3: clinician ratings per target and model version; listed only, never a flag
+          rt = r.get("ratings") or {}
+          if not rt:
+              pass   # an API from before the ratings section
+          elif rt.get("status") == "unknown":
+              lines += ["", f"Clinician ratings: not available ({rt.get('reason')})."]
+          elif not rt.get("total"):
+              lines += ["", "Clinician ratings: none yet."]
+          else:
+              lines += ["", f"### Clinician ratings: {rt['total']}", "",
+                        "Correct, partially correct or incorrect, from the patient page. Listed only: they open no "
+                        "issue and start no retrain.", "",
+                        "| Target | Model version | Correct | Partially | Incorrect | Total | Correct % | Partially % "
+                        "| Incorrect % |", "|---|---|---|---|---|---|---|---|---|"]
+              lines += [f"| {t} | {ver} | {v['correct']} | {v['partially_correct']} | {v['incorrect']} | {v['total']} | "
+                        f"{v['correct_rate']:.1%} | {v['partially_correct_rate']:.1%} | {v['incorrect_rate']:.1%} |"
+                        for t, by in rt.get("targets", {}).items() for ver, v in by.items()]
           sim = r.get("simulation") or {}
           if sim.get("active"):
               lines += ["", f"Simulated clinic (app/sim/clinic.py): {sim.get('days')} days simulated, "

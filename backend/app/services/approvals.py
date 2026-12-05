@@ -57,6 +57,7 @@ def queue_row(r, first: str | None, last: str | None, mrn: str | None, visit_dat
         "patient_name": f"{first or ''} {last or ''}".strip(), "prediction_type": r.prediction_type,
         "predicted_probability": r.predicted_probability, "visit_type": r.recommended_visit_type,
         "window_start": _iso(r.recommended_window_start), "window_end": _iso(r.recommended_window_end),
+        "specialty": r.recommended_specialty,
         "status": r.status, "created_at": _iso(r.created_at), "decided_by": r.actioned_by,
         "decided_at": _iso(r.actioned_at), "reason_category": r.reason_category, "reason": r.modification_reason,
         "scheduled_for": _iso(visit_date), "scheduled_by": scheduled_by,
