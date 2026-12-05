@@ -1,6 +1,7 @@
 """docs/metrics/gate-blind-spots-2026-12-05.md says what the saved gate runs say, so the page cannot drift from the
 numbers behind it. 10k: PR #142's data under the gate with the one-group fallback
-(gate-blind-spots-10k-2026-12-05.json)."""
+(gate-blind-spots-10k-2026-12-05.json); 30k: a 30,000-patient cohort from the same generator
+(gate-blind-spots-30k-2026-12-05.json)."""
 import json
 from pathlib import Path
 
@@ -8,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 METRICS = ROOT / "docs" / "metrics"
 DOC = (METRICS / "gate-blind-spots-2026-12-05.md").read_text()
 G10 = json.loads((METRICS / "gate-blind-spots-10k-2026-12-05.json").read_text())
+G30 = json.loads((METRICS / "gate-blind-spots-30k-2026-12-05.json").read_text())
 G142 = json.loads((METRICS / "retrain-gate-2026-12-05.json").read_text())
 PAIR, SOFT = "pair (live default)", "soft + cap + minimum + fallback"
 LIVE, SHORT = "live targets", "7 and 14-day targets"
@@ -76,3 +78,46 @@ def test_intervals_are_recorded_for_every_candidate_and_target():
 def test_the_live_gate_default_is_still_pair():
     from app.ml import retrain
     assert retrain.bias_rule({}) == "pair"
+
+
+def _judged(g):
+    return sum(len(j["soft"]) + len(j["pair_fallback"]) for j in g["judged_dimensions"].values())
+
+
+def test_the_30k_cohort_keeps_the_split_and_judges_25_of_28():
+    assert G30["data"]["n_patients"] == 30000 and G30["data"]["index_date"] == "2026-05-23"
+    assert G30["split"] == {"train": 21000, "calibration": 3000, "test": 6000}
+    assert (_judged(G10), _judged(G30)) == (10, 25)
+    assert G30["judged_dimensions"]["er_visit_7d"]["pair_fallback"] == ["gender"]
+    assert "it judges 25 of 28" in DOC
+    for target, j in G30["judged_dimensions"].items():
+        row = next(line for line in DOC.splitlines() if line.startswith(f"| {target} |"))
+        assert row.rstrip(" |").split("| ")[-1].startswith(f"{len(j['soft']) + len(j['pair_fallback'])} of 4"), row
+
+
+def test_who_each_rule_promotes_on_the_30k_cohort():
+    names = list(G30["candidates"])
+    assert len(names) == 13
+    assert promoted(G30, LIVE, PAIR) == [] and promoted(G30, SHORT, PAIR) == []
+    assert promoted(G30, LIVE, SOFT) == [n for n in names if n != "live: stacked"]
+    assert promoted(G30, SHORT, SOFT) == []
+    assert not any("wholly above" in b for c in G30["candidates"].values() for g in c["gate"].values()
+                   for b in g[SOFT]["bias_blocks"])
+    assert "12 of 13, every candidate except `live: stacked`" in DOC
+
+
+def test_without_the_one_group_fallback_two_short_horizon_candidates_would_have_passed_unjudged():
+    would = [n for n, c in G30["candidates"].items()
+             if not c["gate"][SHORT][SOFT]["auc_blocks"]
+             and all("as only one" in b for b in c["gate"][SHORT][SOFT]["bias_blocks"])]
+    assert would == ["prior: logreg", "prior: stacked"]
+    assert "`prior: logreg` and `prior: stacked`, would have been promoted" in DOC
+
+
+def test_all_logreg_er_is_judged_on_every_dimension_at_30k_and_passes():
+    er = G30["candidates"]["all: logreg"]["gate"][LIVE][SOFT]["per_target"]["er_visit_30d"]
+    assert sorted(er["max_gap_by_dimension"]) == ["adherence_archetype", "age_band", "gender", "insurance_type"]
+    assert er["pair_fallback"] == [] and er["not_judged"] == []
+    for dim, w in er["max_gap_by_dimension"].items():
+        assert w["widened_by"] < 0 and w["widened_by_95"][0] < 0, dim
+        assert f"{w['current_gap']:.4f} to {w['candidate_gap']:.4f}" in DOC, dim

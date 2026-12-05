@@ -1153,8 +1153,11 @@ clinician's judgment, not an outcome:
 
 Gate blind spots (2026-12-05; the live default stays `pair`, nothing promoted): the soft rule's fallback now also
 covers a dimension with exactly one group at `PROMOTION_BIAS_MIN_POSITIVES`, where it had no gap to compare and so
-judged nothing (ER gender in PR #142: 34 and 24 test positives); the pair rule judges that dimension instead. Details
-and numbers: [docs/metrics/gate-blind-spots-2026-12-05.md](docs/metrics/gate-blind-spots-2026-12-05.md).
+judged nothing (ER gender in PR #142: 34 and 24 test positives); the pair rule judges that dimension instead. On a
+30,000-patient cohort from the same generator (same split) the bias check judges 25 of 28 dimension-target pairs, ER
+included; `pair` still promotes no candidate, and the soft rule promotes 12 of 13 on the live targets and none on the
+7 and 14-day targets. Details and numbers:
+[docs/metrics/gate-blind-spots-2026-12-05.md](docs/metrics/gate-blind-spots-2026-12-05.md).
 
 [scripts/sim_overrides.py](scripts/sim_overrides.py) adds simulated clinician overrides for local and staging demos
 (never production; it refuses unless `ENVIRONMENT` is development, test, local or staging, and unless the database

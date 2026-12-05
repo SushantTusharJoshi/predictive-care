@@ -86,15 +86,19 @@ Dimensions judged per target, out of four (the PR #142 data is the same 10,000-p
 
 | Target | Test positives 10k / 30k | Pair rule judges, 10k / 30k | Soft rule as PR #142 left it, 10k | Soft rule with the one-group fallback, 10k | Same, 30k |
 |---|---|---|---|---|---|
-| er_visit_30d | 58 / n/a | 1 / n/a of 4 | 0 of 4 | 1 of 4 (pair fallback: gender) | n/a |
-| care_need_90d | 352 / n/a | 4 / n/a of 4 | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) | n/a |
-| care_need_30d | 124 / n/a | 4 / n/a of 4 | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) | n/a |
-| care_need_7d | 30 / n/a | 0 / n/a of 4 | 0 of 4 | 0 of 4 | n/a |
-| care_need_14d | 68 / n/a | 1 / n/a of 4 | 0 of 4 | 1 of 4 (pair fallback: gender) | n/a |
-| er_visit_7d | 19 / n/a | 0 / n/a of 4 | 0 of 4 | 0 of 4 | n/a |
-| er_visit_14d | 36 / n/a | 0 / n/a of 4 | 0 of 4 | 0 of 4 | n/a |
+| er_visit_30d | 58 / 193 | 1 / 4 of 4 | 0 of 4 | 1 of 4 (pair fallback: gender) | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) |
+| care_need_90d | 352 / 1060 | 4 / 4 of 4 | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) |
+| care_need_30d | 124 / 408 | 4 / 4 of 4 | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) |
+| care_need_7d | 30 / 101 | 0 / 4 of 4 | 0 of 4 | 0 of 4 | 4 of 4 (soft: gender; pair fallback: adherence_archetype, age_band, insurance_type) |
+| care_need_14d | 68 / 204 | 1 / 4 of 4 | 0 of 4 | 1 of 4 (pair fallback: gender) | 4 of 4 (soft: adherence_archetype, age_band, gender, insurance_type) |
+| er_visit_7d | 19 / 49 | 0 / 1 of 4 | 0 of 4 | 0 of 4 | 1 of 4 (pair fallback: gender) |
+| er_visit_14d | 36 / 95 | 0 / 4 of 4 | 0 of 4 | 0 of 4 | 4 of 4 (soft: adherence_archetype, gender; pair fallback: age_band, insurance_type) |
 
-The 30,000-patient run is in progress; its columns and section 3b follow in the next commit.
+Before and after, in short: on the PR #142 data the soft rule as PR #142 left it judged 8 dimension-target pairs out
+of 28 (care_need_30d and care_need_90d only); the one-group fallback adds ER gender and care_need_14d gender (10).
+On 30,000 patients it judges 25 of 28: every dimension of every target except er_visit_7d, where only gender can be
+judged (49 test positives: no group reaches 30, and only gender has two groups with 20 positives each). A cohort of
+about 40,000 to 50,000 patients would be needed before er_visit_7d's other dimensions can be judged (not verified).
 
 ## 3. Both rules on every PR #142 candidate
 
@@ -176,3 +180,121 @@ rule. The gender AUC gap narrows, from 0.0278 for the current model (M 0.8393, n
 `all: logreg` (M 0.8665, not M 0.8721), a widening of -0.0223, so it passes. The other three ER dimensions still
 cannot be judged at 58 test positives: only one group in each reaches 20 positives (poor archetype 25, age 80 and
 over 25), and insurance types have 12 to 16 each.
+
+### 3b. On 30,000 patients from the same generator (numbers in [gate-blind-spots-30k-2026-12-05.json](gate-blind-spots-30k-2026-12-05.json))
+
+Same recipe on the larger cohort: 21,000 / 3,000 / 6,000 patients by `patient_time`, index date 2026-05-23 (the
+generator's pinned clock gives the same date), `rearrange_outcomes` changed 264,365 of 528,984 encounters. The
+candidates and the current model are retrained on this cohort, so these are not the PR #142 models scored on more
+patients. The current model live training picks here is XGBoost for er_visit_30d, care_need_90d, care_need_14d and
+er_visit_14d and logistic regression for the rest.
+
+Live targets (30,000 patients):
+
+| Candidate | Test ROC-AUC candidate (current), er_visit_30d / care_need_90d / care_need_30d | Pair (live default) | Soft + cap + minimum + one-group fallback |
+|---|---|---|---|
+| all: logreg | 0.8554 (0.8459) / 0.7546 (0.7460) / 0.7354 (0.7192) | blocks: bias blocks (6) | promotes |
+| all: xgboost | 0.8532 (0.8459) / 0.7537 (0.7460) / 0.7294 (0.7192) | blocks: bias blocks (10) | promotes |
+| all: lightgbm | 0.8534 (0.8459) / 0.7542 (0.7460) / 0.7249 (0.7192) | blocks: bias blocks (14) | promotes |
+| all: ensemble | 0.8551 (0.8459) / 0.7545 (0.7460) / 0.7286 (0.7192) | blocks: bias blocks (13) | promotes |
+| all: stacked | 0.8577 (0.8459) / 0.7575 (0.7460) / 0.7369 (0.7192) | blocks: bias blocks (6) | promotes |
+| all: selected | 0.8577 (0.8459) / 0.7575 (0.7460) / 0.7369 (0.7192) | blocks: bias blocks (6) | promotes |
+| prior: logreg | 0.8579 (0.8459) / 0.7554 (0.7460) / 0.7326 (0.7192) | blocks: bias blocks (7) | promotes |
+| prior: xgboost | 0.8579 (0.8459) / 0.7549 (0.7460) / 0.7248 (0.7192) | blocks: bias blocks (9) | promotes |
+| prior: lightgbm | 0.8566 (0.8459) / 0.7547 (0.7460) / 0.7293 (0.7192) | blocks: bias blocks (12) | promotes |
+| prior: ensemble | 0.8584 (0.8459) / 0.7553 (0.7460) / 0.7282 (0.7192) | blocks: bias blocks (11) | promotes |
+| prior: stacked | 0.8584 (0.8459) / 0.7578 (0.7460) / 0.7371 (0.7192) | blocks: bias blocks (7) | promotes |
+| prior: selected | 0.8579 (0.8459) / 0.7578 (0.7460) / 0.7326 (0.7192) | blocks: bias blocks (7) | promotes |
+| live: stacked | 0.8551 (0.8459) / 0.7480 (0.7460) / 0.7189 (0.7192) | blocks: AUC blocks: care_need_30d; bias blocks (2) | blocks: AUC blocks: care_need_30d |
+
+7 and 14-day targets (30,000 patients):
+
+| Candidate | Test ROC-AUC candidate (current), care_need_7d / care_need_14d / er_visit_7d / er_visit_14d | Pair (live default) | Soft + cap + minimum + one-group fallback |
+|---|---|---|---|
+| all: logreg | 0.7359 (0.7137) / 0.7306 (0.7051) / 0.8021 (0.8263) / 0.8542 (0.8219) | blocks: AUC blocks: er_visit_7d; bias blocks (12) | blocks: AUC blocks: er_visit_7d; bias blocks (6) |
+| all: xgboost | 0.6795 (0.7137) / 0.7113 (0.7051) / 0.7962 (0.8263) / 0.8289 (0.8219) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (21) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (17) |
+| all: lightgbm | 0.6622 (0.7137) / 0.7011 (0.7051) / 0.7754 (0.8263) / 0.8338 (0.8219) | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_7d; bias blocks (21) | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_7d; bias blocks (12) |
+| all: ensemble | 0.6748 (0.7137) / 0.7090 (0.7051) / 0.7923 (0.8263) / 0.8352 (0.8219) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (22) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (14) |
+| all: stacked | 0.7362 (0.7137) / 0.7263 (0.7051) / 0.8543 (0.8263) / 0.8559 (0.8219) | blocks: bias blocks (13) | blocks: bias blocks (9) |
+| all: selected | 0.7359 (0.7137) / 0.7263 (0.7051) / 0.8021 (0.8263) / 0.8559 (0.8219) | blocks: AUC blocks: er_visit_7d; bias blocks (13) | blocks: AUC blocks: er_visit_7d; bias blocks (9) |
+| prior: logreg | 0.7385 (0.7137) / 0.7277 (0.7051) / 0.8423 (0.8263) / 0.8466 (0.8219) | blocks: bias blocks (13) | blocks: bias blocks (7) |
+| prior: xgboost | 0.7006 (0.7137) / 0.7192 (0.7051) / 0.8098 (0.8263) / 0.8330 (0.8219) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (20) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (11) |
+| prior: lightgbm | 0.6672 (0.7137) / 0.7134 (0.7051) / 0.8200 (0.8263) / 0.8360 (0.8219) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (19) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (11) |
+| prior: ensemble | 0.6869 (0.7137) / 0.7186 (0.7051) / 0.8184 (0.8263) / 0.8372 (0.8219) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (20) | blocks: AUC blocks: care_need_7d, er_visit_7d; bias blocks (13) |
+| prior: stacked | 0.7334 (0.7137) / 0.7288 (0.7051) / 0.8454 (0.8263) / 0.8567 (0.8219) | blocks: bias blocks (11) | blocks: bias blocks (6) |
+| prior: selected | 0.7385 (0.7137) / 0.7192 (0.7051) / 0.8454 (0.8263) / 0.8360 (0.8219) | blocks: bias blocks (21) | blocks: bias blocks (11) |
+| live: stacked | 0.7252 (0.7137) / 0.7126 (0.7051) / 0.8404 (0.8263) / 0.8473 (0.8219) | blocks: bias blocks (11) | blocks: bias blocks (6) |
+
+`all: logreg` with intervals (30,000 patients):
+
+| Candidate | Target | Test ROC-AUC (95%) | Current (95%) | Candidate minus current (95%, paired) |
+|---|---|---|---|---|
+| all: logreg | er_visit_30d | 0.8554 (0.836 to 0.874) | 0.8459 (0.824 to 0.865) | -0.004 to 0.022 |
+| all: logreg | care_need_90d | 0.7546 (0.737 to 0.772) | 0.7460 (0.729 to 0.761) | 0.001 to 0.015 |
+| all: logreg | care_need_30d | 0.7354 (0.711 to 0.760) | 0.7192 (0.696 to 0.746) | 0.009 to 0.026 |
+| all: logreg | care_need_7d | 0.7359 (0.691 to 0.786) | 0.7137 (0.670 to 0.760) | 0.002 to 0.042 |
+| all: logreg | care_need_14d | 0.7306 (0.701 to 0.764) | 0.7051 (0.679 to 0.738) | 0.005 to 0.047 |
+| all: logreg | er_visit_7d | 0.8021 (0.736 to 0.872) | 0.8263 (0.780 to 0.869) | -0.063 to 0.021 |
+| all: logreg | er_visit_14d | 0.8542 (0.832 to 0.883) | 0.8219 (0.788 to 0.852) | 0.008 to 0.062 |
+
+Ceiling (planted rule's own risk on the test patients) and current model:
+
+| Target | Test positives | Ceiling (95%) | Current model | Current test ROC-AUC (95%) |
+|---|---|---|---|---|
+| er_visit_30d | 193 | 0.8725 (0.853 to 0.893) | xgboost | 0.8459 (0.824 to 0.865) |
+| care_need_90d | 1060 | 0.7646 (0.749 to 0.782) | xgboost | 0.7460 (0.729 to 0.761) |
+| care_need_30d | 408 | 0.7402 (0.719 to 0.765) | logreg | 0.7192 (0.696 to 0.746) |
+| care_need_7d | 101 | 0.7463 (0.704 to 0.784) | logreg | 0.7137 (0.670 to 0.760) |
+| care_need_14d | 204 | 0.7322 (0.701 to 0.759) | xgboost | 0.7051 (0.679 to 0.738) |
+| er_visit_7d | 49 | 0.8888 (0.857 to 0.916) | logreg | 0.8263 (0.780 to 0.869) |
+| er_visit_14d | 95 | 0.8679 (0.843 to 0.891) | xgboost | 0.8219 (0.788 to 0.852) |
+
+Which candidates each rule would promote on 30,000 patients, and why:
+
+- `pair` (live default): none of the 13, on either target group. Its pair check blocks every one (2 to 14 widened
+  pairs on the live targets, 11 to 22 on the 7 and 14-day targets); `live: stacked` is also below the current
+  care_need_30d model (0.7189 against 0.7192), and eight candidates are below the current model on er_visit_7d.
+- Soft rule with the one-group fallback, live targets: 12 of 13, every candidate except `live: stacked` (AUC check
+  on care_need_30d). Every bias dimension of every live target is judged by the soft rule itself (no fallback), and
+  the largest judged widening of any of the 12 is 0.019 (`all: lightgbm`, care_need_30d insurance type), under the
+  0.03 cap; no 95% interval lies wholly above 0.01.
+- Soft rule, 7 and 14-day targets: none of the 13. Every candidate is blocked by the pair rule on dimensions with
+  only one group at 30 positives, mostly insurance type on care_need_7d and er_visit_14d (113 fallback blocks across
+  all candidates, none from an interval). Without the one-group fallback (the rule as PR #142 left it), two of them,
+  `prior: logreg` and `prior: stacked`, would have been promoted here with those dimensions unjudged; this is the
+  blind spot section 1 closes.
+
+`all: logreg`'s ER model when it is actually judged, on 30,000 patients (193 ER test positives): all four ER
+dimensions are judged by the soft rule, and every largest gap narrows against the current model: adherence
+archetype 0.0449 to 0.0433, age band 0.1403 to 0.1339, gender 0.0105 to 0.0100, insurance type 0.0867 to 0.0568
+(95% intervals of the widening all reach below 0, the highest upper end 0.056 on age band). It passes. Its ER test
+ROC-AUC is 0.8554 against the current 0.8459 (paired difference -0.004 to 0.022, so not a clear gain), and it is
+above the current model on care_need_90d and care_need_30d with intervals above 0. On the 7 and 14-day targets it
+is blocked: below the current model on er_visit_7d (0.8021 against 0.8263) and six pair-rule widenings on care_need_7d
+and er_visit_14d.
+
+## Summary
+
+- Section 1: the soft rule's fallback now covers a dimension with one comparable group at the minimum; the live
+  `pair` default is byte-identical.
+- Section 2: a larger cohort (30,000 patients, same generator, same split) lets the bias check judge 25 of 28
+  dimension-target pairs, against 8 under PR #142's rule on its data; er_visit_7d stays thin (gender only).
+- Section 3: `pair` promotes nothing on either cohort. The soft rule promotes `all: logreg` on PR #142's data and 12
+  of 13 candidates on the live targets at 30,000 patients, and nothing on the 7 and 14-day targets there.
+  `all: logreg`'s ER model passes when judged, on both cohorts.
+
+## Not done, and open questions for the owner
+
+- Nothing is promoted or served; no model, threshold, selection or gate default changed. The live default stays
+  `pair`. Candidate models from these runs were not saved as bundles (no `--model-dir`).
+- Which rule should decide stays the owner's call. On PR #142's data the one-group fallback changed no decision;
+  see section 3b for the larger cohort.
+- Serving builds only `FEATURE_COLS` on main, so the `prior` and `all` candidates (including `all: logreg`) cannot be
+  scored correctly until serving computes the history and trend inputs (separate work, PR for day5/servable-inputs).
+- The 30,000-patient cohort is a new local cohort from the same generator: its candidates are retrained on it with
+  the same recipe, so its numbers are not the PR #142 models scored on more patients. It is a local scratch
+  database and is not kept.
+- In a dimension with two or more comparable groups at the 30-positive minimum, a group under the minimum is
+  judged by neither rule (PR #140 design, unchanged here).
+- A one-group dimension now gets two `not_judged` notes ("no gap to compare" and which rule judged it); the first is
+  kept because an existing test reads it.
