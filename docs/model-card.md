@@ -47,14 +47,16 @@ seen working on staging.
   version"); clinician reliance logging (#135). Merged after the re-run, tests only: the caregiver portal (#137), which
   shows a caregiver reminders, adherence rates and approved visits and no risk score, and the simulated wearables
   feed (#138), which is not a model input; its trust-score device signal sits behind `TRUST_DEVICE_SIGNAL`, off.
-- Candidates, never served: the 7-day and 14-day labels above, the history inputs `prior_er_12m`, `prior_acute_12m`,
-  `severity_index`, the appointment input `missed_appts_90d`, the fixed-average tree ensemble, and the next-illness
+- Candidates, never served: the 7-day and 14-day labels above, the fixed-average tree ensemble, the stacked
+  meta-learner (#142), and the next-illness
   top 3 model (FR-3.1.5, PARTIAL; served only with `NEXT_CONDITIONS_ENABLED=true` and its pinned sha256; test top-3
   hit rate 0.664, the frequency baseline 0.667). The softer gate rule (`PROMOTION_BIAS_RULE=max_gap_interval`) is
   off; the default stays `pair`. A candidate reaches serving only through `FEATURE_COLS` or `TARGETS` and a retrain
   that passes the promotion gate.
-- Not built: condition, season, surgery and lab-trend inputs (FR-3.1.2), a stacked meta-learner (NFR-4.1.3), an
-  outcome component in the trust score (FR-3.2.3). A quarterly bias-audit schedule (NFR-4.1.5) was added after the re-run (#141, tests only).
+- Candidate inputs, servable but read by no live model: the history inputs `prior_er_12m`, `prior_acute_12m`,
+  `severity_index`, the appointment input `missed_appts_90d` and the FR-3.1.2 trend inputs (`TREND_FEATURE_COLS`,
+  #142). Serving computes them (see Data) whenever a served model reads one; the live model reads none of them.
+- Not built: an outcome component in the trust score (FR-3.2.3). A quarterly bias-audit schedule (NFR-4.1.5) was added after the re-run (#141, tests only).
 
 Intended use: a portfolio demo of a time-honest training pipeline, calibration, explanations and a clinician gate. Not intended for any real patient.
 
@@ -64,7 +66,14 @@ Intended use: a portfolio demo of a time-honest training pipeline, calibration, 
 - Source: Postgres seeded with `python -m app.data.ingest_synthea --fallback` (synthetic patients, no real person). The fallback run ends with `app.data.rearrange_outcomes`, which plants the outcome signal described below; on an existing database it can be run on its own.
 - Index date = latest encounter in the database minus 90 days (`as_of` and `index_date` are in metrics.json). Every feature uses events strictly before the index date; labels use only the window after it.
 - 17 features: age, sex, BMI, smoker, SDOH risk count, insurance type (one-hot), diagnosis and active-medication counts, adherence rate over the last 90 days and a year earlier, adherence trend, response latency, average systolic BP and heart rate. Archetype labels and prior ER counts are excluded as leaky (the script asserts this).
-- Serving computes the same features with the same defaults in `get_patient_features`.
+- Serving computes the same features with the same defaults in `get_patient_features`. A model bundle that names an
+  input the serving row does not provide is flagged with a logged error when it is loaded and refused at every score
+  (patient page, list, batch, drift, alerts), never scored as if that input were 0 (`app.main.unservable_inputs`).
+- Serving can compute all 33 inputs (`train.SERVING_INPUT_COLS`): the 17 above plus the 16 candidate inputs
+  (`train.CANDIDATE_INPUT_COLS`), with training's own queries and builders, only from rows dated before the scoring
+  date. It adds the 16 only when a served model reads one, so the live model's serving is unchanged (its scores are
+  bit-for-bit the same on a local check). Parity with training and the leakage check are tested on Postgres
+  (`tests/test_servable_inputs_pg.py`); there is no SQLite serving path.
 
 ## Planted outcome signal (documented, synthetic)
 
@@ -102,7 +111,7 @@ ranks the outcome. It is not a strict upper bound, because the label also depend
 has. The ceiling and the FR-3.1.4 candidate inputs (prior ER and acute visits, a Charlson-style severity index; not
 in the live model) are reported in [metrics/fr-3-1-4-features.md](metrics/fr-3-1-4-features.md). Missed
 appointments in the 90 days before the index date (`missed_appts_90d`, from the simulated clinic's
-`appointment_history`) is a candidate input too, not trained yet and not in the live model. The FR-3.1.2 trend
+`appointment_history`) is a candidate input too, trained as a candidate in #126 and #142 and not in the live model. The FR-3.1.2 trend
 inputs (`TREND_FEATURE_COLS`) and a stacked meta-learner are candidates as well, not in the live model; their numbers,
 against the same ceiling, are in [metrics/retrain-candidates-2026-12-05.md](metrics/retrain-candidates-2026-12-05.md).
 

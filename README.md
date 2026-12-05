@@ -1460,7 +1460,8 @@ What is live, what is a candidate and what is not built:
 - Candidates in code, never served: the 7-day and 14-day labels (`app/ml/horizons.py`), the history inputs
   `prior_er_12m`, `prior_acute_12m`, `severity_index` and the appointment input `missed_appts_90d`
   (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`), the trend inputs (`train.TREND_FEATURE_COLS`, PR
-  #142), the fixed-average tree ensemble and the stacked meta-learner (`train.fit_stacked`, PR #142). The simulated
+  #142; serving can compute these 16 inputs, see [Servable inputs](#servable-inputs), but no live model reads them),
+  the fixed-average tree ensemble and the stacked meta-learner (`train.fit_stacked`, PR #142). The simulated
   `appointment_history`, `wearable_daily` and `sdoh_events` tables are not model inputs: none is in `FEATURE_COLS` or
   `/predict` (`wearable_daily` is shown read only by the wearables feed, PR #138). The next-illness top 3 model (PR
   #136) is served only with `NEXT_CONDITIONS_ENABLED=true`, off by default.
@@ -1499,8 +1500,26 @@ log-odds on the training slice; not in `fit_candidates`); and `backend/scripts/r
 which trains every candidate on the 30/90-day and 7/14-day targets, writes candidate bundles that store the bias
 audit, the Venn-Abers slice and the CBPE reference (never `current.json`), and runs the gate under `pair` and the
 soft rule. Numbers and the gate decisions:
-[docs/metrics/retrain-candidates-2026-12-05.md](docs/metrics/retrain-candidates-2026-12-05.md). Serving builds only
-`FEATURE_COLS`, so a candidate on the new inputs cannot be served until serving computes them.
+[docs/metrics/retrain-candidates-2026-12-05.md](docs/metrics/retrain-candidates-2026-12-05.md). Serving then built
+only `FEATURE_COLS`; it can compute all 33 inputs since the change below.
+
+### Servable inputs
+
+Serving can compute all 33 inputs (`train.SERVING_INPUT_COLS`): the 17 live ones plus the 16 candidates
+(`train.CANDIDATE_INPUT_COLS`: history, missed appointments and trends), with training's own queries and builders and
+only from rows dated before the scoring date. One switch decides when: `apply_bundle` turns it on when a served model
+reads one of the 16, and then both paths add them, one patient (`/predict`, the patient page, list risk, CDS Hooks)
+and the population (`drift.load_live` and `load_labelled`: nightly batch, risk sort, drift and AUC checks, alerts,
+bias audit). The live model reads none of them, so with it serving runs the same queries as before. A model bundle
+that names an input serving does not provide is flagged with a logged error at load and refused at every score,
+never scored as if the input were 0. The live model, its selection, thresholds and the gate default are unchanged,
+and nothing was promoted. Checks: a Postgres parity test (for the same patients and date every one of the 33 equals
+the training input, on both paths), a leakage test (rows on or after the scoring date change nothing), and the live
+bundle's serving scores, bit-for-bit the same before and after on a local database. Time per patient for the
+`/predict` work in process (feature queries, three targets, SHAP; local Postgres 16, 2,000 synthetic patients, median
+of 200 patients, two runs): 10.2 to 11.8 ms before and 10.6 to 10.7 ms after with the live model; 20.1 to 20.4 ms
+with a model that reads all 33 (six more queries). Scoring every patient (the batch path) took 0.15 s with the live
+model before and after, and 1.0 to 1.1 s with all 33. There is no SQLite serving path.
 
 ## Known limits
 

@@ -211,7 +211,8 @@ def history_features(patient_ids, encounters: pd.DataFrame, diagnoses: pd.DataFr
                          onset_date=pd.to_datetime(diagnoses["onset_date"]))
     d = d[d["onset_date"].isna() | (d["onset_date"] < idx)]
     groups = d.assign(g=d["condition"].map(lambda c: CHARLSON_GROUPS.get(c, (None, 0))))
-    groups = groups[groups["g"].map(lambda g: g[0] is not None)]
+    # astype(bool): a patient with no diagnoses (one-patient serving) gives an empty mask that must stay a mask
+    groups = groups[groups["g"].map(lambda g: g[0] is not None).astype(bool)]
     weights = groups.assign(group=groups["g"].str[0], w=groups["g"].str[1]).drop_duplicates(["patient_id", "group"])
     out["severity_index"] = weights.groupby("patient_id")["w"].sum() / CHARLSON_MAX
     return out.fillna(0).astype({"prior_er_12m": int, "prior_acute_12m": int, "severity_index": float})
@@ -421,6 +422,52 @@ def load_trends(patient_ids, index_date, engine=None) -> pd.DataFrame:
         labs = pd.read_sql(text(_TREND_LABS_SQL), conn, params={"idx": index_date})
         vit = pd.read_sql(text(_TREND_VITALS_SQL), conn, params={"idx": index_date})
     return trend_features(patient_ids, enc, dx, labs, vit, index_date)
+
+
+# ━━━ Servable inputs: the live 17 plus every candidate input, computed the same way at serving time ━━━
+
+# Serving (database_pg.get_patient_features for one patient, drift.load_live / load_labelled for the population, so
+# the nightly batch scorer and the drift check as well) can compute all 33, so a model trained on any of them can be
+# served; it adds the 16 candidates whenever a served model reads one (database_pg.serve_candidate_inputs). The live
+# model reads FEATURE_COLS only.
+CANDIDATE_INPUT_COLS = HISTORY_FEATURE_COLS + APPOINTMENT_FEATURE_COLS + TREND_FEATURE_COLS
+SERVING_INPUT_COLS = FEATURE_COLS + CANDIDATE_INPUT_COLS
+assert len(set(SERVING_INPUT_COLS)) == len(SERVING_INPUT_COLS) == 33, "a servable input is listed twice"
+# The queries behind the candidate inputs, as {name: (sql, extra params)}; serving runs the same ones for one patient.
+# One encounter read serves both builders: history_features keeps only its own 365 days of it.
+CANDIDATE_INPUT_SQL = {
+    "encounters": (_TREND_ENCOUNTERS_SQL, {"days": max(SURGERY_CAP_DAYS, HISTORY_DAYS)}),
+    "diagnoses": (_HISTORY_DIAGNOSES_SQL, {}),
+    "appointments": (_APPOINTMENTS_SQL, {"days": MISSED_APPT_DAYS}),
+    "labs": (_TREND_LABS_SQL, {}),
+    "vitals": (_TREND_VITALS_SQL, {}),
+}
+
+
+def candidate_inputs(patient_ids, encounters: pd.DataFrame, diagnoses: pd.DataFrame, appointments: pd.DataFrame,
+                     labs: pd.DataFrame, vitals: pd.DataFrame, index_date) -> pd.DataFrame:
+    """CANDIDATE_INPUT_COLS per patient (float) from the rows the CANDIDATE_INPUT_SQL queries return, through the
+    same builders training uses (history_features, appointment_features, trend_features). Rows on or after
+    index_date are ignored."""
+    out = pd.concat([history_features(patient_ids, encounters, diagnoses, index_date),
+                     appointment_features(patient_ids, appointments, index_date),
+                     trend_features(patient_ids, encounters, diagnoses, labs, vitals, index_date)], axis=1)
+    return out[CANDIDATE_INPUT_COLS].astype(float)
+
+
+def with_candidate_inputs(df: pd.DataFrame, index_date, engine=None) -> pd.DataFrame:
+    """df (one row per patient_id) with CANDIDATE_INPUT_COLS added from load_history, load_appointments and
+    load_trends at index_date, as the candidate experiments build them. Row order and every other column are
+    unchanged."""
+    if df.empty:
+        return df.assign(**{c: pd.Series(dtype=float) for c in CANDIDATE_INPUT_COLS})
+    out = df
+    for load in (load_history, load_appointments, load_trends):
+        out = out.merge(load(df["patient_id"], index_date, engine), left_on="patient_id", right_index=True,
+                        how="left")
+    out.index = df.index
+    out[CANDIDATE_INPUT_COLS] = out[CANDIDATE_INPUT_COLS].astype(float).fillna(0)
+    return out
 
 
 def load_memory(n: int = 2000, seed: int = SEED) -> tuple[pd.DataFrame, dict]:
@@ -1035,15 +1082,16 @@ def main(argv=None):
         if not args.no_knn:
             from app.ml.similar_patients import build_knn_payload_from_pg
             knn = build_knn_payload_from_pg()
+        # candidates=False: training reads FEATURE_COLS only, whatever the served bundle reads
         try:  # the drift reference: the same population /ops/drift loads, with the same limit
             from app.config import get_settings
-            reference = drift.load_live(limit=get_settings().drift_max_patients)
+            reference = drift.load_live(limit=get_settings().drift_max_patients, candidates=False)
         except Exception as e:
             logger.warning("Live drift reference skipped, using the training population (%s)", type(e).__name__)
             reference = None
         try:  # PC-F6: overrides are always scored against the new model (agreement)
             overrides = feedback.load_overrides()
-            override_features = drift.load_live() if len(overrides) else None
+            override_features = drift.load_live(candidates=False) if len(overrides) else None
         except Exception as e:
             logger.warning("Override feedback skipped (%s)", type(e).__name__)
             overrides = None
