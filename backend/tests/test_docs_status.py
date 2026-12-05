@@ -29,7 +29,9 @@ def test_next_illness_part_of_nfr_412_is_marked_not_reachable_on_synthetic_data(
     target = f"{NEXT['target']['top3_hit_rate']:.2f}"                    # 0.70
     assert NEXT["target"]["requirement"] == "NFR-4.1.2"
     for text in (_status_table(), _card_status()):
-        line = next(line for line in text.splitlines() if "NFR-4.1.2" in line and "next-illness" in line)
+        # a table row, or a markdown bullet with its wrapped continuation lines joined
+        line = next(line for line in text.replace("\n  ", " ").splitlines()
+                    if "NFR-4.1.2" in line and "next-illness" in line)
         assert "not reachable on synthetic data" in line
         assert "generator plants no next-diagnosis pattern" in line
         assert f"ceiling {ceiling}" in line and target in line

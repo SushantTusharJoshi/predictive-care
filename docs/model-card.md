@@ -33,7 +33,9 @@ seen working on staging.
   logistic regression 0.659 test ROC-AUC). The re-run marked NFR-4.1.2 (quality targets 0.78 and 0.75) FAIL,
   NFR-4.1.1 (tree models primary) PARTIAL because trees win on 1 of 3 targets, NFR-4.1.5 (bias audit) PARTIAL because
   the live metrics have no `bias_audit` yet, and NFR-4.1.4 (drift, with the CBPE estimate) PASS on tests only.
-- NFR-4.1.2 next-illness part (top-3 hit rate 0.70): not reachable on synthetic data (generator plants no next-diagnosis pattern; ceiling 0.667, [next-illness-2026-12-04.json](metrics/next-illness-2026-12-04.json)); judged on real data only. No structure is planted to reach it (owner, 2026-12-04).
+- NFR-4.1.2 next-illness part (top-3 hit rate 0.70): not reachable on synthetic data (generator plants no
+  next-diagnosis pattern; ceiling 0.667, [next-illness-2026-12-04.json](metrics/next-illness-2026-12-04.json));
+  judged on real data only. No structure is planted to reach it (owner, 2026-12-04).
 - Live on staging with that model: the top 5 factors with a percent share per prediction (FR-3.4.4, PASS) and the
   outcome rate of held-out patients with similar scores, with its 95% interval (FR-3.1.3). The calibrated range and
   the CBPE reference are empty for it, because it was trained before they were stored; the next retrain fills them.
@@ -211,7 +213,7 @@ Status of the live model (20261129T024855Z-a230e92): its `bias_audit` is null fo
 
 ## Lifecycle
 
-- Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes on a push to `main`; also by hand.
+- Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes on a push to `main`; also by hand, and then too only for a commit whose own CI run on `main` succeeded.
 - Drift: nightly check, PSI and a two-sample KS test (read at the baseline's decile edges) on every feature and every target's score, against a baseline built from the same population the live check scores, plus an AUC-drop check: live ROC-AUC on outcomes after the model's data end against its test ROC-AUC, flagged when the drop is above 0.03 and a bootstrap 95% interval of the difference lies below 0, and "not enough labels" with the count until 200 labelled patients (50 positives, 50 negatives) exist. Any flag opens the drift issue; only PSI drift starts a retrain. Results go to the Monitor workflow's job summary.
 - Label-free estimate (NFR-4.1.4): the drift report also carries `cbpe`, an estimated F1 at the live threshold and an estimated ROC-AUC per target from the live calibrated scores (confidence-based performance estimation, [arXiv:2505.05295](https://arxiv.org/abs/2505.05295)), marked `possible_quality_drop` when either is more than 0.03 below the test value, or below the estimate stored at training on the model's own test slice (`cbpe_reference`) when the loaded model has one, which cancels the method's own bias (the live model predates the stored reference, so it is still compared with its test values). It needs no outcomes, so it can speak before the AUC check, but it is blind to concept drift and depends on the scores staying calibrated; on the in-memory sanity cohort it read about 0.02 above the real test ROC-AUC on the test slice itself, so without a stored reference a real drop of about 0.05 is needed before it flags. It opens no issue and starts no retrain; the AUC check on real outcomes stays the final word.
 - Simulated clinic (`app/sim`, [ops/clinic-sim.md](ops/clinic-sim.md)): after the data's end the synthetic patients move forward one day at a time, add-only and seeded, with outcomes drawn from the planted rule above (re-scored daily, plus a weight for new social risk factors), never from the model's scores, and a documented drift. Live AUC on those outcomes is a check that the pipeline notices change; it says nothing about real patients.

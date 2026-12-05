@@ -89,6 +89,33 @@ def test_a_dimension_with_a_group_at_the_minimum_keeps_the_soft_rule():
     assert not any("pair rule judged it" in n for n in entry["not_judged"])
 
 
+def test_a_dimension_with_one_group_at_the_minimum_is_named_as_not_compared():
+    from tests.test_bias_rule_limits import _small_group_frame
+
+    test, y, noise = _small_group_frame()
+    cur = _score(y, noise, 1.0)
+    entry = _gate(cur, cur, test, rule=SOFT, rounds=20)["targets"]["er_visit_30d"]
+    assert "gender: only one group with at least 30 test positives, so this rule has no gap to compare" in \
+        entry["not_judged"]
+
+
+def test_a_fallback_dimension_without_a_stable_pair_says_neither_rule_judged_it():
+    """300 rows: 10 positives among 100 men and 12 among 200 others; no group is stable for an AUC (20 and 20)."""
+    rng = np.random.default_rng(9)
+    n = 300
+    gender = np.zeros(n, int)
+    gender[:100] = 1
+    y = np.zeros(n, int)
+    y[:10] = 1
+    y[100:112] = 1
+    test = pd.DataFrame({"row": np.arange(n), "gender_m": gender, "age": rng.integers(18, 90, n), "er_visit_30d": y})
+    cur = _score(y, rng.normal(0, 1, n), 1.0)
+    entry = _gate(cur, cur, test, rule=SOFT, rounds=10)["targets"]["er_visit_30d"]
+    assert "gender" in entry["pair_fallback"]
+    note = next(x for x in entry["not_judged"] if x.startswith("gender:"))
+    assert note.endswith("so neither rule judged it") and "20 positives and 20 negatives" in note
+
+
 def test_the_pair_rule_has_no_fallback_fields():
     test, y, noise = _thin_frame()
     cand, cur = _sharper_for_men(test, y, noise)

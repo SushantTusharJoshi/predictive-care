@@ -735,7 +735,8 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) ->
     else:
         test_m["calibrated_range"] = None
     # CBPE reference (app/ml/drift.py): the label-free estimate on the test slice's own scores and its bias, stored
-    # for a later comparison; only for scores CBPE trusts as probabilities. Reporting only: nothing above reads it.
+    # for a later comparison; only for scores CBPE trusts as probabilities. Nothing above reads it; /ops/drift
+    # (app.ml.drift.cbpe_check) compares the live estimate with it.
     test_m["cbpe_reference"] = (drift.cbpe_reference(p_te, model.threshold, yte)
                                 if applied and test_m["calibrated_metrics_valid"] else None)
     info["test"] = test_m
