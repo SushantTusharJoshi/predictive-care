@@ -105,6 +105,7 @@ KNN_INDEX = None
 MODEL_INFO = {"version": None, "sha256": None, "as_of": None, "source": None}
 DRIFT_BASELINE = {}
 RELIABILITY = {}   # FR-3.1.3: per target, the test-slice reliability table from metrics.json (app.ml.intervals)
+CBPE_REFERENCE = {}   # NFR-4.1.4: per target, the loaded model's stored cbpe_reference (None when it has none)
 RETRAINER = None
 
 
@@ -154,6 +155,9 @@ def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     RELIABILITY.clear()
     RELIABILITY.update({t: (info.get("test") or {}).get("reliability") or []
                         for t, info in (metrics.get("targets") or {}).items()})
+    CBPE_REFERENCE.clear()
+    CBPE_REFERENCE.update({t: (info.get("test") or {}).get("cbpe_reference")
+                           for t, info in (metrics.get("targets") or {}).items()})
     KNN_INDEX = bundle.get("knn")
     data = metrics.get("data") or {}
     MODEL_INFO.update(version=manifest["version"], sha256=manifest["sha256"], as_of=data.get("as_of"),
@@ -1117,13 +1121,15 @@ def _drift_report() -> dict:
 
 
 def _cbpe_section(scores: dict, thresholds: dict) -> dict:
-    """NFR-4.1.4 label-free estimate (app/ml/drift.py cbpe_check) against each model's test F1 and ROC-AUC. A
-    `possible_quality_drop` is listed here only: it is not in `flags`, opens no issue and starts no retrain."""
+    """NFR-4.1.4 label-free estimate (app/ml/drift.py cbpe_check) against each model's stored estimate on its test
+    slice (`cbpe_reference`) when it has one, otherwise its test F1 and ROC-AUC. A `possible_quality_drop` is listed
+    here only: it is not in `flags`, opens no issue and starts no retrain."""
     from app.ml import drift
 
     test_values = {t: {"f1": (METRICS.get(t) or {}).get("f1"), "auc": (METRICS.get(t) or {}).get("auc"),
                        "calibrated": bool((METRICS.get(t) or {}).get("calibrated")),
-                       "calibrated_metrics_valid": (METRICS.get(t) or {}).get("calibrated_metrics_valid")}
+                       "calibrated_metrics_valid": (METRICS.get(t) or {}).get("calibrated_metrics_valid"),
+                       "reference": CBPE_REFERENCE.get(t)}
                    for t in scores}
     targets = drift.cbpe_check(scores, thresholds, test_values)
     flagged = sorted(t for t, v in targets.items() if v["status"] == "possible_quality_drop")

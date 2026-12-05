@@ -34,7 +34,8 @@ entirely below 0. Like KS, an AUC drop opens the issue and never starts a retrai
 
 `cbpe_check` adds a label-free performance estimate per target (NFR-4.1.4, see CBPE below): estimated F1 at the
 live threshold and estimated ROC-AUC from the live calibrated scores, flagged as `possible_quality_drop` when either
-is more than 0.03 below the model's test value. It needs no outcomes, so it speaks before the AUC check can; it
+is more than 0.03 below the model's test value, or below the estimate training stored on the test slice
+(`cbpe_reference`) when the loaded model has one, so the method's own bias cancels. It needs no outcomes, so it speaks before the AUC check can; it
 does not open the issue or start a retrain, and the AUC check on real outcomes stays the final word.
 
 `storage_report` adds an estimate of the database volume in use: pg_database_size plus
@@ -212,8 +213,8 @@ def expected_auc(p) -> float | None:
 def cbpe_reference(p, threshold: float, y) -> dict:
     """What training stores for CBPE (`cbpe_reference` in the test metrics): the estimate on the test slice's own
     calibrated scores, the realized values and the estimate's bias (estimated minus realized). A later live estimate
-    can be compared with the stored estimate instead of the realized value, so its own bias cancels. Reporting only:
-    cbpe_check does not read it."""
+    can be compared with the stored estimate instead of the realized value, so its own bias cancels: cbpe_check
+    does that when the loaded model has one."""
     from sklearn.metrics import f1_score, roc_auc_score
 
     p, y = np.asarray(p, dtype=float), np.asarray(y, dtype=int)
@@ -230,7 +231,14 @@ def cbpe_check(scores: dict, thresholds: dict, test_values: dict) -> dict:
     """Per target: estimated F1 at the live threshold and estimated ROC-AUC from the live calibrated scores, the
     test values they are compared with, and `possible_quality_drop` when either estimate is more than CBPE_DROP
     below its test value. test_values: per target {"f1", "auc", "calibrated", "calibrated_metrics_valid"} from
-    metrics.json."""
+    metrics.json, plus "reference": the model's stored `cbpe_reference` (cbpe_reference above) when it has one.
+
+    With a reference, each estimate is compared with the reference's estimate for that metric instead of the test
+    value, so the method's own bias on this model cancels. A metric uses the stored estimate only when the
+    reference's realized test value equals the model's test value given here (the reference describes this model's
+    test slice), and F1 only when the reference was taken at the live threshold. A metric the reference cannot serve
+    uses the test value, and `compared_with` names which was used.
+    Without a reference (a model trained before it was stored) the output is what it was before."""
     out = {}
     for target, p in scores.items():
         test = test_values.get(target) or {}
@@ -248,14 +256,30 @@ def cbpe_check(scores: dict, thresholds: dict, test_values: dict) -> dict:
         if est["f1"] is None and est["auc"] is None:
             out[target] = {"status": "unknown", "reason": "the live scores give no estimate (one class expected)"}
             continue
-        drops = {k: round(float(test[k]) - v, 4) for k, v in est.items()
-                 if v is not None and test.get(k) is not None}
+        base = {k: test.get(k) for k in est}
+        ref = test.get("reference") if isinstance(test.get("reference"), dict) and test.get("reference") else None
+        used = {}
+        if ref:
+            same_threshold = (ref.get("threshold") is not None
+                              and round(float(ref["threshold"]), 4) == round(float(thresholds[target]), 4))
+            for k in est:
+                stored = ref.get(f"estimated_{k}")
+                same_slice = ref.get(f"test_{k}") is not None and ref.get(f"test_{k}") == test.get(k)
+                usable = stored is not None and same_slice and (k != "f1" or same_threshold)
+                used[k] = "stored_estimate" if usable else "test_value"
+                if usable:
+                    base[k] = stored
+        drops = {k: round(float(base[k]) - v, 4) for k, v in est.items()
+                 if v is not None and base[k] is not None}
         flagged = sorted(k for k, d in drops.items() if d > CBPE_DROP)
         out[target] = {"status": "possible_quality_drop" if flagged else "ok",
                        "estimated_f1": est["f1"], "test_f1": test.get("f1"),
                        "estimated_auc": est["auc"], "test_auc": test.get("auc"),
                        "drop": drops, "flagged_metrics": flagged, "threshold": round(float(thresholds[target]), 4),
                        "n_live": int(len(p))}
+        if ref:
+            out[target].update(compared_with=used, reference_f1=ref.get("estimated_f1"),
+                               reference_auc=ref.get("estimated_auc"), reference_threshold=ref.get("threshold"))
     return out
 
 

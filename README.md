@@ -1014,8 +1014,13 @@ rebuilds the features with the training SQL, anchored on the day after the data'
   (`--source memory --n 20000`), estimated on the test slice's own scores, it reads 0.021 to 0.022 above the real
   test ROC-AUC and 0.009 to 0.022 above the real test F1, so there it reads high, by about two thirds of the 0.03 margin. A
   bias that way hides drops rather than inventing them: the real AUC would have to fall about 0.05 below the test
-  value before the estimate crosses the margin. Comparing against the estimate on the test slice, stored at training,
-  would remove that bias; it is not built. A target whose calibration did not lower test ECE
+  value before the estimate crosses the margin. So when the loaded model has a `cbpe_reference` (the estimate on its
+  own test slice, stored at training), each estimate is compared with that stored estimate instead, which cancels the
+  bias; `compared_with` says `stored_estimate` or `test_value` per metric, and `reference_f1`, `reference_auc` and
+  `reference_threshold` show what was read. A metric falls back to the test value when the reference has no estimate
+  for it, when the reference's realized test value differs from the model's (it does not describe this model), and,
+  for F1, when it was taken at another threshold. A model trained before the reference was stored (the live one)
+  gets exactly the comparison above. Tests: `backend/tests/test_cbpe_reference_live.py`. A target whose calibration did not lower test ECE
   (`calibrated_metrics_valid` false) gets `unknown`, as does one whose live scores give no estimate. The monitor job summary shows the table.
 - `status`: the worst PSI band, as before (`unknown` with a `reason` when the loaded metrics have no baseline;
   retrain once to add it). `flags` names which of `psi` (PSI drift), `ks` and `auc_drop` fired, and `alert` is true
@@ -1097,7 +1102,10 @@ clinician's judgment, not an outcome:
   check for a softer one under test (largest gap per dimension, blocked when its paired 95% bootstrap interval
   of the widening is wholly above 0.01 or when the widening itself is above `PROMOTION_BIAS_POINT_CAP`, default
   0.03; groups with fewer than `PROMOTION_BIAS_MIN_POSITIVES` test positives, default 30, are left out and listed in
-  `too_small_to_judge`); unset or any other value keeps the pair check, which reads neither setting, see
+  `too_small_to_judge`, and a dimension with no group at or above that minimum is listed in `not_judged` and
+  `pair_fallback` and checked with the pair rule instead; `not_judged` also names a dimension with only one group at
+  the minimum, and one where even the pair rule has no stable pair); unset or any other value
+  keeps the pair check, which reads neither setting and gives the same output as before, see
   [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Agreement with overrides plays no part. `promotion` in
   `metrics.json` notes that the decision read the test slice, so a promoted model's test numbers are no longer an
   untouched estimate. Otherwise the candidate is written
@@ -1289,6 +1297,10 @@ HL7 encounter is real data that the features and the serving date (the day after
   variables), `vercel build --prod` and `vercel deploy --prebuilt --prod`, then polls
   https://predictive-care.vercel.app until it answers 200 (up to 10 minutes). The build runs on GitHub, so Vercel's
   GitHub app does not need access to the repo. Two frontend deploys never run at the same time.
+- Both deploy workflows first ask the GitHub API for a successful CI run of that exact commit on a push to `main`
+  (`actions: read`, the workflow's own token) and stop with an error when there is none, so a manual run never
+  deploys a `main` head whose CI has not finished or failed, and a pass on another commit or a pull request does not
+  count. Tests: `backend/tests/test_deploy_ci_gate.py`.
 - GitHub settings for the workflows:
 
   | Workflow | Secrets | Variables |
@@ -1386,20 +1398,23 @@ Each function below has a `# What it does` / `# Catch it` / `# Card` header and 
 | Planted risk | [data/rearrange_outcomes.py](backend/app/data/rearrange_outcomes.py) `planted_risk` | Documented rule from pre-index features only ([card](docs/cards/planted-risk.md)) |
 | Rearrange | [data/rearrange_outcomes.py](backend/app/data/rearrange_outcomes.py) `rearrange_encounters` | Seeded weighted draw moves acute types; rows and counts kept ([card](docs/cards/rearrange-outcomes.md)) |
 
-## Requirements status (acceptance re-run of 2026-12-03)
+## Requirements status (acceptance re-run of 2026-12-04)
 
-Source: the staging acceptance re-run of 2026-12-03 against `PredictiveCare_Requirements_v2.md`, 37 FR and NFR rows,
-checked live on staging (API and site) at backend commit a7905ca, before main 3398605 reached staging. Counts:
-4 PASS, 1 PASS (tests only), 22 PARTIAL, 1 FAIL, 8 NOT BUILT, 1 not checked.
+Source: the staging acceptance re-run of 2026-12-04 against `PredictiveCare_Requirements_v2.md`, 37 FR and NFR rows,
+checked live on staging (API and site) at main 2a3c115 (PR #136), live model `20261129T024855Z-a230e92`. Counts:
+9 PASS, 4 PASS (tests only), 19 PARTIAL, 1 FAIL, 3 NOT BUILT, 1 not checked. "Tests only" means the repo's tests
+prove the row but it was not seen working on staging. PR #137 (caregiver portal) and PR #138 (wearables feed) merged
+after the re-run; what they add is marked "tests only" below until a re-run checks it.
 
 | Class | Rows |
 |---|---|
-| PASS | FR-3.2.5 archetypes, FR-3.3.3 no auto-scheduling with a logged decision, FR-3.4.1 never acts on its own, NFR-4.4.3 on-demand scoring under 500 ms |
-| PASS (tests only) | NFR-4.1.4 drift (PSI, KS, AUC drop): unit tests; the live values need the machine token |
-| PARTIAL | FR-3.1.1, FR-3.1.3, FR-3.1.4, FR-3.2.1, FR-3.2.2, FR-3.2.3, FR-3.2.4, FR-3.3.1, FR-3.3.2, FR-3.3.4, FR-3.4.2, FR-3.4.3, FR-3.4.4, NFR-4.1.1, NFR-4.1.3, NFR-4.1.5, NFR-4.2.1, NFR-4.2.2, NFR-4.2.3, NFR-4.3.1, NFR-4.3.2, NFR-4.4.1 |
-| FAIL | NFR-4.1.2 model quality targets (test ROC-AUC 0.656 care need 30d against 0.78, 0.652 ER against 0.75) |
-| NOT BUILT | FR-3.1.2 condition, season, surgery and lab-trend inputs; FR-3.1.5 next-illness top 3; FR-3.3.5 caregiver portal; NFR-4.3.3 GovCloud hosting; NFR-4.4.2 nightly batch scoring; NFR-4.5.1 FHIR R4; NFR-4.5.2 HL7 v2 ADT; NFR-4.5.3 CDS Hooks |
+| PASS | FR-3.2.2 Yes / No / Snooze with a reason for a No; FR-3.2.4 a low-trust Yes held as Unverified until a clinician decides; FR-3.2.5 archetypes; FR-3.3.3 no auto-scheduling with a logged decision; FR-3.4.1 never acts on its own; FR-3.4.4 top 5 factors in plain words with percent shares on `/predict` and the risk card; NFR-4.4.3 on-demand scoring under 500 ms; NFR-4.5.1 FHIR R4 read API (CapabilityStatement, Patient, Condition, Observation, MedicationRequest); NFR-4.5.3 CDS Hooks `patient-risk` service |
+| PASS (tests only) | FR-3.4.2 overrides with a reason (the retraining feed from 200 overrides on); NFR-4.1.4 drift (PSI, KS, AUC drop, CBPE estimate): the live values need the machine token; NFR-4.4.2 nightly batch scoring (`batch-score.yml`): no run on staging yet, so list rows read "not scored yet"; NFR-4.5.2 HL7 v2 ADT A01, A03 and A08 ingestion: the staging route answers 503 until `HL7_ADT_ENABLED=true` |
+| PARTIAL | FR-3.1.1, FR-3.1.3, FR-3.1.4, FR-3.1.5 next-illness top 3 (a candidate, off unless `NEXT_CONDITIONS_ENABLED=true`; test top-3 hit rate 0.664 against 0.70), FR-3.2.1, FR-3.2.3 (a device signal from the wearables feed behind `TRUST_DEVICE_SIGNAL`, off, since #138: tests only; no outcome component), FR-3.3.1, FR-3.3.2, FR-3.3.4, FR-3.4.3, NFR-4.1.1, NFR-4.1.3, NFR-4.1.5 (race and ethnicity groups, selection and true positive rate gaps in code; the live model has no `bias_audit` yet; no quarterly schedule at the re-run), NFR-4.2.1 (HL7 ingestion off; a simulated wearables feed, read only, since #138: tests only; no claims or pharmacy feed), NFR-4.2.2, NFR-4.2.3, NFR-4.3.1, NFR-4.3.2, NFR-4.4.1 |
+| FAIL | NFR-4.1.2 model quality targets (test ROC-AUC 0.656 care need 30d against 0.78, 0.652 ER against 0.75). Its next-illness part (top-3 hit rate 0.70) is not reachable on synthetic data (generator plants no next-diagnosis pattern; ceiling 0.667); judged on real data only, and no structure is planted to reach it |
+| NOT BUILT | FR-3.1.2 condition, season, surgery and lab-trend inputs; FR-3.3.5 caregiver portal at the re-run (built after it in #137: a patient-granted, read-only view of reminders, adherence rates and approved visits; tests only); NFR-4.3.3 GovCloud hosting |
 | not checked | NFR-4.4.4 uptime (needs long-term monitoring) |
+| Research seeds, not FRD rows | Fairness rates by group and the risk card note (#134): in code and tests; on staging the note reads "Not audited for this model version" because the live model has no bias audit. Clinician reliance (#135): decision metadata in the audit rows and `GET /oversight/reliance`, served on staging; the numbers are proven by tests only |
 
 What is live, what is a candidate and what is not built:
 
@@ -1408,25 +1423,28 @@ What is live, what is a candidate and what is not built:
   `train.FEATURE_COLS`. `/health` and `/models/metrics` are the source for the version and its numbers.
 - Candidates in code, never served: the 7-day and 14-day labels (`app/ml/horizons.py`), the history inputs
   `prior_er_12m`, `prior_acute_12m`, `severity_index` and the appointment input `missed_appts_90d`
-  (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`), the fixed-average tree ensemble, and the simulated
-  `appointment_history`, `wearable_daily` and `sdoh_events` tables. None is in `FEATURE_COLS` or `/predict`.
-- Not built: the eight NOT BUILT rows above, a stacked meta-learner (NFR-4.1.3), outcome and device components of the
-  trust score (FR-3.2.3), push and SMS channels (email only), automated corroboration of a low-trust Yes (FR-3.2.4).
+  (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`) and the fixed-average tree ensemble. The simulated
+  `appointment_history`, `wearable_daily` and `sdoh_events` tables are not model inputs: none is in `FEATURE_COLS` or
+  `/predict` (`wearable_daily` is shown read only by the wearables feed, PR #138). The next-illness top 3 model (PR
+  #136) is served only with `NEXT_CONDITIONS_ENABLED=true`, off by default.
+- Not built: the three NOT BUILT rows above (FR-3.3.5 built after the re-run, in PR #137), a stacked meta-learner
+  (NFR-4.1.3), an outcome component of the trust score (FR-3.2.3; a device component exists behind
+  `TRUST_DEVICE_SIGNAL`, off), push and SMS channels (email only), automated corroboration of a low-trust Yes.
 
-Changed in PR #125 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
-re-run checks them): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
+Changed in PR #125 (on staging; the 2026-12-04 re-run checked it there, FR-3.4.2's retraining feed on tests only, and
+the classes above include it): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
 NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
 forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; FR-3.1.3 the outcome rate of held-out
 patients with similar scores, with its 95% interval, on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
 `NOTIFY_DOSE_TIERS` (off by default); FR-3.3.2 follow-up window and visit type from the requested target and band; FR-3.3.1 adherence and trust
 sorts on the patient list.
 
-Changed in PR #133 (in code, not on staging until it is merged and deployed; the classes above are unchanged until a
-re-run checks them): NFR-4.4.2 nightly batch scoring with stored scores and run times
+Changed in PR #133 (on staging; the 2026-12-04 re-run checked it there, tests only, because no batch run has happened
+on staging yet and list rows read "not scored yet"): NFR-4.4.2 nightly batch scoring with stored scores and run times
 ([Nightly batch scores](#nightly-batch-scores-nfr-442)); FR-3.3.1 the stored band, model version and scored date on
 physician and admin list rows.
 
-Changed in PR #136 (in code, off by default; the classes above are unchanged until a re-run checks them): FR-3.1.5 a
+Changed in PR #136 (on staging and off by default; the 2026-12-04 re-run checked it there, FR-3.1.5 PARTIAL): FR-3.1.5 a
 next-illness top 3 candidate, `app/ml/next_conditions.py`, with its numbers in
 [docs/metrics/next-illness-and-gate-2026-12-04.md](docs/metrics/next-illness-and-gate-2026-12-04.md). It is served
 only with `NEXT_CONDITIONS_ENABLED=true` and `NEXT_CONDITIONS_SHA256` set to the sha256 of `next-conditions.pkl` in
