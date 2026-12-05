@@ -102,7 +102,9 @@ ranks the outcome. It is not a strict upper bound, because the label also depend
 has. The ceiling and the FR-3.1.4 candidate inputs (prior ER and acute visits, a Charlson-style severity index; not
 in the live model) are reported in [metrics/fr-3-1-4-features.md](metrics/fr-3-1-4-features.md). Missed
 appointments in the 90 days before the index date (`missed_appts_90d`, from the simulated clinic's
-`appointment_history`) is a candidate input too, not trained yet and not in the live model.
+`appointment_history`) is a candidate input too, not trained yet and not in the live model. The FR-3.1.2 trend
+inputs (`TREND_FEATURE_COLS`) and a stacked meta-learner are candidates as well, not in the live model; their numbers,
+against the same ceiling, are in [metrics/retrain-candidates-2026-12-05.md](metrics/retrain-candidates-2026-12-05.md).
 
 ## Training (one script: `python -m app.ml.train`)
 

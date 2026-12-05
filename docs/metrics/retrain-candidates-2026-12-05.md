@@ -6,6 +6,20 @@ Candidate work only. The live model, its targets, thresholds, model selection an
 (`pair`) are unchanged: `python -m app.ml.train` still trains `app.ml.train.TARGETS` on `FEATURE_COLS`, and nothing
 here writes `current.json` or `metrics.json`.
 
+In short:
+
+- The FR-3.1.2 trend inputs exist as leakage-safe candidates (section 1) but add nothing measurable on this
+  synthetic data, which plants no link from vitals, labs, complaints or season to outcomes (sections 2 and 2b).
+- The PR #118 history inputs keep helping; with them the best selected model is within 0.039 of the planted ceiling
+  on every target, and at it for care_need_30d (section 2).
+- NFR-4.1.1: on validation, logistic regression or the new stacked meta-learner wins six of seven targets on the
+  full input set; the tree ensemble wins one; XGBoost and LightGBM alone win none (section 2).
+- Every candidate bundle stores the bias audit with parity rates, the Venn-Abers slice and the CBPE reference, so
+  those fill in once a model is promoted (section 3).
+- The live gate rule (`pair`) would promote none of the 13 candidate bundles on the live targets; the soft rule
+  would promote one (logistic regression on all inputs), which serving cannot score until it computes the new
+  inputs. Nothing was promoted (section 4).
+
 ## 1. FR-3.1.2 / NFR-4.2.2 trend inputs (candidates only)
 
 Code: `app.ml.train.TREND_FEATURE_COLS`, `trend_features` (pure, from data frames) and `load_trends` (Postgres).
@@ -180,6 +194,33 @@ What this shows:
   calibration needs), so its scores rank patients but are not probabilities, and its intervals are 0.12 to 0.21
   wide.
 
+### 2b. The same run on the simulated-clinic copy (missed appointments present)
+
+Section 2's copy has no appointment history, so `missed_appts_90d` is 0 there. PR #126 made a second copy on which
+the simulated clinic ran to 2026-12-02 (`app.sim.clinic catchup`, seed 20261202); the same command, pointed at that
+copy, gives [retrain-train-sim-2026-12-05.json](retrain-train-sim-2026-12-05.json). Index date 2026-09-03; the label
+windows are wholly simulated days, with outcomes drawn by `app.sim.truth` from the same planted rule, so these
+numbers compare only with each other and with PR #126 section 2. 78 of 7,000 training patients have a missed
+appointment in the window (as in PR #126).
+
+| Target | Positives (train / calibration / test) | Ceiling ROC-AUC (95% CI) | Validation winner, live / prior / all | Selected test ROC-AUC, live | prior | all (95% CI) | All minus live, selected (95% CI) | All minus prior, selected (95% CI) |
+|---|---|---|---|---|---|---|---|---|
+| er_visit_30d | 364 / 41 / 65 | 0.858 (0.815 to 0.894) | logistic regression / logistic regression / logistic regression | 0.844 | 0.856 | 0.850 (0.807 to 0.889) | -0.008 to 0.022 | -0.011 to -0.002 |
+| care_need_90d | 1807 / 225 / 385 | 0.730 (0.705 to 0.755) | XGBoost / stacked / stacked | 0.705 | 0.725 | 0.726 (0.699 to 0.755) | 0.006 to 0.036 | -0.007 to 0.008 |
+| care_need_30d | 705 / 86 / 135 | 0.709 (0.664 to 0.750) | logistic regression / stacked / stacked | 0.710 | 0.707 | 0.709 (0.663 to 0.761) | -0.018 to 0.018 | -0.005 to 0.010 |
+| care_need_7d | 181 / 28 / 35 | 0.695 (0.611 to 0.773) | stacked / logistic regression / logistic regression | 0.647 | 0.699 | 0.705 (0.614 to 0.779) | 0.015 to 0.100 | -0.009 to 0.020 |
+| care_need_14d | 335 / 51 / 67 | 0.722 (0.662 to 0.771) | stacked / stacked / logistic regression | 0.702 | 0.714 | 0.736 (0.680 to 0.789) | 0.007 to 0.059 | 0.009 to 0.038 |
+| er_visit_7d | 97 / 12 / 20 | 0.851 (0.789 to 0.910) | logistic regression / logistic regression / logistic regression | 0.806 | 0.830 | 0.834 (0.757 to 0.899) | -0.012 to 0.081 | -0.004 to 0.012 |
+| er_visit_14d | 171 / 24 / 33 | 0.863 (0.820 to 0.908) | logistic regression / logistic regression / logistic regression | 0.833 | 0.854 | 0.854 (0.806 to 0.904) | -0.005 to 0.050 | -0.005 to 0.005 |
+
+- The live inputs reproduce PR #126 section 2 (er_visit_30d 0.844, care_need_90d XGBoost 0.705, care_need_30d 0.710).
+- History plus missed appointments (`prior`) again helps most targets; the trend inputs on top are mixed: all minus
+  prior lies above 0 for care_need_14d (0.009 to 0.038), below 0 for er_visit_30d (-0.011 to -0.002) and includes 0
+  for the other five. Across both copies that is 2 of 14 intervals off zero, one each way, not far from the one in
+  14 that chance alone gives at 95%. The simulated truth, like the planted rule, never reads vitals, labs, complaints or season;
+  the two visit-count inputs (`same_group_visits_12m`, `acute_same_season_last_year`) partly repeat the history
+  inputs, which already count visits.
+
 ## 3. What every candidate artifact stores (NFR-4.1.5, FR-3.1.3, NFR-4.1.4)
 
 Command: `backend/scripts/retrain_candidates_experiment.py gate --model-dir DIR`; numbers in
@@ -348,3 +389,21 @@ What stands between these candidates and serving (owner decisions, none taken he
 - The gate reads the test slice to decide, so for a promoted model the test numbers are no longer untouched (the
   gate's own note says so).
 - The live gate default stays `pair`; under it nothing here would be promoted.
+
+## Not done, and open questions for the owner
+
+- Nothing is promoted or served, and no model, threshold, selection or gate default changed. The candidate bundles
+  stay in a local scratch folder.
+- Serving and drift compute only `FEATURE_COLS`. Promoting any candidate on the history or trend inputs first needs
+  those inputs in `database_pg.serving_features_sql` and `get_patient_features` (and the batch scorer), otherwise
+  `_feature_row` scores them as 0. Not built here.
+- The 7 and 14-day targets are not in `TARGETS`, `/predict` or the risk card; serving them is separate work.
+- Which gate rule should decide: `pair` blocks every candidate on noise-sized widenings; the soft rule judges no ER
+  dimension and no 7 or 14-day dimension at today's test sizes. A larger held-out slice, or judging ER on pooled
+  dimensions, would let a bias check actually run there.
+- `days_since_surgery` is constant until a data path writes surgical encounters, and `index_season` is constant
+  within one training frame (section 1).
+- LightGBM refits are not bit-identical from run to run on this machine (PR #126); XGBoost and logistic regression
+  repeat exactly. No decision above rests on a LightGBM difference this small.
+- Every run used LightGBM and XGBoost with the libomp of the local Anaconda install (`DYLD_FALLBACK_LIBRARY_PATH`), as
+  PR #126 did; nothing was installed.
