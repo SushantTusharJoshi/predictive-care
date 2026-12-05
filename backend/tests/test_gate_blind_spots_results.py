@@ -49,6 +49,15 @@ def test_all_logreg_er_is_judged_on_gender_by_the_fallback_and_passes():
                                                                     "insurance_type"]}
 
 
+def test_the_er_gender_aucs_in_the_doc_come_from_the_10k_run():
+    gender = "gender: not M (female or not recorded)"
+    cur = G10["current_model"]["er_visit_30d"]["stored"]["group_roc_auc"]
+    cand = G10["candidates"]["all: logreg"]["stored"]["er_visit_30d"]["group_roc_auc"]
+    for g in (cur, cand):
+        assert f"M {g['gender: M']:.4f}, not M {g[gender]:.4f}" in DOC
+        assert f"{g[gender] - g['gender: M']:.4f}" in DOC
+
+
 def test_the_judged_counts_in_the_doc_match_the_10k_run():
     for target, j in G10["judged_dimensions"].items():
         n = len(j["soft"]) + len(j["pair_fallback"])

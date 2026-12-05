@@ -21,7 +21,9 @@ exactly one, falls back to the pair rule for that dimension. It is listed in `pa
 note "only one group with at least 30 test positives, so this rule has no gap to compare" and adds either "so the
 pair rule judged it" or, when the pair rule has no stable pair there either, "so neither rule judged it"; a pair-rule
 block names `blocked_by: ["pair_fallback"]` and the reason says "as only one gender group has at least 30 test
-positives". The settings are the existing ones (`PROMOTION_BIAS_RULE`, `PROMOTION_BIAS_POINT_CAP`,
+positives". A group counts toward the two only if the soft rule can compare it, that is with 20 test negatives
+as well (independent review: a group with 30 positives but fewer than 20 negatives used to count, so its dimension
+could be skipped silently); such a group is named in `not_judged`. The settings are the existing ones (`PROMOTION_BIAS_RULE`, `PROMOTION_BIAS_POINT_CAP`,
 `PROMOTION_BIAS_MIN_POSITIVES`); no new setting, and no minimum changed.
 
 The live default, `pair`, does not reach this code: its output is byte-identical to main (012b27f).
@@ -34,6 +36,7 @@ positives):
   block is exactly what the pair rule itself reports;
 - the same model, and a candidate whose gender gap widens by 0.01 or less, still pass;
 - two groups at the minimum keep the soft rule; a lower minimum (20) judges gender with the soft rule again;
+- a dimension whose second group at 30 positives has only 5 negatives falls back too;
 - the `pair` output on this frame has the sha256 recorded from main, unset, set to `pair`, set to a typo, and with
   the soft rule's settings changed.
 
@@ -161,7 +164,7 @@ Which candidates each rule would promote on the PR #142 data, and why:
 - `pair` (live default), live targets: none of the 13. Its pair check blocks every one (9 to 19 widened pairs); the
   three `all` tree candidates and `live: stacked` are also below the current ER model.
 - Soft rule with the one-group fallback, live targets: one, `all: logreg`, the same as PR #142. The other twelve are
-  blocked by the 0.03 cap on care_need_30d (and, for LightGBM and the ensemble, insurance type) or by the ER AUC
+  blocked by the 0.03 cap on care_need_30d (and, for `all: lightgbm` and `all: ensemble`, insurance type) or by the ER AUC
   check (`live: stacked`).
 - 7 and 14-day targets: both rules promote the same four, `all: logreg`, `all: stacked`, `all: selected` and
   `prior: logreg`, which are not below the live-input model on any horizon. The only bias dimension either rule can

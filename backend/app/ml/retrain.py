@@ -32,7 +32,8 @@ BIAS_GAP_WIDENING, or when the widening itself is above PROMOTION_BIAS_POINT_CAP
 BIAS_POINT_CAP). Groups with fewer than PROMOTION_BIAS_MIN_POSITIVES test positives (default
 BIAS_MIN_POSITIVES) are left out of it and listed as too small to judge; a dimension with no group at or above
 that minimum is reported as not judged and falls back to the pair rule above (owner, 2026-12-04), and so does a
-dimension with exactly one group at the minimum, where this rule has no gap to compare (owner, 2026-12-05);
+dimension with exactly one group at the minimum, where this rule has no gap to compare (owner, 2026-12-05; a group
+counts only with MIN_GROUP_FOR_AUC test negatives too, so this rule can compare it);
 `not_judged` names both kinds and says when even the pair rule has no stable pair there. Any other rule value falls
 back to `pair`, which reads neither of the two settings.
 
@@ -330,12 +331,17 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
             entry["not_judged"] = [f"{dim}: no bootstrap round kept two groups with both classes"
                                    for dim, w in widening.items() if w["widened_by_95"] is None]
             # STEP: a dimension with fewer than two groups at the minimum has no gap this rule can compare (none, or
-            # only one group, owner 2026-12-05); the pair rule checks it
+            # only one group, owner 2026-12-05); the pair rule checks it. A group counts only if this rule can compare
+            # it: at the minimum and with MIN_GROUP_FOR_AUC negatives too (the `judged` groups above)
             from app.ml.train import MIN_GROUP_FOR_AUC
 
             at_min: dict[str, int] = {}
-            for (dim, _), pos in positives.items():
-                at_min[dim] = at_min.get(dim, 0) + (pos >= min_positives)
+            for dim, name in positives:
+                at_min[dim] = at_min.get(dim, 0) + ((dim, name) in judged)
+            entry["not_judged"] += [f"{dim}: {name} has at least {min_positives} test positives but fewer than "
+                                    f"{MIN_GROUP_FOR_AUC} negatives, so this rule does not count it"
+                                    for (dim, name), pos in sorted(positives.items())
+                                    if pos >= min_positives and (dim, name) not in judged]
             fallback = sorted(dim for dim, n in at_min.items() if n < 2)
             entry["pair_fallback"] = fallback
             with_pairs = {key[0] for key in shared}

@@ -87,3 +87,17 @@ def test_out_file_writes_to_the_given_path(tmp_path, monkeypatch):
     target = tmp_path / "gate-30k.json"
     rc.main(["gate", "--out-file", str(target)])
     assert json.loads(target.read_text())["mode"] == "gate"
+
+
+def test_a_group_with_too_few_negatives_is_not_counted_as_judged():
+    rng = np.random.default_rng(21)
+    n, men = 1045, 45
+    gender = np.zeros(n, int)
+    gender[:men] = 1
+    y = np.zeros(n, int)
+    y[:40] = 1
+    y[men:men + 60] = 1
+    test = pd.DataFrame({"row": np.arange(n), "gender_m": gender, "age": rng.integers(18, 90, n), T: y})
+    j = rc.judged_dimensions(test, T)
+    assert "gender" in j["neither"]
+    assert _judged_by_the_gate(_soft_entry(test, y, rng.normal(0, 1, n)))["soft"] == j["soft"]

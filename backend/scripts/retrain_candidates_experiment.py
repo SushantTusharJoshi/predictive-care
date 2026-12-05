@@ -72,26 +72,26 @@ def load_frame() -> tuple[pd.DataFrame, dict]:
     return df, info
 
 
-def judged_dimensions(test: pd.DataFrame, target: str, min_positives: int = retrain.BIAS_MIN_POSITIVES) -> dict:
+def judged_dimensions(test: pd.DataFrame, target: str,
+                      min_positives: int = GATE_RULES["soft + cap + minimum + fallback"]["min_positives"]) -> dict:
     """Which bias-audit dimensions (app.ml.train.demographic_groups) each gate rule can judge on this test slice. It
     depends on group sizes only (positives and negatives per group), not on any model's scores. `pair`: two or more
     groups with MIN_GROUP_FOR_AUC positives and negatives (the pair rule). Under the soft rule, as app.ml.retrain
     promotion_gate applies it: `soft` has two or more such groups that also reach min_positives; a dimension with
-    fewer than two groups at min_positives falls back to the pair rule and is `pair_fallback` when that has a pair to
-    compare; the rest is `neither`."""
+    fewer than two of them falls back to the pair rule and is `pair_fallback` when that has a pair to compare; the
+    rest is `neither`."""
     y = test[target].astype(int).to_numpy()
     out = {"pair": [], "soft": [], "pair_fallback": [], "neither": []}
     for dim, groups in tr.demographic_groups(test).items():
         g = np.asarray(groups).astype(str)
         sizes = [(int(y[g == n].sum()), int((g == n).sum()) - int(y[g == n].sum())) for n in sorted(set(g.tolist()))]
         stable = [pos for pos, neg in sizes if pos >= tr.MIN_GROUP_FOR_AUC and neg >= tr.MIN_GROUP_FOR_AUC]
-        at_min = sum(pos >= min_positives for pos, _ in sizes)
         if len(stable) >= 2:
             out["pair"].append(dim)
-        if at_min < 2:
-            out["pair_fallback" if len(stable) >= 2 else "neither"].append(dim)
+        if sum(pos >= min_positives for pos in stable) >= 2:
+            out["soft"].append(dim)
         else:
-            out["soft" if sum(pos >= min_positives for pos in stable) >= 2 else "neither"].append(dim)
+            out["pair_fallback" if len(stable) >= 2 else "neither"].append(dim)
     return out
 
 
@@ -204,11 +204,14 @@ def finish_candidate(model, target, train, cal, test, table: dict, selected_by: 
 
 def stored_summary(info: dict, test: pd.DataFrame, target: str, model=None) -> dict:
     """What the committed json keeps of one finished candidate (the bundle's metrics keep everything). With the model,
-    also its test ROC-AUC's 95% patient bootstrap interval."""
+    also its test ROC-AUC's 95% patient bootstrap interval and the test ROC-AUC of every group stable for the gate."""
     t, audit = info["test"], info["bias_audit"]
-    interval = {} if model is None else {"test_roc_auc_95": fx._interval(
-        test["patient_id"], test[target].astype(int).to_numpy(),
-        model.predict_proba(test[model.feature_cols].astype(float))[:, 1])}
+    interval = {}
+    if model is not None:
+        y, p = test[target].astype(int).to_numpy(), model.predict_proba(test[model.feature_cols].astype(float))[:, 1]
+        interval = {"test_roc_auc_95": fx._interval(test["patient_id"], y, p),
+                    "group_roc_auc": {f"{d}: {g}": round(a, 4) for (d, g), a in
+                                      sorted(retrain._group_aucs(test, y, p)[0].items())}}
     return {"algorithm": info["selected"], "calibration": info["calibration"].get("method") or info["calibration"]["status"],
             "threshold": info["threshold"]["value"], "test_roc_auc": t["roc_auc"], **interval, "test_pr_auc": t["pr_auc"],
             "calibrated_metrics_valid": t["calibrated_metrics_valid"], "calibrated_range": t["calibrated_range"],

@@ -285,6 +285,12 @@
           0.8103,
           0.8939
         ],
+        "group_roc_auc": {
+          "adherence_archetype: poor": 0.7769,
+          "age_band: 80 and over": 0.7479,
+          "gender: M": 0.8393,
+          "gender: not M (female or not recorded)": 0.8671
+        },
         "test_pr_auc": 0.1379,
         "calibrated_metrics_valid": true,
         "calibrated_range": {
@@ -363,6 +369,23 @@
           0.7228,
           0.769
         ],
+        "group_roc_auc": {
+          "adherence_archetype: erratic": 0.722,
+          "adherence_archetype: excellent": 0.7598,
+          "adherence_archetype: good": 0.7081,
+          "adherence_archetype: moderate": 0.7226,
+          "adherence_archetype: poor": 0.7027,
+          "age_band: 45 to 64": 0.7185,
+          "age_band: 65 to 79": 0.6688,
+          "age_band: 80 and over": 0.5993,
+          "age_band: under 45": 0.7571,
+          "gender: M": 0.7431,
+          "gender: not M (female or not recorded)": 0.7475,
+          "insurance_type: medicaid": 0.7784,
+          "insurance_type: medicare": 0.7275,
+          "insurance_type: private": 0.7426,
+          "insurance_type: uninsured": 0.7347
+        },
         "test_pr_auc": 0.3637,
         "calibrated_metrics_valid": true,
         "calibrated_range": {
@@ -504,6 +527,22 @@
           0.6774,
           0.7532
         ],
+        "group_roc_auc": {
+          "adherence_archetype: erratic": 0.7019,
+          "adherence_archetype: good": 0.6916,
+          "adherence_archetype: moderate": 0.6796,
+          "adherence_archetype: poor": 0.6628,
+          "age_band: 45 to 64": 0.6591,
+          "age_band: 65 to 79": 0.6259,
+          "age_band: 80 and over": 0.6397,
+          "age_band: under 45": 0.6948,
+          "gender: M": 0.732,
+          "gender: not M (female or not recorded)": 0.703,
+          "insurance_type: medicaid": 0.7464,
+          "insurance_type: medicare": 0.7065,
+          "insurance_type: private": 0.7415,
+          "insurance_type: uninsured": 0.6736
+        },
         "test_pr_auc": 0.1267,
         "calibrated_metrics_valid": true,
         "calibrated_range": {
@@ -631,6 +670,7 @@
           0.6706,
           0.8302
         ],
+        "group_roc_auc": {},
         "test_pr_auc": 0.0625,
         "calibrated_metrics_valid": true,
         "calibrated_range": {
@@ -709,6 +749,12 @@
           0.6625,
           0.7715
         ],
+        "group_roc_auc": {
+          "adherence_archetype: moderate": 0.6144,
+          "gender: M": 0.7442,
+          "gender: not M (female or not recorded)": 0.6765,
+          "insurance_type: medicare": 0.7343
+        },
         "test_pr_auc": 0.0699,
         "calibrated_metrics_valid": false,
         "calibrated_range": {
@@ -777,6 +823,7 @@
           0.7842,
           0.9227
         ],
+        "group_roc_auc": {},
         "test_pr_auc": 0.0703,
         "calibrated_metrics_valid": false,
         "calibrated_range": null,
@@ -839,6 +886,9 @@
           0.7625,
           0.865
         ],
+        "group_roc_auc": {
+          "gender: not M (female or not recorded)": 0.828
+        },
         "test_pr_auc": 0.0762,
         "calibrated_metrics_valid": false,
         "calibrated_range": {
@@ -930,6 +980,12 @@
             0.8319,
             0.9001
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.8031,
+            "age_band: 80 and over": 0.719,
+            "gender: M": 0.8665,
+            "gender: not M (female or not recorded)": 0.8721
+          },
           "test_pr_auc": 0.1426,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -1004,6 +1060,23 @@
             0.7478,
             0.7971
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7646,
+            "adherence_archetype: excellent": 0.8047,
+            "adherence_archetype: good": 0.7366,
+            "adherence_archetype: moderate": 0.7491,
+            "adherence_archetype: poor": 0.7276,
+            "age_band: 45 to 64": 0.7899,
+            "age_band: 65 to 79": 0.6763,
+            "age_band: 80 and over": 0.6353,
+            "age_band: under 45": 0.7701,
+            "gender: M": 0.7706,
+            "gender: not M (female or not recorded)": 0.7727,
+            "insurance_type: medicaid": 0.7773,
+            "insurance_type: medicare": 0.743,
+            "insurance_type: private": 0.7791,
+            "insurance_type: uninsured": 0.791
+          },
           "test_pr_auc": 0.414,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -1130,6 +1203,22 @@
             0.7072,
             0.7808
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7639,
+            "adherence_archetype: good": 0.7106,
+            "adherence_archetype: moderate": 0.7117,
+            "adherence_archetype: poor": 0.7177,
+            "age_band: 45 to 64": 0.7272,
+            "age_band: 65 to 79": 0.6834,
+            "age_band: 80 and over": 0.6422,
+            "age_band: under 45": 0.7173,
+            "gender: M": 0.7657,
+            "gender: not M (female or not recorded)": 0.7312,
+            "insurance_type: medicaid": 0.7937,
+            "insurance_type: medicare": 0.7333,
+            "insurance_type: private": 0.7587,
+            "insurance_type: uninsured": 0.7181
+          },
           "test_pr_auc": 0.1761,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -1258,6 +1347,7 @@
             0.686,
             0.8384
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.062,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -1332,6 +1422,12 @@
             0.6781,
             0.7836
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6461,
+            "gender: M": 0.7689,
+            "gender: not M (female or not recorded)": 0.6973,
+            "insurance_type: medicare": 0.7461
+          },
           "test_pr_auc": 0.1186,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -1396,6 +1492,7 @@
             0.799,
             0.9228
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0669,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -1454,6 +1551,9 @@
             0.7843,
             0.889
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.857
+          },
           "test_pr_auc": 0.1132,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -1949,6 +2049,12 @@
             0.8097,
             0.8845
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.7851,
+            "age_band: 80 and over": 0.647,
+            "gender: M": 0.8488,
+            "gender: not M (female or not recorded)": 0.8569
+          },
           "test_pr_auc": 0.1296,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -2025,6 +2131,23 @@
             0.7336,
             0.7808
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7555,
+            "adherence_archetype: excellent": 0.7672,
+            "adherence_archetype: good": 0.7296,
+            "adherence_archetype: moderate": 0.7243,
+            "adherence_archetype: poor": 0.7143,
+            "age_band: 45 to 64": 0.7569,
+            "age_band: 65 to 79": 0.6638,
+            "age_band: 80 and over": 0.6071,
+            "age_band: under 45": 0.7692,
+            "gender: M": 0.7625,
+            "gender: not M (female or not recorded)": 0.7542,
+            "insurance_type: medicaid": 0.7838,
+            "insurance_type: medicare": 0.7265,
+            "insurance_type: private": 0.7693,
+            "insurance_type: uninsured": 0.7559
+          },
           "test_pr_auc": 0.3719,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -2164,6 +2287,22 @@
             0.7019,
             0.7809
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7213,
+            "adherence_archetype: good": 0.7362,
+            "adherence_archetype: moderate": 0.7029,
+            "adherence_archetype: poor": 0.6898,
+            "age_band: 45 to 64": 0.7366,
+            "age_band: 65 to 79": 0.6892,
+            "age_band: 80 and over": 0.5652,
+            "age_band: under 45": 0.7438,
+            "gender: M": 0.7532,
+            "gender: not M (female or not recorded)": 0.731,
+            "insurance_type: medicaid": 0.7703,
+            "insurance_type: medicare": 0.7168,
+            "insurance_type: private": 0.7819,
+            "insurance_type: uninsured": 0.6937
+          },
           "test_pr_auc": 0.1372,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -2293,6 +2432,7 @@
             0.6019,
             0.7931
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0368,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -2367,6 +2507,12 @@
             0.6447,
             0.758
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6742,
+            "gender: M": 0.7079,
+            "gender: not M (female or not recorded)": 0.6855,
+            "insurance_type: medicare": 0.6427
+          },
           "test_pr_auc": 0.0632,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -2441,6 +2587,7 @@
             0.7344,
             0.8845
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0696,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -2499,6 +2646,9 @@
             0.7317,
             0.8362
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8165
+          },
           "test_pr_auc": 0.0738,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -3009,6 +3159,12 @@
             0.8078,
             0.8805
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.7645,
+            "age_band: 80 and over": 0.6438,
+            "gender: M": 0.8564,
+            "gender: not M (female or not recorded)": 0.8451
+          },
           "test_pr_auc": 0.1303,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -3083,6 +3239,23 @@
             0.7311,
             0.7814
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7617,
+            "adherence_archetype: excellent": 0.7709,
+            "adherence_archetype: good": 0.7208,
+            "adherence_archetype: moderate": 0.7273,
+            "adherence_archetype: poor": 0.7195,
+            "age_band: 45 to 64": 0.7593,
+            "age_band: 65 to 79": 0.6584,
+            "age_band: 80 and over": 0.6141,
+            "age_band: under 45": 0.7576,
+            "gender: M": 0.756,
+            "gender: not M (female or not recorded)": 0.7573,
+            "insurance_type: medicaid": 0.7767,
+            "insurance_type: medicare": 0.7253,
+            "insurance_type: private": 0.7702,
+            "insurance_type: uninsured": 0.7604
+          },
           "test_pr_auc": 0.3825,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -3219,6 +3392,22 @@
             0.6832,
             0.7612
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.6899,
+            "adherence_archetype: good": 0.7367,
+            "adherence_archetype: moderate": 0.6783,
+            "adherence_archetype: poor": 0.6454,
+            "age_band: 45 to 64": 0.6994,
+            "age_band: 65 to 79": 0.673,
+            "age_band: 80 and over": 0.5524,
+            "age_band: under 45": 0.7012,
+            "gender: M": 0.7265,
+            "gender: not M (female or not recorded)": 0.7164,
+            "insurance_type: medicaid": 0.7526,
+            "insurance_type: medicare": 0.6899,
+            "insurance_type: private": 0.7658,
+            "insurance_type: uninsured": 0.6791
+          },
           "test_pr_auc": 0.1225,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -3349,6 +3538,7 @@
             0.6234,
             0.7994
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0307,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -3423,6 +3613,12 @@
             0.6417,
             0.7489
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6434,
+            "gender: M": 0.7205,
+            "gender: not M (female or not recorded)": 0.6803,
+            "insurance_type: medicare": 0.6266
+          },
           "test_pr_auc": 0.0622,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -3497,6 +3693,7 @@
             0.7056,
             0.9125
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0695,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -3555,6 +3752,9 @@
             0.725,
             0.8346
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.835
+          },
           "test_pr_auc": 0.0894,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -4067,6 +4267,12 @@
             0.8105,
             0.8831
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.7779,
+            "age_band: 80 and over": 0.6505,
+            "gender: M": 0.8551,
+            "gender: not M (female or not recorded)": 0.8525
+          },
           "test_pr_auc": 0.1276,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -4143,6 +4349,23 @@
             0.733,
             0.7821
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.76,
+            "adherence_archetype: excellent": 0.7715,
+            "adherence_archetype: good": 0.7252,
+            "adherence_archetype: moderate": 0.7268,
+            "adherence_archetype: poor": 0.7192,
+            "age_band: 45 to 64": 0.7601,
+            "age_band: 65 to 79": 0.6623,
+            "age_band: 80 and over": 0.6131,
+            "age_band: under 45": 0.7641,
+            "gender: M": 0.7607,
+            "gender: not M (female or not recorded)": 0.7568,
+            "insurance_type: medicaid": 0.7808,
+            "insurance_type: medicare": 0.728,
+            "insurance_type: private": 0.7704,
+            "insurance_type: uninsured": 0.7594
+          },
           "test_pr_auc": 0.3783,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -4279,6 +4502,22 @@
             0.6932,
             0.7727
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7068,
+            "adherence_archetype: good": 0.7408,
+            "adherence_archetype: moderate": 0.695,
+            "adherence_archetype: poor": 0.6722,
+            "age_band: 45 to 64": 0.7197,
+            "age_band: 65 to 79": 0.6855,
+            "age_band: 80 and over": 0.5595,
+            "age_band: under 45": 0.7242,
+            "gender: M": 0.7417,
+            "gender: not M (female or not recorded)": 0.7274,
+            "insurance_type: medicaid": 0.7631,
+            "insurance_type: medicare": 0.7054,
+            "insurance_type: private": 0.7755,
+            "insurance_type: uninsured": 0.6886
+          },
           "test_pr_auc": 0.1309,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -4409,6 +4648,7 @@
             0.6203,
             0.8011
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0332,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -4483,6 +4723,12 @@
             0.6503,
             0.7553
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.661,
+            "gender: M": 0.7175,
+            "gender: not M (female or not recorded)": 0.6866,
+            "insurance_type: medicare": 0.6335
+          },
           "test_pr_auc": 0.0634,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -4557,6 +4803,7 @@
             0.7293,
             0.9033
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0788,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -4615,6 +4862,9 @@
             0.7333,
             0.8381
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8296
+          },
           "test_pr_auc": 0.0882,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -5126,6 +5376,12 @@
             0.8238,
             0.8975
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.8265,
+            "age_band: 80 and over": 0.7295,
+            "gender: M": 0.8658,
+            "gender: not M (female or not recorded)": 0.8644
+          },
           "test_pr_auc": 0.1528,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -5209,6 +5465,23 @@
             0.7447,
             0.7932
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7641,
+            "adherence_archetype: excellent": 0.7949,
+            "adherence_archetype: good": 0.7376,
+            "adherence_archetype: moderate": 0.7426,
+            "adherence_archetype: poor": 0.7306,
+            "age_band: 45 to 64": 0.778,
+            "age_band: 65 to 79": 0.6771,
+            "age_band: 80 and over": 0.6253,
+            "age_band: under 45": 0.7758,
+            "gender: M": 0.7716,
+            "gender: not M (female or not recorded)": 0.7681,
+            "insurance_type: medicaid": 0.7855,
+            "insurance_type: medicare": 0.74,
+            "insurance_type: private": 0.7778,
+            "insurance_type: uninsured": 0.7805
+          },
           "test_pr_auc": 0.4003,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -5345,6 +5618,22 @@
             0.7115,
             0.786
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7582,
+            "adherence_archetype: good": 0.7295,
+            "adherence_archetype: moderate": 0.7145,
+            "adherence_archetype: poor": 0.7181,
+            "age_band: 45 to 64": 0.7381,
+            "age_band: 65 to 79": 0.6976,
+            "age_band: 80 and over": 0.623,
+            "age_band: under 45": 0.728,
+            "gender: M": 0.7682,
+            "gender: not M (female or not recorded)": 0.7377,
+            "insurance_type: medicaid": 0.7925,
+            "insurance_type: medicare": 0.7341,
+            "insurance_type: private": 0.768,
+            "insurance_type: uninsured": 0.7185
+          },
           "test_pr_auc": 0.1678,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -5479,6 +5768,7 @@
             0.701,
             0.8423
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0597,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -5562,6 +5852,12 @@
             0.6778,
             0.7842
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6539,
+            "gender: M": 0.7671,
+            "gender: not M (female or not recorded)": 0.6981,
+            "insurance_type: medicare": 0.743
+          },
           "test_pr_auc": 0.1096,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -5635,6 +5931,7 @@
             0.8058,
             0.9292
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0714,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -5702,6 +5999,9 @@
             0.7761,
             0.8851
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8627
+          },
           "test_pr_auc": 0.1139,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -6194,6 +6494,12 @@
             0.8319,
             0.9001
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.8031,
+            "age_band: 80 and over": 0.719,
+            "gender: M": 0.8665,
+            "gender: not M (female or not recorded)": 0.8721
+          },
           "test_pr_auc": 0.1426,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -6268,6 +6574,23 @@
             0.733,
             0.7821
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.76,
+            "adherence_archetype: excellent": 0.7715,
+            "adherence_archetype: good": 0.7252,
+            "adherence_archetype: moderate": 0.7268,
+            "adherence_archetype: poor": 0.7192,
+            "age_band: 45 to 64": 0.7601,
+            "age_band: 65 to 79": 0.6623,
+            "age_band: 80 and over": 0.6131,
+            "age_band: under 45": 0.7641,
+            "gender: M": 0.7607,
+            "gender: not M (female or not recorded)": 0.7568,
+            "insurance_type: medicaid": 0.7808,
+            "insurance_type: medicare": 0.728,
+            "insurance_type: private": 0.7704,
+            "insurance_type: uninsured": 0.7594
+          },
           "test_pr_auc": 0.3783,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -6404,6 +6727,22 @@
             0.7115,
             0.786
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7582,
+            "adherence_archetype: good": 0.7295,
+            "adherence_archetype: moderate": 0.7145,
+            "adherence_archetype: poor": 0.7181,
+            "age_band: 45 to 64": 0.7381,
+            "age_band: 65 to 79": 0.6976,
+            "age_band: 80 and over": 0.623,
+            "age_band: under 45": 0.728,
+            "gender: M": 0.7682,
+            "gender: not M (female or not recorded)": 0.7377,
+            "insurance_type: medicaid": 0.7925,
+            "insurance_type: medicare": 0.7341,
+            "insurance_type: private": 0.768,
+            "insurance_type: uninsured": 0.7185
+          },
           "test_pr_auc": 0.1678,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -6538,6 +6877,7 @@
             0.686,
             0.8384
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.062,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -6612,6 +6952,12 @@
             0.6781,
             0.7836
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6461,
+            "gender: M": 0.7689,
+            "gender: not M (female or not recorded)": 0.6973,
+            "insurance_type: medicare": 0.7461
+          },
           "test_pr_auc": 0.1186,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -6676,6 +7022,7 @@
             0.799,
             0.9228
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0669,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -6734,6 +7081,9 @@
             0.7761,
             0.8851
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8627
+          },
           "test_pr_auc": 0.1139,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -7225,6 +7575,12 @@
             0.8415,
             0.9005
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.7926,
+            "age_band: 80 and over": 0.7242,
+            "gender: M": 0.8747,
+            "gender: not M (female or not recorded)": 0.8709
+          },
           "test_pr_auc": 0.136,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -7299,6 +7655,23 @@
             0.7484,
             0.7969
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7609,
+            "adherence_archetype: excellent": 0.806,
+            "adherence_archetype: good": 0.7365,
+            "adherence_archetype: moderate": 0.7491,
+            "adherence_archetype: poor": 0.7299,
+            "age_band: 45 to 64": 0.7896,
+            "age_band: 65 to 79": 0.6798,
+            "age_band: 80 and over": 0.6327,
+            "age_band: under 45": 0.7695,
+            "gender: M": 0.7719,
+            "gender: not M (female or not recorded)": 0.7725,
+            "insurance_type: medicaid": 0.7783,
+            "insurance_type: medicare": 0.7432,
+            "insurance_type: private": 0.7808,
+            "insurance_type: uninsured": 0.7878
+          },
           "test_pr_auc": 0.4125,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -7425,6 +7798,22 @@
             0.7148,
             0.7797
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7616,
+            "adherence_archetype: good": 0.7158,
+            "adherence_archetype: moderate": 0.7207,
+            "adherence_archetype: poor": 0.69,
+            "age_band: 45 to 64": 0.7241,
+            "age_band: 65 to 79": 0.6846,
+            "age_band: 80 and over": 0.6394,
+            "age_band: under 45": 0.7474,
+            "gender: M": 0.7694,
+            "gender: not M (female or not recorded)": 0.7326,
+            "insurance_type: medicaid": 0.7854,
+            "insurance_type: medicare": 0.7332,
+            "insurance_type: private": 0.7604,
+            "insurance_type: uninsured": 0.7306
+          },
           "test_pr_auc": 0.1481,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -7552,6 +7941,7 @@
             0.6751,
             0.829
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0553,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -7626,6 +8016,12 @@
             0.6878,
             0.7897
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6442,
+            "gender: M": 0.7754,
+            "gender: not M (female or not recorded)": 0.7017,
+            "insurance_type: medicare": 0.7502
+          },
           "test_pr_auc": 0.1181,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -7690,6 +8086,7 @@
             0.8018,
             0.9211
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0765,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -7748,6 +8145,9 @@
             0.7997,
             0.8886
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8554
+          },
           "test_pr_auc": 0.1224,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -8234,6 +8634,12 @@
             0.8191,
             0.8848
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.7672,
+            "age_band: 80 and over": 0.6757,
+            "gender: M": 0.8668,
+            "gender: not M (female or not recorded)": 0.8506
+          },
           "test_pr_auc": 0.121,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -8310,6 +8716,23 @@
             0.7336,
             0.7829
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.744,
+            "adherence_archetype: excellent": 0.7797,
+            "adherence_archetype: good": 0.7306,
+            "adherence_archetype: moderate": 0.7195,
+            "adherence_archetype: poor": 0.727,
+            "age_band: 45 to 64": 0.748,
+            "age_band: 65 to 79": 0.681,
+            "age_band: 80 and over": 0.5985,
+            "age_band: under 45": 0.7699,
+            "gender: M": 0.7595,
+            "gender: not M (female or not recorded)": 0.7583,
+            "insurance_type: medicaid": 0.7806,
+            "insurance_type: medicare": 0.7378,
+            "insurance_type: private": 0.7663,
+            "insurance_type: uninsured": 0.7508
+          },
           "test_pr_auc": 0.3779,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -8448,6 +8871,22 @@
             0.6935,
             0.7679
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.694,
+            "adherence_archetype: good": 0.7392,
+            "adherence_archetype: moderate": 0.6898,
+            "adherence_archetype: poor": 0.6917,
+            "age_band: 45 to 64": 0.7342,
+            "age_band: 65 to 79": 0.676,
+            "age_band: 80 and over": 0.5473,
+            "age_band: under 45": 0.7366,
+            "gender: M": 0.7498,
+            "gender: not M (female or not recorded)": 0.7185,
+            "insurance_type: medicaid": 0.757,
+            "insurance_type: medicare": 0.7196,
+            "insurance_type: private": 0.7663,
+            "insurance_type: uninsured": 0.6844
+          },
           "test_pr_auc": 0.1302,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -8574,6 +9013,7 @@
             0.6132,
             0.7847
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0291,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -8648,6 +9088,12 @@
             0.6506,
             0.7536
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6184,
+            "gender: M": 0.7389,
+            "gender: not M (female or not recorded)": 0.666,
+            "insurance_type: medicare": 0.7176
+          },
           "test_pr_auc": 0.0655,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -8724,6 +9170,7 @@
             0.776,
             0.8922
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0404,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -8782,6 +9229,9 @@
             0.7454,
             0.8492
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8161
+          },
           "test_pr_auc": 0.0612,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -9287,6 +9737,12 @@
             0.8268,
             0.8903
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.7824,
+            "age_band: 80 and over": 0.6991,
+            "gender: M": 0.871,
+            "gender: not M (female or not recorded)": 0.8544
+          },
           "test_pr_auc": 0.1302,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -9361,6 +9817,23 @@
             0.7329,
             0.7819
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7492,
+            "adherence_archetype: excellent": 0.7667,
+            "adherence_archetype: good": 0.7243,
+            "adherence_archetype: moderate": 0.7243,
+            "adherence_archetype: poor": 0.7335,
+            "age_band: 45 to 64": 0.7587,
+            "age_band: 65 to 79": 0.6708,
+            "age_band: 80 and over": 0.6005,
+            "age_band: under 45": 0.7639,
+            "gender: M": 0.7575,
+            "gender: not M (female or not recorded)": 0.7594,
+            "insurance_type: medicaid": 0.787,
+            "insurance_type: medicare": 0.7347,
+            "insurance_type: private": 0.7683,
+            "insurance_type: uninsured": 0.7427
+          },
           "test_pr_auc": 0.3901,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -9498,6 +9971,22 @@
             0.6933,
             0.7765
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7026,
+            "adherence_archetype: good": 0.7363,
+            "adherence_archetype: moderate": 0.6764,
+            "adherence_archetype: poor": 0.6816,
+            "age_band: 45 to 64": 0.7211,
+            "age_band: 65 to 79": 0.6686,
+            "age_band: 80 and over": 0.5692,
+            "age_band: under 45": 0.7371,
+            "gender: M": 0.7417,
+            "gender: not M (female or not recorded)": 0.7227,
+            "insurance_type: medicaid": 0.7528,
+            "insurance_type: medicare": 0.715,
+            "insurance_type: private": 0.7633,
+            "insurance_type: uninsured": 0.6927
+          },
           "test_pr_auc": 0.1279,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -9627,6 +10116,7 @@
             0.6418,
             0.7971
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0388,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -9701,6 +10191,12 @@
             0.6535,
             0.7578
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6169,
+            "gender: M": 0.7382,
+            "gender: not M (female or not recorded)": 0.6731,
+            "insurance_type: medicare": 0.6991
+          },
           "test_pr_auc": 0.0727,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -9777,6 +10273,7 @@
             0.7197,
             0.8826
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0368,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -9835,6 +10332,9 @@
             0.7073,
             0.8233
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.7983
+          },
           "test_pr_auc": 0.0455,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -10338,6 +10838,12 @@
             0.8239,
             0.8894
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.7765,
+            "age_band: 80 and over": 0.6949,
+            "gender: M": 0.8711,
+            "gender: not M (female or not recorded)": 0.8542
+          },
           "test_pr_auc": 0.1281,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -10414,6 +10920,23 @@
             0.7349,
             0.7831
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7485,
+            "adherence_archetype: excellent": 0.7752,
+            "adherence_archetype: good": 0.7281,
+            "adherence_archetype: moderate": 0.7228,
+            "adherence_archetype: poor": 0.7337,
+            "age_band: 45 to 64": 0.7548,
+            "age_band: 65 to 79": 0.6768,
+            "age_band: 80 and over": 0.6005,
+            "age_band: under 45": 0.7687,
+            "gender: M": 0.7596,
+            "gender: not M (female or not recorded)": 0.7599,
+            "insurance_type: medicaid": 0.7849,
+            "insurance_type: medicare": 0.7377,
+            "insurance_type: private": 0.7679,
+            "insurance_type: uninsured": 0.7483
+          },
           "test_pr_auc": 0.3853,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -10552,6 +11075,22 @@
             0.695,
             0.7732
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7018,
+            "adherence_archetype: good": 0.7406,
+            "adherence_archetype: moderate": 0.6833,
+            "adherence_archetype: poor": 0.6888,
+            "age_band: 45 to 64": 0.7293,
+            "age_band: 65 to 79": 0.6769,
+            "age_band: 80 and over": 0.5575,
+            "age_band: under 45": 0.7409,
+            "gender: M": 0.7471,
+            "gender: not M (female or not recorded)": 0.7224,
+            "insurance_type: medicaid": 0.7571,
+            "insurance_type: medicare": 0.7197,
+            "insurance_type: private": 0.7657,
+            "insurance_type: uninsured": 0.6885
+          },
           "test_pr_auc": 0.1297,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -10681,6 +11220,7 @@
             0.6523,
             0.8057
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0306,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -10755,6 +11295,12 @@
             0.6557,
             0.7565
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6209,
+            "gender: M": 0.741,
+            "gender: not M (female or not recorded)": 0.6725,
+            "insurance_type: medicare": 0.7125
+          },
           "test_pr_auc": 0.0703,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -10831,6 +11377,7 @@
             0.7541,
             0.8905
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0399,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -10889,6 +11436,9 @@
             0.7381,
             0.8449
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8166
+          },
           "test_pr_auc": 0.0584,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -11393,6 +11943,12 @@
             0.8443,
             0.9042
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.8024,
+            "age_band: 80 and over": 0.7138,
+            "gender: M": 0.8933,
+            "gender: not M (female or not recorded)": 0.8651
+          },
           "test_pr_auc": 0.1386,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -11476,6 +12032,23 @@
             0.7433,
             0.7927
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7549,
+            "adherence_archetype: excellent": 0.79,
+            "adherence_archetype: good": 0.7313,
+            "adherence_archetype: moderate": 0.7411,
+            "adherence_archetype: poor": 0.7326,
+            "age_band: 45 to 64": 0.7722,
+            "age_band: 65 to 79": 0.6819,
+            "age_band: 80 and over": 0.6082,
+            "age_band: under 45": 0.7712,
+            "gender: M": 0.7656,
+            "gender: not M (female or not recorded)": 0.7684,
+            "insurance_type: medicaid": 0.7862,
+            "insurance_type: medicare": 0.7384,
+            "insurance_type: private": 0.7704,
+            "insurance_type: uninsured": 0.7764
+          },
           "test_pr_auc": 0.367,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -11611,6 +12184,22 @@
             0.7158,
             0.7841
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7587,
+            "adherence_archetype: good": 0.7324,
+            "adherence_archetype: moderate": 0.7131,
+            "adherence_archetype: poor": 0.7107,
+            "age_band: 45 to 64": 0.7366,
+            "age_band: 65 to 79": 0.6918,
+            "age_band: 80 and over": 0.6221,
+            "age_band: under 45": 0.7527,
+            "gender: M": 0.7706,
+            "gender: not M (female or not recorded)": 0.7374,
+            "insurance_type: medicaid": 0.7927,
+            "insurance_type: medicare": 0.7362,
+            "insurance_type: private": 0.7686,
+            "insurance_type: uninsured": 0.7194
+          },
           "test_pr_auc": 0.1615,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -11748,6 +12337,7 @@
             0.6829,
             0.8205
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0443,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -11831,6 +12421,12 @@
             0.6904,
             0.7865
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6461,
+            "gender: M": 0.7773,
+            "gender: not M (female or not recorded)": 0.7028,
+            "insurance_type: medicare": 0.7527
+          },
           "test_pr_auc": 0.1177,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -11904,6 +12500,7 @@
             0.8039,
             0.9229
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0739,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -11971,6 +12568,9 @@
             0.7966,
             0.8852
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8525
+          },
           "test_pr_auc": 0.1119,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -12477,6 +13077,12 @@
             0.8443,
             0.9042
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.8024,
+            "age_band: 80 and over": 0.7138,
+            "gender: M": 0.8933,
+            "gender: not M (female or not recorded)": 0.8651
+          },
           "test_pr_auc": 0.1386,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -12560,6 +13166,23 @@
             0.7433,
             0.7927
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7549,
+            "adherence_archetype: excellent": 0.79,
+            "adherence_archetype: good": 0.7313,
+            "adherence_archetype: moderate": 0.7411,
+            "adherence_archetype: poor": 0.7326,
+            "age_band: 45 to 64": 0.7722,
+            "age_band: 65 to 79": 0.6819,
+            "age_band: 80 and over": 0.6082,
+            "age_band: under 45": 0.7712,
+            "gender: M": 0.7656,
+            "gender: not M (female or not recorded)": 0.7684,
+            "insurance_type: medicaid": 0.7862,
+            "insurance_type: medicare": 0.7384,
+            "insurance_type: private": 0.7704,
+            "insurance_type: uninsured": 0.7764
+          },
           "test_pr_auc": 0.367,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -12695,6 +13318,22 @@
             0.7158,
             0.7841
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.7587,
+            "adherence_archetype: good": 0.7324,
+            "adherence_archetype: moderate": 0.7131,
+            "adherence_archetype: poor": 0.7107,
+            "age_band: 45 to 64": 0.7366,
+            "age_band: 65 to 79": 0.6918,
+            "age_band: 80 and over": 0.6221,
+            "age_band: under 45": 0.7527,
+            "gender: M": 0.7706,
+            "gender: not M (female or not recorded)": 0.7374,
+            "insurance_type: medicaid": 0.7927,
+            "insurance_type: medicare": 0.7362,
+            "insurance_type: private": 0.7686,
+            "insurance_type: uninsured": 0.7194
+          },
           "test_pr_auc": 0.1615,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -12832,6 +13471,7 @@
             0.6829,
             0.8205
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0443,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -12915,6 +13555,12 @@
             0.6904,
             0.7865
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6461,
+            "gender: M": 0.7773,
+            "gender: not M (female or not recorded)": 0.7028,
+            "insurance_type: medicare": 0.7527
+          },
           "test_pr_auc": 0.1177,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -12988,6 +13634,7 @@
             0.8039,
             0.9229
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0739,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -13055,6 +13702,9 @@
             0.7997,
             0.8886
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8554
+          },
           "test_pr_auc": 0.1224,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -13540,6 +14190,12 @@
             0.8122,
             0.8853
           ],
+          "group_roc_auc": {
+            "adherence_archetype: poor": 0.7729,
+            "age_band: 80 and over": 0.7116,
+            "gender: M": 0.8473,
+            "gender: not M (female or not recorded)": 0.8557
+          },
           "test_pr_auc": 0.1218,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -13623,6 +14279,23 @@
             0.7358,
             0.7818
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.738,
+            "adherence_archetype: excellent": 0.7867,
+            "adherence_archetype: good": 0.7235,
+            "adherence_archetype: moderate": 0.7363,
+            "adherence_archetype: poor": 0.7118,
+            "age_band: 45 to 64": 0.741,
+            "age_band: 65 to 79": 0.676,
+            "age_band: 80 and over": 0.6253,
+            "age_band: under 45": 0.7667,
+            "gender: M": 0.7569,
+            "gender: not M (female or not recorded)": 0.7606,
+            "insurance_type: medicaid": 0.7819,
+            "insurance_type: medicare": 0.74,
+            "insurance_type: private": 0.7583,
+            "insurance_type: uninsured": 0.7564
+          },
           "test_pr_auc": 0.3891,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -13771,6 +14444,22 @@
             0.6827,
             0.754
           ],
+          "group_roc_auc": {
+            "adherence_archetype: erratic": 0.6874,
+            "adherence_archetype: good": 0.6864,
+            "adherence_archetype: moderate": 0.7016,
+            "adherence_archetype: poor": 0.6718,
+            "age_band: 45 to 64": 0.6409,
+            "age_band: 65 to 79": 0.6188,
+            "age_band: 80 and over": 0.629,
+            "age_band: under 45": 0.7519,
+            "gender: M": 0.7348,
+            "gender: not M (female or not recorded)": 0.7067,
+            "insurance_type: medicaid": 0.7433,
+            "insurance_type: medicare": 0.7123,
+            "insurance_type: private": 0.7361,
+            "insurance_type: uninsured": 0.69
+          },
           "test_pr_auc": 0.1236,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -13903,6 +14592,7 @@
             0.6719,
             0.8358
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.0708,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -13986,6 +14676,12 @@
             0.6755,
             0.7861
           ],
+          "group_roc_auc": {
+            "adherence_archetype: moderate": 0.6287,
+            "gender: M": 0.7572,
+            "gender: not M (female or not recorded)": 0.6951,
+            "insurance_type: medicare": 0.7695
+          },
           "test_pr_auc": 0.1165,
           "calibrated_metrics_valid": false,
           "calibrated_range": {
@@ -14059,6 +14755,7 @@
             0.7836,
             0.9231
           ],
+          "group_roc_auc": {},
           "test_pr_auc": 0.07,
           "calibrated_metrics_valid": false,
           "calibrated_range": null,
@@ -14126,6 +14823,9 @@
             0.7331,
             0.853
           ],
+          "group_roc_auc": {
+            "gender: not M (female or not recorded)": 0.8048
+          },
           "test_pr_auc": 0.0694,
           "calibrated_metrics_valid": true,
           "calibrated_range": {
@@ -14621,5 +15321,5 @@
       }
     }
   },
-  "created_at": "2026-12-05T15:33:59+00:00"
+  "created_at": "2026-12-05T16:03:56+00:00"
 }

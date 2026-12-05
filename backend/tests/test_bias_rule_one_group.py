@@ -120,3 +120,23 @@ def test_the_live_default_pair_output_is_byte_identical_on_the_er_gender_shape(m
     cand, cur = _sharper_for_men(test, y, noise)
     got = [hashlib.sha256(json.dumps(_gate(c, cur, test), sort_keys=True).encode()).hexdigest() for c in (cand, cur)]
     assert got == PAIR_ON_MAIN
+
+
+def test_a_group_at_the_minimum_without_20_negatives_does_not_count_toward_the_two():
+    """Men: 45 rows, 40 positives (5 negatives, too few for an AUC); others: 1,000 rows, 60 positives. Two groups
+    reach 30 positives, but the soft rule can compare only one, so gender falls back instead of going unjudged."""
+    rng = np.random.default_rng(21)
+    n, men = 1045, 45
+    gender = np.zeros(n, int)
+    gender[:men] = 1
+    y = np.zeros(n, int)
+    y[:40] = 1
+    y[men:men + 60] = 1
+    test = pd.DataFrame({"row": np.arange(n), "gender_m": gender, "age": rng.integers(18, 90, n), "er_visit_30d": y})
+    p = _score(y, rng.normal(0, 1, n), 1.0)
+    entry = _gate(p, p, test, rule=SOFT, rounds=10)["targets"]["er_visit_30d"]
+    assert "gender" in entry["pair_fallback"] and "gender" not in entry["max_gap_by_dimension"]
+    assert "gender: M has at least 30 test positives but fewer than 20 negatives, so this rule does not count it" in \
+        entry["not_judged"]
+    assert any(x.startswith("gender: only one group") and x.endswith("so neither rule judged it")
+               for x in entry["not_judged"])

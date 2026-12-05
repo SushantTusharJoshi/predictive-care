@@ -1138,8 +1138,8 @@ clinician's judgment, not an outcome:
   check for a softer one under test (largest gap per dimension, blocked when its paired 95% bootstrap interval
   of the widening is wholly above 0.01 or when the widening itself is above `PROMOTION_BIAS_POINT_CAP`, default
   0.03; groups with fewer than `PROMOTION_BIAS_MIN_POSITIVES` test positives, default 30, are left out and listed in
-  `too_small_to_judge`, and a dimension with no group, or only one group, at or above that minimum (so no gap to
-  compare) is listed in `not_judged` and `pair_fallback` and checked with the pair rule instead; `not_judged` also
+  `too_small_to_judge`, and a dimension with no group, or only one group, at or above that minimum that it can
+  compare (20 negatives too) is listed in `not_judged` and `pair_fallback` and checked with the pair rule instead; `not_judged` also
   names a dimension where even the pair rule has no stable pair); unset or any other value
   keeps the pair check, which reads neither setting and gives the same output as before, see
   [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Agreement with overrides plays no part. `promotion` in
