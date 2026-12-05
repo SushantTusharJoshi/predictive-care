@@ -20,6 +20,7 @@ from app.data.models_pg import (
     AuditLog,
     Base,
     CareTeam,
+    Diagnosis,
     Encounter,
     HitlAction,
     LabResult,
@@ -204,7 +205,9 @@ async def get_session():
 
 # PC-F5: columns added to scheduling_recommendations after it first shipped (idempotent on Postgres)
 SCHEDULING_COLUMN_DDL = (
-    "ALTER TABLE scheduling_recommendations ADD COLUMN IF NOT EXISTS reason_category VARCHAR(30)",)
+    "ALTER TABLE scheduling_recommendations ADD COLUMN IF NOT EXISTS reason_category VARCHAR(30)",
+    # FR-3.3.2: nullable, so rows made before it keep null (no specialty)
+    "ALTER TABLE scheduling_recommendations ADD COLUMN IF NOT EXISTS recommended_specialty VARCHAR(40)",)
 
 # Sign-up and invited staff usernames are email addresses (up to 254), so every column that stores one is
 # VARCHAR(254); tables created before that had VARCHAR(100). Only a narrower column is altered, so a restart
@@ -876,16 +879,29 @@ async def get_dashboard_stats() -> dict:
 
 async def create_scheduling_recommendation(patient_id: str, prediction_type: str,
                                             probability: float, visit_type: str,
-                                            window_start: date, window_end: date) -> dict:
+                                            window_start: date, window_end: date,
+                                            specialty: str | None = None) -> dict:
     async with get_session() as session:
         rec = SchedulingRecommendation(
             patient_id=uuid_mod.UUID(patient_id), prediction_type=prediction_type,
             predicted_probability=probability, recommended_visit_type=visit_type,
             recommended_window_start=window_start, recommended_window_end=window_end,
+            recommended_specialty=specialty,
         )
         session.add(rec)
         await session.flush()
         return {"recommendation_id": str(rec.recommendation_id), "status": "pending"}
+
+
+async def patient_diagnoses(patient_id: str) -> list[dict]:
+    """FR-3.3.2: the patient's diagnoses (condition, severity, status) for app.services.specialty; [] when none."""
+    pid = _uuid_or_none(patient_id)
+    if pid is None:
+        return []
+    async with get_session() as session:
+        rows = await session.execute(select(Diagnosis.condition, Diagnosis.severity, Diagnosis.status)
+                                     .where(Diagnosis.patient_id == pid))
+        return [{"condition": c, "severity": sev, "status": st} for c, sev, st in rows]
 
 
 async def list_pending_recommendations(limit: int = 100, care_team_of: str | None = None) -> list[dict]:
@@ -902,7 +918,7 @@ async def list_pending_recommendations(limit: int = 100, care_team_of: str | Non
              "mrn": mrn, "patient_name": f"{first} {last}", "prediction_type": r.prediction_type,
              "predicted_probability": r.predicted_probability, "visit_type": r.recommended_visit_type,
              "window_start": str(r.recommended_window_start), "window_end": str(r.recommended_window_end),
-             "created_at": str(r.created_at), "status": r.status}
+             "specialty": r.recommended_specialty, "created_at": str(r.created_at), "status": r.status}
             for r, first, last, mrn in result
         ]
 

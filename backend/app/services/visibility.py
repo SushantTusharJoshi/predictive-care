@@ -211,6 +211,8 @@ def redact_recommendation(rec: dict, role: str) -> dict:
     if not sees(role, "predictions"):
         for k in RECOMMENDATION_RISK_FIELDS:
             out.pop(k, None)
+    if not sees(role, "diagnoses"):
+        out.pop("specialty", None)   # FR-3.3.2: taken from the diagnoses
     return out
 
 

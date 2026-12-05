@@ -60,7 +60,15 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   30 or 30 to 60 days or a telehealth check-in in 30 to 90. For a role that sees predictions (physician) the reply
   carries the target, score, band, window and rule; a role without them (the coordinator) gets only the
   recommendation id, status, visit type and window, and may not name a target (403), since the window would reveal
-  that target's band. It stays pending until a clinician decides. No specialty is chosen yet.
+  that target's band. It stays pending until a clinician decides. The specialty comes from the patient's unresolved
+  diagnoses ([services/specialty.py](backend/app/services/specialty.py)): heart failure, atrial fibrillation,
+  coronary disease and hypertension give cardiology, kidney disease nephrology, COPD and asthma pulmonology,
+  diabetes endocrinology, depression and anxiety behavioral health, arthritis rheumatology; the most severe diagnosis
+  wins, then the more acute condition; none matching gives null. It is stored with the recommendation
+  (`recommended_specialty`, a nullable column added at startup) and shown, with the diagnosis it came from, only to
+  roles that see diagnoses (physician and nurse; not the coordinator or the admin, whose replies and queue rows leave
+  it out). Each risk card on the clinician patient page has a "Suggest follow-up" button that sends that card's
+  target; it only creates the pending recommendation and never books a visit (FR-3.4.1).
 - Every access to patient data, allowed or refused, is counted in audit_log (patient, search, stats, prediction,
   schedule, approvals, oversight, prescriptions, care-team alerts and `/audit` routes), with an `outcome` field; refusals under a
   flood share aggregated rows with a count. Enforced by tests.

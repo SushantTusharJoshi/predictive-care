@@ -240,6 +240,8 @@ class SchedulingRecommendation(Base):
     modification_reason = Column(Text)
     # PC-F5: reject and modify carry a category with the free text; the admin sees the category only
     reason_category = Column(String(30))
+    # FR-3.3.2: specialty from the patient's diagnoses when it was created (app.services.specialty); null for none
+    recommended_specialty = Column(String(40))
     created_at = Column(DateTime, server_default=func.now())
     __table_args__ = (Index("ix_sched_patient", "patient_id"), Index("ix_sched_status", "status"))
 

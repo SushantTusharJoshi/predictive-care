@@ -42,6 +42,7 @@ from app.data.database_pg import (
     list_pending_recommendations,
     log_audit,
     log_hitl_action,
+    patient_diagnoses,
     patient_mrn,
     patients_by_ids,
     search_mode,
@@ -93,6 +94,7 @@ from app.services.reminders import (
     record_patient_response,
 )
 from app.services.risk_bands import band_for
+from app.services.specialty import specialty_for
 from app.services.trust_score import compute_all_trust_scores, compute_trust_score, with_archetype
 
 logger = logging.getLogger(__name__)
@@ -926,16 +928,23 @@ async def create_recommendation(request: Request, patient_id: str, body: Schedul
     target = requested or max(preds.items(), key=lambda x: x[1])[0]
     # FR-3.3.2: visit type and window from the target and its risk band (app/services/recommendation_window.py)
     plan = visit_window(target, preds[target], date.today())
+    # FR-3.3.2: the specialty from the patient's diagnoses (app/services/specialty.py); None when none matches
+    specialty = specialty_for(await patient_diagnoses(patient_id))
     result = await create_scheduling_recommendation(
         patient_id, plan.prediction_type, plan.predicted_probability, plan.visit_type, plan.window_start,
-        plan.window_end)
+        plan.window_end, specialty=specialty["specialty"] if specialty else None)
     await log_audit(user["username"], user["role"], "create_schedule_rec", patient_id, patient_id=patient_id,
                     details={"prediction_type": target, "requested": requested is not None, "risk_band": plan.risk_band})
     if not sees_risk:
-        # no score, band, target or percentage for a role without the predictions group (visibility.py)
+        # no score, band, target or percentage for a role without the predictions group (visibility.py), and no
+        # specialty: it would reveal the diagnoses
         return {**result, "visit_type": plan.visit_type, "window_start": str(plan.window_start),
                 "window_end": str(plan.window_end)}
-    return {**result, **plan.as_dict()}
+    out = {**result, **plan.as_dict()}
+    if vis.sees(user["role"], "diagnoses"):
+        out["specialty"] = specialty["specialty"] if specialty else None
+        out["specialty_from"] = specialty["condition"] if specialty else None
+    return out
 
 
 @app.get("/schedule/pending")
