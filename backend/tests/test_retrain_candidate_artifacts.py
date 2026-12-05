@@ -39,8 +39,9 @@ def test_finish_candidate_matches_live_training_for_the_same_model(finished):
     for key in ("positives", "positive_rate", "calibration", "calibrated", "threshold", "test", "fairness",
                 "bias_audit", "feature_importances"):
         assert info[key] == live_info[key], key
-    for name in live_info["candidates"]:
+    for name in ("logreg", "xgboost"):                # LightGBM refits need not be bit-identical (PR #126)
         assert info["candidates"][name] == live_info["candidates"][name]
+    assert set(live_info["candidates"]) < set(info["candidates"])
     assert model.threshold == live_model.threshold
     assert (model.score_quantiles == live_model.score_quantiles).all()
 

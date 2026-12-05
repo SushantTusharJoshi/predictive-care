@@ -72,7 +72,8 @@ then `rearrange_outcomes` unchanged, seed 20261127), the live time split 70/10/2
   choosing between candidates and for calibration; weights fitted on that slice would make the stacked model look
   better there than it is. `fit_candidates`, and so live training and selection, does not include it.
 - Selection: the live rule, best ROC-AUC on the calibration slice, ties to the simpler candidate, then isotonic or
-  sigmoid calibration chosen there. The test slice is read once, for this report. Every interval is a 95% patient
+  sigmoid calibration chosen there. The test slice is read once, for this report (section 4's gate then scores it
+  again for every decision, as the live gate does). Every interval is a 95% patient
   bootstrap (200 rounds) over the slice it describes; "minus" rows are paired on the same resampled test patients.
 - The ceiling is the planted rule's own risk (`rearrange_outcomes.planted_risk`) scored on the test patients with
   no training.
@@ -365,11 +366,15 @@ Which candidates each rule would promote, and why:
   on all three targets (0.8698 against 0.8559, 0.7723 against 0.7450, 0.7466 against 0.7163) and its largest
   judged widening is 0.027 (care_need_30d, age band), under the 0.03 cap. The other twelve are blocked: eleven by
   the cap on the care_need_30d age-band gap, widened by 0.031 (`prior: logreg`, just over) to 0.115, and for LightGBM
-  and the ensemble also on insurance type; four (`all` XGBoost, LightGBM, ensemble and `live: stacked`) by the ER
-  AUC check as well. No interval lies wholly above 0.01, so every soft block comes from the cap.
-- For ER the soft rule judges no bias dimension at all: only the "not M (female or not recorded)" group has 30 test positives (34 of 58), and
-  the fallback pair rule has no two groups with 20 positives and 20 negatives either. So `all: logreg`'s ER model
-  passes the bias check because nothing was judged, not because it was checked and found fair.
+  and the ensemble also on insurance type (three of those, `all` XGBoost, LightGBM and ensemble, also fail the ER
+  AUC check); the twelfth, `live: stacked`, passes the bias check and is blocked by the ER AUC check alone. No
+  interval lies wholly above 0.01, so every soft bias block comes from the cap.
+- For ER the soft rule judges no bias dimension at all. Archetype, age band and insurance type have no group with
+  30 test positives, so they fall back to the pair rule, which has no two groups with 20 positives and 20 negatives
+  there either. Gender has one group at 30 (not M, 34 positives; M has 24), so the soft rule has no gap to compare,
+  and the fallback does not apply because it covers only dimensions with no group at 30, even though the pair rule
+  could have compared the two gender groups (both have at least 20 positives and 20 negatives). So `all: logreg`'s
+  ER model passes the bias check because nothing was judged, not because it was checked and found fair.
 - 7 and 14-day targets: both rules promote the same four, `all: logreg`, `all: stacked`, `all: selected` and
   `prior: logreg`, which are not below the live-input model on any of the four horizons. Every tree candidate is
   below it on all four; `prior: stacked` and `prior: selected` miss care_need_7d by 0.0007; `live: stacked` is below on
@@ -400,7 +405,9 @@ What stands between these candidates and serving (owner decisions, none taken he
 - The 7 and 14-day targets are not in `TARGETS`, `/predict` or the risk card; serving them is separate work.
 - Which gate rule should decide: `pair` blocks every candidate on noise-sized widenings; the soft rule judges no ER
   dimension and no 7 or 14-day dimension at today's test sizes. A larger held-out slice, or judging ER on pooled
-  dimensions, would let a bias check actually run there.
+  dimensions, would let a bias check actually run there. Separately, the PR #140 fallback skips a dimension with
+  exactly one group at the 30-positive minimum (ER gender here) even when the pair rule could judge it; whether the
+  fallback should also cover that case is an owner decision (not changed here).
 - `days_since_surgery` is constant until a data path writes surgical encounters, and `index_season` is constant
   within one training frame (section 1).
 - LightGBM refits are not bit-identical from run to run on this machine (PR #126); XGBoost and logistic regression
