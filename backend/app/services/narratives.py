@@ -19,6 +19,7 @@ import threading
 import time
 
 from app.middleware.hipaa import de_identify_for_llm
+from app.ml.explain import TOP_K, feature_label, top_factors
 from app.services import guardrails
 from app.services.llm_providers import ProviderError, build_provider
 from app.services.narrative_checks import check_narrative
@@ -212,22 +213,63 @@ def _label_of(prediction_info: dict) -> dict:
                       prediction_info.get("percentile"))
 
 
+# FR-3.4.4: the template names the same plain labels as the risk card (app.ml.explain), except where a card
+# label would trip the narrative rules ("dose" reads as dosing advice, "risk factors" as a direction word) or
+# would name a whole family ("insurance" alone could mean any insurance feature). Those few use the wording the
+# SHAP check recognises for that one feature.
+NARRATIVE_LABELS = {
+    "insurance_medicaid": "Medicaid",
+    "insurance_medicare": "Medicare",
+    "insurance_uninsured": "Uninsured",
+    "adherence_rate_90d": "Recent adherence (last 90 days)",
+    "adherence_rate_1y_ago": "Adherence a year ago",
+    "adherence_trend": "Adherence trend over the year",
+    "avg_response_latency": "Average response time to reminders",
+    "n_sdoh_risks": "Number of social risks",
+}
+
+
+def narrative_label(feature: str) -> str:
+    return NARRATIVE_LABELS.get(feature.lower(), feature_label(feature))
+
+
+def _factor_clauses(factors: list[dict], with_shares: bool) -> str:
+    """'Label raises the score (40%); Label lowers the score (22%)', largest first, zero-SHAP factors left out."""
+    parts = []
+    for f in factors:
+        sv = float(f.get("shap_value") or 0)
+        if not sv:
+            continue
+        text = f"{narrative_label(f['feature'])} {'raises' if sv > 0 else 'lowers'} the score"
+        parts.append(f"{text} ({f['contribution_pct']}%)" if with_shares else text)
+    return "; ".join(parts)
+
+
 def _fallback_narrative(prediction_type: str, probability: float, top_features: list,
-                        calibrated: bool = True, percentile: float | None = None) -> str:
+                        calibrated: bool = True, percentile: float | None = None,
+                        factors: list[dict] | None = None) -> str:
+    """The template: risk level, then the top 5 factors in plain words, largest first.
+
+    factors are the explanation's top 5 (label, shap_value, contribution_pct) when the caller has them, so the
+    shares match the risk card exactly; otherwise they are worked out from top_features the same way. An
+    uncalibrated score carries no percent at all, so its template names the factors without shares.
+    """
     pred_name = prediction_type.replace("_", " ")
-    top = top_features[:3] if top_features else []
-    increasing = [f for f in top if f.get("shap_value", 0) > 0]
-    decreasing = [f for f in top if f.get("shap_value", 0) < 0]
+    if factors is None:
+        top = (top_features or [])[:TOP_K]
+        factors = top_factors([f["feature"] for f in top], [f.get("shap_value", 0) for f in top],
+                              {f["feature"]: f.get("value", 0) for f in top})["factors"]
     if calibrated:
         level = risk_label(probability)["risk_level"]
         narrative = f"This patient has a {level} {pred_name} risk ({probability:.0%}). "
     else:
         rank = risk_label(probability, False, percentile)["risk_label"]
         narrative = f"This patient's {pred_name} risk score is {rank}. "
-    if increasing:
-        narrative += f"Key risk drivers include {', '.join(f['feature'].replace('_', ' ') for f in increasing[:2])}. "
-    if decreasing:
-        narrative += f"Protective factors include {', '.join(f['feature'].replace('_', ' ') for f in decreasing[:2])}. "
+    clauses = _factor_clauses(factors[:TOP_K], with_shares=calibrated)
+    if clauses:
+        lead = "Top factors, largest first, with each one's share of the top 5" if calibrated else \
+            "Top factors, largest first"
+        narrative += f"{lead}: {clauses}. "
     narrative += "Review recommended to confirm risk stratification and determine appropriate intervention."
     return narrative
 
@@ -237,7 +279,9 @@ def shap_narrative_result(patient_detail: dict, prediction_info: dict, predictio
     probability = prediction_info.get("probability", 0)
     top = prediction_info.get("top_features", [])
     calibrated = prediction_info.get("calibrated", True)
-    template = _fallback_narrative(prediction_type, probability, top, calibrated, prediction_info.get("percentile"))
+    explanation = prediction_info.get("explanation") or {}
+    template = _fallback_narrative(prediction_type, probability, top, calibrated, prediction_info.get("percentile"),
+                                   explanation.get("factors"))
     pid = (patient_detail or {}).get("patient_id")
     key = ("shap", pid, prediction_type, model_version, calibrated, provider_order()[0]) if pid else None
     result = narrate(shap_prompt(patient_detail, prediction_info, prediction_type), template, top,
