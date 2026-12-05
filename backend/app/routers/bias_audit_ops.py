@@ -22,7 +22,7 @@ def _audit() -> dict:
     from app import main  # the served bundle lives in main; imported late to avoid a cycle
     from app.ml.live_bias_audit import live_bias_audit
 
-    models = {t: e["model"] for t, e in dict(main.MODELS).items() if e.get("model")}
+    models = main.scorable_models()   # a model refused at load (main.UNSERVABLE_INPUTS) is left out
     report = live_bias_audit(models, list(main.FEATURE_COLS), main.MODEL_INFO.get("as_of"),
                              main.MODEL_INFO.get("source"))
     return {"model_version": main.MODEL_INFO.get("version"), **report}

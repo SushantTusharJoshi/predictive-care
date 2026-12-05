@@ -64,7 +64,9 @@ Intended use: a portfolio demo of a time-honest training pipeline, calibration, 
 - Source: Postgres seeded with `python -m app.data.ingest_synthea --fallback` (synthetic patients, no real person). The fallback run ends with `app.data.rearrange_outcomes`, which plants the outcome signal described below; on an existing database it can be run on its own.
 - Index date = latest encounter in the database minus 90 days (`as_of` and `index_date` are in metrics.json). Every feature uses events strictly before the index date; labels use only the window after it.
 - 17 features: age, sex, BMI, smoker, SDOH risk count, insurance type (one-hot), diagnosis and active-medication counts, adherence rate over the last 90 days and a year earlier, adherence trend, response latency, average systolic BP and heart rate. Archetype labels and prior ER counts are excluded as leaky (the script asserts this).
-- Serving computes the same features with the same defaults in `get_patient_features`.
+- Serving computes the same features with the same defaults in `get_patient_features`. A model bundle that names an
+  input the serving row does not provide is flagged with a logged error when it is loaded and refused at every score
+  (patient page, list, batch, drift, alerts), never scored as if that input were 0 (`app.main.unservable_inputs`).
 
 ## Planted outcome signal (documented, synthetic)
 

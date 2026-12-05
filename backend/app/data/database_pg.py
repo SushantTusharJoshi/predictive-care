@@ -597,6 +597,14 @@ def serving_index_date(data_as_of: date | None, own_latest: date | None = None) 
     return (max(known) if known else date.today()) + timedelta(days=1)
 
 
+def served_input_cols() -> list[str]:
+    """The model inputs the serving row provides (every key features_from_row fills from the serving SQL). A model
+    bundle that names any other input is refused at load (app.main.unservable_inputs), never scored on 0."""
+    from app.ml.train import FEATURE_COLS
+
+    return list(FEATURE_COLS)
+
+
 def features_from_row(row: dict) -> dict:
     """Map one row of serving_features_sql to the model input. Keys are
     app.ml.train.FEATURE_COLS (same names, same defaults) plus display-only extras."""
