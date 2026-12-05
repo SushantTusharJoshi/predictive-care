@@ -1459,12 +1459,13 @@ What is live, what is a candidate and what is not built:
   `train.FEATURE_COLS`. `/health` and `/models/metrics` are the source for the version and its numbers.
 - Candidates in code, never served: the 7-day and 14-day labels (`app/ml/horizons.py`), the history inputs
   `prior_er_12m`, `prior_acute_12m`, `severity_index` and the appointment input `missed_appts_90d`
-  (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`) and the fixed-average tree ensemble. The simulated
+  (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`), the trend inputs (`train.TREND_FEATURE_COLS`, PR
+  #142), the fixed-average tree ensemble and the stacked meta-learner (`train.fit_stacked`, PR #142). The simulated
   `appointment_history`, `wearable_daily` and `sdoh_events` tables are not model inputs: none is in `FEATURE_COLS` or
   `/predict` (`wearable_daily` is shown read only by the wearables feed, PR #138). The next-illness top 3 model (PR
   #136) is served only with `NEXT_CONDITIONS_ENABLED=true`, off by default.
-- Not built: the three NOT BUILT rows above (FR-3.3.5 built after the re-run, in PR #137), a stacked meta-learner
-  (NFR-4.1.3), an outcome component of the trust score (FR-3.2.3; a device component exists behind
+- Not built: the three NOT BUILT rows above (FR-3.3.5 built after the re-run, in PR #137; FR-3.1.2's inputs exist as
+  candidates since PR #142, not served), an outcome component of the trust score (FR-3.2.3; a device component exists behind
   `TRUST_DEVICE_SIGNAL`, off), push and SMS channels (email only), automated corroboration of a low-trust Yes.
 
 Changed in PR #125 (on staging; the 2026-12-04 re-run checked it there, FR-3.4.2's retraining feed on tests only, and
@@ -1489,6 +1490,17 @@ the model directory (written by `backend/scripts/next_conditions_experiment.py -
 patient record then add `next_conditions` for the full clinical view (physician, nurse) only, and the risk card shows
 "Possible new conditions in the next 12 months". With the defaults nothing changes. On the synthetic data its top-3
 hit rate equals the frequency baseline (the generator plants no next-diagnosis structure), below the 0.70 target.
+
+Changed in PR #142 (candidates only, not served; the live model, its targets, thresholds, selection and the gate
+default `pair` are unchanged): FR-3.1.2 and NFR-4.2.2 trend inputs (`train.TREND_FEATURE_COLS`: same-condition-group
+visits, season, days since surgery, HbA1c and creatinine slopes, rolling 30/60/90-day vitals, all from rows before
+the index date); NFR-4.1.3 a stacked meta-learner (`RiskModel` algorithm `stacked`, weights from out-of-fold
+log-odds on the training slice; not in `fit_candidates`); and `backend/scripts/retrain_candidates_experiment.py`,
+which trains every candidate on the 30/90-day and 7/14-day targets, writes candidate bundles that store the bias
+audit, the Venn-Abers slice and the CBPE reference (never `current.json`), and runs the gate under `pair` and the
+soft rule. Numbers and the gate decisions:
+[docs/metrics/retrain-candidates-2026-12-05.md](docs/metrics/retrain-candidates-2026-12-05.md). Serving builds only
+`FEATURE_COLS`, so a candidate on the new inputs cannot be served until serving computes them.
 
 ## Known limits
 

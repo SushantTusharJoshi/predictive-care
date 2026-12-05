@@ -9,7 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-ALGORITHMS = ("logreg", "xgboost", "lightgbm", "ensemble")
+ALGORITHMS = ("logreg", "xgboost", "lightgbm", "ensemble", "stacked")
+STACK_MEMBERS = ("logreg", "xgboost", "lightgbm")   # a stacked model's members, in its weight order
 
 
 def _sigmoid(x):
@@ -17,12 +18,15 @@ def _sigmoid(x):
 
 
 class RiskModel:
-    def __init__(self, algorithm: str, feature_cols: list[str], *, logreg=None, xgb=None, lgb=None):
+    def __init__(self, algorithm: str, feature_cols: list[str], *, logreg=None, xgb=None, lgb=None, stack=None):
         if algorithm not in ALGORITHMS:
             raise ValueError(f"unknown algorithm {algorithm}")
         self.algorithm = algorithm
         self.feature_cols = list(feature_cols)
         self.logreg, self.xgb, self.lgb = logreg, xgb, lgb
+        # stacked only (a candidate, app.ml.train.fit_stacked): {"weights": {member: w}, "intercept": b}; the score
+        # is b plus the weighted sum of the members' log-odds
+        self.stack = stack
         self.calibrator = None          # (method, fitted object) or None
         self.threshold = 0.5
         self.margin_offset = 0.0        # prior-shift correction, used only when calibration is skipped
@@ -44,11 +48,18 @@ class RiskModel:
     def _frame(self, X) -> pd.DataFrame:
         return pd.DataFrame(X, columns=self.feature_cols) if not isinstance(X, pd.DataFrame) else X[self.feature_cols]
 
+    def _members(self) -> list[RiskModel]:
+        """A stacked model's members as plain models, in STACK_MEMBERS order."""
+        return [RiskModel(n, self.feature_cols, logreg=self.logreg, xgb=self.xgb, lgb=self.lgb) for n in STACK_MEMBERS]
+
     def margin(self, X) -> np.ndarray:
         """Uncalibrated log-odds."""
         X = self._frame(X)
         if self.algorithm == "logreg":
             return self.logreg.decision_function(X)
+        if self.algorithm == "stacked":
+            w = self.stack["weights"]
+            return self.stack["intercept"] + sum(w[m.algorithm] * m.margin(X) for m in self._members())
         parts = []
         if self.algorithm in ("xgboost", "ensemble"):
             parts.append(self.xgb.predict(X, output_margin=True))
@@ -80,12 +91,16 @@ class RiskModel:
         Trees use TreeSHAP through the libraries' native contribution output; the
         linear baseline uses coef * standardised value, which is linear SHAP with the
         training mean as background. The ensemble averages its members, matching its
-        averaged log-odds.
+        averaged log-odds. A stacked model weighs its members' SHAP values by its weights, matching its weighted
+        log-odds (SHAP values add up, so the weighted sum explains the weighted score).
         """
         X = self._frame(X)
         if self.algorithm == "logreg":
             scaler, clf = self.logreg.named_steps["scale"], self.logreg.named_steps["clf"]
             return scaler.transform(X) * clf.coef_[0]
+        if self.algorithm == "stacked":
+            w = self.stack["weights"]
+            return sum(w[m.algorithm] * m.shap_values(X) for m in self._members())
         parts = []
         if self.algorithm in ("xgboost", "ensemble"):
             import xgboost as xgb
