@@ -1409,14 +1409,16 @@ What is live, what is a candidate and what is not built:
   `train.FEATURE_COLS`. `/health` and `/models/metrics` are the source for the version and its numbers.
 - Candidates in code, never served: the 7-day and 14-day labels (`app/ml/horizons.py`), the history inputs
   `prior_er_12m`, `prior_acute_12m`, `severity_index` and the appointment input `missed_appts_90d`
-  (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`), the fixed-average tree ensemble, the next-illness
-  top 3 model (PR #136, off by default), and the simulated `appointment_history`, `wearable_daily` and `sdoh_events`
-  tables. None is in `FEATURE_COLS` or `/predict`; `wearable_daily` is shown read only by the wearables feed (PR #138).
+  (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`) and the fixed-average tree ensemble. The simulated
+  `appointment_history`, `wearable_daily` and `sdoh_events` tables are not model inputs: none is in `FEATURE_COLS` or
+  `/predict` (`wearable_daily` is shown read only by the wearables feed, PR #138). The next-illness top 3 model (PR
+  #136) is served only with `NEXT_CONDITIONS_ENABLED=true`, off by default.
 - Not built: the three NOT BUILT rows above (FR-3.3.5 built after the re-run, in PR #137), a stacked meta-learner
   (NFR-4.1.3), an outcome component of the trust score (FR-3.2.3; a device component exists behind
   `TRUST_DEVICE_SIGNAL`, off), push and SMS channels (email only), automated corroboration of a low-trust Yes.
 
-Changed in PR #125 (on staging; the 2026-12-04 re-run checked it there, and the classes above include it): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
+Changed in PR #125 (on staging; the 2026-12-04 re-run checked it there, FR-3.4.2's retraining feed on tests only, and
+the classes above include it): FR-3.4.4 top 5 factors with a percent share; FR-3.2.2 snooze time in the dose times' clock;
 NFR-4.1.5 race and ethnicity groups and review flags in the bias audit; FR-3.4.2 and FR-3.4.3 override and rating
 forms on the clinician patient page; FR-3.2.3 a 60-day rate in the trust score; FR-3.1.3 the outcome rate of held-out
 patients with similar scores, with its 95% interval, on /predict and the risk card (method in the model card); FR-3.2.1 dose reminder tiers behind
