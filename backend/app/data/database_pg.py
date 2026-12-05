@@ -31,6 +31,7 @@ from app.data.models_pg import (
     TrustScore,
     Vital,
 )
+from app.services.email_sender import email_ref
 
 logger = logging.getLogger(__name__)
 
@@ -799,7 +800,8 @@ def _classify_resource(resource: str) -> str:
 
 async def get_audit_log(limit: int = 200) -> list[dict]:
     """PC-R1: the admin's audit view. Patients appear by MRN only (no UUID, name or contact); a patient
-    login appears as "patient <MRN>", since a real patient's username could be their email."""
+    login appears as "patient <MRN>", since a real patient's username could be their email. A caregiver login
+    (the invited address) appears as "caregiver <email_ref>", the pseudonym the log lines use."""
     async with get_session() as session:
         events = (await session.execute(
             select(AuditLog).order_by(desc(AuditLog.timestamp)).limit(limit))).scalars().all()
@@ -824,6 +826,8 @@ def audit_row(a, mrn: str | None, actor_mrn: str | None) -> dict:
     user = a.username
     if a.role == "patient":
         user = f"patient {actor_mrn}" if actor_mrn else "patient"
+    elif a.role == "caregiver" and user and user != "anonymous":
+        user = f"caregiver {email_ref(user)}"
     resource = a.resource
     if a.patient_id_accessed and resource == a.patient_id_accessed:
         resource = mrn or "patient"

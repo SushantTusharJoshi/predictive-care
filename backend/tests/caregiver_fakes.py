@@ -70,9 +70,11 @@ class InMemoryCaregiverStore:
         r.accepted_at, r.caregiver_username = at, username
         return True
 
-    async def revoke(self, link_id, at, by_role, patient_id=None):
+    async def revoke(self, link_id, at, by_role, patient_id=None, caregiver=None):
         r = self.links.get(link_id)
         if r is None or r.revoked_at is not None or (patient_id is not None and r.patient_id != patient_id):
+            return None
+        if caregiver is not None and (r.caregiver_username != caregiver or r.accepted_at is None):
             return None
         r.revoked_at, r.revoked_by_role = at, by_role
         return replace(r)

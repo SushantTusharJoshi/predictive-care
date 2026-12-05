@@ -5,6 +5,9 @@
     caregiver_links     the consent record: one row per invitation a patient sends. Only the sha256 of the token is
                         stored. accepted_at (with caregiver_username) and revoked_at are set by conditional updates,
                         so a link is accepted or revoked once. A link is active while accepted and not revoked.
+                        revoked_by_role is "patient", "admin" or "caregiver" (a caregiver ending its own link).
+
+SqlCaregiverCredentials is the caregiver part of password reset (app.services.password_reset.AccountCredentials).
 
 Defined on the shared Base, so importing this module before init_db() makes create_all create both tables
 (app.routers.caregivers imports it, and main.py imports that router).
@@ -207,8 +210,10 @@ class SqlCaregiverStore:
             raise AccountExists() from None
         return True
 
-    async def revoke(self, link_id: str, at: datetime, by_role: str, patient_id: str | None = None) -> LinkRecord | None:
-        """Set revoked_at on a link that is not revoked yet (of this patient, when given). The record, or None."""
+    async def revoke(self, link_id: str, at: datetime, by_role: str, patient_id: str | None = None,
+                     caregiver: str | None = None) -> LinkRecord | None:
+        """Set revoked_at on a link that is not revoked yet (of this patient, or accepted by this caregiver, when
+        given). The record, or None."""
         from app.data.database_pg import get_session
 
         lid = _uuid(link_id)
@@ -217,6 +222,8 @@ class SqlCaregiverStore:
         where = [CaregiverLink.id == lid, CaregiverLink.revoked_at.is_(None)]
         if patient_id is not None:
             where.append(CaregiverLink.patient_id == uuid.UUID(patient_id))
+        if caregiver is not None:
+            where += [CaregiverLink.caregiver_username == caregiver, CaregiverLink.accepted_at.is_not(None)]
         async with get_session() as session:
             result = await session.execute(update(CaregiverLink).where(*where)
                                            .values(revoked_at=at, revoked_by_role=by_role)
@@ -321,3 +328,35 @@ def lookup_caregiver_login(username: str) -> dict | None:
     if row is None:
         return None
     return {"username": address, "password_hash": row[0], "name": "Caregiver", "token_version": row[1] or 0}
+
+
+class SqlCaregiverCredentials:
+    """Password reset (app.services.password_reset.CredentialStore) for caregiver_accounts only.
+
+    The same flow, answers and limits as a patient reset. Demo logins (app.services.auth.USERS, caregiver1) are never
+    found, and no query reads or writes staff_accounts or patient_accounts.
+    """
+
+    async def find_reset_account(self, email: str) -> str | None:
+        from app.data.database_pg import get_session
+        from app.services.auth import USERS
+
+        address = (email or "").strip().lower()
+        if "@" not in address or len(address) > 254 or address in {u.lower() for u in USERS}:
+            return None
+        async with get_session() as session:
+            return (await session.execute(select(CaregiverAccount.username)
+                                          .where(CaregiverAccount.username == address))).scalar()
+
+    async def update_password_hash(self, username: str, password_hash: str) -> bool:
+        from app.data.database_pg import get_session
+        from app.services.auth import USERS
+
+        if (username or "").lower() in {u.lower() for u in USERS}:
+            return False
+        async with get_session() as session:
+            # a new token version: every caregiver session issued before the reset is refused from now on
+            res = await session.execute(update(CaregiverAccount).where(CaregiverAccount.username == username)
+                                        .values(password_hash=password_hash,
+                                                token_version=CaregiverAccount.token_version + 1))
+            return (res.rowcount or 0) > 0

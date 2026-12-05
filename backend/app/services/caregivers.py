@@ -6,6 +6,7 @@ expiring token, and the patient (or an admin) revokes the link at any time. The 
     accept(token, password)              first acceptance creates the caregiver account with that password; a
                                          caregiver who already has an account confirms with its password instead
     revoke_by_patient / revoke_by_admin  any link that is not revoked yet (pending or active)
+    revoke_by_caregiver                  a caregiver ends one of its own active links (the patient sees it revoked)
     links_for_patient / links_for_admin  the patient sees its own links; the de-identified admin sees MRN and a
                                          masked address only
     linked_patients / is_linked          what a caregiver may open: patients with an active (accepted, not revoked)
@@ -101,7 +102,7 @@ class CaregiverStore(Protocol):
     async def account(self, username: str) -> dict | None: ...
     async def accept(self, link_id: str, at: datetime, username: str, new_password_hash: str | None) -> bool: ...
     async def revoke(self, link_id: str, at: datetime, by_role: str,
-                     patient_id: str | None = None) -> LinkRecord | None: ...
+                     patient_id: str | None = None, caregiver: str | None = None) -> LinkRecord | None: ...
     async def ensure_demo_link(self, caregiver: str, patient_username: str, now: datetime) -> None: ...
 
 
@@ -274,6 +275,15 @@ class CaregiverService:
         if record is None:
             return Result(False, "not_found")
         logger.info("caregiver.revoke by=patient link_id=%s", record.id)
+        return Result(True, "revoked", link_id=record.id, email_ref=email_ref(record.email),
+                      patient_id=record.patient_id)
+
+    async def revoke_by_caregiver(self, caregiver: str, link_id: str) -> Result:
+        """Only an accepted, not yet revoked link that names this caregiver; anything else is not_found."""
+        record = await self.store.revoke(link_id, self.clock(), "caregiver", caregiver=caregiver)
+        if record is None:
+            return Result(False, "not_found")
+        logger.info("caregiver.revoke by=caregiver link_id=%s", record.id)
         return Result(True, "revoked", link_id=record.id, email_ref=email_ref(record.email),
                       patient_id=record.patient_id)
 

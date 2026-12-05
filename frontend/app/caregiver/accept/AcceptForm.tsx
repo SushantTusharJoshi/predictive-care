@@ -18,6 +18,7 @@ export function AcceptCaregiverForm({ token }: { token: string }) {
   const [attempt, setAttempt] = useState(0);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   function fail(error: FormError) {
     setErrors([error]);
@@ -35,7 +36,10 @@ export function AcceptCaregiverForm({ token }: { token: string }) {
       const { status, data } = await postPublic('/auth/caregiver-invites/accept', { token, password });
       if (status === 200 && data?.username) setDone(data.username);
       else if (status === 422) fail({ field: PASSWORD, message: data?.message || `Use at least ${MIN_PASSWORD_LEN} characters.` });
-      else if (status === 400 && data?.status === 'wrong_password') fail({ field: PASSWORD, message: data.message });
+      else if (status === 400 && data?.status === 'wrong_password') {
+        fail({ field: PASSWORD, message: data.message });
+        setForgot(true);
+      }
       else if (status === 429) fail({ message: 'Too many attempts. Try again later.' });
       else if (status === 400) fail({ message: data?.message || INVALID });
       else fail({ message: 'Invitations are unavailable right now. Try again later.' });
@@ -76,6 +80,8 @@ export function AcceptCaregiverForm({ token }: { token: string }) {
           Accept invitation
         </Button>
       </form>
+      {/* a caregiver account resets its password through the same page as patients; the invitation stays usable */}
+      {forgot && <p><a href="/reset-password">Forgot your caregiver account password?</a></p>}
     </>
   );
 }
