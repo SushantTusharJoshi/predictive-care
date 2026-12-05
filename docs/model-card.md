@@ -23,21 +23,38 @@ first-event day drawn uniformly in [0, 30)) the rates are 5.05% (`care_need_7d`)
 `er_visit_30d` and `care_need_30d` independently, so there an ER label is not a subset of the care-need one; the
 Postgres labels nest as their definitions do.
 
-## Status: live, candidate, not built (acceptance re-run of 2026-12-03, staging)
+## Status: live, candidate, not built (acceptance re-run of 2026-12-04, staging)
+
+The re-run checked staging at main 2a3c115 (PR #136). "Tests only" means the repo's tests prove it but it was not
+seen working on staging.
 
 - Live: the three targets above, one model each on the 17 features in `train.FEATURE_COLS` (staging
   `20261129T024855Z-a230e92`: er_visit_30d LightGBM 0.652, care_need_30d logistic regression 0.656, care_need_90d
   logistic regression 0.659 test ROC-AUC). The re-run marked NFR-4.1.2 (quality targets 0.78 and 0.75) FAIL,
   NFR-4.1.1 (tree models primary) PARTIAL because trees win on 1 of 3 targets, NFR-4.1.5 (bias audit) PARTIAL because
-  the live metrics have no `bias_audit` yet, and NFR-4.1.4 (drift) PASS on tests only.
+  the live metrics have no `bias_audit` yet, and NFR-4.1.4 (drift, with the CBPE estimate) PASS on tests only.
+- NFR-4.1.2 next-illness part (top-3 hit rate 0.70): not reachable on synthetic data (generator plants no
+  next-diagnosis pattern; ceiling 0.667, [next-illness-2026-12-04.json](metrics/next-illness-2026-12-04.json));
+  judged on real data only. No structure is planted to reach it (owner, 2026-12-04).
+- Live on staging with that model: the top 5 factors with a percent share per prediction (FR-3.4.4, PASS) and the
+  outcome rate of held-out patients with similar scores, with its 95% interval (FR-3.1.3). The calibrated range and
+  the CBPE reference are empty for it, because it was trained before they were stored; the next retrain fills them.
+- Around the model, not changes to it: nightly batch scoring stores each patient's scores with the model version
+  (NFR-4.4.2, tests only at the re-run; a first staging run afterwards scored 10,000 patients in 9.6 s); the CDS Hooks service shows the same scores and top 5 factors
+  (NFR-4.5.3, PASS); the FHIR R4 read API serves patient data, not scores (NFR-4.5.1, PASS); HL7 v2 ADT ingestion
+  feeds encounters, off on staging (NFR-4.5.2, tests only);
+  fairness rates by group and the risk card note (#134; on staging the note reads "Not audited for this model
+  version"); clinician reliance logging (#135). Merged after the re-run, tests only: the caregiver portal (#137), which
+  shows a caregiver reminders, adherence rates and approved visits and no risk score, and the simulated wearables
+  feed (#138), which is not a model input; its trust-score device signal sits behind `TRUST_DEVICE_SIGNAL`, off.
 - Candidates, never served: the 7-day and 14-day labels above, the history inputs `prior_er_12m`, `prior_acute_12m`,
-  `severity_index`, the appointment input `missed_appts_90d`, and the fixed-average tree ensemble. A candidate reaches
-  serving only through `FEATURE_COLS` or `TARGETS` and a retrain that passes the promotion gate.
-- Not built: the next-illness top 3 model (FR-3.1.5), condition, season, surgery and lab-trend inputs (FR-3.1.2), a
-  stacked meta-learner (NFR-4.1.3) and nightly batch scoring (NFR-4.4.2).
-- In PR #125, not yet deployed: the top 5 factors with a percent share per prediction (FR-3.4.4), the outcome rate of held-out
-  patients with similar scores, with its 95% interval (FR-3.1.3), and race and ethnicity in the bias audit with review flags (NFR-4.1.5). Neither changes the live model, its thresholds or the
-  promotion gate.
+  `severity_index`, the appointment input `missed_appts_90d`, the fixed-average tree ensemble, and the next-illness
+  top 3 model (FR-3.1.5, PARTIAL; served only with `NEXT_CONDITIONS_ENABLED=true` and its pinned sha256; test top-3
+  hit rate 0.664, the frequency baseline 0.667). The softer gate rule (`PROMOTION_BIAS_RULE=max_gap_interval`) is
+  off; the default stays `pair`. A candidate reaches serving only through `FEATURE_COLS` or `TARGETS` and a retrain
+  that passes the promotion gate.
+- Not built: condition, season, surgery and lab-trend inputs (FR-3.1.2), a stacked meta-learner (NFR-4.1.3), an
+  outcome component in the trust score (FR-3.2.3). A quarterly bias-audit schedule (NFR-4.1.5) was added after the re-run (#141, tests only).
 
 Intended use: a portfolio demo of a time-honest training pipeline, calibration, explanations and a clinician gate. Not intended for any real patient.
 
@@ -196,9 +213,9 @@ Status of the live model (20261129T024855Z-a230e92): its `bias_audit` is null fo
 
 ## Lifecycle
 
-- Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes on a push to `main`; also by hand.
+- Deploy: automatic after the CI workflow (lint, test, test-rx, test-postgres, test-frontend, narrative-eval) passes on a push to `main`; also by hand, and then too only for a commit whose own CI run on `main` succeeded.
 - Drift: nightly check, PSI and a two-sample KS test (read at the baseline's decile edges) on every feature and every target's score, against a baseline built from the same population the live check scores, plus an AUC-drop check: live ROC-AUC on outcomes after the model's data end against its test ROC-AUC, flagged when the drop is above 0.03 and a bootstrap 95% interval of the difference lies below 0, and "not enough labels" with the count until 200 labelled patients (50 positives, 50 negatives) exist. Any flag opens the drift issue; only PSI drift starts a retrain. Results go to the Monitor workflow's job summary.
-- Label-free estimate (NFR-4.1.4): the drift report also carries `cbpe`, an estimated F1 at the live threshold and an estimated ROC-AUC per target from the live calibrated scores (confidence-based performance estimation, [arXiv:2505.05295](https://arxiv.org/abs/2505.05295)), marked `possible_quality_drop` when either is more than 0.03 below the test value. It needs no outcomes, so it can speak before the AUC check, but it is blind to concept drift and depends on the scores staying calibrated; on the in-memory sanity cohort it read about 0.02 above the real test ROC-AUC on the test slice itself, so a real drop of about 0.05 is needed before it flags. It opens no issue and starts no retrain; the AUC check on real outcomes stays the final word.
+- Label-free estimate (NFR-4.1.4): the drift report also carries `cbpe`, an estimated F1 at the live threshold and an estimated ROC-AUC per target from the live calibrated scores (confidence-based performance estimation, [arXiv:2505.05295](https://arxiv.org/abs/2505.05295)), marked `possible_quality_drop` when either is more than 0.03 below the test value, or below the estimate stored at training on the model's own test slice (`cbpe_reference`) when the loaded model has one, which cancels the method's own bias (the live model predates the stored reference, so it is still compared with its test values). It needs no outcomes, so it can speak before the AUC check, but it is blind to concept drift and depends on the scores staying calibrated; on the in-memory sanity cohort it read about 0.02 above the real test ROC-AUC on the test slice itself, so without a stored reference a real drop of about 0.05 is needed before it flags. It opens no issue and starts no retrain; the AUC check on real outcomes stays the final word.
 - Simulated clinic (`app/sim`, [ops/clinic-sim.md](ops/clinic-sim.md)): after the data's end the synthetic patients move forward one day at a time, add-only and seeded, with outcomes drawn from the planted rule above (re-scored daily, plus a weight for new social risk factors), never from the model's scores, and a documented drift. Live AUC on those outcomes is a check that the pipeline notices change; it says nothing about real patients.
 - Retrain: weekly, and also when the drift check reports `drift`.
 - Clinician overrides: evaluation feedback only below 200. From 200 on, the latest override per patient and target is a soft training label at weight 0.5 where no observed outcome exists yet (an observed outcome in the closed label window always wins), on the train slice only and never for held-out patients. Every retrain (with or without overrides) replaces the current model only if it passes the gate on held-out outcomes: ROC-AUC per target higher where override labels were used and not lower elsewhere, and no bias-audit group pair's AUC gap wider by more than 0.01 (`app/ml/feedback.py`, `app/ml/retrain.py`). The live model was trained before this rule and on no overrides.

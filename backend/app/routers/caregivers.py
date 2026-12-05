@@ -6,6 +6,8 @@
     POST /patients/me/caregivers/{id}/revoke      real patient: end one of its own links (pending or active)
     POST /auth/caregiver-invites/accept           public: token and password; links the caregiver, once
     GET  /patients/me/caregiving                  caregiver: the patients whose active link names it (first name only)
+                                                  and whether it may end a link (a demo caregiver only looks)
+    POST /patients/me/caregiving/{id}/end         real caregiver: end one of its own active links
     GET  /patients/{patient_id}/caregiver-summary caregiver with an active link to that patient: upcoming reminders,
                                                   adherence rates and approved upcoming visits. Nothing else.
     GET  /caregiver-links                         admin: every link, de-identified (MRN and a masked address)
@@ -14,7 +16,7 @@
 Caregivers are not staff: they sign in with a password like patients, with no two-factor step. The caregiver role
 has no patient scope in app/services/visibility.py, so every other patient route answers 403 to it
 (tests/test_caregivers.py walks every route). The link is checked on every request, so a revoke takes effect on the
-caregiver's next request. Every invite, accept, revoke and caregiver read writes an audit row; audit details and log
+caregiver's next request. Every invite, accept, revoke, end and caregiver read writes an audit row; audit details and log
 lines carry the link id and an email_ref pseudonym, never an address, a name or a medication.
 
 Paths that read patient data are under /patients, so the audit middleware in main.py also records refused and failed
@@ -53,6 +55,7 @@ WRONG_PASSWORD = ("This address already has a caregiver account. Enter that acco
                   "patient.")
 FORBIDDEN = "Your role is not authorized for this action"
 NOT_VISIBLE = "This patient is not visible to your account"
+NOT_YOUR_LINK = "This access is not yours or has already ended"
 MAX_PASSWORD_BYTES = 72  # bcrypt reads at most 72 bytes
 
 _service: CaregiverService | None = None
@@ -218,7 +221,24 @@ async def my_caregiving(request: Request, user: dict = Depends(caregiver_only),
     rows = await service.store.active_patients(user["username"])
     await db.log_audit(user["username"], user["role"], "view_caregiver_patients", "patients/me/caregiving",
                        details={"rows_returned": len(rows)})
-    return {"patients": rows}
+    return {"patients": rows, "can_end": not _is_demo_login(user)}
+
+
+@router.post("/patients/me/caregiving/{link_id}/end")
+@limiter.limit(WRITE)
+async def end_my_caregiving(request: Request, link_id: str, user: dict = Depends(caregiver_only),
+                            service: CaregiverService = Depends(get_caregiver_service)):
+    # DECISION: the demo caregiver's password is public, so it may not end the demo link
+    if _is_demo_login(user):
+        raise HTTPException(403, FORBIDDEN)
+    result = await service.revoke_by_caregiver(user["username"], link_id)
+    if not result.ok:
+        # one answer for an unknown id, another caregiver's link, a pending one and one already ended: a 403 like
+        # every other caregiver refusal, and it never says whether the id exists
+        raise HTTPException(403, NOT_YOUR_LINK)
+    await db.log_audit(user["username"], user["role"], "end_caregiver_link", result.patient_id or "",
+                       patient_id=result.patient_id, details=result.audit())
+    return {"status": "ended", "id": result.link_id}
 
 
 @router.get("/patients/{patient_id}/caregiver-summary")

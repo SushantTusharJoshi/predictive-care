@@ -69,6 +69,27 @@ const INVITES = {
   can_send: true,
 };
 
+// GET /oversight/reliance (research seed, backend/app/services/reliance.py): aggregates only, no patient rows. One
+// group under the server's minimum of 10 decisions, so the "too few decisions" state is audited too.
+const RELIANCE = {
+  total_decisions: 46, outcome_unknown: 6, data_latest: '2026-11-27',
+  rules: {
+    override: 'a rejected or modified recommendation, or an overridden score; an approval follows the model',
+    group: 'rationale_viewed sent true, sent false, or not sent (not recorded)',
+    right: 'recommendation decisions only: the model said yes at or above the live threshold and the outcome matched',
+    min_decisions: 10,
+  },
+  groups: {
+    viewed: { decisions: 24, overrides: 6, override_rate: 0.25, timed_decisions: 22, median_seconds: 38.4 },
+    not_viewed: { decisions: 15, overrides: 2, override_rate: 0.133, timed_decisions: 14, median_seconds: 12.9 },
+    not_recorded: { decisions: 7, overrides: 2, override_rate: null, timed_decisions: 0, median_seconds: null },
+  },
+  by_model_correctness: {
+    model_right: { decisions: 21, followed: 17, follow_rate: 0.81 },
+    model_wrong: { decisions: 13, followed: 6, follow_rate: 0.462 },
+  },
+};
+
 // GET /admin/demo-leads as the demo admin gets it: every address masked
 const DEMO_LEADS = {
   leads: [
@@ -93,6 +114,7 @@ export const admin: Fixture = {
     { method: 'GET', path: '/audit', body: AUDIT },
     { method: 'GET', path: '/models/metrics', body: METRICS },
     { method: 'GET', path: '/oversight', body: OVERSIGHT },
+    { method: 'GET', path: '/oversight/reliance', body: RELIANCE },
     { method: 'GET', path: '/staff/invites', body: INVITES },
     { method: 'GET', path: '/admin/demo-leads', body: DEMO_LEADS },
   ],

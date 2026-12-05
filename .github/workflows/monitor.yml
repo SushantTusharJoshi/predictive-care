@@ -100,6 +100,13 @@ jobs:
                         "| Target | Status | Estimated F1 | Test F1 | Estimated AUC | Test AUC |", "|---|---|---|---|---|---|"]
               lines += [f"| {t} | {v['status']} | {v.get('estimated_f1', 'n/a')} | {v.get('test_f1', 'n/a')} | "
                         f"{v.get('estimated_auc', 'n/a')} | {v.get('test_auc', 'n/a')} |" for t, v in c["targets"].items()]
+              # a model with a stored estimate on its test slice (cbpe_reference) is compared with that instead
+              stored = {t: [k for k, how in (v.get("compared_with") or {}).items() if how == "stored_estimate"]
+                        for t, v in c["targets"].items()}
+              notes = [f"- {t}: " + ", ".join(f"{'F1' if k == 'f1' else 'ROC-AUC'} compared with the estimate stored "
+                                              f"at training ({c['targets'][t].get('reference_' + k)})" for k in ks)
+                       for t, ks in stored.items() if ks]
+              lines += ([""] + notes) if notes else []
           o = r.get("overrides", {})
           lines += ["", f"Clinician overrides: {o.get('n', 0)} total, {o.get('n_last_30d', 0)} in the last 30 days, "
                     f"agreement with the model {o.get('agreement')}."]

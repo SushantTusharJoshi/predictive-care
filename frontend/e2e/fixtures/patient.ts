@@ -27,6 +27,18 @@ const UPLOADS = {
   ],
 };
 
+// GET /patients/me/caregivers (FR-3.3.5): one caregiver who can see the reminders, one invitation still open, so the
+// "Remove access" buttons and the invite form are both audited
+const CAREGIVERS = {
+  caregivers: [
+    { id: 'cl-1', email: 'family.member@example.test', status: 'active', created_at: '2026-12-01T10:00:00+00:00',
+      expires_at: '2026-12-04T10:00:00+00:00', accepted_at: '2026-12-01T11:00:00+00:00', revoked_at: null },
+    { id: 'cl-2', email: 'neighbour@example.test', status: 'pending', created_at: '2026-12-03T09:00:00+00:00',
+      expires_at: '2026-12-06T09:00:00+00:00', accepted_at: null, revoked_at: null },
+  ],
+  can_manage: true,
+};
+
 export const patient: Fixture = {
   role: 'patient',
   me: {
@@ -39,5 +51,6 @@ export const patient: Fixture = {
     { method: 'GET', path: '/patients/me', body: RECORD },
     { method: 'GET', path: '/patients/me/prescriptions', body: UPLOADS },
     { method: 'GET', path: '/notifications/preferences', body: { appointment_emails: true, dose_emails: false } },
+    { method: 'GET', path: '/patients/me/caregivers', body: CAREGIVERS },
   ],
 };
