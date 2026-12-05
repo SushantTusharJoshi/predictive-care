@@ -179,3 +179,82 @@ What this shows:
 - The 7-day targets have 18 and 9 calibration positives. `er_visit_7d` stays uncalibrated (under the 10 that
   calibration needs), so its scores rank patients but are not probabilities, and its intervals are 0.12 to 0.21
   wide.
+
+## 3. What every candidate artifact stores (NFR-4.1.5, FR-3.1.3, NFR-4.1.4)
+
+Command: `backend/scripts/retrain_candidates_experiment.py gate --model-dir DIR`; numbers in
+[retrain-gate-2026-12-05.json](retrain-gate-2026-12-05.json). Same data, split and fitting as section 2 (the
+`train` mode's selections are reproduced: the json's `selected_on_calibration` matches section 2's validation
+winners for all 21 target and input-set pairs).
+
+Each candidate is finished exactly the way live training finishes the model it picks: `finish_candidate` runs every
+step `app.ml.train.train_target` runs after selection, on a copy of the fitted model (calibration on the calibration
+slice, or the prior shift when it has too few positives; the F1 threshold there; one test report; the train-score
+quantiles; the fairness table; the bias audit; SHAP importances). Its metrics have `train_target`'s shape, so a
+bundle carries, per target:
+
+- `bias_audit`: per-group rates and AUC by archetype, age band, gender, insurance type, race and ethnicity, the AUC
+  gap review flags, and the PR #134 parity rates (selection rate and true positive rate gaps, groups with at least
+  30 test positives);
+- the Venn-Abers calibration slice on the model (`venn_abers`) and `test.calibrated_range` (its mean width on test);
+- `test.cbpe_reference`, stored only when calibration lowered test ECE, as in training;
+- for a stacked model, its weights (`stack`).
+
+Bundles are written with `artifacts.save_bundle(..., make_current=False)`: versioned `models-candidate-2026-12-05-*.pkl`
+files and their metrics, never `current.json` or `metrics.json`. The 14 bundles of this run (13 candidates and the
+current model) were written to a scratch folder and are not committed. Checked after the run: all 14 load through
+`artifacts.load_bundle` (sha256 verified), `app.main.metrics_view` shows a non-null `bias_audit` for all 7 targets of
+each, 6 of 7 targets carry a Venn-Abers slice (`er_visit_7d` has 9 calibration positives, under the 10 calibration
+needs, so it is not calibrated and gets no range, as in training), and no `current.json` was written.
+
+Tests: `backend/tests/test_retrain_candidate_artifacts.py`. `finish_candidate` on the model live training picks
+gives exactly `train_target`'s calibration, threshold, test metrics (calibrated range and CBPE reference included),
+fairness table, bias audit and importances; the fitted model is left untouched; a stacked candidate carries every
+field; and a candidate bundle loaded through the verified path fills `metrics_view`'s `bias_audit`, an "audited"
+fairness note and an available calibrated range.
+
+Per model, the seven targets in the order er_visit_30d / care_need_90d / care_need_30d / care_need_7d /
+care_need_14d / er_visit_7d / er_visit_14d. Range width: the Venn-Abers mean width on test ("n/a": not calibrated).
+CBPE bias: estimated minus realized on test ("not stored": calibration did not lower test ECE). Flags: summed over
+the seven targets (bias review: a stable group pair's AUC gap above 0.05; parity: a selection or true positive rate
+gap above 0.05).
+
+| Model | Algorithm per target | Calibration | Range width (test mean) | CBPE bias ROC-AUC | CBPE bias F1 | Bias review flags | Parity flags |
+|---|---|---|---|---|---|---|---|
+| current model | logistic regression / LightGBM / logistic regression / logistic regression / logistic regression / logistic regression / logistic regression | isotonic / sigmoid / isotonic / sigmoid / isotonic / skipped / isotonic | 0.013 / 0.017 / 0.012 / 0.011 / 0.011 / n/a / 0.012 | -0.007 / -0.045 / +0.025 / -0.054 / not stored / not stored / not stored | +0.076 / +0.045 / +0.094 / -0.000 / not stored / not stored / not stored | 13 | 6 |
+| all: logreg | logistic regression | isotonic / sigmoid / sigmoid / sigmoid / sigmoid / skipped / sigmoid | 0.012 / 0.017 / 0.014 / 0.009 / 0.012 / n/a / 0.011 | -0.018 / not stored / -0.052 / -0.097 / not stored / not stored / -0.076 | +0.033 / not stored / -0.010 / -0.023 / not stored / not stored / -0.080 | 16 | 9 |
+| all: xgboost | XGBoost | sigmoid / sigmoid / sigmoid / sigmoid / sigmoid / skipped / sigmoid | 0.013 / 0.018 / 0.015 / 0.007 / 0.016 / n/a / 0.012 | -0.052 / -0.046 / -0.046 / -0.146 / -0.010 / not stored / -0.058 | +0.052 / +0.023 / +0.030 / -0.029 / +0.037 / not stored / -0.034 | 18 | 9 |
+| all: lightgbm | LightGBM | sigmoid / sigmoid / sigmoid / sigmoid / sigmoid / skipped / sigmoid | 0.016 / 0.018 / 0.013 / 0.007 / 0.013 / n/a / 0.015 | -0.052 / -0.044 / -0.023 / -0.180 / -0.009 / not stored / -0.043 | +0.018 / +0.029 / +0.048 / +0.023 / +0.041 / not stored / +0.041 | 17 | 7 |
+| all: ensemble | ensemble | sigmoid / sigmoid / sigmoid / sigmoid / sigmoid / skipped / sigmoid | 0.015 / 0.017 / 0.013 / 0.007 / 0.013 / n/a / 0.013 | -0.051 / -0.045 / -0.035 / -0.169 / -0.009 / not stored / -0.049 | +0.026 / +0.013 / +0.051 / -0.036 / +0.044 / not stored / +0.040 | 16 | 9 |
+| all: stacked | stacked | isotonic / sigmoid / sigmoid / sigmoid / sigmoid / skipped / sigmoid | 0.012 / 0.018 / 0.014 / 0.008 / 0.012 / n/a / 0.011 | -0.009 / not stored / -0.047 / -0.113 / not stored / not stored / not stored | +0.058 / not stored / +0.014 / -0.048 / not stored / not stored / not stored | 16 | 7 |
+| all: selected | logistic regression / ensemble / stacked / logistic regression / logistic regression / logistic regression / stacked | isotonic / sigmoid / sigmoid / sigmoid / sigmoid / skipped / sigmoid | 0.012 / 0.017 / 0.014 / 0.009 / 0.012 / n/a / 0.011 | -0.018 / -0.045 / -0.047 / -0.097 / not stored / not stored / not stored | +0.033 / +0.013 / +0.014 / -0.023 / not stored / not stored / not stored | 13 | 7 |
+| prior: logreg | logistic regression | isotonic / sigmoid / isotonic / sigmoid / sigmoid / skipped / sigmoid | 0.012 / 0.019 / 0.014 / 0.009 / 0.011 / n/a / 0.012 | -0.015 / not stored / -0.005 / -0.063 / not stored / not stored / not stored | +0.053 / not stored / +0.035 / -0.031 / not stored / not stored / not stored | 16 | 8 |
+| prior: xgboost | XGBoost | sigmoid / sigmoid / sigmoid / sigmoid / sigmoid / skipped / sigmoid | 0.014 / 0.018 / 0.015 / 0.009 / 0.013 / n/a / 0.011 | -0.043 / -0.052 / +0.001 / -0.034 / +0.011 / not stored / -0.028 | +0.048 / +0.030 / +0.052 / +0.015 / +0.043 / not stored / +0.058 | 18 | 6 |
+| prior: lightgbm | LightGBM | sigmoid / sigmoid / sigmoid / sigmoid / sigmoid / skipped / isotonic | 0.014 / 0.018 / 0.013 / 0.009 / 0.010 / n/a / 0.011 | -0.029 / -0.050 / -0.005 / -0.065 / +0.002 / not stored / +0.060 | +0.061 / +0.027 / +0.044 / -0.010 / +0.027 / not stored / +0.126 | 17 | 8 |
+| prior: ensemble | ensemble | sigmoid / sigmoid / sigmoid / isotonic / sigmoid / skipped / sigmoid | 0.013 / 0.016 / 0.013 / 0.009 / 0.010 / n/a / 0.010 | -0.035 / -0.051 / -0.002 / +0.005 / +0.008 / not stored / -0.021 | +0.057 / +0.033 / +0.049 / +0.025 / +0.048 / not stored / +0.063 | 19 | 8 |
+| prior: stacked | stacked | isotonic / isotonic / sigmoid / isotonic / sigmoid / skipped / sigmoid | 0.013 / 0.015 / 0.014 / 0.009 / 0.011 / n/a / 0.011 | -0.021 / not stored / -0.035 / +0.011 / not stored / not stored / -0.051 | +0.045 / not stored / +0.011 / +0.033 / not stored / not stored / -0.073 | 16 | 9 |
+| prior: selected | stacked / stacked / stacked / stacked / stacked / stacked / logistic regression | isotonic / isotonic / sigmoid / isotonic / sigmoid / skipped / sigmoid | 0.013 / 0.015 / 0.014 / 0.009 / 0.011 / n/a / 0.012 | -0.021 / not stored / -0.035 / +0.011 / not stored / not stored / not stored | +0.045 / not stored / +0.011 / +0.033 / not stored / not stored / not stored | 16 | 9 |
+| live: stacked | stacked | isotonic / sigmoid / isotonic / sigmoid / sigmoid / skipped / isotonic | 0.013 / 0.019 / 0.012 / 0.011 / 0.012 / n/a / 0.012 | -0.007 / -0.056 / +0.027 / -0.065 / not stored / not stored / +0.056 | +0.084 / +0.038 / +0.091 / -0.019 / not stored / not stored / +0.041 | 14 | 7 |
+
+Stacked weights (logistic regression / XGBoost / LightGBM log-odds) per target:
+
+| Bundle | er_visit_30d | care_need_90d | care_need_30d | care_need_7d | care_need_14d | er_visit_7d | er_visit_14d |
+|---|---|---|---|---|---|---|---|
+| all: stacked | 0.66 / 0.30 / -0.02 | 0.51 / 0.50 / -0.02 | 0.69 / 0.15 / 0.10 | 0.83 / -0.11 / 0.12 | 0.79 / 0.19 / -0.13 | 0.74 / 0.05 / 0.04 | 0.73 / -0.21 / 0.35 |
+| prior: stacked | 0.75 / 0.16 / 0.04 | 0.52 / 0.09 / 0.38 | 0.66 / 0.17 / 0.12 | 0.84 / 0.02 / 0.03 | 0.84 / 0.03 / 0.02 | 0.84 / 0.10 / -0.06 | 0.72 / -0.06 / 0.23 |
+| live: stacked | 0.70 / 0.23 / 0.02 | 0.40 / 0.30 / 0.30 | 0.62 / -0.03 / 0.36 | 0.89 / -0.18 / 0.20 | 0.97 / -0.10 / 0.04 | 0.80 / 0.12 / -0.03 | 0.73 / 0.04 / 0.14 |
+
+What this shows:
+
+- Once a candidate is promoted, its bundle fills what the 2026-12-04 sweep found empty on staging: `bias_audit`
+  (NFR-4.1.5; null for all three live targets today), the calibrated range (FR-3.1.3; "trained before calibrated
+  ranges were stored" today) and the CBPE reference (NFR-4.1.4), on every target that calibrates.
+- The calibrated range is narrow everywhere it exists: a mean width of 0.007 to 0.019 on 1,000 calibration patients.
+- The CBPE reference is stored on 3 to 6 of the 7 targets per model; isotonic and sigmoid calibration often did not
+  lower test ECE on the small 7 and 14-day targets.
+- The stacked model leans on logistic regression on every target (weight 0.40 to 0.97); the tree weights are small
+  and sometimes negative, because XGBoost's and LightGBM's log-odds are close to each other, so the meta-learner
+  splits or offsets them.
+- Every model, the current one included, raises bias review flags (13 to 19 summed over seven targets) and parity
+  flags (6 to 9): at these group sizes AUC gaps above 0.05 are common. This is the audit doing its job, not a
+  verdict on any one candidate.
