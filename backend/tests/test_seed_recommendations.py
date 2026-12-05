@@ -148,3 +148,29 @@ def test_main_prints_counts(store, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert summary["inserted"] == 30
     assert "by visit type" in out and "by prediction type" in out
+
+
+def test_seed_loads_candidate_inputs_for_a_bundle_that_reads_them(store, monkeypatch):
+    # the CLI loads the bundle without apply_bundle, so it must ask for the 16 candidate inputs itself
+    from app.ml.train import CANDIDATE_INPUT_COLS
+    asked = []
+
+    def frame_loader(candidates=False):
+        asked.append(candidates)
+        df = population()
+        for c in CANDIDATE_INPUT_COLS:
+            df[c] = 0.0
+        return df
+
+    class WideModel(FakeModel):   # SHAP over all the bundle's inputs, as a 33-input model gives
+        def shap_values(self, X):
+            return np.column_stack([super().shap_values(X), np.zeros((len(X), len(CANDIDATE_INPUT_COLS)))])
+
+    wide = {t: {"model": WideModel(d["model"].column, d["model"].scale, d["model"].threshold)}
+            for t, d in MODELS.items()}
+    monkeypatch.setattr(seed_mod, "load_live_frame", frame_loader)
+    cols = FEATURE_COLS + CANDIDATE_INPUT_COLS
+    asyncio.run(seed_mod.seed(10, frame=None, models=wide, feature_cols=cols, today=TODAY))
+    asyncio.run(seed_mod.seed(10, frame=None, models=MODELS, feature_cols=FEATURE_COLS, today=TODAY))
+    assert asked == [True, False]
+    assert seed_mod.reads_candidate_inputs(cols) and not seed_mod.reads_candidate_inputs(FEATURE_COLS)

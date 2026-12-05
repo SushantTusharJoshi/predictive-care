@@ -106,9 +106,16 @@ def load_live_model() -> tuple[dict, list[str]]:
     return bundle["models"], list(bundle["feature_cols"])
 
 
-def load_live_frame() -> pd.DataFrame:
+def load_live_frame(candidates: bool = False) -> pd.DataFrame:
+    """The live population. With candidates, also the 16 candidate inputs, for a bundle that reads them (this CLI
+    loads the bundle without app.main.apply_bundle, so the serving switch is off here)."""
     from app.ml.drift import load_live
-    return load_live()
+    return load_live(candidates=True) if candidates else load_live()
+
+
+def reads_candidate_inputs(feature_cols: Sequence[str] | None) -> bool:
+    from app.ml.train import CANDIDATE_INPUT_COLS
+    return bool(set(feature_cols or ()) & set(CANDIDATE_INPUT_COLS))
 
 
 async def seed(n: int = 250, seed: int = SEED, *, frame: pd.DataFrame | None = None,
@@ -117,7 +124,7 @@ async def seed(n: int = 250, seed: int = SEED, *, frame: pd.DataFrame | None = N
     if models is None:
         models, feature_cols = load_live_model()
     if frame is None:
-        frame = load_live_frame()
+        frame = load_live_frame(candidates=True) if reads_candidate_inputs(feature_cols) else load_live_frame()
     today = today or date.today()
     thresholds = {t: float(getattr(d["model"], "threshold", 0.5)) for t, d in models.items()}
 

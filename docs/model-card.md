@@ -11,7 +11,7 @@
 | `care_need_30d` | an ER, inpatient or urgent-care encounter in the 30 days after the index date |
 | `care_need_90d` | the same, over 90 days |
 
-Candidate targets, not trained yet and not served (FR-3.1.1 and FR-3.1.3, [ml/horizons.py](../backend/app/ml/horizons.py)):
+Candidate targets, trained as candidates in PR #142 and not served (FR-3.1.1 and FR-3.1.3, [ml/horizons.py](../backend/app/ml/horizons.py)):
 `care_need_7d`, `care_need_14d` (ER, inpatient or urgent care in [index, index+7d) and [index, index+14d)),
 `er_visit_7d` and `er_visit_14d` (ER only). Same definitions as the live labels over shorter windows, the same 17
 features from before the index date, and the same training code per target (`train.train_target`):
