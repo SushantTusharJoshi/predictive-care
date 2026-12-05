@@ -598,11 +598,44 @@ def serving_index_date(data_as_of: date | None, own_latest: date | None = None) 
 
 
 def served_input_cols() -> list[str]:
-    """The model inputs the serving row provides (every key features_from_row fills from the serving SQL). A model
-    bundle that names any other input is refused at load (app.main.unservable_inputs), never scored on 0."""
-    from app.ml.train import FEATURE_COLS
+    """The model inputs the serving row provides: app.ml.train.SERVING_INPUT_COLS, the 17 live inputs from the
+    serving SQL (features_from_row) plus the 16 candidate inputs (candidate_inputs_for). A model bundle that names
+    any other input is refused at load (app.main.unservable_inputs), never scored on 0."""
+    from app.ml.train import SERVING_INPUT_COLS
 
-    return list(FEATURE_COLS)
+    return list(SERVING_INPUT_COLS)
+
+
+def one_patient_sql(sql: str) -> str:
+    """A training query (one WHERE clause, rows of every patient) limited to patient :pid; its own conditions are
+    kept whole, in parentheses. `- :days` gets an explicit integer cast: asyncpg would otherwise type the parameter
+    as a date (date - date) and refuse the comparison; psycopg, which training uses, needs no cast."""
+    head, sep, cond = sql.rpartition("WHERE")
+    if not sep or "WHERE" in head:
+        raise RuntimeError("a candidate input query changed shape; update one_patient_sql to match")
+    cond = cond.strip().replace("- :days", "- CAST(:days AS integer)")
+    return f"{head}WHERE patient_id = CAST(:pid AS uuid) AND ({cond})\n"
+
+
+async def candidate_inputs_for(session, pid: str, index_date: date) -> dict:
+    """The 16 candidate inputs (app.ml.train.CANDIDATE_INPUT_COLS) for one patient at index_date: training's own
+    queries (CANDIDATE_INPUT_SQL) for this patient only, then training's builders, so every value is computed as in
+    training and only from rows strictly before index_date. A database without appointment_history (the simulated
+    clinic never ran) gives missed_appts_90d 0, as in training."""
+    import pandas as pd
+
+    from app.ml.train import CANDIDATE_INPUT_SQL, candidate_inputs
+
+    has_appointments = (await session.execute(text("SELECT to_regclass('appointment_history')"))).scalar()
+    frames = {}
+    for name, (sql, extra) in CANDIDATE_INPUT_SQL.items():
+        if name == "appointments" and has_appointments is None:
+            frames[name] = pd.DataFrame(columns=["patient_id", "appointment_date", "status"])
+            continue
+        result = await session.execute(text(one_patient_sql(sql)), {"pid": pid, "idx": index_date, **extra})
+        frames[name] = pd.DataFrame(result.fetchall(), columns=list(result.keys()))
+    row = candidate_inputs([pid], index_date=index_date, **frames).iloc[0]
+    return {c: float(v) for c, v in row.items()}
 
 
 def features_from_row(row: dict) -> dict:
@@ -622,12 +655,30 @@ def features_from_row(row: dict) -> dict:
     return out
 
 
-async def get_patient_feature_status(patient_id: str, index_date: date | None = None) -> tuple[dict | None, str | None]:
+# Whether serving computes the 16 candidate inputs by default: get_patient_feature_status (one patient) and
+# app.ml.drift.load_live / load_labelled (the population: nightly batch, risk sort, drift, AUC check, alerts, bias
+# audit). app.main.apply_bundle turns it on only when a served model reads one of them; the live model reads the 17
+# live inputs only, so with it serving runs the same queries as before and its scores cannot change.
+_SERVE_CANDIDATE_INPUTS = False
+
+
+def serve_candidate_inputs(on: bool) -> None:
+    global _SERVE_CANDIDATE_INPUTS
+    _SERVE_CANDIDATE_INPUTS = bool(on)
+
+
+def candidate_inputs_served() -> bool:
+    return _SERVE_CANDIDATE_INPUTS
+
+
+async def get_patient_feature_status(patient_id: str, index_date: date | None = None,
+                                     candidates: bool | None = None) -> tuple[dict | None, str | None]:
     """(features, None) when the patient can be scored, (None, reason) when they lack data
     (app.ml.sufficiency), (None, None) when there is no such patient.
 
     index_date defaults to serving_index_date(latest encounter in the data, the patient's own
-    latest event when they signed up themselves)."""
+    latest event when they signed up themselves). candidates: add the 16 candidate inputs
+    (candidate_inputs_for) to the 17 live ones; None follows serve_candidate_inputs."""
     from app.ml.sufficiency import insufficiency_reason
 
     try:
@@ -648,13 +699,17 @@ async def get_patient_feature_status(patient_id: str, index_date: date | None = 
         reason = insufficiency_reason(row)
         if reason:
             return None, reason
-        return features_from_row(row), None
+        features = features_from_row(row)
+        if _SERVE_CANDIDATE_INPUTS if candidates is None else candidates:
+            features.update(await candidate_inputs_for(session, str(pid), index_date))
+        return features, None
 
 
-async def get_patient_features(patient_id: str, index_date: date | None = None) -> dict | None:
+async def get_patient_features(patient_id: str, index_date: date | None = None,
+                               candidates: bool | None = None) -> dict | None:
     """Model features for one patient, computed exactly as in training; None when there is no
     such patient or they do not have enough data to score (app.ml.sufficiency)."""
-    features, _ = await get_patient_feature_status(patient_id, index_date)
+    features, _ = await get_patient_feature_status(patient_id, index_date, candidates)
     return features
 
 

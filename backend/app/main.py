@@ -48,6 +48,7 @@ from app.data.database_pg import (
     search_mode,
     search_patient_ids,
     search_patients,
+    serve_candidate_inputs,
 )
 from app.data.models_scores import stored_scores_for  # also registers the NFR-4.4.2 score tables for init_db
 from app.data.patient_accounts import wire_onboarding
@@ -159,6 +160,18 @@ def unservable_inputs(bundle: dict) -> dict[str, list[str]]:
     return out
 
 
+def reads_candidate_inputs(bundle: dict) -> bool:
+    """True when a model in the bundle reads one of the 16 candidate inputs (app.ml.train.CANDIDATE_INPUT_COLS);
+    only then does the per-patient serving path compute them (database_pg.serve_candidate_inputs)."""
+    from app.ml.train import CANDIDATE_INPUT_COLS
+
+    row = list(bundle.get("feature_cols") or [])
+    reads = set(row)
+    for entry in (bundle.get("models") or {}).values():
+        reads |= set(getattr(entry.get("model"), "feature_cols", None) or row)
+    return bool(reads & set(CANDIDATE_INPUT_COLS))
+
+
 def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     """Serve a verified bundle: at startup, and as the hot-swap after a verified retrain.
 
@@ -169,12 +182,16 @@ def apply_bundle(bundle: dict, metrics: dict, manifest: dict):
     new_models = bundle["models"]
     unservable = unservable_inputs(bundle)
     UNSERVABLE_INPUTS.update(unservable)   # before the swap, so a refused model is never scored, not even once
+    reads = reads_candidate_inputs(bundle)
+    if reads:   # on before the swap, so a new model that reads them never meets a row without them
+        serve_candidate_inputs(True)
     MODELS.update(new_models)
     for name in [n for n in MODELS if n not in new_models]:
         del MODELS[name]
     FEATURE_COLS[:] = bundle["feature_cols"]
     UNSERVABLE_INPUTS.clear()
     UNSERVABLE_INPUTS.update(unservable)
+    serve_candidate_inputs(reads)   # off only now that the old models are gone
     for name, missing in UNSERVABLE_INPUTS.items():
         logger.error("Model %s for %s names inputs the serving row does not provide (%s); it will not be scored",
                      manifest.get("version"), name, ", ".join(missing))
@@ -578,8 +595,13 @@ async def _attach_list_risk(patients: list[dict]) -> None:
     feats = await asyncio.gather(*(features_for(p.get("patient_id")) for p in patients))
     have = [i for i, f in enumerate(feats) if f]
     scores: list[dict] = [{} for _ in patients]
+    rows = None
     if have:
-        rows = pd.concat([_feature_row(feats[i]) for i in have], ignore_index=True)
+        try:
+            rows = pd.concat([_feature_row(feats[i]) for i in have], ignore_index=True)
+        except MissingInputError:
+            logger.exception("List risk not scored")
+    if rows is not None:
         for name, data in MODELS.items():
             model = data.get("model")
             if not model or _refused(name):
@@ -1320,10 +1342,21 @@ async def ops_batch_score_status(request: Request, run_id: str, ops=Depends(requ
 
 
 # ━━━ ML helpers ━━━
+class MissingInputError(ValueError):
+    """A candidate input the served model reads is absent from the serving row; it is never filled with 0."""
+
+
 def _feature_row(features: dict) -> pd.DataFrame:
     """One row in training column order. Keys are matched case-insensitively
-    (get_patient_features returns gender_M; training uses gender_m)."""
+    (get_patient_features returns gender_M; training uses gender_m). The 16 candidate inputs are only in the row
+    when serving computed them (database_pg.serve_candidate_inputs), so one that is absent raises MissingInputError
+    instead of reaching the model as 0."""
+    from app.ml.train import CANDIDATE_INPUT_COLS
+
     lower = {k.lower(): v for k, v in features.items()}
+    missing = [c for c in FEATURE_COLS if c in CANDIDATE_INPUT_COLS and c.lower() not in lower]
+    if missing:
+        raise MissingInputError(f"the serving row lacks {', '.join(missing)}")
     return pd.DataFrame([{c: float(lower.get(c.lower(), 0) or 0) for c in FEATURE_COLS}])
 
 

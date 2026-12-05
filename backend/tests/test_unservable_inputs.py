@@ -36,7 +36,8 @@ class RecordingModel:
 @pytest.fixture()
 def restore_served_globals():
     saved = (dict(m.MODELS), list(m.FEATURE_COLS), dict(m.MODEL_INFO), dict(m.METRICS), dict(m.DRIFT_BASELINE),
-             dict(m.RELIABILITY), dict(m.CBPE_REFERENCE), dict(m.UNSERVABLE_INPUTS), m.KNN_INDEX)
+             dict(m.RELIABILITY), dict(m.CBPE_REFERENCE), dict(m.UNSERVABLE_INPUTS), m.KNN_INDEX,
+             db.candidate_inputs_served())
     yield
     for live, before in ((m.MODELS, saved[0]), (m.MODEL_INFO, saved[2]), (m.METRICS, saved[3]),
                          (m.DRIFT_BASELINE, saved[4]), (m.RELIABILITY, saved[5]), (m.CBPE_REFERENCE, saved[6]),
@@ -45,6 +46,7 @@ def restore_served_globals():
         live.update(before)
     m.FEATURE_COLS[:] = saved[1]
     m.KNN_INDEX = saved[8]
+    db.serve_candidate_inputs(saved[9])
 
 
 def _apply(models: dict, feature_cols: list[str]):
