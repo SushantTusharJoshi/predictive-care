@@ -1000,8 +1000,13 @@ rebuilds the features with the training SQL, anchored on the day after the data'
   (`--source memory --n 20000`), estimated on the test slice's own scores, it reads 0.021 to 0.022 above the real
   test ROC-AUC and 0.009 to 0.022 above the real test F1, so there it reads high, by about two thirds of the 0.03 margin. A
   bias that way hides drops rather than inventing them: the real AUC would have to fall about 0.05 below the test
-  value before the estimate crosses the margin. Comparing against the estimate on the test slice, stored at training,
-  would remove that bias; it is not built. A target whose calibration did not lower test ECE
+  value before the estimate crosses the margin. So when the loaded model has a `cbpe_reference` (the estimate on its
+  own test slice, stored at training), each estimate is compared with that stored estimate instead, which cancels the
+  bias; `compared_with` says `stored_estimate` or `test_value` per metric, and `reference_f1`, `reference_auc` and
+  `reference_threshold` show what was read. A metric falls back to the test value when the reference has no estimate
+  for it, when the reference's realized test value differs from the model's (it does not describe this model), and,
+  for F1, when it was taken at another threshold. A model trained before the reference was stored (the live one)
+  gets exactly the comparison above. Tests: `backend/tests/test_cbpe_reference_live.py`. A target whose calibration did not lower test ECE
   (`calibrated_metrics_valid` false) gets `unknown`, as does one whose live scores give no estimate. The monitor job summary shows the table.
 - `status`: the worst PSI band, as before (`unknown` with a `reason` when the loaded metrics have no baseline;
   retrain once to add it). `flags` names which of `psi` (PSI drift), `ks` and `auc_drop` fired, and `alert` is true
