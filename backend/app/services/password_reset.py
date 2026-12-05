@@ -16,13 +16,15 @@ patient_accounts store (or any other account store) can implement it:
     async def update_password_hash(self, username: str, password_hash: str) -> bool
         Replace the account's bcrypt hash; True if a row was updated.
 
-Staff and patient accounts: AccountCredentials is the CredentialStore the app registers. It puts a
-staff store (staff_accounts, invited staff) and a patient store (patient_accounts, email sign-up)
-behind one interface and qualifies every account it returns with its kind, "staff:<username>" or
-"patient:<username>". That qualified id is what a reset row stores, so a confirm writes to exactly the
-store the reset was issued for: a staff reset never touches a patient account and the other way round.
-Staff is looked up first, as at /auth/login. Demo logins (app.services.auth.USERS) are never resettable;
-each store refuses them. Same generic answers, token rules, password rules and bcrypt for both kinds.
+Staff, patient and caregiver accounts: AccountCredentials is the CredentialStore the app registers. It
+puts a staff store (staff_accounts, invited staff), a patient store (patient_accounts, email sign-up) and
+a caregiver store (caregiver_accounts, FR-3.3.5 family caregivers) behind one interface and qualifies
+every account it returns with its kind, "staff:<username>", "patient:<username>" or
+"caregiver:<username>". That qualified id is what a reset row stores, so a confirm writes to exactly the
+store the reset was issued for: a staff reset never touches a patient or caregiver account and the other
+way round. Staff is looked up first, then patients, then caregivers, as at /auth/login. Demo logins
+(app.services.auth.USERS) are never resettable; each store refuses them. Same generic answers, token
+rules, rate limits, password rules and bcrypt for every kind.
 
 Log lines and audit dicts carry pseudonyms (email_ref, account_ref), the account kind and the reset id,
 never the address, the token or the password.
@@ -86,8 +88,8 @@ class CredentialStore(Protocol):
     async def update_password_hash(self, username: str, password_hash: str) -> bool: ...
 
 
-STAFF, PATIENT = "staff", "patient"
-ACCOUNT_KINDS = (STAFF, PATIENT)
+STAFF, PATIENT, CAREGIVER = "staff", "patient", "caregiver"
+ACCOUNT_KINDS = (STAFF, PATIENT, CAREGIVER)
 
 
 def account_id(kind: str, username: str) -> str:
@@ -103,13 +105,17 @@ def split_account_id(account: str) -> tuple[str | None, str]:
 
 
 class AccountCredentials:
-    """CredentialStore over staff accounts and patient sign-up accounts (see the module docstring)."""
+    """CredentialStore over staff, patient sign-up and caregiver accounts (see the module docstring)."""
 
-    def __init__(self, staff: CredentialStore, patients: CredentialStore):
+    def __init__(self, staff: CredentialStore, patients: CredentialStore, caregivers: CredentialStore | None = None):
         self.stores = {STAFF: staff, PATIENT: patients}
+        if caregivers is not None:
+            self.stores[CAREGIVER] = caregivers
 
     async def find_reset_account(self, email: str) -> str | None:
-        for kind in (STAFF, PATIENT):
+        for kind in ACCOUNT_KINDS:
+            if kind not in self.stores:
+                continue
             username = await self.stores[kind].find_reset_account(email)
             if username:
                 return account_id(kind, username)
@@ -118,7 +124,8 @@ class AccountCredentials:
     async def update_password_hash(self, username: str, password_hash: str) -> bool:
         kind, name = split_account_id(username)
         # a reset row written before staff reset existed holds a bare patient username
-        return await self.stores[kind or PATIENT].update_password_hash(name, password_hash)
+        store = self.stores.get(kind or PATIENT)
+        return await store.update_password_hash(name, password_hash) if store is not None else False
 
 
 @dataclass

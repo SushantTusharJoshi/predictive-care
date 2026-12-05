@@ -266,11 +266,13 @@ def wire_onboarding() -> bool:
     from app.services.email_sender import EmailConfigError
 
     set_account_lookup(lookup_login)
+    from app.data.models_caregivers import SqlCaregiverCredentials
     from app.data.models_staff import SqlStaffCredentials
     from app.routers.password_reset import set_credential_store
     from app.services.password_reset import AccountCredentials
 
-    set_credential_store(AccountCredentials(staff=SqlStaffCredentials(), patients=SqlPatientAccounts()))
+    set_credential_store(AccountCredentials(staff=SqlStaffCredentials(), patients=SqlPatientAccounts(),
+                                            caregivers=SqlCaregiverCredentials()))
     try:
         set_onboarding_service(build_default_service(accounts=SqlPatientAccounts()))
     except EmailConfigError as exc:

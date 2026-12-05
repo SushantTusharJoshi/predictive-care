@@ -476,7 +476,8 @@ token version).
 | Accept | `POST /auth/caregiver-invites/accept` `{token, password}` | anyone with the link | Creates the caregiver account on first use (password at least 12 characters); a caregiver who already has an account (invited by another patient) enters that account's password instead; a wrong one counts as a failed sign-in of that account (the same per-account limit as `/auth/login`, then 429). Unknown, used, revoked and expired tokens get one answer. Under `/auth`, so a 422 never echoes the token or password |
 | Revoke | `POST /patients/me/caregivers/{id}/revoke` | the patient, its own links | Pending or active. Takes effect on the caregiver's next request: every caregiver request reads the link again |
 | Revoke | `GET /caregiver-links`, `POST /caregiver-links/{id}/revoke` | a real admin | The list is de-identified (MRN, masked address, status). The demo admin may list, not revoke |
-| Read | `GET /patients/me/caregiving` | caregiver | Patients with an active link to it: link id, patient id, first name |
+| End | `POST /patients/me/caregiving/{id}/end` | a real caregiver, its own active links | Takes effect at once; the patient sees the link as revoked (`revoked_by_role` = `caregiver`). An unknown id, another caregiver's link, a pending invitation and a link already ended all get one 403. The demo caregiver may not end its link (its login is public) |
+| Read | `GET /patients/me/caregiving` | caregiver | Patients with an active link to it: link id, patient id, first name, and `can_end` (false for the demo caregiver) |
 | Read | `GET /patients/{patient_id}/caregiver-summary` | caregiver with an active link to that patient | `reminders` (medication name and time of each active medication's reminders), `adherence` (taken rate over 7, 30 and 90 days and a 30-day rate per active medication, anchored on the patient's latest answer, `as_of`), `upcoming_visits` (approved, modified and self-reported visits whose date or window is not over; a pending recommendation is a model suggestion no clinician approved, so it is left out) |
 
 Never shown to a caregiver: risk scores, trust scores, SHAP, diagnoses, prescriptions, notes, dosages, answers or
@@ -491,7 +492,7 @@ caregiver login. Sign-in: caregivers are not staff, so they follow the patient r
 (`caregiver` is not in `MFA_ROLES`). A caregiver session is checked against `caregiver_accounts` on every request, so it
 ends when the account's token version moves on.
 
-Audit: `invite_caregiver`, `accept_caregiver_invite`, `accept_caregiver_invite_failed` (with the outcome), `revoke_caregiver`, `list_caregivers`, `list_caregiver_links`,
+Audit: `invite_caregiver`, `accept_caregiver_invite`, `accept_caregiver_invite_failed` (with the outcome), `revoke_caregiver`, `end_caregiver_link`, `list_caregivers`, `list_caregiver_links`,
 `view_caregiver_patients` and `view_caregiver_summary` (with the patient id, which the admin's audit view shows as the
 MRN). Details carry the link id, an email pseudonym, the status and row counts; log lines carry the link id and the
 pseudonym. Never an address, a name, a medication, the token or the password. Refused caregiver reads under
@@ -510,7 +511,16 @@ visits, a picker when more than one person shared, and "You no longer have acces
 emailed link opens `/caregiver/accept`, which sends nothing until the button is pressed. Tests:
 [caregiver-portal.test.tsx](frontend/__tests__/caregiver-portal.test.tsx).
 
-Not built: password reset for caregiver accounts, a caregiver ending its own link, and notifications to caregivers.
+Password reset: a caregiver account resets through the same routes, pages, answers and limits as a patient account
+(`POST /auth/password-reset/request` and `/confirm`, see [Notifications](#notifications)); the reset row names the
+account `caregiver:<address>`, so a confirm writes only to `caregiver_accounts`, and the account's `token_version` moves
+on, so older caregiver sessions get 401. The demo caregiver is never resettable. The accept page links to
+`/reset-password` after a wrong account password. The caregiver's home has "Stop seeing <name>'s reminders" with a
+confirmation (not shown to the demo caregiver). Tests: [test_caregiver_self_service.py](backend/tests/test_caregiver_self_service.py),
+[test_caregiver_self_service_pg.py](backend/tests/test_caregiver_self_service_pg.py),
+[caregiver-self-service.test.tsx](frontend/__tests__/caregiver-self-service.test.tsx).
+
+Not built: notifications to caregivers.
 
 ---
 
@@ -1117,8 +1127,8 @@ Railway use `brevo`, which sends over HTTPS, see [Patient email sign-up](#patien
 - Password reset: `POST /auth/password-reset/request {email}` always answers 202 with the same body; a single-use
   link valid 30 minutes goes to accounts that have a password. `POST /auth/password-reset/confirm {token,
   new_password}` takes 12 to 72 bytes and stores a bcrypt hash. Pages: `/reset-password`, `/reset-password/confirm`.
-  Invited staff (staff_accounts) and patient sign-up accounts both reset here with the same answers; a reset
-  writes only to the kind of account it was issued for. Demo logins are never resettable. A reset increments the
+  Invited staff (staff_accounts), patient sign-up accounts and caregiver accounts (caregiver_accounts) all reset here
+  with the same answers; a reset writes only to the kind of account it was issued for. Demo logins are never resettable. A reset increments the
   account's `token_version`, and tokens issued before it get 401 from then on.
 - Predictions: a patient is scored when they have data in the model's feature window (at least one adherence
   event or encounter before the serving anchor, and not every measured input missing; `app/ml/sufficiency.py`).

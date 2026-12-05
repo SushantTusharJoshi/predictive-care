@@ -1,12 +1,14 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, isForbidden } from '../../lib/api';
 import { pretty } from './PortalPage';
-import { Alert, Badge, Card, EmptyState, Icon, Select, Field, Skeleton, Stack, Stat, StatGroup } from '../ui';
+import { Alert, Badge, Button, Card, ConfirmDialog, EmptyState, Icon, Select, Field, Skeleton, Stack, Stat, StatGroup } from '../ui';
 
 // FR-3.3.5: a family caregiver's page. GET /patients/me/caregiving lists the people who invited this caregiver;
 // GET /patients/{id}/caregiver-summary is all it reads of each: upcoming reminders, adherence rates and approved
 // visits. The server checks the patient's consent on every request, so access ends as soon as the patient removes it.
+// A real caregiver can also end its own access (POST /patients/me/caregiving/{link_id}/end), after a confirmation; the
+// shared demo caregiver only looks (can_end is false).
 type Person = { link_id: string; patient_id: string; first_name: string | null };
 type Summary = {
   reminders: { medication_name: string; time: string }[];
@@ -42,6 +44,7 @@ function when(v: Summary['upcoming_visits'][number]): string {
 }
 
 export const ENDED = 'You no longer have access to this person’s reminders. They may have removed it.';
+export const YOU_ENDED = 'You stopped seeing this person’s reminders. They can invite you again.';
 
 export default function CaregiverHome() {
   const [people, setPeople] = useState<Person[] | null>(null);
@@ -49,16 +52,22 @@ export default function CaregiverHome() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'ended' | 'failed'>('idle');
   const [listFailed, setListFailed] = useState(false);
+  const [canEnd, setCanEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [endBusy, setEndBusy] = useState(false);
+  const [endError, setEndError] = useState('');
+  const [ended, setEnded] = useState(false);
 
-  useEffect(() => {
-    api('/patients/me/caregiving')
-      .then(res => {
-        const rows: Person[] = res.patients || [];
-        setPeople(rows);
-        if (rows.length) setChosen(rows[0].patient_id);
-      })
-      .catch(() => setListFailed(true));
-  }, []);
+  const load = useCallback(() => api('/patients/me/caregiving')
+    .then(res => {
+      const rows: Person[] = res.patients || [];
+      setPeople(rows);
+      setCanEnd(!!res.can_end);
+      setChosen(rows.length ? rows[0].patient_id : '');
+    })
+    .catch(() => setListFailed(true)), []);
+
+  useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
     if (!chosen) return;
@@ -69,16 +78,37 @@ export default function CaregiverHome() {
       .catch(err => setState(isForbidden(err) ? 'ended' : 'failed'));
   }, [chosen]);
 
+  const person = people?.find(p => p.patient_id === chosen);
+
+  async function endAccess() {
+    if (!person) return;
+    setEndBusy(true);
+    setEndError('');
+    try {
+      await api(`/patients/me/caregiving/${encodeURIComponent(person.link_id)}/end`, { method: 'POST' });
+      setEnding(false);
+      setEnded(true);
+      load();
+    } catch {
+      setEnding(false);
+      setEndError('We could not stop your access. Try again in a moment.');
+    } finally {
+      setEndBusy(false);
+    }
+  }
+
   if (listFailed) return <Alert tone="warning">We could not load your page. Try again in a moment.</Alert>;
   if (people === null) return <Skeleton lines={3} height={20} label="Loading..." />;
   if (people.length === 0) {
     return (
-      <EmptyState icon="inbox" title="No one has shared their reminders with you."
-        description="When someone invites you and you accept, their reminders show here. If someone removed your access, they no longer show." />
+      <Stack gap={4}>
+        {ended && <Alert tone="success">{YOU_ENDED}</Alert>}
+        <EmptyState icon="inbox" title="No one has shared their reminders with you."
+          description="When someone invites you and you accept, their reminders show here. If someone removed your access, they no longer show." />
+      </Stack>
     );
   }
 
-  const person = people.find(p => p.patient_id === chosen);
   return (
     <div className="ui-patient">
       <Stack gap={6}>
@@ -96,6 +126,8 @@ export default function CaregiverHome() {
         {state === 'loading' && <Skeleton lines={4} height={20} label="Loading reminders" />}
         {state === 'ended' && <Alert tone="warning">{ENDED}</Alert>}
         {state === 'failed' && <Alert tone="warning">We could not load this page. Try again in a moment.</Alert>}
+        {ended && <Alert tone="success">{YOU_ENDED}</Alert>}
+        {endError && <Alert tone="danger">{endError}</Alert>}
         {summary && (
           <>
             <Card title="Upcoming reminders">
@@ -159,7 +191,18 @@ export default function CaregiverHome() {
             </Card>
           </>
         )}
+        {canEnd && person && (
+          <Card title="Stop seeing these reminders"
+            description={`${person.first_name || 'This person'} can invite you again later if they want to.`}>
+            <Button variant="secondary" onClick={() => setEnding(true)}>
+              Stop seeing {person.first_name || 'this person'}’s reminders
+            </Button>
+          </Card>
+        )}
       </Stack>
+      <ConfirmDialog open={ending} title="Stop seeing these reminders?"
+        message={`You will no longer see ${person?.first_name || 'this person'}’s reminders, dose rates or visits.`}
+        confirmLabel="Stop seeing reminders" onConfirm={endAccess} onCancel={() => setEnding(false)} loading={endBusy} />
     </div>
   );
 }
