@@ -258,3 +258,93 @@ What this shows:
 - Every model, the current one included, raises bias review flags (13 to 19 summed over seven targets) and parity
   flags (6 to 9): at these group sizes AUC gaps above 0.05 are common. This is the audit doing its job, not a
   verdict on any one candidate.
+
+## 4. The promotion gate on every candidate: `pair` and the soft rule (decisions only; nothing promoted)
+
+Same run and json as section 3. Each bundle goes through the real `app.ml.retrain.promotion_gate` on the test slice,
+with the rule passed explicitly (so no shell setting can change it):
+
+- `pair`, the live default: no stable group pair's AUC gap (20 positives and 20 negatives per group) may widen by
+  more than 0.01 against the current model, plus the AUC check (no target's test ROC-AUC below the current model's).
+- the soft rule as PR #140 left it: `max_gap_interval` with the 0.03 point cap (`PROMOTION_BIAS_POINT_CAP` default),
+  the 30-positive group minimum (`PROMOTION_BIAS_MIN_POSITIVES` default) and the not-judged fallback (a dimension
+  with no group at the minimum goes to the pair rule, and is listed as judged by neither rule when that has no
+  stable pair either), plus the same AUC check.
+
+The current model is what live training (`train_target`: the 17 live inputs, the four live candidates, the live
+selection and calibration) gives on this data: logistic regression for er_visit_30d (test ROC-AUC 0.8559) and
+care_need_30d (0.7163), LightGBM for care_need_90d (0.7450), the same models as PR #126's history set. For the 7 and
+14-day targets, which are not served, the "current model" is what live training gives for them on the live inputs
+(logistic regression on all four). The two target groups are gated separately, because one bundle-wide decision
+would let a 7-day result block an ER model or the other way round. Candidates are scored calibrated, as they
+would be served; PR #126 and PR #136 scored them as fitted except the selected one, which is why a few numbers below
+differ from theirs (isotonic calibration ties scores and moves group AUCs).
+
+Live targets (er_visit_30d / care_need_90d / care_need_30d):
+
+| Candidate | Test ROC-AUC candidate (current), er_visit_30d / care_need_90d / care_need_30d | Pair (live default) | Soft + cap + minimum + fallback |
+|---|---|---|---|
+| all: logreg | 0.8698 (0.8559) / 0.7723 (0.7450) / 0.7466 (0.7163) | blocks: bias blocks (18) | promotes |
+| all: xgboost | 0.8538 (0.8559) / 0.7582 (0.7450) / 0.7416 (0.7163) | blocks: AUC blocks: er_visit_30d; bias blocks (17) | blocks: AUC blocks: er_visit_30d; bias blocks (1) |
+| all: lightgbm | 0.8502 (0.8559) / 0.7569 (0.7450) / 0.7209 (0.7163) | blocks: AUC blocks: er_visit_30d; bias blocks (18) | blocks: AUC blocks: er_visit_30d; bias blocks (2) |
+| all: ensemble | 0.8540 (0.8559) / 0.7588 (0.7450) / 0.7341 (0.7163) | blocks: AUC blocks: er_visit_30d; bias blocks (17) | blocks: AUC blocks: er_visit_30d; bias blocks (2) |
+| all: stacked | 0.8652 (0.8559) / 0.7699 (0.7450) / 0.7508 (0.7163) | blocks: bias blocks (16) | blocks: bias blocks (1) |
+| all: selected | 0.8698 (0.8559) / 0.7588 (0.7450) / 0.7508 (0.7163) | blocks: bias blocks (15) | blocks: bias blocks (1) |
+| prior: logreg | 0.8726 (0.8559) / 0.7724 (0.7450) / 0.7491 (0.7163) | blocks: bias blocks (19) | blocks: bias blocks (1) |
+| prior: xgboost | 0.8571 (0.8559) / 0.7589 (0.7450) / 0.7325 (0.7163) | blocks: bias blocks (16) | blocks: bias blocks (1) |
+| prior: lightgbm | 0.8607 (0.8559) / 0.7582 (0.7450) / 0.7316 (0.7163) | blocks: bias blocks (14) | blocks: bias blocks (1) |
+| prior: ensemble | 0.8607 (0.8559) / 0.7596 (0.7450) / 0.7341 (0.7163) | blocks: bias blocks (15) | blocks: bias blocks (1) |
+| prior: stacked | 0.8769 (0.8559) / 0.7671 (0.7450) / 0.7524 (0.7163) | blocks: bias blocks (14) | blocks: bias blocks (1) |
+| prior: selected | 0.8769 (0.8559) / 0.7671 (0.7450) / 0.7524 (0.7163) | blocks: bias blocks (14) | blocks: bias blocks (1) |
+| live: stacked | 0.8525 (0.8559) / 0.7585 (0.7450) / 0.7198 (0.7163) | blocks: AUC blocks: er_visit_30d; bias blocks (9) | blocks: AUC blocks: er_visit_30d |
+
+7 and 14-day targets:
+
+| Candidate | Test ROC-AUC candidate (current), care_need_7d / care_need_14d / er_visit_7d / er_visit_14d | Pair (live default) | Soft + cap + minimum + fallback |
+|---|---|---|---|
+| all: logreg | 0.7621 (0.7473) / 0.7285 (0.7061) / 0.8714 (0.8600) / 0.8383 (0.8165) | promotes | promotes |
+| all: xgboost | 0.6873 (0.7473) / 0.6965 (0.7061) / 0.8218 (0.8600) / 0.7913 (0.8165) | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d |
+| all: lightgbm | 0.7068 (0.7473) / 0.6971 (0.7061) / 0.8189 (0.8600) / 0.7852 (0.8165) | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d |
+| all: ensemble | 0.7035 (0.7473) / 0.7002 (0.7061) / 0.8267 (0.8600) / 0.7913 (0.8165) | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d |
+| all: stacked | 0.7690 (0.7473) / 0.7286 (0.7061) / 0.8758 (0.8600) / 0.8324 (0.8165) | promotes | promotes |
+| all: selected | 0.7621 (0.7473) / 0.7285 (0.7061) / 0.8714 (0.8600) / 0.8324 (0.8165) | promotes | promotes |
+| prior: logreg | 0.7495 (0.7473) / 0.7346 (0.7061) / 0.8695 (0.8600) / 0.8472 (0.8165) | promotes | promotes |
+| prior: xgboost | 0.6907 (0.7473) / 0.6977 (0.7061) / 0.8396 (0.8600) / 0.8042 (0.8165) | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d |
+| prior: lightgbm | 0.7139 (0.7473) / 0.7012 (0.7061) / 0.8074 (0.8600) / 0.7758 (0.8165) | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d |
+| prior: ensemble | 0.7260 (0.7473) / 0.7018 (0.7061) / 0.8281 (0.8600) / 0.8009 (0.8165) | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d | blocks: AUC blocks: care_need_14d, care_need_7d, er_visit_14d, er_visit_7d |
+| prior: stacked | 0.7466 (0.7473) / 0.7357 (0.7061) / 0.8720 (0.8600) / 0.8427 (0.8165) | blocks: AUC blocks: care_need_7d | blocks: AUC blocks: care_need_7d |
+| prior: selected | 0.7466 (0.7473) / 0.7357 (0.7061) / 0.8720 (0.8600) / 0.8472 (0.8165) | blocks: AUC blocks: care_need_7d | blocks: AUC blocks: care_need_7d |
+| live: stacked | 0.7510 (0.7473) / 0.7239 (0.7061) / 0.8591 (0.8600) / 0.7960 (0.8165) | blocks: AUC blocks: er_visit_14d, er_visit_7d | blocks: AUC blocks: er_visit_14d, er_visit_7d |
+
+Which candidates each rule would promote, and why:
+
+- `pair` (live default), live targets: none of the 13. Its pair check blocks every one (9 to 19 widened pairs), as
+  in PR #126 and PR #136; the tree candidates and the live-input stacked model are also below the current ER model.
+- Soft rule, live targets: one, `all: logreg` (logistic regression on all 33 inputs). It is above the current model
+  on all three targets (0.8698 against 0.8559, 0.7723 against 0.7450, 0.7466 against 0.7163) and its largest
+  judged widening is 0.027 (care_need_30d, age band), under the 0.03 cap. The other twelve are blocked: eleven by
+  the cap on the care_need_30d age-band gap, widened by 0.031 (`prior: logreg`, just over) to 0.115, and for LightGBM
+  and the ensemble also on insurance type; four (`all` XGBoost, LightGBM, ensemble and `live: stacked`) by the ER
+  AUC check as well. No interval lies wholly above 0.01, so every soft block comes from the cap.
+- For ER the soft rule judges no bias dimension at all: only the "not M (female or not recorded)" group has 30 test positives (34 of 58), and
+  the fallback pair rule has no two groups with 20 positives and 20 negatives either. So `all: logreg`'s ER model
+  passes the bias check because nothing was judged, not because it was checked and found fair.
+- 7 and 14-day targets: both rules promote the same four, `all: logreg`, `all: stacked`, `all: selected` and
+  `prior: logreg`, which are not below the live-input model on any of the four horizons. Every tree candidate is
+  below it on all four; `prior: stacked` and `prior: selected` miss care_need_7d by 0.0007; `live: stacked` is below on
+  er_visit_7d and er_visit_14d. With 19 to 68 test positives per horizon, no group reaches 30 positives and no two
+  groups reach 20 and 20, so neither rule judges any bias dimension here: the bias check passes on every horizon
+  candidate by default.
+
+What stands between these candidates and serving (owner decisions, none taken here):
+
+- Serving builds only the 17 live inputs. `app.main._feature_row` fills any column a bundle names that the serving
+  query does not return with 0, without an error. So promoting a candidate on the `prior` or `all` inputs (including
+  the soft rule's `all: logreg`) before serving and drift compute the history and trend inputs would score every
+  patient with those inputs at 0. The only candidate serving can score today is `live: stacked` (the live inputs,
+  and `RiskModel` now knows the stacked algorithm), and both rules block it on ER.
+- The 7 and 14-day targets are not in `app.ml.train.TARGETS` and not served; promoting them means adding them to
+  training, `/predict` and the risk card.
+- The gate reads the test slice to decide, so for a promoted model the test numbers are no longer untouched (the
+  gate's own note says so).
+- The live gate default stays `pair`; under it nothing here would be promoted.
