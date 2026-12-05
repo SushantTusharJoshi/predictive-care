@@ -1394,7 +1394,7 @@ checked live on staging (API and site) at backend commit a7905ca, before main 33
 | PASS | FR-3.2.5 archetypes, FR-3.3.3 no auto-scheduling with a logged decision, FR-3.4.1 never acts on its own, NFR-4.4.3 on-demand scoring under 500 ms |
 | PASS (tests only) | NFR-4.1.4 drift (PSI, KS, AUC drop): unit tests; the live values need the machine token |
 | PARTIAL | FR-3.1.1, FR-3.1.3, FR-3.1.4, FR-3.2.1, FR-3.2.2, FR-3.2.3, FR-3.2.4, FR-3.3.1, FR-3.3.2, FR-3.3.4, FR-3.4.2, FR-3.4.3, FR-3.4.4, NFR-4.1.1, NFR-4.1.3, NFR-4.1.5, NFR-4.2.1, NFR-4.2.2, NFR-4.2.3, NFR-4.3.1, NFR-4.3.2, NFR-4.4.1 |
-| FAIL | NFR-4.1.2 model quality targets (test ROC-AUC 0.656 care need 30d against 0.78, 0.652 ER against 0.75) |
+| FAIL | NFR-4.1.2 model quality targets (test ROC-AUC 0.656 care need 30d against 0.78, 0.652 ER against 0.75). Its next-illness part (top-3 hit rate 0.70) is not reachable on synthetic data (generator plants no next-diagnosis pattern; ceiling 0.667); judged on real data only, and no structure is planted to reach it |
 | NOT BUILT | FR-3.1.2 condition, season, surgery and lab-trend inputs; FR-3.1.5 next-illness top 3; FR-3.3.5 caregiver portal; NFR-4.3.3 GovCloud hosting; NFR-4.4.2 nightly batch scoring; NFR-4.5.1 FHIR R4; NFR-4.5.2 HL7 v2 ADT; NFR-4.5.3 CDS Hooks |
 | not checked | NFR-4.4.4 uptime (needs long-term monitoring) |
 

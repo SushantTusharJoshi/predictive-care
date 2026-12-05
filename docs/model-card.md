@@ -30,6 +30,7 @@ Postgres labels nest as their definitions do.
   logistic regression 0.659 test ROC-AUC). The re-run marked NFR-4.1.2 (quality targets 0.78 and 0.75) FAIL,
   NFR-4.1.1 (tree models primary) PARTIAL because trees win on 1 of 3 targets, NFR-4.1.5 (bias audit) PARTIAL because
   the live metrics have no `bias_audit` yet, and NFR-4.1.4 (drift) PASS on tests only.
+- NFR-4.1.2 next-illness part (top-3 hit rate 0.70): not reachable on synthetic data (generator plants no next-diagnosis pattern; ceiling 0.667, [next-illness-2026-12-04.json](metrics/next-illness-2026-12-04.json)); judged on real data only. No structure is planted to reach it (owner, 2026-12-04).
 - Candidates, never served: the 7-day and 14-day labels above, the history inputs `prior_er_12m`, `prior_acute_12m`,
   `severity_index`, the appointment input `missed_appts_90d`, and the fixed-average tree ensemble. A candidate reaches
   serving only through `FEATURE_COLS` or `TARGETS` and a retrain that passes the promotion gate.
