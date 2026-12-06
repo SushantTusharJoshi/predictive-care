@@ -5,16 +5,17 @@ What is compared: train.run on the in-memory cohort (metrics.json without its cr
 then that bundle served: /predict and the risk card (_predict_with_shap), the follow-up scores (_predict), the nightly
 batch scores, the admin list's risk and the alert sweep's inputs.
 
-- On macOS arm64 (where main's outputs were recorded) every output must match main's sha256 digest exactly.
-- On every platform, CI's Linux runners included, every output must match main's recorded outputs
-  (fixtures/settings_off_main_outputs.json, written by main's own code): the same keys, strings, counts and
-  choices, and every number within FLOAT_TOLERANCE. Exact digests cannot be kept for Linux: two CI runs of the same
-  commit on the same image gave different last float bits from XGBoost and LightGBM.
+- Bytes: every output's sha256 must equal main's on a machine whose digests were recorded from main's own code
+  (MAIN_DIGESTS, keyed by system, architecture and CPU model). The models' floats depend on the CPU: two CI runs of
+  one commit on the same image gave different bytes (and a near tie can then pick another calibration), so a CI
+  runner with a CPU not listed skips this check and says which CPU it had.
+- Structure, on every machine: the targets, candidates, inputs and fields of every output equal main's
+  (fixtures/settings_off_main_skeleton.json, from main's own outputs). This is what a setting leaking into the
+  default path would change, and what a float difference never does.
 """
 import asyncio
 import hashlib
 import json
-import math
 import platform
 from pathlib import Path
 from unittest.mock import patch
@@ -27,9 +28,22 @@ from app.ml import artifacts, batch_score
 from app.ml import train as tr
 from tests.test_unservable_inputs import restore_served_globals as _restore  # noqa: F401  (fixture)
 
-# Recorded on main (64b77c7) with the pinned requirements, macOS arm64.
-MAIN_BY_PLATFORM = {
-    ("Darwin", "arm64"): {
+
+def cpu_model() -> str:
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor()
+
+
+FINGERPRINT = (platform.system(), platform.machine(), cpu_model())
+# Recorded from main 64b77c7 with the pinned requirements: macOS locally, Linux from CI runs of main on the runner
+# CPUs seen (throwaway draft PR #150; each CPU gave the same digests on every job it ran).
+MAIN_DIGESTS = {
+    ("Darwin", "arm64", "arm"): {
         "metrics": "1e5fa0241e8e12373c3e983cd11766727aaef1c561541da31860c93e1e678d0b",
         "bundle_pickle": "e7d6b61724522808e8d8f2fa80c845766ace5f3b7a2fe9130328ef7c815b8c77",
         "predict": "60b0863a2f04b033184bc24d21c1d02c209f4284b27f006ec2fb2570da0c2a6b",
@@ -38,44 +52,97 @@ MAIN_BY_PLATFORM = {
         "list": "f451c995bf6ca5eaca642cd5bd24f9a32b00832a5e880cfab3d892c5f79dc51c",
         "alerts": "70bb4fc213fc3579f3cded91174fe09fae28dcf0f5d68780051907ba65a210d8",
     },
+    ("Linux", "x86_64", "AMD EPYC 7763 64-Core Processor"): {
+        "metrics": "3cdc5017c01bf9f18d19e54afb72b5e3324628d9b23d7285a18dcc8982c02b74",
+        "bundle_pickle": "9fc061754e05880959b34630c3d3cea1cc873bbc11c1455a36999782e679f996",
+        "predict": "f6dbb61f987a46a28ec190dfceb0ad12be48d3fbcb57ca6df3d1d2a2c77fe1c8",
+        "follow_up": "5bcd0dbc77325b8a8dc13a8153a4c2704e32df30df67eef6e1f25951e8162aa0",
+        "batch": "eb13de7d9e6bca976d06c6c5c589c08383ece626af6a1974f5b7b3e62417539b",
+        "list": "82ecf8cdb9c25c29b83a3e21b64b9e5c6c34a84f8a5a8e52e3cedfbf34fe9ae5",
+        "alerts": "ca137a7360b513db8ea217b60e73b416df06e2bd86c666b211c6afc6194f22f7",
+    },
+    ("Linux", "x86_64", "AMD EPYC 9V45 96-Core Processor"): {
+        "metrics": "20c92b475096abe881e52f18c21c89f4f1118123cfbb91907e753ca713b24652",
+        "bundle_pickle": "c1461edc24ba7a563b0ce4402198e00cc722f448676ca9c1f56306ff59cc34be",
+        "predict": "f6dbb61f987a46a28ec190dfceb0ad12be48d3fbcb57ca6df3d1d2a2c77fe1c8",
+        "follow_up": "5bcd0dbc77325b8a8dc13a8153a4c2704e32df30df67eef6e1f25951e8162aa0",
+        "batch": "a6b790cc810a9282b65ed9eab5f9d02bf2303ff36566839fca554cf8c5634d51",
+        "list": "82ecf8cdb9c25c29b83a3e21b64b9e5c6c34a84f8a5a8e52e3cedfbf34fe9ae5",
+        "alerts": "6c13a19c1f2c4520ca10932f4e8e55d4f347c0c7ad04e82104e238e1d9eeb7c7",
+    },
+    ("Linux", "x86_64", "AMD EPYC 9V74 80-Core Processor"): {
+        "metrics": "20c92b475096abe881e52f18c21c89f4f1118123cfbb91907e753ca713b24652",
+        "bundle_pickle": "c1461edc24ba7a563b0ce4402198e00cc722f448676ca9c1f56306ff59cc34be",
+        "predict": "f6dbb61f987a46a28ec190dfceb0ad12be48d3fbcb57ca6df3d1d2a2c77fe1c8",
+        "follow_up": "5bcd0dbc77325b8a8dc13a8153a4c2704e32df30df67eef6e1f25951e8162aa0",
+        "batch": "a6b790cc810a9282b65ed9eab5f9d02bf2303ff36566839fca554cf8c5634d51",
+        "list": "82ecf8cdb9c25c29b83a3e21b64b9e5c6c34a84f8a5a8e52e3cedfbf34fe9ae5",
+        "alerts": "6c13a19c1f2c4520ca10932f4e8e55d4f347c0c7ad04e82104e238e1d9eeb7c7",
+    },
+    ("Linux", "x86_64", "Intel(R) Xeon(R) 6973P-C"): {
+        "metrics": "20c92b475096abe881e52f18c21c89f4f1118123cfbb91907e753ca713b24652",
+        "bundle_pickle": "c1461edc24ba7a563b0ce4402198e00cc722f448676ca9c1f56306ff59cc34be",
+        "predict": "f6dbb61f987a46a28ec190dfceb0ad12be48d3fbcb57ca6df3d1d2a2c77fe1c8",
+        "follow_up": "5bcd0dbc77325b8a8dc13a8153a4c2704e32df30df67eef6e1f25951e8162aa0",
+        "batch": "a6b790cc810a9282b65ed9eab5f9d02bf2303ff36566839fca554cf8c5634d51",
+        "list": "82ecf8cdb9c25c29b83a3e21b64b9e5c6c34a84f8a5a8e52e3cedfbf34fe9ae5",
+        "alerts": "6c13a19c1f2c4520ca10932f4e8e55d4f347c0c7ad04e82104e238e1d9eeb7c7",
+    },
+    ("Linux", "x86_64", "Intel(R) Xeon(R) 6975P-C"): {
+        "metrics": "20c92b475096abe881e52f18c21c89f4f1118123cfbb91907e753ca713b24652",
+        "bundle_pickle": "c1461edc24ba7a563b0ce4402198e00cc722f448676ca9c1f56306ff59cc34be",
+        "predict": "f6dbb61f987a46a28ec190dfceb0ad12be48d3fbcb57ca6df3d1d2a2c77fe1c8",
+        "follow_up": "5bcd0dbc77325b8a8dc13a8153a4c2704e32df30df67eef6e1f25951e8162aa0",
+        "batch": "a6b790cc810a9282b65ed9eab5f9d02bf2303ff36566839fca554cf8c5634d51",
+        "list": "82ecf8cdb9c25c29b83a3e21b64b9e5c6c34a84f8a5a8e52e3cedfbf34fe9ae5",
+        "alerts": "6c13a19c1f2c4520ca10932f4e8e55d4f347c0c7ad04e82104e238e1d9eeb7c7",
+    },
+    ("Linux", "x86_64", "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz"): {
+        "metrics": "20c92b475096abe881e52f18c21c89f4f1118123cfbb91907e753ca713b24652",
+        "bundle_pickle": "c1461edc24ba7a563b0ce4402198e00cc722f448676ca9c1f56306ff59cc34be",
+        "predict": "f6dbb61f987a46a28ec190dfceb0ad12be48d3fbcb57ca6df3d1d2a2c77fe1c8",
+        "follow_up": "5bcd0dbc77325b8a8dc13a8153a4c2704e32df30df67eef6e1f25951e8162aa0",
+        "batch": "a6b790cc810a9282b65ed9eab5f9d02bf2303ff36566839fca554cf8c5634d51",
+        "list": "82ecf8cdb9c25c29b83a3e21b64b9e5c6c34a84f8a5a8e52e3cedfbf34fe9ae5",
+        "alerts": "6c13a19c1f2c4520ca10932f4e8e55d4f347c0c7ad04e82104e238e1d9eeb7c7",
+    },
 }
-PLATFORM = (platform.system(), platform.machine())
-DIGESTS = MAIN_BY_PLATFORM.get(PLATFORM, {})
-MAIN_OUTPUTS = json.loads((Path(__file__).parent / "fixtures" / "settings_off_main_outputs.json").read_text())
-FLOAT_TOLERANCE = 5e-4   # metrics are rounded to 4 decimals, so a last-bit difference can move the 4th by one
-NOT_COMPARED = {("artifact", "sha256")}   # the pickle's hash: exact on macOS only (DIGESTS["bundle_pickle"])
+DIGESTS = MAIN_DIGESTS.get(FINGERPRINT)
+MAIN_SKELETON = json.loads((Path(__file__).parent / "fixtures" / "settings_off_main_skeleton.json").read_text())
+needs_main_digests = pytest.mark.skipif(DIGESTS is None, reason=f"no digests recorded from main on {FINGERPRINT}")
 
 
 def _sha(obj) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def _plain(obj):
-    """The output as JSON would store it (the fixture's form)."""
-    return json.loads(json.dumps(obj, sort_keys=True, default=str))
-
-
-def differences(got, want, path=()) -> list[str]:
-    """Where got and want differ: a key, a length, a string, a bool, or a number by more than FLOAT_TOLERANCE."""
-    if path[-2:] in NOT_COMPARED:
-        return []
-    where = "/".join(map(str, path)) or "(root)"
-    if isinstance(want, dict):
-        if not isinstance(got, dict) or set(got) != set(want):
-            return [f"{where}: keys {sorted(got) if isinstance(got, dict) else type(got).__name__} != {sorted(want)}"]
-        return [d for k in want for d in differences(got[k], want[k], (*path, k))]
-    if isinstance(want, list):
-        if not isinstance(got, list) or len(got) != len(want):
-            return [f"{where}: length {len(got) if isinstance(got, list) else type(got).__name__} != {len(want)}"]
-        return [d for i, (g, w) in enumerate(zip(got, want, strict=True)) for d in differences(g, w, (*path, i))]
-    numbers = (int, float)
-    if isinstance(want, numbers) and not isinstance(want, bool) and isinstance(got, numbers) \
-            and not isinstance(got, bool):
-        if isinstance(want, int) and isinstance(got, int):
-            return [] if got == want else [f"{where}: {got} != {want}"]
-        ok = (math.isnan(got) and math.isnan(want)) or abs(got - want) <= FLOAT_TOLERANCE
-        return [] if ok else [f"{where}: {got} != {want}"]
-    return [] if got == want and type(got) is type(want) else [f"{where}: {got!r} != {want!r}"]
+def skeleton(out: dict) -> dict:
+    """The structure of the outputs, without any number."""
+    out = json.loads(json.dumps(out, sort_keys=True, default=str))
+    m_ = out["metrics"]
+    targets = m_["targets"]
+    first = out["predict"][0]
+    return {
+        "metrics_keys": sorted(m_),
+        "targets": list(targets),
+        "target_keys": {t: sorted(v) for t, v in targets.items()},
+        "candidates": {t: list(v["candidates"]) for t, v in targets.items()},
+        "test_keys": {t: sorted(v["test"]) for t, v in targets.items()},
+        "feature_cols": list(m_["feature_cols"]),
+        "drift_features": sorted(m_["drift_baseline"]["features"]),
+        "drift_scores": sorted(m_["drift_baseline"]["scores"]),
+        "predict_targets": [list(row) for row in out["predict"]],
+        "predict_keys": {t: sorted(p) for t, p in first.items()},
+        "factor_keys": {t: sorted(p["explanation"]["factors"][0]) for t, p in first.items()},
+        "follow_up": [sorted(r) for r in out["follow_up"]],
+        "batch_patients": len(out["batch"]["scores"]),
+        "batch_targets": sorted({t for s in out["batch"]["scores"].values() for t in s}),
+        "batch_calibrated": sorted(out["batch"]["calibrated"]),
+        "list_keys": sorted(out["list"][0]),
+        "list_risk_targets": sorted(out["list"][0]["risk_scores"] or {}),
+        "alert_calls": len(out["alerts"]),
+        "alert_targets": sorted({t for s, _, _ in out["alerts"] for t in s}),
+    }
 
 
 class _Store:
@@ -104,13 +171,14 @@ def trained(tmp_path_factory):
 
 
 @pytest.fixture()
-def served(trained, request) -> dict:
-    """The five serving outputs of the trained bundle, as the API computes them."""
-    df, _, _, (bundle, stored, manifest) = trained
+def outputs(trained, request) -> dict:
+    """The metrics and the five serving outputs of the trained bundle, as the API computes them."""
+    df, metrics, _, (bundle, stored, manifest) = trained
     request.getfixturevalue("_restore")
     m.apply_bundle(bundle, stored, manifest)
     rows = [{c: float(df.iloc[i][c]) for c in tr.FEATURE_COLS} for i in range(5)]
-    out = {"predict": [m._predict_with_shap(r) for r in rows], "follow_up": [m._predict(r) for r in rows]}
+    out = {"metrics": metrics, "predict": [m._predict_with_shap(r) for r in rows],
+           "follow_up": [m._predict(r) for r in rows]}
 
     store = _Store()
     from app.data import models_scores
@@ -146,33 +214,22 @@ def test_the_settings_are_off_by_default():
         assert Settings.model_fields[name].default is False
 
 
-def test_training_output_matches_mains(trained):
-    _, metrics, pickled, _ = trained
-    assert list(metrics["targets"]) == tr.TARGETS and metrics["feature_cols"] == tr.FEATURE_COLS
-    assert differences(_plain(metrics), MAIN_OUTPUTS["metrics"]) == []
-    if DIGESTS:
-        assert _sha(metrics) == DIGESTS["metrics"]
-        assert hashlib.sha256(pickled).hexdigest() == DIGESTS["bundle_pickle"]
+def test_the_structure_of_every_output_is_mains(outputs):
+    got = skeleton(outputs)
+    assert got["targets"] == sorted(tr.TARGETS) and got["feature_cols"] == tr.FEATURE_COLS   # keys sorted as stored
+    assert got == MAIN_SKELETON
 
 
-def test_serving_output_matches_mains(served):
-    for name, got in served.items():
-        assert differences(_plain(got), MAIN_OUTPUTS[name]) == [], name
-        if DIGESTS:
-            assert _sha(got) == DIGESTS[name], name
+@needs_main_digests
+def test_every_output_is_byte_identical_to_mains(outputs, trained):
+    for name, value in outputs.items():
+        assert _sha(value) == DIGESTS[name], name
+    assert hashlib.sha256(trained[2]).hexdigest() == DIGESTS["bundle_pickle"]
 
 
-def test_the_comparison_catches_a_change():
-    want = MAIN_OUTPUTS["metrics"]
-    moved = json.loads(json.dumps(want))
-    moved["targets"]["er_visit_30d"]["test"]["roc_auc"] += 0.001
-    assert differences(moved, want) == ["targets/er_visit_30d/test/roc_auc: "
-                                        f"{moved['targets']['er_visit_30d']['test']['roc_auc']} != "
-                                        f"{want['targets']['er_visit_30d']['test']['roc_auc']}"]
-    renamed = json.loads(json.dumps(want))
-    renamed["targets"]["er_visit_30d"]["selected"] = "stacked"
-    assert differences(renamed, want)
-    extra = json.loads(json.dumps(MAIN_OUTPUTS["predict"]))
-    extra[0]["care_need_7d"] = extra[0]["care_need_30d"]
-    assert differences(extra, MAIN_OUTPUTS["predict"])
-    assert differences(json.loads(json.dumps(MAIN_OUTPUTS["batch"])), MAIN_OUTPUTS["batch"]) == []
+def test_the_structure_check_catches_a_setting_turned_on(trained, outputs):
+    """The same check on a run with the stacked candidate on fails, so it can fail."""
+    df, info = tr.load_memory(n=800, seed=11)
+    on = tr.run(df, info, None, version="parity-v1", stacked=True)
+    on.pop("created_at")
+    assert skeleton({**outputs, "metrics": on}) != MAIN_SKELETON

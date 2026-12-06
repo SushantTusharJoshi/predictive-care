@@ -133,9 +133,9 @@ Three settings change what `python -m app.ml.train` and the weekly retrain train
 ([config.py](backend/app/config.py)). All three default to `false`. With
 them unset, training output, model selection, `/predict`, the risk card and the nightly batch scores are
 byte-identical to main before them: [test_training_settings_off.py](backend/tests/test_training_settings_off.py)
-compares the metrics file, the pickled bundle and those serving outputs with main's own: by sha256 on macOS, where
-they were recorded, and on any platform (CI's Linux runners differ from each other in the last float bits) with every
-key, string and choice equal and every number within 0.0005. A change
+compares the metrics file, the pickled bundle and those serving outputs with main's own: byte for byte (sha256) on
+every machine whose digests were recorded from main (macOS arm64 and the six CPU models seen on CI's Linux runners;
+the models' floats depend on the CPU), and on any machine the targets, candidates, inputs and fields of every output. A change
 reaches the API (and its retrains) at its next start; the CLI reads it on every run.
 
 | Setting | When `true` |
