@@ -1,0 +1,26 @@
+name: Probe (throwaway, not for merging)
+on:
+  pull_request:
+    branches: [main]
+jobs:
+  digests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest pytest-asyncio httpx
+      - run: PYTHONPATH=. python scripts/parity_probe.py "$RUNNER_TEMP/out"
+        env:
+          DATABASE_URL: "postgresql+asyncpg://ci@localhost:5432/ci"
+          DATABASE_URL_SYNC: "postgresql://ci@localhost:5432/ci"
+          JWT_SECRET: "test-secret"
+          ENVIRONMENT: "test"
