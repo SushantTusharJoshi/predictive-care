@@ -152,6 +152,33 @@ NOT_JUDGED_ON_MAIN_WITHOUT_THE_DUPLICATE = {
 }
 
 
+# The same decisions in words, recorded from main (c72eb88): promote, pair_fallback, the dimensions that block, and the
+# number of reasons. A failure here reads directly; the hashes below also cover every number in the output.
+DECISIONS_ON_MAIN = {
+    "er_gender: sharper for men": (False, ["age_band", "gender"], ["gender"], 1),
+    "er_gender: same model": (True, ["age_band", "gender"], [], 0),
+    "small_group: sharper for men": (False, ["gender"], ["gender"], 1),
+    "small_group: same model": (True, ["gender"], [], 0),
+    "staging_shape: sharper for men": (False, ["adherence_archetype", "age_band", "insurance_type"],
+                                       ["adherence_archetype", "age_band", "gender", "insurance_type"], 10),
+    "staging_shape: same model": (True, ["adherence_archetype", "age_band", "insurance_type"], [], 0),
+    "neither: sharper for men": (True, ["age_band", "gender"], [], 0),
+    "neither: same model": (True, ["age_band", "gender"], [], 0),
+    "large: sharper for men": (False, [], ["gender"], 1),
+    "large: same model": (True, [], [], 0),
+}
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c[0] for c in CASES])
+def test_the_decisions_read_the_same_as_on_main(case):
+    name, cand, cur, test = case
+    gate = _gate(cand, cur, test, rule=SOFT, rounds=20)
+    entry = gate["targets"][T]
+    got = (gate["promote"], entry["pair_fallback"], sorted({b["dimension"] for b in entry["bias_widened"]}),
+           len(gate["reasons"]))
+    assert got == DECISIONS_ON_MAIN[name]
+
+
 @pytest.mark.parametrize("case", CASES, ids=[c[0] for c in CASES])
 def test_decisions_reasons_and_every_other_field_are_unchanged(case):
     name, cand, cur, test = case
