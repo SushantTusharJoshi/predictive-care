@@ -37,11 +37,11 @@ def feature_label(feature: str) -> str:
     return FEATURE_LABELS.get(feature.lower(), feature.replace("_", " ").capitalize())
 
 
-# The words the template narrative (app.services.narratives) and the clinician risk card use for a factor: the plain
-# label above, except where it would trip the narrative rules ("dose" reads as dosing advice, "risk factors" as a
-# direction word) or would name a whole family ("insurance" alone could mean any insurance feature). Those few use
-# the wording the SHAP check recognises for that one feature. One source, so the card and the narrative never name
-# the same input differently (FR-3.4.4).
+# The words the template narrative (app.services.narratives), the clinician risk card and the CDS Hooks card
+# (app.routers.cds_hooks) use for a factor: the plain label above, except where it would trip the narrative rules
+# ("dose" reads as dosing advice, "risk factors" as a direction word) or would name a whole family ("insurance" alone
+# could mean any insurance feature). Those few use the wording the SHAP check recognises for that one feature. One
+# source, so the cards and the narrative never name the same input differently (FR-3.4.4).
 NARRATIVE_LABELS = {
     "insurance_medicaid": "Medicaid",
     "insurance_medicare": "Medicare",

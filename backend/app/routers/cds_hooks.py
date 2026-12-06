@@ -5,7 +5,8 @@
     POST /cds-services/patient-risk     the hook call: context.patientId -> one card per model target
 
 A card gives the risk band (the patient page's risk_label: a probability band when calibrated, a rank when not), the
-top factors behind the score in plain words (app/ml/explain.py labels, "raises" or "lowers the score") and
+top factors behind the score in the narrative's words (narrative_label from app/ml/explain.py, as on the clinician
+risk card and in the template narrative; "raises" or "lowers the score") and
 "Clinician decision required". Cards never carry suggestions or actions, and the text never schedules, orders or
 advises treatment (FR-3.4.1).
 
@@ -88,7 +89,7 @@ def risk_cards(predictions: dict) -> list[dict]:
         factors = (p.get("explanation") or {}).get("factors") or []
         if factors:
             parts.append("\n".join([FACTORS_HEADING] + [
-                f"- {f['label']}: {VERBS.get(f.get('direction'), 'does not move the score')} "
+                f"- {f['narrative_label']}: {VERBS.get(f.get('direction'), 'does not move the score')} "
                 f"({f.get('contribution_pct', 0)}% of the top factors)" for f in factors]))
         parts.append(DECISION)
         if p.get("model_version"):

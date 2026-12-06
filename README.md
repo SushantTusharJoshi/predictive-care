@@ -48,7 +48,7 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   narrative checks accept ("Recent adherence (last 90 days)" for "Doses taken in the last 90 days", "Medicaid" for
   "Medicaid insurance"), and an uncalibrated score's template names the factors without shares, as it carries no
   percent at all. The clinician risk card names each factor in the same words (`narrative_label` on each factor,
-  one source in `app/ml/explain.py`); `label` keeps the plain label, which CDS Hooks reads.
+  one source in `app/ml/explain.py`), and so does the CDS Hooks card; `label` keeps the plain label.
 - A medication trust score and tiered reminders (15 minutes, 5 minutes, due, 10 minutes missed).
 - A clinician gate: the system recommends, a physician or nurse on the patient's care team approves on the Approvals
   page. The admin never approves or overrides; demo caregivers act with their full role unless `DEMO_READ_ONLY=true`.
@@ -1270,12 +1270,12 @@ The model's risk bands as cards in an EHR's patient view. Read only. Code: `back
 
 - A card gives the target, its risk band as on the patient page (a probability band when the score is
   calibrated, a rank against the training cohort when it is not, never a probability then), the top 5 factors in
-  the plain labels of `app/ml/explain.py` with "raises" or "lowers the score" and their share, and "Clinician
-  decision required". High (or above typical) is a `warning` card, everything else `info`. A patient without
-  enough data gets one `info` card with the reason.
+  the narrative's words (`narrative_label` in `app/ml/explain.py`, as on the risk card) with "raises" or "lowers
+  the score" and their share, and "Clinician decision required". High (or above typical) is a `warning` card,
+  everything else `info`. A patient without enough data gets one `info` card with the reason.
 - FR-3.4.1: cards carry no suggestions, actions or links, and their text passes the narrative rules
   (`services/narrative_checks.check_rules`: no dosing, diagnosis or causal wording), checked in
-  `backend/tests/test_cds_hooks.py`. Factor labels name inputs, never the patient's values.
+  `backend/tests/test_cds_hooks.py`, factor names included. Factor names name inputs, never the patient's values.
 - Access: the care-team scope (off-team or unknown patient: 403), and the admin's redaction (patients by MRN only,
   bands without factors). Other roles get a 403. Each call writes an audit row (`cds_patient_risk`); refused and
   failed calls a refusal row.
