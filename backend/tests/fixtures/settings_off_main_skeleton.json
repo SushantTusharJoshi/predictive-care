@@ -1,0 +1,335 @@
+{
+ "alert_calls": 50,
+ "alert_targets": [
+  "care_need_30d",
+  "care_need_90d",
+  "er_visit_30d"
+ ],
+ "batch_calibrated": [
+  "care_need_30d",
+  "care_need_90d",
+  "er_visit_30d"
+ ],
+ "batch_patients": 100,
+ "batch_targets": [
+  "care_need_30d",
+  "care_need_90d",
+  "er_visit_30d"
+ ],
+ "candidates": {
+  "care_need_30d": [
+   "ensemble",
+   "lightgbm",
+   "logreg",
+   "xgboost"
+  ],
+  "care_need_90d": [
+   "ensemble",
+   "lightgbm",
+   "logreg",
+   "xgboost"
+  ],
+  "er_visit_30d": [
+   "ensemble",
+   "lightgbm",
+   "logreg",
+   "xgboost"
+  ]
+ },
+ "drift_features": [
+  "adherence_rate_1y_ago",
+  "adherence_rate_90d",
+  "adherence_trend",
+  "age",
+  "avg_hr",
+  "avg_response_latency",
+  "avg_sbp",
+  "bmi",
+  "gender_m",
+  "insurance_medicaid",
+  "insurance_medicare",
+  "insurance_private",
+  "insurance_uninsured",
+  "n_active_meds",
+  "n_diagnoses",
+  "n_sdoh_risks",
+  "smoker"
+ ],
+ "drift_scores": [
+  "care_need_30d",
+  "care_need_90d",
+  "er_visit_30d"
+ ],
+ "factor_keys": {
+  "care_need_30d": [
+   "contribution_pct",
+   "direction",
+   "feature",
+   "label",
+   "narrative_label",
+   "shap_value",
+   "value"
+  ],
+  "care_need_90d": [
+   "contribution_pct",
+   "direction",
+   "feature",
+   "label",
+   "narrative_label",
+   "shap_value",
+   "value"
+  ],
+  "er_visit_30d": [
+   "contribution_pct",
+   "direction",
+   "feature",
+   "label",
+   "narrative_label",
+   "shap_value",
+   "value"
+  ]
+ },
+ "feature_cols": [
+  "age",
+  "gender_m",
+  "bmi",
+  "smoker",
+  "n_sdoh_risks",
+  "insurance_medicaid",
+  "insurance_medicare",
+  "insurance_private",
+  "insurance_uninsured",
+  "n_diagnoses",
+  "n_active_meds",
+  "adherence_rate_90d",
+  "adherence_rate_1y_ago",
+  "adherence_trend",
+  "avg_response_latency",
+  "avg_sbp",
+  "avg_hr"
+ ],
+ "follow_up": [
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ],
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ],
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ],
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ],
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ]
+ ],
+ "list_keys": [
+  "patient_id",
+  "risk_calibrated",
+  "risk_scores"
+ ],
+ "list_risk_targets": [
+  "care_need_30d",
+  "care_need_90d",
+  "er_visit_30d"
+ ],
+ "metrics_keys": [
+  "artifact",
+  "data",
+  "drift_baseline",
+  "feature_cols",
+  "label",
+  "override_feedback",
+  "split",
+  "targets",
+  "version"
+ ],
+ "predict_keys": {
+  "care_need_30d": [
+   "calibrated",
+   "calibrated_range",
+   "explanation",
+   "fairness_note",
+   "flagged",
+   "interval",
+   "model_version",
+   "percentile",
+   "probability",
+   "risk_label",
+   "risk_level",
+   "threshold",
+   "top_features"
+  ],
+  "care_need_90d": [
+   "calibrated",
+   "calibrated_range",
+   "explanation",
+   "fairness_note",
+   "flagged",
+   "interval",
+   "model_version",
+   "percentile",
+   "probability",
+   "risk_label",
+   "risk_level",
+   "threshold",
+   "top_features"
+  ],
+  "er_visit_30d": [
+   "calibrated",
+   "calibrated_range",
+   "explanation",
+   "fairness_note",
+   "flagged",
+   "interval",
+   "model_version",
+   "percentile",
+   "probability",
+   "risk_label",
+   "risk_level",
+   "threshold",
+   "top_features"
+  ]
+ },
+ "predict_targets": [
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ],
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ],
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ],
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ],
+  [
+   "care_need_30d",
+   "care_need_90d",
+   "er_visit_30d"
+  ]
+ ],
+ "target_keys": {
+  "care_need_30d": [
+   "bias_audit",
+   "calibrated",
+   "calibration",
+   "candidates",
+   "fairness",
+   "feature_importances",
+   "positive_rate",
+   "positives",
+   "selected",
+   "selected_by",
+   "test",
+   "threshold"
+  ],
+  "care_need_90d": [
+   "bias_audit",
+   "calibrated",
+   "calibration",
+   "candidates",
+   "fairness",
+   "feature_importances",
+   "positive_rate",
+   "positives",
+   "selected",
+   "selected_by",
+   "test",
+   "threshold"
+  ],
+  "er_visit_30d": [
+   "bias_audit",
+   "calibrated",
+   "calibration",
+   "candidates",
+   "fairness",
+   "feature_importances",
+   "positive_rate",
+   "positives",
+   "selected",
+   "selected_by",
+   "test",
+   "threshold"
+  ]
+ },
+ "targets": [
+  "care_need_30d",
+  "care_need_90d",
+  "er_visit_30d"
+ ],
+ "test_keys": {
+  "care_need_30d": [
+   "brier",
+   "brier_uncalibrated",
+   "calibrated_metrics_valid",
+   "calibrated_range",
+   "cbpe_reference",
+   "ece",
+   "ece_uncalibrated",
+   "f1",
+   "f1_at_0_5",
+   "pr_auc",
+   "precision",
+   "recall",
+   "reliability",
+   "roc_auc",
+   "threshold"
+  ],
+  "care_need_90d": [
+   "brier",
+   "brier_uncalibrated",
+   "calibrated_metrics_valid",
+   "calibrated_range",
+   "cbpe_reference",
+   "ece",
+   "ece_uncalibrated",
+   "f1",
+   "f1_at_0_5",
+   "pr_auc",
+   "precision",
+   "recall",
+   "reliability",
+   "roc_auc",
+   "threshold"
+  ],
+  "er_visit_30d": [
+   "brier",
+   "brier_uncalibrated",
+   "calibrated_metrics_valid",
+   "calibrated_range",
+   "cbpe_reference",
+   "ece",
+   "ece_uncalibrated",
+   "f1",
+   "f1_at_0_5",
+   "pr_auc",
+   "precision",
+   "recall",
+   "reliability",
+   "roc_auc",
+   "threshold"
+  ]
+ }
+}

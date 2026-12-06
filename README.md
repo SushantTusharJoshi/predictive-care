@@ -109,7 +109,8 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
 - Cohort split by enrolment date (the test set is the most recently enrolled patients over the same label window):
   patients sorted by enrolment date (first recorded encounter), cut 70/10/20 into train, calibration and test.
 - Candidates fitted on train: logistic regression (baseline), XGBoost, LightGBM, and the average of the two tree
-  models' log-odds.
+  models' log-odds (and the stacked meta-learner with `TRAIN_STACKED_CANDIDATE`, off; see
+  [Training settings](#training-settings-all-off)).
 - On the calibration slice only: pick the best ROC-AUC, choose isotonic or sigmoid calibration by cross-validated
   Brier (skipped, with the reason recorded, below 10 positives or negatives), and pick the F1-maximising threshold.
 - On the test slice, once: ROC-AUC, PR-AUC, precision, recall, F1, Brier, reliability bins and ECE.
@@ -125,6 +126,23 @@ python -m app.ml.train                                # from Postgres (DATABASE_
 python -m app.ml.train --source memory --n 2000       # tiny in-memory run, no database
 python -m app.ml.report data/models/metrics.json      # print the tables below
 ```
+
+### Training settings (all off)
+
+Three settings change what `python -m app.ml.train` and the weekly retrain train
+([config.py](backend/app/config.py)). All three default to `false`. With
+them unset, training output, model selection, `/predict`, the risk card and the nightly batch scores are
+byte-identical to main before them: [test_training_settings_off.py](backend/tests/test_training_settings_off.py)
+compares the metrics file, the pickled bundle and those serving outputs with main's own: byte for byte (sha256) on
+every machine whose digests were recorded from main (macOS arm64 and the six CPU models seen on CI's Linux runners;
+the models' floats depend on the CPU), and on any machine the targets, candidates, inputs and fields of every output. A change
+reaches the API (and its retrains) at its next start; the CLI reads it on every run.
+
+| Setting | When `true` |
+|---|---|
+| `TRAIN_HORIZON_TARGETS` | Training also fits `care_need_7d`, `care_need_14d`, `er_visit_7d` and `er_visit_14d` ([ml/horizons.py](backend/app/ml/horizons.py): the live label definitions over 7 and 14 days, labels from the same index date) through the live targets' selection, calibration, threshold, interval and promotion gate. `/predict`, the risk card and the nightly batch scores then show them; the risk card marks them as for review only, with no follow-up, rating or override, and the admin metrics page lists them. Alerts, drift (PSI, AUC and CBPE checks), the quarterly bias audit, follow-up suggestions, overrides, ratings, the patient list's risk and sorting, and the care team's top risk keep the three live targets ([main.py](backend/app/main.py) `live_targets_only`). Roles are unchanged: caregivers see no score. The CDS Hooks service lists every served score, so it adds a card per horizon too. The first retrain with it has no current horizon model, so the gate notes those targets and judges the live ones; turning it off again leaves the horizons out of the next comparison (`promotion.horizons_not_trained`) rather than keeping the current model on every retrain. |
+| `TRAIN_SERVING_INPUTS` | Every model trains on the 33 servable inputs (`train.SERVING_INPUT_COLS`: the 17 live ones plus the 16 candidate history, missed-appointment and trend inputs). Postgres only; the in-memory cohort is refused. The training frame, the drift reference and the override label rows get the candidate inputs from the builders serving uses (PR #144), and serving computes them once a served model reads one. The promotion gate scores the current model on its own inputs: a current model on the 33 meets a frame that has them even after training goes back to the 17 (main stopped that retrain with an error; the one change with the settings off, and it needs a model trained with this setting on). |
+| `TRAIN_STACKED_CANDIDATE` | Every target's candidates also include the stacked meta-learner (`train.fit_stacked`, PR #142: a logistic regression on the logistic, XGBoost and LightGBM log-odds, weighted by 5-fold out-of-fold fits on the training slice; override label weights reach those fits too). Selection is unchanged (best calibration-slice ROC-AUC, a tie to the simpler candidate), so it is served only when it wins. Fitting takes about six times as long per target. |
 
 ### Metrics (synthetic data, planted signal)
 
@@ -1470,7 +1488,8 @@ What is live, what is a candidate and what is not built:
 - Live model (staging `20261129T024855Z-a230e92`; production reported `20261130T203047Z-nogit` on 2026-12-02): three
   targets, `er_visit_30d` (LightGBM), `care_need_30d` and `care_need_90d` (logistic regression), on the 17 features in
   `train.FEATURE_COLS`. `/health` and `/models/metrics` are the source for the version and its numbers.
-- Candidates in code, never served: the 7-day and 14-day labels (`app/ml/horizons.py`), the history inputs
+- Candidates in code, not served with today's settings (each reaches training and serving only through a setting
+  that is off, see [Training settings](#training-settings-all-off)): the 7-day and 14-day labels (`app/ml/horizons.py`), the history inputs
   `prior_er_12m`, `prior_acute_12m`, `severity_index` and the appointment input `missed_appts_90d`
   (`train.HISTORY_FEATURE_COLS`, `train.APPOINTMENT_FEATURE_COLS`), the trend inputs (`train.TREND_FEATURE_COLS`, PR
   #142; serving can compute these 16 inputs, see [Servable inputs](#servable-inputs), but no live model reads them),
@@ -1509,7 +1528,7 @@ Changed in PR #142 (candidates only, not served; the live model, its targets, th
 default `pair` are unchanged): FR-3.1.2 and NFR-4.2.2 trend inputs (`train.TREND_FEATURE_COLS`: same-condition-group
 visits, season, days since surgery, HbA1c and creatinine slopes, rolling 30/60/90-day vitals, all from rows before
 the index date); NFR-4.1.3 a stacked meta-learner (`RiskModel` algorithm `stacked`, weights from out-of-fold
-log-odds on the training slice; not in `fit_candidates`); and `backend/scripts/retrain_candidates_experiment.py`,
+log-odds on the training slice; not in `fit_candidates`, which adds it only with `TRAIN_STACKED_CANDIDATE`, off); and `backend/scripts/retrain_candidates_experiment.py`,
 which trains every candidate on the 30/90-day and 7/14-day targets, writes candidate bundles that store the bias
 audit, the Venn-Abers slice and the CBPE reference (never `current.json`), and runs the gate under `pair` and the
 soft rule. Numbers and the gate decisions:

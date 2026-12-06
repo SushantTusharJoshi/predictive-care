@@ -149,8 +149,12 @@ def override_labels(overrides: pd.DataFrame, frame_at: Callable[[date], pd.DataF
     return out, summary
 
 
-def load_override_labels(overrides: pd.DataFrame, engine=None, as_of: date | None = None) -> tuple[pd.DataFrame, dict]:
+def load_override_labels(overrides: pd.DataFrame, engine=None, as_of: date | None = None,
+                         candidates: bool = False) -> tuple[pd.DataFrame, dict]:
     """override_labels on the database: features and outcomes come from app.ml.train.load_postgres.
+
+    candidates (TRAIN_SERVING_INPUTS): each row also gets the 16 candidate inputs from before its anchor
+    (train.with_candidate_inputs), so the rows carry all of train.SERVING_INPUT_COLS.
 
     as_of (train --as-of, a backtest): the data counts as ending on that day, so it sets the serving anchor
     and which label windows have closed, and overrides recorded after it are left out (they did not exist yet).
@@ -158,7 +162,7 @@ def load_override_labels(overrides: pd.DataFrame, engine=None, as_of: date | Non
     from sqlalchemy import text
 
     from app.data.database_pg import _DATA_AS_OF_SQL, get_sync_engine
-    from app.ml.train import FEATURE_COLS, load_postgres
+    from app.ml.train import FEATURE_COLS, SERVING_INPUT_COLS, load_postgres, with_candidate_inputs
 
     engine = engine or get_sync_engine()
     with engine.connect() as conn:
@@ -170,11 +174,11 @@ def load_override_labels(overrides: pd.DataFrame, engine=None, as_of: date | Non
     anchor = (latest + timedelta(days=1)) if latest else date.today()
 
     def frame_at(day: date) -> pd.DataFrame:
-        df, _ = load_postgres(engine, as_of=day + timedelta(days=90))
+        df, info = load_postgres(engine, as_of=day + timedelta(days=90))
         df[FEATURE_COLS] = df[FEATURE_COLS].astype(float).fillna(0)
-        return df
+        return with_candidate_inputs(df, info["index_date"], engine) if candidates else df
 
-    return override_labels(overrides, frame_at, latest, anchor, FEATURE_COLS)
+    return override_labels(overrides, frame_at, latest, anchor, SERVING_INPUT_COLS if candidates else FEATURE_COLS)
 
 
 def rows_for_target(labels: pd.DataFrame | None, target: str, exclude_patients) -> pd.DataFrame | None:

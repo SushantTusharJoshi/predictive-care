@@ -528,8 +528,11 @@ def _slice_info(s: pd.DataFrame) -> dict:
 
 # ━━━ Models ━━━
 
-def fit_candidates(X: pd.DataFrame, y: pd.Series, sample_weight=None) -> dict[str, RiskModel]:
-    """sample_weight is None (every row counts 1) unless PC-F6 override rows were added (app/ml/feedback.py)."""
+def fit_candidates(X: pd.DataFrame, y: pd.Series, sample_weight=None, stacked: bool = False) -> dict[str, RiskModel]:
+    """sample_weight is None (every row counts 1) unless PC-F6 override rows were added (app/ml/feedback.py).
+    stacked (TRAIN_STACKED_CANDIDATE): add the NFR-4.1.3 stacked meta-learner (fit_stacked) over these fits, last, so
+    a tie on the calibration slice still goes to a simpler candidate. Left out when the slice has fewer than 2
+    positives or 2 negatives, where its out-of-fold weights cannot be fitted."""
     if sample_weight is None:
         pos = max(int(y.sum()), 1)
         scale = max(1.0, (len(y) - pos) / pos)
@@ -550,34 +553,41 @@ def fit_candidates(X: pd.DataFrame, y: pd.Series, sample_weight=None) -> dict[st
                               subsample_freq=1, colsample_bytree=0.8, scale_pos_weight=scale,
                               random_state=SEED, n_jobs=2, verbose=-1).fit(X, y, **fit)
     cols = list(X.columns)
-    return {
+    out = {
         "logreg": RiskModel("logreg", cols, logreg=logreg),
         "xgboost": RiskModel("xgboost", cols, xgb=xgbm),
         "lightgbm": RiskModel("lightgbm", cols, lgb=lgbm),
         "ensemble": RiskModel("ensemble", cols, xgb=xgbm, lgb=lgbm),
     }
+    if stacked:
+        labels = np.asarray(y).astype(int)
+        if min(int(labels.sum()), int(len(labels) - labels.sum())) >= 2:
+            out["stacked"] = fit_stacked(X, y, candidates=out, sample_weight=sample_weight)
+    return out
 
 
-# NFR-4.1.3 stacked meta-learner (a candidate only; fit_candidates and the live selection do not use it). The weights
+# NFR-4.1.3 stacked meta-learner (a candidate; fit_candidates adds it only with TRAIN_STACKED_CANDIDATE). The weights
 # say how far each member's log-odds predicted outcomes it had not seen: a logistic regression on the members'
 # out-of-fold log-odds from STACK_FOLDS folds of the training slice. The calibration slice is not used, so it stays
 # clean for choosing between candidates and for calibration, as in live training.
 STACK_FOLDS = 5
 
 
-def fit_stacked(X: pd.DataFrame, y: pd.Series, candidates: dict[str, RiskModel] | None = None) -> RiskModel:
+def fit_stacked(X: pd.DataFrame, y: pd.Series, candidates: dict[str, RiskModel] | None = None,
+                sample_weight=None) -> RiskModel:
     """A stacked RiskModel over STACK_MEMBERS. `candidates`: fit_candidates(X, y) already fitted on the whole
     training slice (fitted here when None); those fits are the members, and the out-of-fold refits only set the
-    weights."""
+    weights. sample_weight (PC-F6 override rows): the out-of-fold refits and the meta-learner use it as well."""
     y = pd.Series(np.asarray(y).astype(int), index=X.index)
-    candidates = candidates or fit_candidates(X, y)
+    w = None if sample_weight is None else np.asarray(sample_weight, dtype=float)
+    candidates = candidates or fit_candidates(X, y, sample_weight=w)
     oof = np.zeros((len(y), len(STACK_MEMBERS)))
     folds = StratifiedKFold(n_splits=min(STACK_FOLDS, int(y.sum()), int(len(y) - y.sum())), shuffle=True,
                             random_state=SEED)
     for tr_idx, va_idx in folds.split(X, y):
-        fold = fit_candidates(X.iloc[tr_idx], y.iloc[tr_idx])
+        fold = fit_candidates(X.iloc[tr_idx], y.iloc[tr_idx], sample_weight=None if w is None else w[tr_idx])
         oof[va_idx] = np.column_stack([fold[n].margin(X.iloc[va_idx]) for n in STACK_MEMBERS])
-    meta = LogisticRegression(max_iter=1000).fit(oof, y)
+    meta = LogisticRegression(max_iter=1000).fit(oof, y, **({} if w is None else {"sample_weight": w}))
     stack = {"weights": {n: round(float(w), 6) for n, w in zip(STACK_MEMBERS, meta.coef_[0], strict=True)},
              "intercept": round(float(meta.intercept_[0]), 6), "fitted_on": f"{folds.get_n_splits()}-fold "
              "out-of-fold log-odds on the training slice"}
@@ -867,10 +877,14 @@ def _sigmoid_mean(margin, offset) -> float:
 # What it does: trains one target end to end: candidates, selection, calibration, threshold, one test report.
 # Catch it: "Where do you pick the model and the threshold so your test numbers stay honest?"
 # Card: docs/cards/train-target.md
-def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) -> tuple[RiskModel | None, dict]:
+def train_target(target, train, cal, test, extra: pd.DataFrame | None = None,
+                 feature_cols: list[str] | None = None, stacked: bool = False) -> tuple[RiskModel | None, dict]:
     """extra: PC-F6 label rows for this target (feedback.override_labels), already without held-out patients.
-    They join the fit on the train slice only; everything after the fit reads observed outcomes."""
-    Xtr, Xcal, Xte = train[FEATURE_COLS], cal[FEATURE_COLS], test[FEATURE_COLS]
+    They join the fit on the train slice only; everything after the fit reads observed outcomes.
+    feature_cols: the model's inputs, FEATURE_COLS when None (SERVING_INPUT_COLS with TRAIN_SERVING_INPUTS).
+    stacked: the stacked meta-learner joins the candidates (TRAIN_STACKED_CANDIDATE); selection is unchanged."""
+    cols = FEATURE_COLS if feature_cols is None else list(feature_cols)
+    Xtr, Xcal, Xte = train[cols], cal[cols], test[cols]
     ytr, ycal, yte = train[target].astype(int), cal[target].astype(int), test[target].astype(int)
     info = {"positive_rate": {"train": round(float(ytr.mean()), 4), "calibration": round(float(ycal.mean()), 4),
                               "test": round(float(yte.mean()), 4)},
@@ -881,7 +895,7 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) ->
 
     # STEP: fit the baseline and the tree models on the train slice only (plus any override label rows)
     if extra is None or extra.empty:
-        candidates = fit_candidates(Xtr, ytr)
+        candidates = fit_candidates(Xtr, ytr, stacked=stacked)
     else:
         src = extra["label_source"]
         info["override_labels"] = {
@@ -890,9 +904,9 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) ->
             "override_patients": int(extra.loc[src == "override", "patient_id"].nunique()),
             "weight_sum": round(float(extra["weight"].sum()), 4), "used_in": "train-slice fit only"}
         candidates = fit_candidates(
-            pd.concat([Xtr, extra[FEATURE_COLS].astype(float)], ignore_index=True),
+            pd.concat([Xtr, extra[cols].astype(float)], ignore_index=True),
             pd.concat([ytr, extra["label"].astype(int)], ignore_index=True),
-            sample_weight=np.concatenate([np.ones(len(Xtr)), extra["weight"].to_numpy(dtype=float)]))
+            sample_weight=np.concatenate([np.ones(len(Xtr)), extra["weight"].to_numpy(dtype=float)]), stacked=stacked)
     table = {}
     # LOOP: score every candidate on calibration (for choosing) and test (for the report)
     for name, m in candidates.items():
@@ -958,9 +972,9 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) ->
         info["fairness"] = fairness_by_group(test[FAIRNESS_GROUP], yte, p_te, model.threshold)
     info["bias_audit"] = bias_audit(test, yte, p_te, model.threshold)
 
-    shap_abs = np.abs(model.shap_values(Xte)).mean(axis=0) if len(Xte) else np.zeros(len(FEATURE_COLS))
+    shap_abs = np.abs(model.shap_values(Xte)).mean(axis=0) if len(Xte) else np.zeros(len(cols))
     order = np.argsort(-shap_abs)
-    info["feature_importances"] = [{"feature": FEATURE_COLS[i], "mean_abs_shap": round(float(shap_abs[i]), 4)}
+    info["feature_importances"] = [{"feature": cols[i], "mean_abs_shap": round(float(shap_abs[i]), 4)}
                                    for i in order[:10]]
     # RETURN: the fitted model and everything metrics.json records about it
     return model, info
@@ -974,12 +988,32 @@ def _git_sha() -> str:
         return os.getenv("RAILWAY_GIT_COMMIT_SHA", "nogit")[:7]
 
 
+def _without_untrained_horizons(incumbent: dict | None, targets) -> tuple[dict | None, list[str]]:
+    """The current model's targets for the gate, without 7 and 14-day ones this run does not train (TRAIN_HORIZON_TARGETS
+    turned off after a model with them went live): the gate would otherwise keep the current model on every retrain
+    ("the candidate has no model and the current one does"). A target this run trains is always compared, and a
+    live target is never left out. Returns (incumbent, the targets left out, sorted)."""
+    if not incumbent:
+        return incumbent, []
+    from app.ml.horizons import CANDIDATE_TARGETS
+
+    out = [t for t in incumbent if t in CANDIDATE_TARGETS and t not in targets]
+    return ({t: e for t, e in incumbent.items() if t not in out} if out else incumbent), sorted(out)
+
+
 def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, version: str | None = None,
         label: str = "demo", knn: dict | None = None, overrides: pd.DataFrame | None = None,
         override_features: pd.DataFrame | None = None, reference: pd.DataFrame | None = None,
         override_labels: tuple[pd.DataFrame, dict] | None = None, incumbent: dict | None = None,
-        gate_skipped: str | None = None) -> dict:
+        gate_skipped: str | None = None, targets: list[str] | None = None,
+        feature_cols: list[str] | None = None, stacked: bool = False) -> dict:
     """Train every target, and (when model_dir is given) write the versioned artifact.
+
+    targets: TARGETS when None; main adds the 7 and 14-day ones with TRAIN_HORIZON_TARGETS (their label columns must be
+    in df, horizons.with_labels).
+    feature_cols: every model's inputs, FEATURE_COLS when None; main passes SERVING_INPUT_COLS with TRAIN_SERVING_INPUTS
+    (df, `reference` and `override_features` must then hold the 16 candidate inputs, with_candidate_inputs).
+    stacked: every target's candidates include the stacked meta-learner (TRAIN_STACKED_CANDIDATE).
 
     metrics.json also gets the drift baseline (decile histograms for /ops/drift) and the
     new model's agreement with clinician overrides (PC-F6).
@@ -989,8 +1023,9 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
     train-slice fit. Whenever `incumbent` (the current bundle's models) is given, the new model
     must pass retrain.promotion_gate against it, or only its versioned files are written.
     """
+    cols = FEATURE_COLS if feature_cols is None else list(feature_cols)
     df = df.copy()
-    df[FEATURE_COLS] = df[FEATURE_COLS].astype(float).fillna(0)
+    df[cols] = df[cols].astype(float).fillna(0)
     train, cal, test = time_split(df)
     version = version or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + _git_sha()
     metrics = {
@@ -998,14 +1033,15 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
         "data": {**data_info, "n_patients": len(df)},
         "split": {"method": "time-ordered by patient_time", "fractions": list(SPLIT),
                   "train": _slice_info(train), "calibration": _slice_info(cal), "test": _slice_info(test)},
-        "feature_cols": FEATURE_COLS, "targets": {},
+        "feature_cols": cols, "targets": {},
     }
     models = {}
     label_rows, label_info = override_labels if override_labels is not None else (None, None)
     held_out = set(cal["patient_id"].astype(str)) | set(test["patient_id"].astype(str))
-    for target in TARGETS:
+    for target in TARGETS if targets is None else targets:
         model, info = train_target(target, train, cal, test,
-                                   extra=feedback.rows_for_target(label_rows, target, held_out))
+                                   extra=feedback.rows_for_target(label_rows, target, held_out), feature_cols=cols,
+                                   stacked=stacked)
         metrics["targets"][target] = info
         if model is not None:
             models[target] = {"model": model, "explainer": model}
@@ -1019,14 +1055,14 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
         ref, ref_name = df, "whole training population (all slices)"
     else:
         ref, ref_name = reference.copy(), "live population at training time (drift.load_live)"
-        ref[FEATURE_COLS] = ref[FEATURE_COLS].astype(float).fillna(0)
-    ref_scores = drift.score_population({t: e["model"] for t, e in models.items()}, ref[FEATURE_COLS])
-    metrics["drift_baseline"] = drift.build_baseline(ref[FEATURE_COLS], ref_scores, reference=ref_name)
+        ref[cols] = ref[cols].astype(float).fillna(0)
+    ref_scores = drift.score_population({t: e["model"] for t, e in models.items()}, ref[cols])
+    metrics["drift_baseline"] = drift.build_baseline(ref[cols], ref_scores, reference=ref_name)
     if overrides is None:
         overrides = pd.DataFrame(columns=feedback.COLUMNS)
     features = df if override_features is None else override_features
     override_targets = {t for t, i in metrics["targets"].items() if (i.get("override_labels") or {}).get("override_rows")}
-    metrics["override_feedback"] = feedback.model_agreement(models, overrides, features, FEATURE_COLS,
+    metrics["override_feedback"] = feedback.model_agreement(models, overrides, features, cols,
                                                             used_as_labels=bool(override_targets))
     if label_info is not None:
         held = 0
@@ -1037,7 +1073,10 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
                                       "policy": feedback.label_policy(label_info["policy"]["n_overrides"],
                                                                       bool(override_targets))}
     # DECISION: the promotion gate runs on every retrain that has a current model to compare with
+    incumbent, not_trained = _without_untrained_horizons(incumbent, TARGETS if targets is None else targets)
     promotion = retrain.promotion_gate(models, incumbent, test, override_targets) if incumbent else None
+    if promotion is not None and not_trained:
+        promotion["horizons_not_trained"] = not_trained
     if promotion is None and gate_skipped:
         promotion = {"applied": False, "promote": True, "gate_skipped": gate_skipped, "reasons": [gate_skipped],
                      "override_targets": sorted(override_targets), "targets": {}}
@@ -1046,7 +1085,7 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
         logger.info("Promotion gate: %s (%s)", "promote" if promotion["promote"] else "keep the current model",
                     "; ".join(promotion["reasons"]) or "every check passed")
     if model_dir is not None:
-        bundle = {"version": version, "models": models, "feature_cols": FEATURE_COLS, "knn": knn}
+        bundle = {"version": version, "models": models, "feature_cols": cols, "knn": knn}
         # DECISION: promote is decided before anything is written; a rejected candidate gets only its versioned
         # files, so current.json and metrics.json never name it, not even for a moment
         promote = promotion is None or promotion["promote"]
@@ -1068,30 +1107,38 @@ def main(argv=None):
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
+    from app.config import get_settings
+    cfg = get_settings()
     if args.model_dir is None:
-        from app.config import get_settings
-        args.model_dir = get_settings().model_dir
+        args.model_dir = cfg.model_dir
 
     overrides = override_features = reference = override_labels = incumbent = None
+    serving_inputs = cfg.train_serving_inputs   # NFR-4.2.2: the 33 servable inputs (SERVING_INPUT_COLS)
     if args.source == "memory":
+        if serving_inputs:
+            raise SystemExit("TRAIN_SERVING_INPUTS needs --source postgres: the in-memory cohort has no rows for the "
+                             "16 candidate inputs")
         df, info = load_memory(args.n)
         knn = None
     else:
         df, info = load_postgres(as_of=args.as_of, limit=args.limit)
+        if serving_inputs:   # the same builders serving uses, from rows before the index date
+            df = with_candidate_inputs(df, info["index_date"])
         knn = None
         if not args.no_knn:
             from app.ml.similar_patients import build_knn_payload_from_pg
             knn = build_knn_payload_from_pg()
-        # candidates=False: training reads FEATURE_COLS only, whatever the served bundle reads
+        # candidates=False: training reads FEATURE_COLS only, whatever the served bundle reads (unless
+        # TRAIN_SERVING_INPUTS, when it reads all 33)
         try:  # the drift reference: the same population /ops/drift loads, with the same limit
             from app.config import get_settings
-            reference = drift.load_live(limit=get_settings().drift_max_patients, candidates=False)
+            reference = drift.load_live(limit=get_settings().drift_max_patients, candidates=serving_inputs)
         except Exception as e:
             logger.warning("Live drift reference skipped, using the training population (%s)", type(e).__name__)
             reference = None
         try:  # PC-F6: overrides are always scored against the new model (agreement)
             overrides = feedback.load_overrides()
-            override_features = drift.load_live(candidates=False) if len(overrides) else None
+            override_features = drift.load_live(candidates=serving_inputs) if len(overrides) else None
         except Exception as e:
             logger.warning("Override feedback skipped (%s)", type(e).__name__)
             overrides = None
@@ -1099,7 +1146,8 @@ def main(argv=None):
         # run rather than quietly training without them (owner decision 2026-12-02)
         if overrides is not None and len(overrides) >= feedback.MIN_OVERRIDES_FOR_LABELS:
             try:
-                override_labels = feedback.load_override_labels(overrides, as_of=args.as_of)
+                override_labels = feedback.load_override_labels(overrides, as_of=args.as_of,
+                                                                candidates=serving_inputs)
             except Exception as e:
                 raise feedback.OverrideLabelError(
                     f"override labels could not be built from {len(overrides)} overrides ({type(e).__name__}: "
@@ -1114,10 +1162,27 @@ def main(argv=None):
         except artifacts.ArtifactError as e:
             gate_skipped = f"the current model could not be loaded ({e}); trained without the promotion gate"
             logger.warning("Promotion gate skipped: %s", gate_skipped)
+    # the gate scores the current model on its own inputs: a current model that reads candidate inputs this run does
+    # not train on (TRAIN_SERVING_INPUTS turned off after it went live) needs them in the frame too
+    if incumbent and args.source != "memory" and not set(CANDIDATE_INPUT_COLS) <= set(df.columns):
+        reads = {c for e in incumbent.values() for c in (getattr(e.get("model"), "feature_cols", None) or [])}
+        if reads & set(CANDIDATE_INPUT_COLS):
+            df = with_candidate_inputs(df, info["index_date"])
+    targets = None
+    if cfg.train_horizon_targets:   # FR-3.1.1: the 7 and 14-day targets, labels from the same index date
+        from app.ml import horizons
+        labels = (horizons.memory_horizon_labels(df) if args.source == "memory"
+                  else horizons.load_horizon_labels(df["patient_id"], info["index_date"]))
+        df = horizons.with_labels(df, labels)
+        info = {**info, "label_windows": {**(info.get("label_windows") or {}), **{
+            t: f"{'ER visit' if t.startswith('er') else 'ER, inpatient or urgent care'} in [index, index+{d}d)"
+            for t, d in horizons.HORIZONS.items()}}}
+        targets = TARGETS + horizons.CANDIDATE_TARGETS
     logger.info("Loaded %d patients from %s", len(df), info["source"])
     metrics = run(df, info, Path(args.model_dir), label=args.label, knn=knn, overrides=overrides,
                   override_features=override_features, reference=reference, override_labels=override_labels,
-                  incumbent=incumbent, gate_skipped=gate_skipped)
+                  incumbent=incumbent, gate_skipped=gate_skipped, targets=targets,
+                  feature_cols=SERVING_INPUT_COLS if serving_inputs else None, stacked=cfg.train_stacked_candidate)
     logger.info("Saved %s (sha256 %s)", metrics["artifact"]["file"], metrics["artifact"]["sha256"][:12])
     if args.upload:
         artifacts.upload(Path(args.model_dir), artifacts.read_manifest(Path(args.model_dir)))
