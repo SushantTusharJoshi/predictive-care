@@ -11,7 +11,8 @@
 | `care_need_30d` | an ER, inpatient or urgent-care encounter in the 30 days after the index date |
 | `care_need_90d` | the same, over 90 days |
 
-Candidate targets, trained as candidates in PR #142 and not served (FR-3.1.1 and FR-3.1.3, [ml/horizons.py](../backend/app/ml/horizons.py)):
+Candidate targets, trained as candidates in PR #142 and not served while `TRAIN_HORIZON_TARGETS` is off, its
+default (FR-3.1.1 and FR-3.1.3, [ml/horizons.py](../backend/app/ml/horizons.py); see "Training settings" below):
 `care_need_7d`, `care_need_14d` (ER, inpatient or urgent care in [index, index+7d) and [index, index+14d)),
 `er_visit_7d` and `er_visit_14d` (ER only). Same definitions as the live labels over shorter windows, the same 17
 features from before the index date, and the same training code per target (`train.train_target`):
@@ -47,15 +48,17 @@ seen working on staging.
   version"); clinician reliance logging (#135). Merged after the re-run, tests only: the caregiver portal (#137), which
   shows a caregiver reminders, adherence rates and approved visits and no risk score, and the simulated wearables
   feed (#138), which is not a model input; its trust-score device signal sits behind `TRUST_DEVICE_SIGNAL`, off.
-- Candidates, never served: the 7-day and 14-day labels above, the fixed-average tree ensemble, the stacked
-  meta-learner (#142), and the next-illness
+- Candidates, not served with today's settings: the 7-day and 14-day labels above (live training and serving
+  behind `TRAIN_HORIZON_TARGETS`, off), the fixed-average tree ensemble, the stacked meta-learner (#142; a live
+  candidate behind `TRAIN_STACKED_CANDIDATE`, off), and the next-illness
   top 3 model (FR-3.1.5, PARTIAL; served only with `NEXT_CONDITIONS_ENABLED=true` and its pinned sha256; test top-3
   hit rate 0.664, the frequency baseline 0.667). The softer gate rule (`PROMOTION_BIAS_RULE=max_gap_interval`) is
-  off; the default stays `pair`. A candidate reaches serving only through `FEATURE_COLS` or `TARGETS` and a retrain
-  that passes the promotion gate.
+  off; the default stays `pair`. A candidate reaches serving only through a retrain that passes the promotion gate,
+  and then only with one of the training settings below turned on.
 - Candidate inputs, servable but read by no live model: the history inputs `prior_er_12m`, `prior_acute_12m`,
   `severity_index`, the appointment input `missed_appts_90d` and the FR-3.1.2 trend inputs (`TREND_FEATURE_COLS`,
   #142). Serving computes them (see Data) whenever a served model reads one; the live model reads none of them.
+  `TRAIN_SERVING_INPUTS` (off) trains every model on all 33.
 - Not built: an outcome component in the trust score (FR-3.2.3). A quarterly bias-audit schedule (NFR-4.1.5) was added after the re-run (#141, tests only).
 
 Intended use: a portfolio demo of a time-honest training pipeline, calibration, explanations and a clinician gate. Not intended for any real patient.
@@ -122,6 +125,18 @@ against the same ceiling, are in [metrics/retrain-candidates-2026-12-05.md](metr
 3. On the calibration slice only: pick the candidate with the best ROC-AUC, choose isotonic or sigmoid calibration by 5-fold CV Brier, and pick the decision threshold that maximises F1. Calibration is skipped, and says why, when the slice has fewer than 10 positives or 10 negatives.
 4. Report once on the untouched test slice: ROC-AUC, PR-AUC, Brier, precision, recall and F1 at the chosen threshold, reliability bins and ECE before and after calibration. Calibrated metrics are only claimed when test ECE did not get worse.
 5. Save `models-<version>.pkl`, its `.sha256`, `metrics.json` and a `current.json` manifest. The API refuses a file whose hash does not match.
+
+### Training settings (all off)
+
+- `TRAIN_HORIZON_TARGETS`: also trains the four 7 and 14-day targets above through steps 1 to 5 and the promotion
+  gate. `/predict`, the risk card and the nightly batch scores show them; alerts, drift, the bias audit, follow-up
+  suggestions, overrides, ratings and the patient lists keep the three live targets.
+- `TRAIN_SERVING_INPUTS`: every model trains on the 33 servable inputs (`train.SERVING_INPUT_COLS`, Postgres only);
+  the gate scores the current model on its own inputs.
+- `TRAIN_STACKED_CANDIDATE`: step 2 adds the stacked meta-learner as a fifth candidate; step 3 is unchanged.
+
+With all three unset, training and serving are byte-identical to main before them
+(`backend/tests/test_training_settings_off.py`).
 
 ## Results: demo model `20261128T015035Z-nogit` (10,000 synthetic patients)
 
@@ -235,7 +250,7 @@ Status of the live model (20261129T024855Z-a230e92): its `bias_audit` is null fo
 
 - Each prediction returns its top 8 features by absolute SHAP value. Trees use exact TreeSHAP (the libraries' native contribution output, checked against `shap.TreeExplainer` in the tests); the baseline uses linear SHAP with the training mean as background; the ensemble averages its members.
 - FR-3.4.4: each prediction also returns `explanation` (`backend/app/ml/explain.py`): the top 5 factors with a plain label, the direction and `contribution_pct`, each factor's share of the summed absolute SHAP of those 5 (whole percents that add up to 100), plus `top5_share_of_all_pct`, the part of the absolute SHAP over all 17 features those 5 carry. The clinician patient page shows this table. The de-identified admin view drops it, as it drops `top_features`. The template narrative (`_fallback_narrative` in `backend/app/services/narratives.py`) names the same 5 factors with the same shares, largest first; eight features use wording the narrative checks accept (see `NARRATIVE_LABELS`), and an uncalibrated score's template names them without shares.
-- FR-3.1.3 similar patients: each calibrated prediction returns `interval` (`backend/app/ml/intervals.py`): among held-out test patients in the same score bin of the model's stored reliability table (`targets.<target>.test.reliability`, ten equal-width bins cut exactly as training cuts them), the observed outcome rate k/n and its Wilson 95% interval, shown on the risk card as "Patients with similar scores: 31% had the outcome (95%: 25-38%, n=180)". It is an interval for that group's outcome rate, not for the patient's own risk, and every patient in a bin gets the same one. A bin with fewer than 30 patients is joined with its two adjacent bins only; if that is still fewer than 30, the card says "too few similar patients" rather than pooling scores further away. It reads the stored table only: the live model, its calibration, thresholds and selection are unchanged. An uncalibrated score gets none, and a model whose metrics lack the table says so. Only the three live horizons have one; 7-day and 14-day predictions are not served.
+- FR-3.1.3 similar patients: each calibrated prediction returns `interval` (`backend/app/ml/intervals.py`): among held-out test patients in the same score bin of the model's stored reliability table (`targets.<target>.test.reliability`, ten equal-width bins cut exactly as training cuts them), the observed outcome rate k/n and its Wilson 95% interval, shown on the risk card as "Patients with similar scores: 31% had the outcome (95%: 25-38%, n=180)". It is an interval for that group's outcome rate, not for the patient's own risk, and every patient in a bin gets the same one. A bin with fewer than 30 patients is joined with its two adjacent bins only; if that is still fewer than 30, the card says "too few similar patients" rather than pooling scores further away. It reads the stored table only: the live model, its calibration, thresholds and selection are unchanged. An uncalibrated score gets none, and a model whose metrics lack the table says so. Only the three live horizons have one; 7-day and 14-day predictions are served only with `TRAIN_HORIZON_TARGETS` (off), and then get one the same way.
 - FR-3.1.3 and FR-3.3.1 calibrated range: each calibrated prediction also returns `calibrated_range`
   (`backend/app/ml/venn_abers.py`), by inductive Venn-Abers ([Vovk and Petej, UAI 2014](https://arxiv.org/abs/1211.0025);
   inductive form in [Vovk, Petej and Fedorova, NeurIPS 2015](https://arxiv.org/abs/1511.00213)). Training keeps the
