@@ -193,7 +193,9 @@ export default function CaregiverHome() {
             </Card>
           </>
         )}
-        {canEnd && person && state !== 'ended' && (
+        {/* once the summary has loaded (or failed), so the card never sits under the loading placeholder and then
+            jumps below the cards (layout shift) */}
+        {canEnd && person && (summary || state === 'failed') && (
           <Card title="Stop seeing these reminders"
             description={`${person.first_name || 'This person'} can invite you again later if they want to.`}>
             <Button variant="secondary" onClick={() => setEnding(true)}>
