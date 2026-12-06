@@ -28,13 +28,16 @@ const UPLOADS = {
 };
 
 // GET /patients/me/caregivers (FR-3.3.5): one caregiver who can see the reminders, one invitation still open, so the
-// "Remove access" buttons and the invite form are both audited
+// "Remove access" buttons and the invite form are both audited, and one link the caregiver ended itself
 const CAREGIVERS = {
   caregivers: [
     { id: 'cl-1', email: 'family.member@example.test', status: 'active', created_at: '2026-12-01T10:00:00+00:00',
-      expires_at: '2026-12-04T10:00:00+00:00', accepted_at: '2026-12-01T11:00:00+00:00', revoked_at: null },
+      expires_at: '2026-12-04T10:00:00+00:00', accepted_at: '2026-12-01T11:00:00+00:00', revoked_at: null, revoked_by: null },
     { id: 'cl-2', email: 'neighbour@example.test', status: 'pending', created_at: '2026-12-03T09:00:00+00:00',
-      expires_at: '2026-12-06T09:00:00+00:00', accepted_at: null, revoked_at: null },
+      expires_at: '2026-12-06T09:00:00+00:00', accepted_at: null, revoked_at: null, revoked_by: null },
+    { id: 'cl-3', email: 'cousin@example.test', status: 'revoked', created_at: '2026-11-20T10:00:00+00:00',
+      expires_at: '2026-11-23T10:00:00+00:00', accepted_at: '2026-11-20T12:00:00+00:00',
+      revoked_at: '2026-12-02T18:30:00+00:00', revoked_by: 'caregiver' },
   ],
   can_manage: true,
 };

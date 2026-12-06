@@ -19,7 +19,7 @@ import threading
 import time
 
 from app.middleware.hipaa import de_identify_for_llm
-from app.ml.explain import TOP_K, feature_label, top_factors
+from app.ml.explain import TOP_K, narrative_label, top_factors
 from app.services import guardrails
 from app.services.llm_providers import ProviderError, build_provider
 from app.services.narrative_checks import check_narrative
@@ -211,26 +211,6 @@ def risk_label(probability: float, calibrated: bool = True, percentile: float | 
 def _label_of(prediction_info: dict) -> dict:
     return risk_label(prediction_info.get("probability", 0) or 0, prediction_info.get("calibrated", True),
                       prediction_info.get("percentile"))
-
-
-# FR-3.4.4: the template names the same plain labels as the risk card (app.ml.explain), except where a card
-# label would trip the narrative rules ("dose" reads as dosing advice, "risk factors" as a direction word) or
-# would name a whole family ("insurance" alone could mean any insurance feature). Those few use the wording the
-# SHAP check recognises for that one feature.
-NARRATIVE_LABELS = {
-    "insurance_medicaid": "Medicaid",
-    "insurance_medicare": "Medicare",
-    "insurance_uninsured": "Uninsured",
-    "adherence_rate_90d": "Recent adherence (last 90 days)",
-    "adherence_rate_1y_ago": "Adherence a year ago",
-    "adherence_trend": "Adherence trend over the year",
-    "avg_response_latency": "Average response time to reminders",
-    "n_sdoh_risks": "Number of social risks",
-}
-
-
-def narrative_label(feature: str) -> str:
-    return NARRATIVE_LABELS.get(feature.lower(), feature_label(feature))
 
 
 def _factor_clauses(factors: list[dict], with_shares: bool) -> str:

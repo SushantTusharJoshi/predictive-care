@@ -47,7 +47,8 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   narrative passes, names the same top 5 with the same shares, largest first; eight features use wording the
   narrative checks accept ("Recent adherence (last 90 days)" for "Doses taken in the last 90 days", "Medicaid" for
   "Medicaid insurance"), and an uncalibrated score's template names the factors without shares, as it carries no
-  percent at all.
+  percent at all. The clinician risk card names each factor in the same words (`narrative_label` on each factor,
+  one source in `app/ml/explain.py`), and so does the CDS Hooks card; `label` keeps the plain label.
 - A medication trust score and tiered reminders (15 minutes, 5 minutes, due, 10 minutes missed).
 - A clinician gate: the system recommends, a physician or nurse on the patient's care team approves on the Approvals
   page. The admin never approves or overrides; demo caregivers act with their full role unless `DEMO_READ_ONLY=true`.
@@ -485,11 +486,11 @@ token version).
 | Step | Route | Who | Rule |
 |---|---|---|---|
 | Invite | `POST /patients/me/caregivers` `{email}` | a real patient | Single-use token, 72 hours, link emailed (`CAREGIVER_INVITE_URL`, default `http://localhost:3000/caregiver/accept`). At most 5 open (pending or active) links per patient, 10 invites per hour. An address that already belongs to a staff, patient or configured login gets the same answer and nothing is stored or mailed. The email names no patient |
-| List | `GET /patients/me/caregivers` | the patient | Its own links: address, status (`pending`, `active`, `expired`, `revoked`), dates, and `can_manage` |
+| List | `GET /patients/me/caregivers` | the patient | Its own links: address, status (`pending`, `active`, `expired`, `revoked`), dates, `revoked_by` (`patient`, `admin` or `caregiver` once a link has ended, else null), and `can_manage`. The patient's home shows a link the caregiver ended as "Ended by the caregiver on" its date |
 | Accept | `POST /auth/caregiver-invites/accept` `{token, password}` | anyone with the link | Creates the caregiver account on first use (password at least 12 characters); a caregiver who already has an account (invited by another patient) enters that account's password instead; a wrong one counts as a failed sign-in of that account (the same per-account limit as `/auth/login`, then 429). Unknown, used, revoked and expired tokens get one answer. Under `/auth`, so a 422 never echoes the token or password |
 | Revoke | `POST /patients/me/caregivers/{id}/revoke` | the patient, its own links | Pending or active. Takes effect on the caregiver's next request: every caregiver request reads the link again |
 | Revoke | `GET /caregiver-links`, `POST /caregiver-links/{id}/revoke` | a real admin | The list is de-identified (MRN, masked address, status). The demo admin may list, not revoke |
-| End | `POST /patients/me/caregiving/{id}/end` | a real caregiver, its own active links | Takes effect at once; the patient sees the link as revoked, and the admin list shows `revoked_by` = `caregiver`. An unknown id, another caregiver's link, a pending invitation and a link already ended all get one 403. The demo caregiver may not end its link (its login is public) |
+| End | `POST /patients/me/caregiving/{id}/end` | a real caregiver, its own active links | Takes effect at once; the patient sees the link as ended by the caregiver, with the date, and the admin list shows `revoked_by` = `caregiver`. An unknown id, another caregiver's link, a pending invitation and a link already ended all get one 403. The demo caregiver may not end its link (its login is public) |
 | Read | `GET /patients/me/caregiving` | caregiver | Patients with an active link to it: link id, patient id, first name, and `can_end` (false for the demo caregiver) |
 | Read | `GET /patients/{patient_id}/caregiver-summary` | caregiver with an active link to that patient | `reminders` (medication name and time of each active medication's reminders), `adherence` (taken rate over 7, 30 and 90 days and a 30-day rate per active medication, anchored on the patient's latest answer, `as_of`), `upcoming_visits` (approved, modified and self-reported visits whose date or window is not over; a pending recommendation is a model suggestion no clinician approved, so it is left out) |
 
@@ -1084,7 +1085,8 @@ partially correct or incorrect, optional reason, `POST /patients/{id}/feedback`)
 estimate from 0 to 100 percent sent as 0 to 1, a reason of at least 5 characters, `POST /patients/{id}/override`),
 shown only to a role with `override_predictions` (physicians; not nurses, admins or a read-only demo). Missing or
 invalid input and the API's 422 detail show in the form; the saved rating or override shows after the save. The model
-score itself does not change.
+score itself does not change. Screen readers hear each card and its rating control with the target's name ("Rate this
+score: ER visit within 30 days"), so cards on one page never share a name.
 
 Quarterly bias audit (NFR-4.1.5): `GET /ops/bias-audit` (machine token, like `/ops/drift`;
 [routers/bias_audit_ops.py](backend/app/routers/bias_audit_ops.py)) runs the same `bias_audit` on the live labelled
@@ -1142,7 +1144,10 @@ clinician's judgment, not an outcome:
   compare (20 negatives too) is listed in `not_judged` and `pair_fallback` and checked with the pair rule instead; `not_judged` also
   names a dimension where even the pair rule has no stable pair); unset or any other value
   keeps the pair check, which reads neither setting and gives the same output as before, see
-  [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Agreement with overrides plays no part. `promotion` in
+  [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Which rule runs where: the code
+  default is `pair`, and since 2026-12-05 staging and production set `PROMOTION_BIAS_RULE=max_gap_interval`, with
+  the point cap (0.03) and the minimum (30 test positives) at their defaults and the one-group fallback of PR #143,
+  so their retrains are judged by the soft rule. Agreement with overrides plays no part. `promotion` in
   `metrics.json` notes that the decision read the test slice, so a promoted model's test numbers are no longer an
   untouched estimate. Otherwise the candidate is written
   only under its version (`current.json` and `metrics.json` are never written for it), nothing is swapped, and `GET /ops/retrain`
@@ -1151,7 +1156,7 @@ clinician's judgment, not an outcome:
   (missing file, hash mismatch), the retrain trains without the gate so it can recover, and records why in
   `promotion.gate_skipped` (`metrics.json` and `GET /ops/retrain`).
 
-Gate blind spots (2026-12-05; the live default stays `pair`, nothing promoted): the soft rule's fallback now also
+Gate blind spots (2026-12-05, written while staging and production still ran `pair`; nothing promoted): the soft rule's fallback now also
 covers a dimension with exactly one group at `PROMOTION_BIAS_MIN_POSITIVES`, where it had no gap to compare and so
 judged nothing (ER gender in PR #142: 34 and 24 test positives); the pair rule judges that dimension instead. On a
 30,000-patient cohort from the same generator (same split) the bias check judges 25 of 28 dimension-target pairs, ER
@@ -1265,12 +1270,12 @@ The model's risk bands as cards in an EHR's patient view. Read only. Code: `back
 
 - A card gives the target, its risk band as on the patient page (a probability band when the score is
   calibrated, a rank against the training cohort when it is not, never a probability then), the top 5 factors in
-  the plain labels of `app/ml/explain.py` with "raises" or "lowers the score" and their share, and "Clinician
-  decision required". High (or above typical) is a `warning` card, everything else `info`. A patient without
-  enough data gets one `info` card with the reason.
+  the narrative's words (`narrative_label` in `app/ml/explain.py`, as on the risk card) with "raises" or "lowers
+  the score" and their share, and "Clinician decision required". High (or above typical) is a `warning` card,
+  everything else `info`. A patient without enough data gets one `info` card with the reason.
 - FR-3.4.1: cards carry no suggestions, actions or links, and their text passes the narrative rules
   (`services/narrative_checks.check_rules`: no dosing, diagnosis or causal wording), checked in
-  `backend/tests/test_cds_hooks.py`. Factor labels name inputs, never the patient's values.
+  `backend/tests/test_cds_hooks.py`, factor names included. Factor names name inputs, never the patient's values.
 - Access: the care-team scope (off-team or unknown patient: 403), and the admin's redaction (patients by MRN only,
   bands without factors). Other roles get a 403. Each call writes an audit row (`cds_patient_risk`); refused and
   failed calls a refusal row.

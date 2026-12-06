@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from app import main
-from app.ml.explain import feature_label, top_factors
+from app.ml.explain import feature_label, narrative_label, top_factors
 from app.ml.sufficiency import NO_ACTIVITY, insufficient
 from app.routers import cds_hooks
 from app.services.auth import ALL_ROLES, roles_with
@@ -66,11 +66,9 @@ def _check_card(card):
 
 
 def _wording_problems(text: str) -> list[str]:
-    """The narrative rules on the card's own words. Factor labels (app/ml/explain.py) and the sufficiency reasons
-    (app/ml/sufficiency.py) are the app's existing caregiver wording and are taken out first ("Doses taken" is
-    a fact about adherence, not dosing advice)."""
-    for f in FEATURES:
-        text = text.replace(feature_label(f), "")
+    """The narrative rules on the card's own words, factor names included: the card names factors in the narrative's
+    words (narrative_label, app/ml/explain.py), which pass these rules. The sufficiency reason (app/ml/sufficiency.py)
+    is the app's existing caregiver wording and is taken out first."""
     return check_rules(text.replace(NO_ACTIVITY, ""))
 
 
@@ -96,13 +94,27 @@ def test_valid_card_response(client, hooks):
     assert er["indicator"] == "warning" and care30["indicator"] == "info" and care90["indicator"] == "warning"
     assert "**high risk** (probability 78%)" in er["detail"]
     assert "probability" not in care90["detail"]   # an uncalibrated score is a rank, never a probability
-    assert "- Doses taken in the last 90 days: raises the score (" in er["detail"]
+    assert "- Recent adherence (last 90 days): raises the score (" in er["detail"]
+    assert "- Number of social risks: raises the score (" in er["detail"]
     assert "- Age: lowers the score (" in er["detail"]
     assert "0.41" not in er["detail"] and "151" not in er["detail"]   # labels only, not the patient's values
     main._predictions_or_reason.assert_awaited_once_with(P1)
     args, kwargs = hooks.await_args
     assert args[:3] == ("physician", "physician", "cds_patient_risk") and kwargs["patient_id"] == P1
     assert kwargs["details"] == {"hook": "patient-view", "cards": 3}
+
+
+def test_card_names_factors_in_the_narrative_words(client, hooks):
+    """The CDS card, the clinician risk card and the template narrative name a factor the same way: narrative_label
+    (app/ml/explain.py), not the plain label where the two differ."""
+    resp = _post(client, "physician")
+    assert resp.status_code == 200
+    detail = "\n".join(c["detail"] for c in resp.json()["cards"])
+    for f in top_factors(FEATURES, SHAP, VALUES)["factors"]:
+        assert f"- {narrative_label(f['feature'])}: " in detail
+        if narrative_label(f["feature"]) != feature_label(f["feature"]):
+            assert feature_label(f["feature"]) not in detail
+    assert "Doses taken" not in detail
 
 
 def test_admin_gets_bands_without_factors_by_mrn(client, hooks):

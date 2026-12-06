@@ -112,6 +112,45 @@ describe('caregiver ends its own access', () => {
   });
 });
 
+// Layout shift (browser audit CLS): the end card used to show under the loading placeholder and was pushed down
+// when the summary cards arrived. It shows once the summary has loaded (or failed), below the cards.
+describe('caregiver end card waits for the summary', () => {
+  function pendingSummary(status = 200) {
+    let release: () => void = () => {};
+    const gate = new Promise<void>(done => { release = done; });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const p = new URL(String(input)).pathname;
+      if (p === '/patients/me/caregiving') return new Response(JSON.stringify({ patients: [ANA], can_end: true }), { status: 200 });
+      await gate;
+      return new Response(JSON.stringify(status === 200 ? SUMMARY : { detail: 'down' }), { status });
+    }));
+    return () => release();
+  }
+
+  it('no end card while the summary loads; it appears below the cards once loaded', async () => {
+    signIn('caregiver');
+    const release = pendingSummary();
+    render(<CaregiverHome />);
+    await screen.findByText('Loading reminders');
+    expect(screen.queryByRole('button', { name: /Stop seeing/ })).toBeNull();
+    release();
+    const button = await screen.findByRole('button', { name: 'Stop seeing Ana’s reminders' });
+    const visits = screen.getByText('Upcoming visits');
+    expect(visits.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('the end card still shows when the summary fails to load', async () => {
+    signIn('caregiver');
+    const release = pendingSummary(500);
+    render(<CaregiverHome />);
+    await screen.findByText('Loading reminders');
+    expect(screen.queryByRole('button', { name: /Stop seeing/ })).toBeNull();
+    release();
+    await screen.findByText('We could not load this page. Try again in a moment.');
+    expect(screen.getByRole('button', { name: 'Stop seeing Ana’s reminders' })).toBeTruthy();
+  });
+});
+
 describe('caregiver password reset link at accept', () => {
   const TOKEN = 'tok_0123456789abcdefghijklmnop';
   const PASSWORD = 'a long caregiver password';

@@ -1,7 +1,8 @@
 """FR-3.3.5 caregiver and family portal routes.
 
-    GET  /patients/me/caregivers                  patient: its own caregiver links (address, status, dates) and
-                                                  whether it may change them (a demo patient only looks)
+    GET  /patients/me/caregivers                  patient: its own caregiver links (address, status, dates, and
+                                                  revoked_by once a link ended) and whether it may change them (a
+                                                  demo patient only looks)
     POST /patients/me/caregivers                  real patient: invite a caregiver by email
     POST /patients/me/caregivers/{id}/revoke      real patient: end one of its own links (pending or active)
     POST /auth/caregiver-invites/accept           public: token and password; links the caregiver, once

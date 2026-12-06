@@ -180,6 +180,27 @@ describe('patient record', () => {
     expect(screen.getByText(/carry 87.5% of the/)).toBeTruthy();
   });
 
+  it('names each factor in the words of the narrative when the API sends them, the same words the template uses', async () => {
+    const factors = [
+      { feature: 'adherence_rate_90d', label: 'Doses taken in the last 90 days',
+        narrative_label: 'Recent adherence (last 90 days)', shap_value: -0.5, direction: 'lowers', contribution_pct: 50 },
+      { feature: 'insurance_medicaid', label: 'Medicaid insurance', narrative_label: 'Medicaid', shap_value: 0.3,
+        direction: 'raises', contribution_pct: 30 },
+      { feature: 'age', label: 'Age', narrative_label: 'Age', shap_value: 0.2, direction: 'raises', contribution_pct: 20 },
+    ];
+    const predictions = { er_visit_30d: { probability: 0.3, risk_level: 'high', calibrated: true, threshold: 0.1,
+      flagged: true, top_features: factors.map(({ feature, shap_value }) => ({ feature, shap_value })),
+      explanation: { factors, basis: 'share of the absolute SHAP values of the top 5 factors', top5_share_of_all_pct: 90 } } };
+    await openRecord('physician', { ...DETAIL, predictions });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Risk predictions' })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: 'Risk predictions' }));
+    const table = screen.getByRole('table', { name: /top 3 factors behind the/i });
+    const rows = within(table).getAllByRole('rowheader').map(r => r.textContent);
+    expect(rows).toEqual(['Recent adherence (last 90 days)', 'Medicaid', 'Age']);
+    expect(screen.getByText(/Recent adherence \(last 90 days\) \(50%\), Medicaid \(30%\), Age \(20%\)/)).toBeTruthy();
+    expect(screen.queryByText(/Doses taken in the last 90 days/)).toBeNull();
+  });
+
   it('shows how often held-out patients with similar scores had the outcome (FR-3.1.3)', async () => {
     const predictions = { er_visit_30d: { probability: 0.33, risk_level: 'low', calibrated: true, threshold: 0.077,
       flagged: true, top_features: [], interval: { available: true, level: 0.95, observed_rate: 0.3111, low: 0.2475,

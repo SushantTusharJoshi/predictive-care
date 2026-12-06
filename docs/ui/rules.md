@@ -78,7 +78,7 @@ RBAC in the UI
 
 | # | Check | Rule |
 |---|---|---|
-| C1 | axe WCAG 2.0/2.1/2.2 A and AA, every allowed page, all 6 roles, 0 violations | 27 |
+| C1 | axe WCAG 2.0/2.1/2.2 A and AA, every allowed page, all 7 roles, 0 violations | 27 |
 | C2 | PHI leak matrix: every JSON response and final DOM text per role against that role's forbidden fields and seeded names | 35, 38 |
 | C3 | Forbidden actions absent (count 0, not disabled), e.g. admin approve, sign, prescribe | 36 |
 | C4 | Every disabled control has a reason (aria-describedby or adjacent text) | 36 |
@@ -111,7 +111,7 @@ When another checkout may be running the audit at the same time, pick a port of 
 (`E2E_PORT=3297 npm run e2e:audit`; the default is 3100). If the port is taken the run stops rather than audit a server
 that may be another checkout's code. To audit a server you started yourself, set `E2E_BASE_URL` instead.
 
-It builds the app, opens the 24 routes as their audit role at 375, 768 and 1280 px, then opens every route in
+It builds the app, opens the 25 routes as their audit role at 375, 768 and 1280 px, then opens every route in
 `FORBIDDEN_ROUTES` (`e2e/rbac.ts`) as each role that may not use it. It prints the existing overview and a table of
 C1 to C18 counts per page, and writes `summary.md` and `results.json` to `frontend/e2e/.output/` (git ignores it).
 In `results.json`, the 1280 px entry of each page carries `ruleCounts`, the raw `checks` and the `denied` visits for C6.
@@ -133,7 +133,9 @@ What the automation does not cover, or covers only in part:
   role home. The portal pages' "not available for your role" message is not a heading, so it is reported as "message without heading".
   Routes whose access is not settled in code (for example `/dashboard` for staff) are not in the matrix.
 - C2 and C17 match the seeded fixture data (last names, emails, keys from `FIELD_GROUPS`). The fixtures seed no date of birth
-  or phone, so those are only caught as keys in a response, not as values on screen.
+  or phone, so those are only caught as keys in a response, not as values on screen. The caregiver has no field groups;
+  its own two routes send the inviting patient's first name and approved visits by design (FR-3.3.5), so those two keys
+  (`OWN_ROUTE_KEYS` in `e2e/rbac.ts`) are not counted for it.
 - C3 matches control names against the patterns in `e2e/rbac.ts`; a forbidden action with another wording is not caught.
 - C12 submits only the first form with a text field, as loaded (empty). Multi-step flows are not driven.
 - C11 compares against the `--color-*` tokens of the light theme (the audit's default).
