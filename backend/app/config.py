@@ -78,6 +78,11 @@ class Settings(BaseSettings):
     # then show them. Alerts, drift, follow-up suggestions, overrides, ratings and the patient list keep the three
     # live targets. Off (the default) trains and serves exactly as before.
     train_horizon_targets: bool = False
+    # FR-3.1.4 / NFR-4.2.2: on, training (python -m app.ml.train and the weekly retrain, Postgres only) fits every
+    # model on the 33 servable inputs (app.ml.train.SERVING_INPUT_COLS: the 17 live ones plus the 16 candidate
+    # history, missed-appointment and trend inputs), which serving already computes whenever a served model reads one.
+    # The promotion gate scores the current model on its own inputs. Off (the default) trains on the 17 as before.
+    train_serving_inputs: bool = False
     # Newest N patients in the live drift sample
     drift_max_patients: int = 20000
     # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it

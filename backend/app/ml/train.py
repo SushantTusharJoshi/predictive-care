@@ -867,10 +867,13 @@ def _sigmoid_mean(margin, offset) -> float:
 # What it does: trains one target end to end: candidates, selection, calibration, threshold, one test report.
 # Catch it: "Where do you pick the model and the threshold so your test numbers stay honest?"
 # Card: docs/cards/train-target.md
-def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) -> tuple[RiskModel | None, dict]:
+def train_target(target, train, cal, test, extra: pd.DataFrame | None = None,
+                 feature_cols: list[str] | None = None) -> tuple[RiskModel | None, dict]:
     """extra: PC-F6 label rows for this target (feedback.override_labels), already without held-out patients.
-    They join the fit on the train slice only; everything after the fit reads observed outcomes."""
-    Xtr, Xcal, Xte = train[FEATURE_COLS], cal[FEATURE_COLS], test[FEATURE_COLS]
+    They join the fit on the train slice only; everything after the fit reads observed outcomes.
+    feature_cols: the model's inputs, FEATURE_COLS when None (SERVING_INPUT_COLS with TRAIN_SERVING_INPUTS)."""
+    cols = FEATURE_COLS if feature_cols is None else list(feature_cols)
+    Xtr, Xcal, Xte = train[cols], cal[cols], test[cols]
     ytr, ycal, yte = train[target].astype(int), cal[target].astype(int), test[target].astype(int)
     info = {"positive_rate": {"train": round(float(ytr.mean()), 4), "calibration": round(float(ycal.mean()), 4),
                               "test": round(float(yte.mean()), 4)},
@@ -890,7 +893,7 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) ->
             "override_patients": int(extra.loc[src == "override", "patient_id"].nunique()),
             "weight_sum": round(float(extra["weight"].sum()), 4), "used_in": "train-slice fit only"}
         candidates = fit_candidates(
-            pd.concat([Xtr, extra[FEATURE_COLS].astype(float)], ignore_index=True),
+            pd.concat([Xtr, extra[cols].astype(float)], ignore_index=True),
             pd.concat([ytr, extra["label"].astype(int)], ignore_index=True),
             sample_weight=np.concatenate([np.ones(len(Xtr)), extra["weight"].to_numpy(dtype=float)]))
     table = {}
@@ -958,9 +961,9 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None) ->
         info["fairness"] = fairness_by_group(test[FAIRNESS_GROUP], yte, p_te, model.threshold)
     info["bias_audit"] = bias_audit(test, yte, p_te, model.threshold)
 
-    shap_abs = np.abs(model.shap_values(Xte)).mean(axis=0) if len(Xte) else np.zeros(len(FEATURE_COLS))
+    shap_abs = np.abs(model.shap_values(Xte)).mean(axis=0) if len(Xte) else np.zeros(len(cols))
     order = np.argsort(-shap_abs)
-    info["feature_importances"] = [{"feature": FEATURE_COLS[i], "mean_abs_shap": round(float(shap_abs[i]), 4)}
+    info["feature_importances"] = [{"feature": cols[i], "mean_abs_shap": round(float(shap_abs[i]), 4)}
                                    for i in order[:10]]
     # RETURN: the fitted model and everything metrics.json records about it
     return model, info
@@ -991,11 +994,14 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
         label: str = "demo", knn: dict | None = None, overrides: pd.DataFrame | None = None,
         override_features: pd.DataFrame | None = None, reference: pd.DataFrame | None = None,
         override_labels: tuple[pd.DataFrame, dict] | None = None, incumbent: dict | None = None,
-        gate_skipped: str | None = None, targets: list[str] | None = None) -> dict:
+        gate_skipped: str | None = None, targets: list[str] | None = None,
+        feature_cols: list[str] | None = None) -> dict:
     """Train every target, and (when model_dir is given) write the versioned artifact.
 
     targets: TARGETS when None; main adds the 7 and 14-day ones with TRAIN_HORIZON_TARGETS (their label columns must be
     in df, horizons.with_labels).
+    feature_cols: every model's inputs, FEATURE_COLS when None; main passes SERVING_INPUT_COLS with TRAIN_SERVING_INPUTS
+    (df, `reference` and `override_features` must then hold the 16 candidate inputs, with_candidate_inputs).
 
     metrics.json also gets the drift baseline (decile histograms for /ops/drift) and the
     new model's agreement with clinician overrides (PC-F6).
@@ -1005,8 +1011,9 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
     train-slice fit. Whenever `incumbent` (the current bundle's models) is given, the new model
     must pass retrain.promotion_gate against it, or only its versioned files are written.
     """
+    cols = FEATURE_COLS if feature_cols is None else list(feature_cols)
     df = df.copy()
-    df[FEATURE_COLS] = df[FEATURE_COLS].astype(float).fillna(0)
+    df[cols] = df[cols].astype(float).fillna(0)
     train, cal, test = time_split(df)
     version = version or datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + _git_sha()
     metrics = {
@@ -1014,14 +1021,14 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
         "data": {**data_info, "n_patients": len(df)},
         "split": {"method": "time-ordered by patient_time", "fractions": list(SPLIT),
                   "train": _slice_info(train), "calibration": _slice_info(cal), "test": _slice_info(test)},
-        "feature_cols": FEATURE_COLS, "targets": {},
+        "feature_cols": cols, "targets": {},
     }
     models = {}
     label_rows, label_info = override_labels if override_labels is not None else (None, None)
     held_out = set(cal["patient_id"].astype(str)) | set(test["patient_id"].astype(str))
     for target in TARGETS if targets is None else targets:
         model, info = train_target(target, train, cal, test,
-                                   extra=feedback.rows_for_target(label_rows, target, held_out))
+                                   extra=feedback.rows_for_target(label_rows, target, held_out), feature_cols=cols)
         metrics["targets"][target] = info
         if model is not None:
             models[target] = {"model": model, "explainer": model}
@@ -1035,14 +1042,14 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
         ref, ref_name = df, "whole training population (all slices)"
     else:
         ref, ref_name = reference.copy(), "live population at training time (drift.load_live)"
-        ref[FEATURE_COLS] = ref[FEATURE_COLS].astype(float).fillna(0)
-    ref_scores = drift.score_population({t: e["model"] for t, e in models.items()}, ref[FEATURE_COLS])
-    metrics["drift_baseline"] = drift.build_baseline(ref[FEATURE_COLS], ref_scores, reference=ref_name)
+        ref[cols] = ref[cols].astype(float).fillna(0)
+    ref_scores = drift.score_population({t: e["model"] for t, e in models.items()}, ref[cols])
+    metrics["drift_baseline"] = drift.build_baseline(ref[cols], ref_scores, reference=ref_name)
     if overrides is None:
         overrides = pd.DataFrame(columns=feedback.COLUMNS)
     features = df if override_features is None else override_features
     override_targets = {t for t, i in metrics["targets"].items() if (i.get("override_labels") or {}).get("override_rows")}
-    metrics["override_feedback"] = feedback.model_agreement(models, overrides, features, FEATURE_COLS,
+    metrics["override_feedback"] = feedback.model_agreement(models, overrides, features, cols,
                                                             used_as_labels=bool(override_targets))
     if label_info is not None:
         held = 0
@@ -1065,7 +1072,7 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
         logger.info("Promotion gate: %s (%s)", "promote" if promotion["promote"] else "keep the current model",
                     "; ".join(promotion["reasons"]) or "every check passed")
     if model_dir is not None:
-        bundle = {"version": version, "models": models, "feature_cols": FEATURE_COLS, "knn": knn}
+        bundle = {"version": version, "models": models, "feature_cols": cols, "knn": knn}
         # DECISION: promote is decided before anything is written; a rejected candidate gets only its versioned
         # files, so current.json and metrics.json never name it, not even for a moment
         promote = promotion is None or promotion["promote"]
@@ -1093,25 +1100,32 @@ def main(argv=None):
         args.model_dir = cfg.model_dir
 
     overrides = override_features = reference = override_labels = incumbent = None
+    serving_inputs = cfg.train_serving_inputs   # NFR-4.2.2: the 33 servable inputs (SERVING_INPUT_COLS)
     if args.source == "memory":
+        if serving_inputs:
+            raise SystemExit("TRAIN_SERVING_INPUTS needs --source postgres: the in-memory cohort has no rows for the "
+                             "16 candidate inputs")
         df, info = load_memory(args.n)
         knn = None
     else:
         df, info = load_postgres(as_of=args.as_of, limit=args.limit)
+        if serving_inputs:   # the same builders serving uses, from rows before the index date
+            df = with_candidate_inputs(df, info["index_date"])
         knn = None
         if not args.no_knn:
             from app.ml.similar_patients import build_knn_payload_from_pg
             knn = build_knn_payload_from_pg()
-        # candidates=False: training reads FEATURE_COLS only, whatever the served bundle reads
+        # candidates=False: training reads FEATURE_COLS only, whatever the served bundle reads (unless
+        # TRAIN_SERVING_INPUTS, when it reads all 33)
         try:  # the drift reference: the same population /ops/drift loads, with the same limit
             from app.config import get_settings
-            reference = drift.load_live(limit=get_settings().drift_max_patients, candidates=False)
+            reference = drift.load_live(limit=get_settings().drift_max_patients, candidates=serving_inputs)
         except Exception as e:
             logger.warning("Live drift reference skipped, using the training population (%s)", type(e).__name__)
             reference = None
         try:  # PC-F6: overrides are always scored against the new model (agreement)
             overrides = feedback.load_overrides()
-            override_features = drift.load_live(candidates=False) if len(overrides) else None
+            override_features = drift.load_live(candidates=serving_inputs) if len(overrides) else None
         except Exception as e:
             logger.warning("Override feedback skipped (%s)", type(e).__name__)
             overrides = None
@@ -1119,7 +1133,8 @@ def main(argv=None):
         # run rather than quietly training without them (owner decision 2026-12-02)
         if overrides is not None and len(overrides) >= feedback.MIN_OVERRIDES_FOR_LABELS:
             try:
-                override_labels = feedback.load_override_labels(overrides, as_of=args.as_of)
+                override_labels = feedback.load_override_labels(overrides, as_of=args.as_of,
+                                                                candidates=serving_inputs)
             except Exception as e:
                 raise feedback.OverrideLabelError(
                     f"override labels could not be built from {len(overrides)} overrides ({type(e).__name__}: "
@@ -1134,6 +1149,12 @@ def main(argv=None):
         except artifacts.ArtifactError as e:
             gate_skipped = f"the current model could not be loaded ({e}); trained without the promotion gate"
             logger.warning("Promotion gate skipped: %s", gate_skipped)
+    # the gate scores the current model on its own inputs: a current model that reads candidate inputs this run does
+    # not train on (TRAIN_SERVING_INPUTS turned off after it went live) needs them in the frame too
+    if incumbent and args.source != "memory" and not set(CANDIDATE_INPUT_COLS) <= set(df.columns):
+        reads = {c for e in incumbent.values() for c in (getattr(e.get("model"), "feature_cols", None) or [])}
+        if reads & set(CANDIDATE_INPUT_COLS):
+            df = with_candidate_inputs(df, info["index_date"])
     targets = None
     if cfg.train_horizon_targets:   # FR-3.1.1: the 7 and 14-day targets, labels from the same index date
         from app.ml import horizons
@@ -1147,7 +1168,8 @@ def main(argv=None):
     logger.info("Loaded %d patients from %s", len(df), info["source"])
     metrics = run(df, info, Path(args.model_dir), label=args.label, knn=knn, overrides=overrides,
                   override_features=override_features, reference=reference, override_labels=override_labels,
-                  incumbent=incumbent, gate_skipped=gate_skipped, targets=targets)
+                  incumbent=incumbent, gate_skipped=gate_skipped, targets=targets,
+                  feature_cols=SERVING_INPUT_COLS if serving_inputs else None)
     logger.info("Saved %s (sha256 %s)", metrics["artifact"]["file"], metrics["artifact"]["sha256"][:12])
     if args.upload:
         artifacts.upload(Path(args.model_dir), artifacts.read_manifest(Path(args.model_dir)))
