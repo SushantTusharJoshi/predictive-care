@@ -34,7 +34,8 @@ BIAS_MIN_POSITIVES) are left out of it and listed as too small to judge; a dimen
 that minimum is reported as not judged and falls back to the pair rule above (owner, 2026-12-04), and so does a
 dimension with exactly one group at the minimum, where this rule has no gap to compare (owner, 2026-12-05; a group
 counts only with MIN_GROUP_FOR_AUC test negatives too, so this rule can compare it);
-`not_judged` names both kinds and says when even the pair rule has no stable pair there. Any other rule value falls
+`not_judged` names both kinds, one line per dimension, and says whether the pair rule judged it or, with no stable
+pair there either, neither rule did. Any other rule value falls
 back to `pair`, which reads neither of the two settings.
 
 Agreement with overrides plays no part. The decision is made before anything is
@@ -351,8 +352,6 @@ def promotion_gate(candidate: dict, incumbent: dict | None, test: pd.DataFrame, 
                 f"{dim}: no group with at least {min_positives} test positives, and no two groups with "
                 f"{MIN_GROUP_FOR_AUC} positives and {MIN_GROUP_FOR_AUC} negatives for the pair rule, so neither rule "
                 "judged it" for dim in fallback if at_min[dim] == 0]
-            entry["not_judged"] += [f"{dim}: only one group with at least {min_positives} test positives, so this "
-                                    "rule has no gap to compare" for dim, n in sorted(at_min.items()) if n == 1]
             entry["not_judged"] += [
                 f"{dim}: only one group with at least {min_positives} test positives, so the pair rule judged it"
                 if dim in with_pairs else

@@ -297,4 +297,5 @@ and er_visit_14d.
 - In a dimension with two or more comparable groups at the 30-positive minimum, a group under the minimum is
   judged by neither rule (PR #140 design, unchanged here).
 - A one-group dimension now gets two `not_judged` notes ("no gap to compare" and which rule judged it); the first is
-  kept because an existing test reads it.
+  kept because an existing test reads it. Since 2026-12-06 it gets one note, which rule judged it (or that neither did); the
+  saved runs on this page were written before that and still show both.
