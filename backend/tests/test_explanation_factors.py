@@ -69,3 +69,41 @@ def test_deidentified_admin_gets_no_explanation():
                               "explanation": {"factors": [{"feature": "avg_sbp", "value": 150}]}}}
     assert vis.redact_predictions(preds, "admin") == {"er_visit_30d": {"probability": 0.2}}
     assert vis.redact_predictions(preds, "physician") == preds
+
+
+class TestCardUsesTheNarrativeWords:
+    """The risk card shows each factor in the words the template narrative uses (`narrative_label`, one source in
+    app.ml.explain), so the card and the narrative never name the same input differently. `label` is unchanged
+    (CDS Hooks reads it)."""
+
+    def test_every_factor_carries_the_narrative_label(self):
+        feats = ["adherence_rate_90d", "insurance_medicaid", "avg_response_latency", "bmi", "n_sdoh_risks"]
+        out = explain.top_factors(feats, [0.5, 0.4, 0.3, 0.2, 0.1], {})
+        by = {f["feature"]: f for f in out["factors"]}
+        assert by["adherence_rate_90d"]["narrative_label"] == "Recent adherence (last 90 days)"
+        assert by["adherence_rate_90d"]["label"] == "Doses taken in the last 90 days"
+        assert by["insurance_medicaid"]["narrative_label"] == "Medicaid"
+        assert by["avg_response_latency"]["narrative_label"] == "Average response time to reminders"
+        assert by["n_sdoh_risks"]["narrative_label"] == "Number of social risks"
+        assert by["bmi"]["narrative_label"] == by["bmi"]["label"] == "Body mass index (BMI)"
+
+    def test_the_narrative_reads_the_same_source(self):
+        from app.services import narratives
+        assert narratives.narrative_label is explain.narrative_label
+        for f in tr.FEATURE_COLS:
+            assert narratives.narrative_label(f) == explain.narrative_label(f)
+
+    def test_every_live_feature_has_a_narrative_label_without_raw_column_names(self):
+        for f in tr.FEATURE_COLS:
+            label = explain.narrative_label(f)
+            assert "_" not in label and label[0].isupper()
+
+
+def test_predict_factors_carry_the_narrative_label(model):
+    import app.main as m
+    mdl, test = model
+    with patch.dict(m.MODELS, {"care_need_90d": {"model": mdl, "explainer": mdl}}, clear=True), \
+            patch.object(m, "FEATURE_COLS", tr.FEATURE_COLS):
+        row = test.iloc[0]
+        factors = m._predict_with_shap(row[tr.FEATURE_COLS].to_dict())["care_need_90d"]["explanation"]["factors"]
+        assert all(x["narrative_label"] == explain.narrative_label(x["feature"]) for x in factors)

@@ -47,7 +47,8 @@ Drawn from the code in `backend/app`: every box is a module, and every arrow is 
   narrative passes, names the same top 5 with the same shares, largest first; eight features use wording the
   narrative checks accept ("Recent adherence (last 90 days)" for "Doses taken in the last 90 days", "Medicaid" for
   "Medicaid insurance"), and an uncalibrated score's template names the factors without shares, as it carries no
-  percent at all.
+  percent at all. The clinician risk card names each factor in the same words (`narrative_label` on each factor,
+  one source in `app/ml/explain.py`); `label` keeps the plain label, which CDS Hooks reads.
 - A medication trust score and tiered reminders (15 minutes, 5 minutes, due, 10 minutes missed).
 - A clinician gate: the system recommends, a physician or nurse on the patient's care team approves on the Approvals
   page. The admin never approves or overrides; demo caregivers act with their full role unless `DEMO_READ_ONLY=true`.

@@ -37,6 +37,27 @@ def feature_label(feature: str) -> str:
     return FEATURE_LABELS.get(feature.lower(), feature.replace("_", " ").capitalize())
 
 
+# The words the template narrative (app.services.narratives) and the clinician risk card use for a factor: the plain
+# label above, except where it would trip the narrative rules ("dose" reads as dosing advice, "risk factors" as a
+# direction word) or would name a whole family ("insurance" alone could mean any insurance feature). Those few use
+# the wording the SHAP check recognises for that one feature. One source, so the card and the narrative never name
+# the same input differently (FR-3.4.4).
+NARRATIVE_LABELS = {
+    "insurance_medicaid": "Medicaid",
+    "insurance_medicare": "Medicare",
+    "insurance_uninsured": "Uninsured",
+    "adherence_rate_90d": "Recent adherence (last 90 days)",
+    "adherence_rate_1y_ago": "Adherence a year ago",
+    "adherence_trend": "Adherence trend over the year",
+    "avg_response_latency": "Average response time to reminders",
+    "n_sdoh_risks": "Number of social risks",
+}
+
+
+def narrative_label(feature: str) -> str:
+    return NARRATIVE_LABELS.get(feature.lower(), feature_label(feature))
+
+
 def _shares(weights: list[float]) -> list[int]:
     """Whole percents that add up to exactly 100 (largest remainder); all 0 when every weight is 0."""
     total = sum(weights)
@@ -51,7 +72,8 @@ def _shares(weights: list[float]) -> list[int]:
 
 
 def top_factors(features: list[str], shap_values, values: dict, k: int = TOP_K) -> dict:
-    """The k largest absolute SHAP factors, largest first, with label, direction and contribution_pct.
+    """The k largest absolute SHAP factors, largest first, with label, narrative_label, direction and
+    contribution_pct.
 
     features and shap_values are aligned; values maps a feature (any case) to the patient's input value.
     """
@@ -64,6 +86,7 @@ def top_factors(features: list[str], shap_values, values: dict, k: int = TOP_K) 
     factors = [{
         "feature": f,
         "label": feature_label(f),
+        "narrative_label": narrative_label(f),
         "value": lower.get(f.lower(), 0),
         "shap_value": round(v, 4),
         "direction": "raises" if v > 0 else "lowers" if v < 0 else "none",

@@ -124,13 +124,15 @@ function ModelRisk({ info }: { info: any }) {
 }
 
 // FR-3.4.4: the top 5 factors in plain words with their percent contribution, from the API's `explanation`
-// (app/ml/explain.py). An older response without it falls back to the raw SHAP rows.
+// (app/ml/explain.py). An older response without it falls back to the raw SHAP rows. Each factor is named in the
+// narrative's words (`narrative_label`, the same source as the template narrative), then `label`.
+const factorName = (f: any) => f.narrative_label || f.label || featureLabel(f.feature);
 function Factors({ name, features, explanation }: { name: string; features: any[]; explanation?: any }) {
   const factors: any[] | null = Array.isArray(explanation?.factors) ? explanation.factors : null;
   const top = factors ?? features.slice(0, 5);
   const max = Math.max(...top.map(f => Math.abs(Number(f.shap_value) || 0)), 1e-9);
   const columns: Column<any>[] = [
-    { key: 'feature', header: 'Factor', rowHeader: true, minWidth: 160, render: f => f.label || featureLabel(f.feature) },
+    { key: 'feature', header: 'Factor', rowHeader: true, minWidth: 160, render: factorName },
     { key: 'effect', header: 'Effect', minWidth: 120, render: f => (Number(f.shap_value) > 0 ? 'Raises risk' : 'Lowers risk') },
     ...(factors ? [{ key: 'pct', header: 'Share', numeric: true, render: (f: any) => `${num(f.contribution_pct)}%` }] : []),
     { key: 'shap', header: factors ? 'SHAP value' : 'Contribution', numeric: true,
@@ -155,7 +157,7 @@ function Factors({ name, features, explanation }: { name: string; features: any[
       {factors && (
         <p className="cl-source">
           {factors.length > 0
-            ? `${factors.map(f => `${f.label || featureLabel(f.feature)} (${num(f.contribution_pct)}%)`).join(', ')}. `
+            ? `${factors.map(f => `${factorName(f)} (${num(f.contribution_pct)}%)`).join(', ')}. `
             : ''}
           Shares add up to 100% across these factors, which carry {num(explanation.top5_share_of_all_pct, 1)}% of the
           model's total SHAP effect for this patient. SHAP shows what moved the score, not what causes the outcome.
