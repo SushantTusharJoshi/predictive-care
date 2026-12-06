@@ -1,4 +1,4 @@
-// The 24 app routes, each opened as the role that sees it, plus four states opened by a click. `expect` is where the page must end up
+// The 24 app routes, each opened as the role that sees it, plus the states opened by a click. `expect` is where the page must end up
 // (a redirect elsewhere means the auth state or a fixture is wrong, and the check fails).
 // `session` seeds sessionStorage before load (sign-up step 3 needs the verified token from step 2).
 // `steps` are clicks made after load and before anything is measured, so a tab or a dialog that only opens on
@@ -32,6 +32,8 @@ export const PAGES: AuditPage[] = [
   { path: `/notifications/unsubscribe?token=${TOKEN}`, role: 'anonymous' },
   { path: '/oversight', role: 'admin' },
   { path: '/patient/pt-0001', role: 'physician' },
+  { path: '/patient/pt-0001#predictions', role: 'physician', expect: '/patient/pt-0001',
+    note: 'Risk predictions tab open: a rating and an override card per target', steps: [{ role: 'tab', name: 'Risk predictions' }] },
   { path: '/patient/pt-0001#adherence', role: 'physician', expect: '/patient/pt-0001', note: 'Adherence tab open',
     steps: [{ role: 'tab', name: 'Adherence' }] },
   { path: '/patient/pt-0001#record-visit', role: 'physician', expect: '/patient/pt-0001', note: 'Record a visit dialog open',

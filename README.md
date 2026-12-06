@@ -1085,7 +1085,8 @@ partially correct or incorrect, optional reason, `POST /patients/{id}/feedback`)
 estimate from 0 to 100 percent sent as 0 to 1, a reason of at least 5 characters, `POST /patients/{id}/override`),
 shown only to a role with `override_predictions` (physicians; not nurses, admins or a read-only demo). Missing or
 invalid input and the API's 422 detail show in the form; the saved rating or override shows after the save. The model
-score itself does not change.
+score itself does not change. Screen readers hear each card and its rating control with the target's name ("Rate this
+score: ER visit within 30 days"), so cards on one page never share a name.
 
 Quarterly bias audit (NFR-4.1.5): `GET /ops/bias-audit` (machine token, like `/ops/drift`;
 [routers/bias_audit_ops.py](backend/app/routers/bias_audit_ops.py)) runs the same `bias_audit` on the live labelled

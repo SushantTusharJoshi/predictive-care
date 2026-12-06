@@ -273,10 +273,11 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
               {/* FR-3.4.3 and FR-3.4.2: only for a role with override_predictions; the API enforces the same */}
               {canReview && !info.error && Number.isFinite(Number(info.probability)) && (patient.patient_id) && (
                 <Grid min="md" gap={6}>
-                  <Card title="Rate this score" titleAs="h3">
+                  {/* the target in each title, for screen readers only, so the cards' names are not all the same */}
+                  <Card title={<>Rate this score<span className="sr-only">: {targetLabel(name)}</span></>} titleAs="h3">
                     <RatePrediction patientId={patient.patient_id} target={name} />
                   </Card>
-                  <Card title="Override this score" titleAs="h3"
+                  <Card title={<>Override this score<span className="sr-only">: {targetLabel(name)}</span></>} titleAs="h3"
                     description="Your estimate and reason are kept with the record. The model score is not changed.">
                     <OverridePrediction patientId={patient.patient_id} target={name} probability={Number(info.probability)} />
                   </Card>
