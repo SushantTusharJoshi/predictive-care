@@ -1142,7 +1142,10 @@ clinician's judgment, not an outcome:
   compare (20 negatives too) is listed in `not_judged` and `pair_fallback` and checked with the pair rule instead; `not_judged` also
   names a dimension where even the pair rule has no stable pair); unset or any other value
   keeps the pair check, which reads neither setting and gives the same output as before, see
-  [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Agreement with overrides plays no part. `promotion` in
+  [horizons-and-gate-2026-12-03.md](docs/metrics/horizons-and-gate-2026-12-03.md). Which rule runs where: the code
+  default is `pair`, and since 2026-12-05 staging and production set `PROMOTION_BIAS_RULE=max_gap_interval`, with
+  the point cap (0.03) and the minimum (30 test positives) at their defaults and the one-group fallback of PR #143,
+  so their retrains are judged by the soft rule. Agreement with overrides plays no part. `promotion` in
   `metrics.json` notes that the decision read the test slice, so a promoted model's test numbers are no longer an
   untouched estimate. Otherwise the candidate is written
   only under its version (`current.json` and `metrics.json` are never written for it), nothing is swapped, and `GET /ops/retrain`
@@ -1151,7 +1154,7 @@ clinician's judgment, not an outcome:
   (missing file, hash mismatch), the retrain trains without the gate so it can recover, and records why in
   `promotion.gate_skipped` (`metrics.json` and `GET /ops/retrain`).
 
-Gate blind spots (2026-12-05; the live default stays `pair`, nothing promoted): the soft rule's fallback now also
+Gate blind spots (2026-12-05, written while staging and production still ran `pair`; nothing promoted): the soft rule's fallback now also
 covers a dimension with exactly one group at `PROMOTION_BIAS_MIN_POSITIVES`, where it had no gap to compare and so
 judged nothing (ER gender in PR #142: 34 and 24 test positives); the pair rule judges that dimension instead. On a
 30,000-patient cohort from the same generator (same split) the bias check judges 25 of 28 dimension-target pairs, ER
