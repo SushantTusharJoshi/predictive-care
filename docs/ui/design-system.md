@@ -294,7 +294,7 @@ npx tsc --noEmit                   # type check (CI runs it)
 npx vitest run                     # all tests, including __tests__/ui
 node scripts/check-contrast.mjs    # prints every pair and ratio, exits 1 under AA
 npx next build
-npm run e2e:audit                  # Playwright audit of the 24 routes, compare with docs/ui/baseline-2026-11-29
+npm run e2e:audit                  # Playwright audit of the 25 routes, compare with docs/ui/baseline-2026-11-29
 ```
 
 The same run reports the rule checks C1 to C18 from [rules.md](rules.md) per page; compare them with
