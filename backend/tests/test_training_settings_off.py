@@ -1,14 +1,22 @@
 """With TRAIN_HORIZON_TARGETS, TRAIN_SERVING_INPUTS and TRAIN_STACKED_CANDIDATE unset, training and serving are
 byte-identical to main before them (64b77c7, after #146).
 
-The digests below were recorded on main with this same code, per platform (CI runs Linux x86_64): train.run on the
-in-memory cohort (metrics.json without its created_at, and the pickled bundle), then that bundle served: /predict and the risk card (_predict_with_shap), the
-follow-up scores (_predict), the nightly batch scores, the admin list's risk and the alert sweep's inputs.
+What is compared: train.run on the in-memory cohort (metrics.json without its created_at, and the pickled bundle),
+then that bundle served: /predict and the risk card (_predict_with_shap), the follow-up scores (_predict), the nightly
+batch scores, the admin list's risk and the alert sweep's inputs.
+
+- On macOS arm64 (where main's outputs were recorded) every output must match main's sha256 digest exactly.
+- On every platform, CI's Linux runners included, every output must match main's recorded outputs
+  (fixtures/settings_off_main_outputs.json, written by main's own code): the same keys, strings, counts and
+  choices, and every number within FLOAT_TOLERANCE. Exact digests cannot be kept for Linux: two CI runs of the same
+  commit on the same image gave different last float bits from XGBoost and LightGBM.
 """
 import asyncio
 import hashlib
 import json
+import math
 import platform
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -19,8 +27,7 @@ from app.ml import artifacts, batch_score
 from app.ml import train as tr
 from tests.test_unservable_inputs import restore_served_globals as _restore  # noqa: F401  (fixture)
 
-# Recorded on main (64b77c7) with the pinned requirements. The models' floats differ between platforms, so each
-# platform has its own: macOS arm64 locally, Linux x86_64 from a CI run of main (the CI runner).
+# Recorded on main (64b77c7) with the pinned requirements, macOS arm64.
 MAIN_BY_PLATFORM = {
     ("Darwin", "arm64"): {
         "metrics": "1e5fa0241e8e12373c3e983cd11766727aaef1c561541da31860c93e1e678d0b",
@@ -31,23 +38,44 @@ MAIN_BY_PLATFORM = {
         "list": "f451c995bf6ca5eaca642cd5bd24f9a32b00832a5e880cfab3d892c5f79dc51c",
         "alerts": "70bb4fc213fc3579f3cded91174fe09fae28dcf0f5d68780051907ba65a210d8",
     },
-    ("Linux", "x86_64"): {
-        "metrics": "20c92b475096abe881e52f18c21c89f4f1118123cfbb91907e753ca713b24652",
-        "bundle_pickle": "c1461edc24ba7a563b0ce4402198e00cc722f448676ca9c1f56306ff59cc34be",
-        "predict": "f6dbb61f987a46a28ec190dfceb0ad12be48d3fbcb57ca6df3d1d2a2c77fe1c8",
-        "follow_up": "5bcd0dbc77325b8a8dc13a8153a4c2704e32df30df67eef6e1f25951e8162aa0",
-        "batch": "a6b790cc810a9282b65ed9eab5f9d02bf2303ff36566839fca554cf8c5634d51",
-        "list": "82ecf8cdb9c25c29b83a3e21b64b9e5c6c34a84f8a5a8e52e3cedfbf34fe9ae5",
-        "alerts": "6c13a19c1f2c4520ca10932f4e8e55d4f347c0c7ad04e82104e238e1d9eeb7c7",
-    },
 }
 PLATFORM = (platform.system(), platform.machine())
-MAIN = MAIN_BY_PLATFORM.get(PLATFORM, {})
-needs_main_digests = pytest.mark.skipif(not MAIN, reason=f"no digests recorded from main on {PLATFORM}")
+DIGESTS = MAIN_BY_PLATFORM.get(PLATFORM, {})
+MAIN_OUTPUTS = json.loads((Path(__file__).parent / "fixtures" / "settings_off_main_outputs.json").read_text())
+FLOAT_TOLERANCE = 5e-4   # metrics are rounded to 4 decimals, so a last-bit difference can move the 4th by one
+NOT_COMPARED = {("artifact", "sha256")}   # the pickle's hash: exact on macOS only (DIGESTS["bundle_pickle"])
 
 
 def _sha(obj) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def _plain(obj):
+    """The output as JSON would store it (the fixture's form)."""
+    return json.loads(json.dumps(obj, sort_keys=True, default=str))
+
+
+def differences(got, want, path=()) -> list[str]:
+    """Where got and want differ: a key, a length, a string, a bool, or a number by more than FLOAT_TOLERANCE."""
+    if path[-2:] in NOT_COMPARED:
+        return []
+    where = "/".join(map(str, path)) or "(root)"
+    if isinstance(want, dict):
+        if not isinstance(got, dict) or set(got) != set(want):
+            return [f"{where}: keys {sorted(got) if isinstance(got, dict) else type(got).__name__} != {sorted(want)}"]
+        return [d for k in want for d in differences(got[k], want[k], (*path, k))]
+    if isinstance(want, list):
+        if not isinstance(got, list) or len(got) != len(want):
+            return [f"{where}: length {len(got) if isinstance(got, list) else type(got).__name__} != {len(want)}"]
+        return [d for i, (g, w) in enumerate(zip(got, want, strict=True)) for d in differences(g, w, (*path, i))]
+    numbers = (int, float)
+    if isinstance(want, numbers) and not isinstance(want, bool) and isinstance(got, numbers) \
+            and not isinstance(got, bool):
+        if isinstance(want, int) and isinstance(got, int):
+            return [] if got == want else [f"{where}: {got} != {want}"]
+        ok = (math.isnan(got) and math.isnan(want)) or abs(got - want) <= FLOAT_TOLERANCE
+        return [] if ok else [f"{where}: {got} != {want}"]
+    return [] if got == want and type(got) is type(want) else [f"{where}: {got!r} != {want!r}"]
 
 
 class _Store:
@@ -66,7 +94,7 @@ class _Store:
 
 
 @pytest.fixture(scope="module")
-def outputs(tmp_path_factory):
+def trained(tmp_path_factory):
     df, info = tr.load_memory(n=800, seed=11)
     model_dir = tmp_path_factory.mktemp("parity")
     metrics = tr.run(df, info, model_dir, version="parity-v1")
@@ -75,27 +103,14 @@ def outputs(tmp_path_factory):
     return df, metrics, (model_dir / manifest["file"]).read_bytes(), (bundle, stored, manifest)
 
 
-def test_the_settings_are_off_by_default():
-    for name in ("train_horizon_targets", "train_serving_inputs", "train_stacked_candidate"):
-        assert Settings.model_fields[name].default is False
-
-
-@needs_main_digests
-def test_training_output_is_mains(outputs):
-    _, metrics, pickled, _ = outputs
-    assert list(metrics["targets"]) == tr.TARGETS and metrics["feature_cols"] == tr.FEATURE_COLS
-    assert _sha(metrics) == MAIN["metrics"]
-    assert hashlib.sha256(pickled).hexdigest() == MAIN["bundle_pickle"]
-
-
-@needs_main_digests
-def test_serving_output_is_mains(outputs, request):
-    df, _, _, (bundle, stored, manifest) = outputs
+@pytest.fixture()
+def served(trained, request) -> dict:
+    """The five serving outputs of the trained bundle, as the API computes them."""
+    df, _, _, (bundle, stored, manifest) = trained
     request.getfixturevalue("_restore")
     m.apply_bundle(bundle, stored, manifest)
     rows = [{c: float(df.iloc[i][c]) for c in tr.FEATURE_COLS} for i in range(5)]
-    assert _sha([m._predict_with_shap(r) for r in rows]) == MAIN["predict"]
-    assert _sha([m._predict(r) for r in rows]) == MAIN["follow_up"]
+    out = {"predict": [m._predict_with_shap(r) for r in rows], "follow_up": [m._predict(r) for r in rows]}
 
     store = _Store()
     from app.data import models_scores
@@ -115,11 +130,49 @@ def test_serving_output_is_mains(outputs, request):
         with patch.object(m, "get_patient_features", features), patch.object(m, "stored_scores_for", no_stored):
             listed = [{"patient_id": "x"}]
             asyncio.run(m._attach_list_risk(listed))
-    assert _sha({"scores": store.scores, "calibrated": store.calibrated}) == MAIN["batch"]
-    assert _sha(listed) == MAIN["list"]
+    out["batch"] = {"scores": store.scores, "calibrated": store.calibrated}
+    out["list"] = listed
 
     seen = []
     with patch("app.ml.drift.load_live", return_value=df.head(50)), \
             patch("app.services.care_alerts.assess", lambda s, c, t: seen.append([s, c, t]) or {}):
         m._alert_assessments()
-    assert _sha(seen) == MAIN["alerts"]
+    out["alerts"] = seen
+    return out
+
+
+def test_the_settings_are_off_by_default():
+    for name in ("train_horizon_targets", "train_serving_inputs", "train_stacked_candidate"):
+        assert Settings.model_fields[name].default is False
+
+
+def test_training_output_matches_mains(trained):
+    _, metrics, pickled, _ = trained
+    assert list(metrics["targets"]) == tr.TARGETS and metrics["feature_cols"] == tr.FEATURE_COLS
+    assert differences(_plain(metrics), MAIN_OUTPUTS["metrics"]) == []
+    if DIGESTS:
+        assert _sha(metrics) == DIGESTS["metrics"]
+        assert hashlib.sha256(pickled).hexdigest() == DIGESTS["bundle_pickle"]
+
+
+def test_serving_output_matches_mains(served):
+    for name, got in served.items():
+        assert differences(_plain(got), MAIN_OUTPUTS[name]) == [], name
+        if DIGESTS:
+            assert _sha(got) == DIGESTS[name], name
+
+
+def test_the_comparison_catches_a_change():
+    want = MAIN_OUTPUTS["metrics"]
+    moved = json.loads(json.dumps(want))
+    moved["targets"]["er_visit_30d"]["test"]["roc_auc"] += 0.001
+    assert differences(moved, want) == ["targets/er_visit_30d/test/roc_auc: "
+                                        f"{moved['targets']['er_visit_30d']['test']['roc_auc']} != "
+                                        f"{want['targets']['er_visit_30d']['test']['roc_auc']}"]
+    renamed = json.loads(json.dumps(want))
+    renamed["targets"]["er_visit_30d"]["selected"] = "stacked"
+    assert differences(renamed, want)
+    extra = json.loads(json.dumps(MAIN_OUTPUTS["predict"]))
+    extra[0]["care_need_7d"] = extra[0]["care_need_30d"]
+    assert differences(extra, MAIN_OUTPUTS["predict"])
+    assert differences(json.loads(json.dumps(MAIN_OUTPUTS["batch"])), MAIN_OUTPUTS["batch"]) == []
