@@ -72,6 +72,12 @@ class Settings(BaseSettings):
     next_conditions_enabled: bool = False
     # sha256 of that next-conditions.pkl; the file is loaded only when its hash matches (empty = never loaded)
     next_conditions_sha256: str = ""
+    # FR-3.1.1 / FR-3.1.3: on, training (python -m app.ml.train and the weekly retrain) also trains care_need_7d,
+    # care_need_14d, er_visit_7d and er_visit_14d (app/ml/horizons.py) through the same selection, calibration,
+    # threshold, interval and promotion gate as the live targets; /predict, the risk card and the nightly batch scores
+    # then show them. Alerts, drift, follow-up suggestions, overrides, ratings and the patient list keep the three
+    # live targets. Off (the default) trains and serves exactly as before.
+    train_horizon_targets: bool = False
     # Newest N patients in the live drift sample
     drift_max_patients: int = 20000
     # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it

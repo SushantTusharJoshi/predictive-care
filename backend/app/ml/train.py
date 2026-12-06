@@ -974,12 +974,28 @@ def _git_sha() -> str:
         return os.getenv("RAILWAY_GIT_COMMIT_SHA", "nogit")[:7]
 
 
+def _without_untrained_horizons(incumbent: dict | None, targets) -> tuple[dict | None, list[str]]:
+    """The current model's targets for the gate, without 7 and 14-day ones this run does not train (TRAIN_HORIZON_TARGETS
+    turned off after a model with them went live): the gate would otherwise keep the current model on every retrain
+    ("the candidate has no model and the current one does"). A target this run trains is always compared, and a
+    live target is never left out. Returns (incumbent, the targets left out, sorted)."""
+    if not incumbent:
+        return incumbent, []
+    from app.ml.horizons import CANDIDATE_TARGETS
+
+    out = [t for t in incumbent if t in CANDIDATE_TARGETS and t not in targets]
+    return ({t: e for t, e in incumbent.items() if t not in out} if out else incumbent), sorted(out)
+
+
 def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, version: str | None = None,
         label: str = "demo", knn: dict | None = None, overrides: pd.DataFrame | None = None,
         override_features: pd.DataFrame | None = None, reference: pd.DataFrame | None = None,
         override_labels: tuple[pd.DataFrame, dict] | None = None, incumbent: dict | None = None,
-        gate_skipped: str | None = None) -> dict:
+        gate_skipped: str | None = None, targets: list[str] | None = None) -> dict:
     """Train every target, and (when model_dir is given) write the versioned artifact.
+
+    targets: TARGETS when None; main adds the 7 and 14-day ones with TRAIN_HORIZON_TARGETS (their label columns must be
+    in df, horizons.with_labels).
 
     metrics.json also gets the drift baseline (decile histograms for /ops/drift) and the
     new model's agreement with clinician overrides (PC-F6).
@@ -1003,7 +1019,7 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
     models = {}
     label_rows, label_info = override_labels if override_labels is not None else (None, None)
     held_out = set(cal["patient_id"].astype(str)) | set(test["patient_id"].astype(str))
-    for target in TARGETS:
+    for target in TARGETS if targets is None else targets:
         model, info = train_target(target, train, cal, test,
                                    extra=feedback.rows_for_target(label_rows, target, held_out))
         metrics["targets"][target] = info
@@ -1037,7 +1053,10 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
                                       "policy": feedback.label_policy(label_info["policy"]["n_overrides"],
                                                                       bool(override_targets))}
     # DECISION: the promotion gate runs on every retrain that has a current model to compare with
+    incumbent, not_trained = _without_untrained_horizons(incumbent, TARGETS if targets is None else targets)
     promotion = retrain.promotion_gate(models, incumbent, test, override_targets) if incumbent else None
+    if promotion is not None and not_trained:
+        promotion["horizons_not_trained"] = not_trained
     if promotion is None and gate_skipped:
         promotion = {"applied": False, "promote": True, "gate_skipped": gate_skipped, "reasons": [gate_skipped],
                      "override_targets": sorted(override_targets), "targets": {}}
@@ -1068,9 +1087,10 @@ def main(argv=None):
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
+    from app.config import get_settings
+    cfg = get_settings()
     if args.model_dir is None:
-        from app.config import get_settings
-        args.model_dir = get_settings().model_dir
+        args.model_dir = cfg.model_dir
 
     overrides = override_features = reference = override_labels = incumbent = None
     if args.source == "memory":
@@ -1114,10 +1134,20 @@ def main(argv=None):
         except artifacts.ArtifactError as e:
             gate_skipped = f"the current model could not be loaded ({e}); trained without the promotion gate"
             logger.warning("Promotion gate skipped: %s", gate_skipped)
+    targets = None
+    if cfg.train_horizon_targets:   # FR-3.1.1: the 7 and 14-day targets, labels from the same index date
+        from app.ml import horizons
+        labels = (horizons.memory_horizon_labels(df) if args.source == "memory"
+                  else horizons.load_horizon_labels(df["patient_id"], info["index_date"]))
+        df = horizons.with_labels(df, labels)
+        info = {**info, "label_windows": {**(info.get("label_windows") or {}), **{
+            t: f"{'ER visit' if t.startswith('er') else 'ER, inpatient or urgent care'} in [index, index+{d}d)"
+            for t, d in horizons.HORIZONS.items()}}}
+        targets = TARGETS + horizons.CANDIDATE_TARGETS
     logger.info("Loaded %d patients from %s", len(df), info["source"])
     metrics = run(df, info, Path(args.model_dir), label=args.label, knn=knn, overrides=overrides,
                   override_features=override_features, reference=reference, override_labels=override_labels,
-                  incumbent=incumbent, gate_skipped=gate_skipped)
+                  incumbent=incumbent, gate_skipped=gate_skipped, targets=targets)
     logger.info("Saved %s (sha256 %s)", metrics["artifact"]["file"], metrics["artifact"]["sha256"][:12])
     if args.upload:
         artifacts.upload(Path(args.model_dir), artifacts.read_manifest(Path(args.model_dir)))

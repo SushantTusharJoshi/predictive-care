@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, isForbidden } from '../../lib/api';
-import { formatPercent, topRisk } from '../../lib/risk';
+import { formatPercent, isLiveTarget, topRisk } from '../../lib/risk';
 import { can, type Me } from '../../lib/roles';
 import { Alert, Badge, Button, ButtonLink, Cluster, DataTable, EmptyState, RiskBadge, Skeleton, Stack, type Column } from '../ui';
 import { sentence, targetLabel } from '../clinical/format';
@@ -43,7 +43,9 @@ export default function CareTeamHome({ me }: { me: Me }) {
       const preds = detail.predictions || {};
       const scores: Record<string, number> = {};
       Object.entries(preds).forEach(([k, v]: [string, any]) => {
-        if (v && typeof v === 'object' && Number.isFinite(Number(v.probability))) scores[k] = Number(v.probability);
+        if (isLiveTarget(k) && v && typeof v === 'object' && Number.isFinite(Number(v.probability))) {
+          scores[k] = Number(v.probability);
+        }
       });
       const top = topRisk(scores);
       setRisk(r => ({ ...r, [id]: { state: 'ok', info: top ? preds[top.target] : preds, target: top?.target ?? null } }));

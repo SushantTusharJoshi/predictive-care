@@ -7,6 +7,15 @@ export type RiskCalibrated = Record<string, boolean | null> | null | undefined;
 
 export const NO_RISK = '-';
 
+// The live model targets (backend app.ml.drift.LABEL_WINDOW_DAYS). A model trained with TRAIN_HORIZON_TARGETS also
+// scores 7 and 14-day targets: the risk card shows them for review, but follow-ups, ratings, overrides and the lists'
+// top risk use these three only, as the API does.
+export const LIVE_TARGETS = ['er_visit_30d', 'care_need_30d', 'care_need_90d'];
+
+export function isLiveTarget(target: string): boolean {
+  return LIVE_TARGETS.includes(target);
+}
+
 export function formatPercent(prob: number | null | undefined): string {
   if (prob === null || prob === undefined || !Number.isFinite(Number(prob))) return NO_RISK;
   return `${(Number(prob) * 100).toFixed(1)}%`;
