@@ -296,11 +296,14 @@ class CaregiverService:
                       patient_id=record.patient_id)
 
     async def links_for_patient(self, patient_id: str, full_email: bool) -> list[dict]:
+        """The patient's own links. revoked_by is the role that ended a link ("patient", "admin" or "caregiver"), so
+        the patient's page can say a caregiver stopped on its own; null while the link is open."""
         now = self.clock()
         return [{"id": r.id, "email": r.email if full_email else mask_email(r.email), "status": r.status(now),
                  "created_at": r.created_at.isoformat(), "expires_at": r.expires_at.isoformat(),
                  "accepted_at": r.accepted_at.isoformat() if r.accepted_at else None,
-                 "revoked_at": r.revoked_at.isoformat() if r.revoked_at else None}
+                 "revoked_at": r.revoked_at.isoformat() if r.revoked_at else None,
+                 "revoked_by": r.revoked_by_role if r.revoked_at else None}
                 for r in await self.store.for_patient(patient_id)]
 
     async def links_for_admin(self, limit: int = 100) -> list[dict]:

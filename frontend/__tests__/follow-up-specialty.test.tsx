@@ -80,7 +80,7 @@ describe('Suggest follow-up per target (FR-3.3.2)', () => {
   });
 
   it('has no axe violations on a one-target page with the result shown', async () => {
-    // one target: two or more cards already repeat the "Rate this score" landmark name on main (not this change)
+    // one target here; several cards with their own names are checked in rate-score-names.test.tsx
     const one = { ...DETAIL, predictions: { er_visit_30d: DETAIL.predictions.er_visit_30d } };
     const { container } = await open('physician', { status: 200, body: REPLY }, one);
     fireEvent.click(screen.getByRole('button', { name: 'Suggest follow-up for ER visit within 30 days' }));

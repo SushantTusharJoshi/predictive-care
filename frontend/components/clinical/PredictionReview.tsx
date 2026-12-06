@@ -70,7 +70,9 @@ export function RatePrediction({ patientId, target }: { patientId: string; targe
       <Stack gap={3}>
         {errors.length > 0 && <ErrorSummary errors={errors} focusKey={tries} />}
         <Field label="How correct is this score?" error={errorFor(errors, `${id}-rating`)}>
-          <Select id={`${id}-rating`} value={rating} onChange={e => setRating(e.target.value)}>
+          {/* the visible label plus the target, so each card's rating control has its own name */}
+          <Select id={`${id}-rating`} aria-label={`How correct is this score? ${targetLabel(target)}`} value={rating}
+            onChange={e => setRating(e.target.value)}>
             <option value="">Choose a rating</option>
             {RATINGS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
           </Select>

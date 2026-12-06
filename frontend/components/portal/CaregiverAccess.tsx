@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../lib/api';
+import { formatDate } from '../clinical/format';
 import {
   Alert, Badge, Button, Card, Cluster, ConfirmDialog, EmptyState, ErrorSummary, Field, Input, Skeleton, Stack, errorFor,
   type FormError, type Tone,
@@ -8,10 +9,12 @@ import {
 
 // FR-3.3.5 on the patient's home: who may see my reminders. GET /patients/me/caregivers lists the patient's own
 // links; the patient invites by email (POST) and removes access (POST .../revoke). A caregiver sees only upcoming
-// reminders, how often doses were taken, and approved visits; never anything else on the record.
+// reminders, how often doses were taken, and approved visits; never anything else on the record. A link the caregiver
+// ended itself (revoked_by "caregiver") says so, with the date, instead of reading like one the patient removed.
 export type CaregiverLink = {
   id: string; email: string; status: 'pending' | 'active' | 'expired' | 'revoked';
   created_at: string; expires_at: string; accepted_at: string | null; revoked_at: string | null;
+  revoked_by?: 'patient' | 'admin' | 'caregiver' | null;
 };
 
 const EMAIL = 'caregiver-email';
@@ -107,7 +110,9 @@ export default function CaregiverAccess() {
         {links !== null && links.length > 0 && (
           <ul className="ui-list" aria-label="Caregivers">
             {links.map(link => {
-              const s = STATUS[link.status] || STATUS.revoked;
+              const endedByCaregiver = link.status === 'revoked' && link.revoked_by === 'caregiver';
+              const s = endedByCaregiver ? { ...STATUS.revoked, text: 'Ended by the caregiver' }
+                : STATUS[link.status] || STATUS.revoked;
               const open = link.status === 'pending' || link.status === 'active';
               return (
                 <li key={link.id} className="ui-list__item">
@@ -115,7 +120,9 @@ export default function CaregiverAccess() {
                     <Stack gap={1}>
                       {/* a long address wraps instead of widening the page at 375 px */}
                       <span style={{ overflowWrap: 'anywhere' }}>{link.email}</span>
-                      <span><Badge tone={s.tone} icon={s.icon}>{s.text}</Badge></span>
+                      {/* the date sits outside the badge, which does not wrap, so the row fits at 320 px */}
+                      <span><Badge tone={s.tone} icon={s.icon}>{s.text}</Badge>
+                        {endedByCaregiver && <> on {formatDate(link.revoked_at)}</>}</span>
                     </Stack>
                     {canManage && open && (
                       <Button variant="secondary" onClick={() => setRemoving(link)}

@@ -54,6 +54,24 @@ describe('patient: people who can see my reminders', () => {
       .toEqual(['Remove access for family.member@example.org']);
   });
 
+  it('shows a link the caregiver ended as ended by the caregiver, with the date, and offers nothing to remove', async () => {
+    signIn('patient');
+    const ended = { id: 'l-3', email: 'cousin@example.org', status: 'revoked', created_at: '2026-11-20T10:00:00+00:00',
+      expires_at: '2026-11-23T10:00:00+00:00', accepted_at: '2026-11-20T12:00:00+00:00',
+      revoked_at: '2026-12-05T18:30:00+00:00', revoked_by: 'caregiver' };
+    const removed = { ...LINKS[1], revoked_by: 'patient' };
+    stubFetch({ '/patients/me/caregivers': { caregivers: [ended, removed], can_manage: true } });
+    const { container } = render(<CaregiverAccess />);
+    const list = await screen.findByRole('list', { name: 'Caregivers' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('Ended by the caregiver')).toBeTruthy();
+    expect(rows[0].textContent).toContain('Ended by the caregiver on Dec 5, 2026');
+    expect(within(rows[1]).getByText('Access removed')).toBeTruthy();
+    expect(within(rows[0]).queryByText('Access removed')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Remove access for/ })).toBeNull();
+    await expectNoAxeViolations(container);
+  });
+
   it('sends an invitation with the typed address', async () => {
     signIn('patient');
     const fetchMock = stubFetch({

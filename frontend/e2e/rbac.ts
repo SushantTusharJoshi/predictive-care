@@ -24,6 +24,11 @@ export const FIELD_GROUPS: Record<string, string[]> = {
   visits: ['upcoming_visits'],
 };
 
+// Keys a role's own routes send by design outside its field groups. The caregiver has no field groups
+// (visibility.py); its two reads (backend/app/routers/caregivers.py, FR-3.3.5) send the inviting patient's first name
+// and approved upcoming visits, and nothing else from the record.
+const OWN_ROUTE_KEYS: Record<string, string[]> = { caregiver: ['first_name', 'upcoming_visits'] };
+
 // Response keys the role's view leaves out. Physicians see every group ('*'); signed-out pages see none.
 export function forbiddenKeys(role: string): string[] {
   const me = FIXTURES[role]?.me;
@@ -31,7 +36,7 @@ export function forbiddenKeys(role: string): string[] {
   if (!me) return all;
   const groups = me.visibility.field_groups;
   if (groups.includes('*')) return [];
-  const allowed = new Set(groups.flatMap(g => FIELD_GROUPS[g] || []));
+  const allowed = new Set([...groups.flatMap(g => FIELD_GROUPS[g] || []), ...(OWN_ROUTE_KEYS[role] || [])]);
   return all.filter(k => !allowed.has(k));
 }
 
@@ -81,18 +86,21 @@ const STAFF_ROUTES = [...ADMIN_ONLY, '/approvals', '/prescriptions', '/portal/ca
   '/portal/coordinator', '/portal/patient', '/dashboard/patients', '/alerts', '/patient/pt-0001', '/dashboard', '/notifications'];
 
 export const FORBIDDEN_ROUTES: Record<string, string[]> = {
-  anonymous: STAFF_ROUTES,
-  physician: [...ADMIN_ONLY, '/portal/pharmacy', '/portal/coordinator', '/portal/patient', '/notifications'],
+  anonymous: [...STAFF_ROUTES, '/portal/caregiver'],
+  physician: [...ADMIN_ONLY, '/portal/pharmacy', '/portal/coordinator', '/portal/patient', '/notifications',
+    '/portal/caregiver'],
   pharmacist: [...ADMIN_ONLY, '/approvals', '/portal/care-team', '/portal/coordinator', '/portal/patient',
-    '/dashboard/patients', '/alerts', '/notifications'],
+    '/dashboard/patients', '/alerts', '/notifications', '/portal/caregiver'],
   coordinator: [...ADMIN_ONLY, '/prescriptions', '/portal/care-team', '/portal/pharmacy', '/portal/patient',
-    '/dashboard/patients', '/alerts', '/notifications'],
+    '/dashboard/patients', '/alerts', '/notifications', '/portal/caregiver'],
   patient: [...ADMIN_ONLY, '/approvals', '/prescriptions', '/portal/care-team', '/portal/pharmacy',
-    '/portal/coordinator', '/dashboard/patients', '/alerts', '/patient/pt-0001', '/dashboard'],
+    '/portal/coordinator', '/dashboard/patients', '/alerts', '/patient/pt-0001', '/dashboard', '/portal/caregiver'],
   // The admin opens /dashboard/patients and /patient/[id] de-identified (MRN, "Hidden" names) for oversight
   // (owner decision, 2026-11-29); the server allows both and redacts.
   admin: ['/approvals', '/prescriptions', '/portal/care-team', '/portal/pharmacy', '/portal/coordinator',
-    '/portal/patient', '/alerts', '/notifications'],
+    '/portal/patient', '/alerts', '/notifications', '/portal/caregiver'],
+  // FR-3.3.5: a caregiver uses only its own page; every staff and patient route is closed to it
+  caregiver: STAFF_ROUTES,
 };
 
 // JSON keys (with a non-empty value) and seeded strings found in a response body. /auth/me is the signed-in

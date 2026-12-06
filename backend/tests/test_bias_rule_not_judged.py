@@ -99,8 +99,8 @@ def test_a_dimension_with_one_group_at_the_minimum_is_named_as_not_compared():
     test, y, noise = _small_group_frame()
     cur = _score(y, noise, 1.0)
     entry = _gate(cur, cur, test, rule=SOFT, rounds=20)["targets"]["er_visit_30d"]
-    assert "gender: only one group with at least 30 test positives, so this rule has no gap to compare" in \
-        entry["not_judged"]
+    gender = [x for x in entry["not_judged"] if x.startswith("gender:")]
+    assert gender == ["gender: only one group with at least 30 test positives, so the pair rule judged it"]
 
 
 def test_a_fallback_dimension_without_a_stable_pair_says_neither_rule_judged_it():
