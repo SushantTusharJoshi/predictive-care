@@ -43,6 +43,7 @@ describe('UI audit fixtures', () => {
     render(<CaregiverAccess />);
     expect(await screen.findByRole('list', { name: 'Caregivers' })).toBeTruthy();
     expect(screen.queryByText(/could not load your caregivers/)).toBeNull();
+    expect(screen.getByRole('list', { name: 'Caregivers' }).textContent).toContain('Ended by the caregiver on Dec 2, 2026');
   });
 });
 
