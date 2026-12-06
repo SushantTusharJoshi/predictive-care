@@ -559,9 +559,10 @@ def fit_candidates(X: pd.DataFrame, y: pd.Series, sample_weight=None, stacked: b
         "lightgbm": RiskModel("lightgbm", cols, lgb=lgbm),
         "ensemble": RiskModel("ensemble", cols, xgb=xgbm, lgb=lgbm),
     }
-    labels = np.asarray(y).astype(int)
-    if stacked and min(int(labels.sum()), int(len(labels) - labels.sum())) >= 2:
-        out["stacked"] = fit_stacked(X, y, candidates=out, sample_weight=sample_weight)
+    if stacked:
+        labels = np.asarray(y).astype(int)
+        if min(int(labels.sum()), int(len(labels) - labels.sum())) >= 2:
+            out["stacked"] = fit_stacked(X, y, candidates=out, sample_weight=sample_weight)
     return out
 
 

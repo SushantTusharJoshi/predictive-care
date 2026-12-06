@@ -15,7 +15,7 @@ Candidate targets, trained as candidates in PR #142 and not served while `TRAIN_
 default (FR-3.1.1 and FR-3.1.3, [ml/horizons.py](../backend/app/ml/horizons.py); see "Training settings" below):
 `care_need_7d`, `care_need_14d` (ER, inpatient or urgent care in [index, index+7d) and [index, index+14d)),
 `er_visit_7d` and `er_visit_14d` (ER only). Same definitions as the live labels over shorter windows, the same 17
-features from before the index date, and the same training code per target (`train.train_target`):
+features from before the index date (all 33 servable inputs with `TRAIN_SERVING_INPUTS`), and the same training code per target (`train.train_target`):
 `python -m app.ml.horizons --source postgres --out DIR` trains them and writes only `DIR/horizons-postgres.json`
 (never a model file, `current.json` or `metrics.json`). `load_postgres` puts the index date 90 days before the data's
 end, so both windows have closed. On the in-memory test cohort (20,000 patients; each positive 30-day label gets a
@@ -133,10 +133,13 @@ against the same ceiling, are in [metrics/retrain-candidates-2026-12-05.md](metr
   suggestions, overrides, ratings and the patient lists keep the three live targets.
 - `TRAIN_SERVING_INPUTS`: every model trains on the 33 servable inputs (`train.SERVING_INPUT_COLS`, Postgres only);
   the gate scores the current model on its own inputs.
-- `TRAIN_STACKED_CANDIDATE`: step 2 adds the stacked meta-learner as a fifth candidate; step 3 is unchanged.
+- `TRAIN_STACKED_CANDIDATE`: step 2 adds the stacked meta-learner as a fifth candidate (left out when the training
+  slice has fewer than 2 positives or 2 negatives); step 3 is unchanged.
 
 With all three unset, training and serving are byte-identical to main before them
-(`backend/tests/test_training_settings_off.py`).
+(`backend/tests/test_training_settings_off.py`). One deliberate difference: a current model that reads candidate
+inputs (only possible after `TRAIN_SERVING_INPUTS` was on) is now scored on them by the gate, where main stopped the
+retrain with an error.
 
 ## Results: demo model `20261128T015035Z-nogit` (10,000 synthetic patients)
 
