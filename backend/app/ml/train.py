@@ -528,8 +528,11 @@ def _slice_info(s: pd.DataFrame) -> dict:
 
 # ━━━ Models ━━━
 
-def fit_candidates(X: pd.DataFrame, y: pd.Series, sample_weight=None) -> dict[str, RiskModel]:
-    """sample_weight is None (every row counts 1) unless PC-F6 override rows were added (app/ml/feedback.py)."""
+def fit_candidates(X: pd.DataFrame, y: pd.Series, sample_weight=None, stacked: bool = False) -> dict[str, RiskModel]:
+    """sample_weight is None (every row counts 1) unless PC-F6 override rows were added (app/ml/feedback.py).
+    stacked (TRAIN_STACKED_CANDIDATE): add the NFR-4.1.3 stacked meta-learner (fit_stacked) over these fits, last, so
+    a tie on the calibration slice still goes to a simpler candidate. Left out when the slice has fewer than 2
+    positives or 2 negatives, where its out-of-fold weights cannot be fitted."""
     if sample_weight is None:
         pos = max(int(y.sum()), 1)
         scale = max(1.0, (len(y) - pos) / pos)
@@ -550,34 +553,40 @@ def fit_candidates(X: pd.DataFrame, y: pd.Series, sample_weight=None) -> dict[st
                               subsample_freq=1, colsample_bytree=0.8, scale_pos_weight=scale,
                               random_state=SEED, n_jobs=2, verbose=-1).fit(X, y, **fit)
     cols = list(X.columns)
-    return {
+    out = {
         "logreg": RiskModel("logreg", cols, logreg=logreg),
         "xgboost": RiskModel("xgboost", cols, xgb=xgbm),
         "lightgbm": RiskModel("lightgbm", cols, lgb=lgbm),
         "ensemble": RiskModel("ensemble", cols, xgb=xgbm, lgb=lgbm),
     }
+    labels = np.asarray(y).astype(int)
+    if stacked and min(int(labels.sum()), int(len(labels) - labels.sum())) >= 2:
+        out["stacked"] = fit_stacked(X, y, candidates=out, sample_weight=sample_weight)
+    return out
 
 
-# NFR-4.1.3 stacked meta-learner (a candidate only; fit_candidates and the live selection do not use it). The weights
+# NFR-4.1.3 stacked meta-learner (a candidate; fit_candidates adds it only with TRAIN_STACKED_CANDIDATE). The weights
 # say how far each member's log-odds predicted outcomes it had not seen: a logistic regression on the members'
 # out-of-fold log-odds from STACK_FOLDS folds of the training slice. The calibration slice is not used, so it stays
 # clean for choosing between candidates and for calibration, as in live training.
 STACK_FOLDS = 5
 
 
-def fit_stacked(X: pd.DataFrame, y: pd.Series, candidates: dict[str, RiskModel] | None = None) -> RiskModel:
+def fit_stacked(X: pd.DataFrame, y: pd.Series, candidates: dict[str, RiskModel] | None = None,
+                sample_weight=None) -> RiskModel:
     """A stacked RiskModel over STACK_MEMBERS. `candidates`: fit_candidates(X, y) already fitted on the whole
     training slice (fitted here when None); those fits are the members, and the out-of-fold refits only set the
-    weights."""
+    weights. sample_weight (PC-F6 override rows): the out-of-fold refits and the meta-learner use it as well."""
     y = pd.Series(np.asarray(y).astype(int), index=X.index)
-    candidates = candidates or fit_candidates(X, y)
+    w = None if sample_weight is None else np.asarray(sample_weight, dtype=float)
+    candidates = candidates or fit_candidates(X, y, sample_weight=w)
     oof = np.zeros((len(y), len(STACK_MEMBERS)))
     folds = StratifiedKFold(n_splits=min(STACK_FOLDS, int(y.sum()), int(len(y) - y.sum())), shuffle=True,
                             random_state=SEED)
     for tr_idx, va_idx in folds.split(X, y):
-        fold = fit_candidates(X.iloc[tr_idx], y.iloc[tr_idx])
+        fold = fit_candidates(X.iloc[tr_idx], y.iloc[tr_idx], sample_weight=None if w is None else w[tr_idx])
         oof[va_idx] = np.column_stack([fold[n].margin(X.iloc[va_idx]) for n in STACK_MEMBERS])
-    meta = LogisticRegression(max_iter=1000).fit(oof, y)
+    meta = LogisticRegression(max_iter=1000).fit(oof, y, **({} if w is None else {"sample_weight": w}))
     stack = {"weights": {n: round(float(w), 6) for n, w in zip(STACK_MEMBERS, meta.coef_[0], strict=True)},
              "intercept": round(float(meta.intercept_[0]), 6), "fitted_on": f"{folds.get_n_splits()}-fold "
              "out-of-fold log-odds on the training slice"}
@@ -868,10 +877,11 @@ def _sigmoid_mean(margin, offset) -> float:
 # Catch it: "Where do you pick the model and the threshold so your test numbers stay honest?"
 # Card: docs/cards/train-target.md
 def train_target(target, train, cal, test, extra: pd.DataFrame | None = None,
-                 feature_cols: list[str] | None = None) -> tuple[RiskModel | None, dict]:
+                 feature_cols: list[str] | None = None, stacked: bool = False) -> tuple[RiskModel | None, dict]:
     """extra: PC-F6 label rows for this target (feedback.override_labels), already without held-out patients.
     They join the fit on the train slice only; everything after the fit reads observed outcomes.
-    feature_cols: the model's inputs, FEATURE_COLS when None (SERVING_INPUT_COLS with TRAIN_SERVING_INPUTS)."""
+    feature_cols: the model's inputs, FEATURE_COLS when None (SERVING_INPUT_COLS with TRAIN_SERVING_INPUTS).
+    stacked: the stacked meta-learner joins the candidates (TRAIN_STACKED_CANDIDATE); selection is unchanged."""
     cols = FEATURE_COLS if feature_cols is None else list(feature_cols)
     Xtr, Xcal, Xte = train[cols], cal[cols], test[cols]
     ytr, ycal, yte = train[target].astype(int), cal[target].astype(int), test[target].astype(int)
@@ -884,7 +894,7 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None,
 
     # STEP: fit the baseline and the tree models on the train slice only (plus any override label rows)
     if extra is None or extra.empty:
-        candidates = fit_candidates(Xtr, ytr)
+        candidates = fit_candidates(Xtr, ytr, stacked=stacked)
     else:
         src = extra["label_source"]
         info["override_labels"] = {
@@ -895,7 +905,7 @@ def train_target(target, train, cal, test, extra: pd.DataFrame | None = None,
         candidates = fit_candidates(
             pd.concat([Xtr, extra[cols].astype(float)], ignore_index=True),
             pd.concat([ytr, extra["label"].astype(int)], ignore_index=True),
-            sample_weight=np.concatenate([np.ones(len(Xtr)), extra["weight"].to_numpy(dtype=float)]))
+            sample_weight=np.concatenate([np.ones(len(Xtr)), extra["weight"].to_numpy(dtype=float)]), stacked=stacked)
     table = {}
     # LOOP: score every candidate on calibration (for choosing) and test (for the report)
     for name, m in candidates.items():
@@ -995,13 +1005,14 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
         override_features: pd.DataFrame | None = None, reference: pd.DataFrame | None = None,
         override_labels: tuple[pd.DataFrame, dict] | None = None, incumbent: dict | None = None,
         gate_skipped: str | None = None, targets: list[str] | None = None,
-        feature_cols: list[str] | None = None) -> dict:
+        feature_cols: list[str] | None = None, stacked: bool = False) -> dict:
     """Train every target, and (when model_dir is given) write the versioned artifact.
 
     targets: TARGETS when None; main adds the 7 and 14-day ones with TRAIN_HORIZON_TARGETS (their label columns must be
     in df, horizons.with_labels).
     feature_cols: every model's inputs, FEATURE_COLS when None; main passes SERVING_INPUT_COLS with TRAIN_SERVING_INPUTS
     (df, `reference` and `override_features` must then hold the 16 candidate inputs, with_candidate_inputs).
+    stacked: every target's candidates include the stacked meta-learner (TRAIN_STACKED_CANDIDATE).
 
     metrics.json also gets the drift baseline (decile histograms for /ops/drift) and the
     new model's agreement with clinician overrides (PC-F6).
@@ -1028,7 +1039,8 @@ def run(df: pd.DataFrame, data_info: dict, model_dir: Path | None = None, versio
     held_out = set(cal["patient_id"].astype(str)) | set(test["patient_id"].astype(str))
     for target in TARGETS if targets is None else targets:
         model, info = train_target(target, train, cal, test,
-                                   extra=feedback.rows_for_target(label_rows, target, held_out), feature_cols=cols)
+                                   extra=feedback.rows_for_target(label_rows, target, held_out), feature_cols=cols,
+                                   stacked=stacked)
         metrics["targets"][target] = info
         if model is not None:
             models[target] = {"model": model, "explainer": model}
@@ -1169,7 +1181,7 @@ def main(argv=None):
     metrics = run(df, info, Path(args.model_dir), label=args.label, knn=knn, overrides=overrides,
                   override_features=override_features, reference=reference, override_labels=override_labels,
                   incumbent=incumbent, gate_skipped=gate_skipped, targets=targets,
-                  feature_cols=SERVING_INPUT_COLS if serving_inputs else None)
+                  feature_cols=SERVING_INPUT_COLS if serving_inputs else None, stacked=cfg.train_stacked_candidate)
     logger.info("Saved %s (sha256 %s)", metrics["artifact"]["file"], metrics["artifact"]["sha256"][:12])
     if args.upload:
         artifacts.upload(Path(args.model_dir), artifacts.read_manifest(Path(args.model_dir)))

@@ -83,6 +83,11 @@ class Settings(BaseSettings):
     # history, missed-appointment and trend inputs), which serving already computes whenever a served model reads one.
     # The promotion gate scores the current model on its own inputs. Off (the default) trains on the 17 as before.
     train_serving_inputs: bool = False
+    # NFR-4.1.3: on, every target's candidates also include the stacked meta-learner (app.ml.train.fit_stacked: a
+    # logistic regression on the logistic, XGBoost and LightGBM log-odds, weighted by 5-fold out-of-fold fits on the
+    # training slice). Selection is unchanged (best calibration-slice ROC-AUC, a tie to the simpler model), so it is
+    # served only when it wins. Training takes about six times as long per target. Off (the default): four candidates.
+    train_stacked_candidate: bool = False
     # Newest N patients in the live drift sample
     drift_max_patients: int = 20000
     # Size of the Postgres volume in MB; /ops/drift reports database + WAL as a share of it
