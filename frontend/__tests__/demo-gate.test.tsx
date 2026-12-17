@@ -1,15 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import LoginPage from '../app/page';
 import AdminPage from '../app/admin/page';
-import { DEMO_CONSENT_TEXT, DEMO_PRIVACY_TEXT } from '../app/SignInPage';
+import DemoPage, { DEFAULT_DEMO_ACCOUNT, demoAccountFrom } from '../app/demo/page';
+import Nav, { DEMO_BANNER_TEXT } from '../components/Nav';
+import { DEMO_NOTE } from '../app/SignInPage';
+import { resetMe } from '../lib/session';
 import { expectNoAxeViolations } from './helpers/axe';
-import { calls, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
+import { calls, meFor, signIn, stubFetch, stubResizeObserver } from './helpers/portal';
 
-// The demo buttons need an email and consent (POST /auth/demo-login): the field states at rest, the error flow
-// of a click without them (docs/ui/rules.md 13 to 16), and what the page sends and shows for the server's answers.
-
-const EMAIL = 'Visitor@Example.com';
+// Demo sign-in without an email gate (owner decision 2026-12-17): one click on the sign-in page, the /demo link
+// that opens the app with no click at all, and the banner every page shows while a demo account is signed in.
 
 function renderLogin() {
   document.documentElement.lang = 'en';
@@ -17,120 +18,108 @@ function renderLogin() {
   return render(<LoginPage />);
 }
 
-const email = () => screen.getByLabelText('Email address') as HTMLInputElement;
-const consent = () => screen.getByLabelText(DEMO_CONSENT_TEXT) as HTMLInputElement;
 const demoButton = (name: string) => screen.getByRole('button', { name });
-
-function describedText(el: HTMLElement): string[] {
-  return (el.getAttribute('aria-describedby') || '').split(' ').filter(Boolean)
-    .map(id => document.getElementById(id)?.textContent || '');
-}
 
 function reply(status: number, body: unknown) {
   return vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }));
 }
 
-describe('demo sign-in gate', () => {
-  it('shows a labelled email field, the privacy line and an unticked consent box; the buttons work at rest', async () => {
+beforeEach(() => { localStorage.clear(); resetMe(); });
+
+describe('one-click demo sign-in', () => {
+  it('has no email field or consent box, says it is synthetic data, and every demo button is ready', async () => {
     const { container } = renderLogin();
-    expect(email().type).toBe('email');
-    expect(email().getAttribute('aria-required')).toBe('true');
-    expect(describedText(email())).toContain(DEMO_PRIVACY_TEXT);
-    expect(consent().type).toBe('checkbox');
-    expect(consent().checked).toBe(false);
-    expect(email().getAttribute('aria-invalid')).toBeNull();
-    for (const name of ['physician', 'admin', 'patient1']) expect((demoButton(name) as HTMLButtonElement).disabled).toBe(false);
-    // the gate sits above the buttons
+    expect(screen.queryByLabelText('Email address')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
     const section = screen.getByRole('region', { name: 'Demo accounts: one-click sign-in' });
-    expect(email().compareDocumentPosition(within(section).getByRole('button', { name: 'physician' }))
-      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.textContent).not.toMatch(/—/);
+    expect(within(section).getByText(DEMO_NOTE)).toBeTruthy();
+    for (const name of ['physician', 'admin', 'patient1']) expect((demoButton(name) as HTMLButtonElement).disabled).toBe(false);
+    expect(container.textContent).not.toMatch(/\u2014/);
     await expectNoAxeViolations(container);
   });
 
-  it('a click without email and consent: summary with links, inline errors, "Error:" title, focus moved', async () => {
-    const fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
-    const { container } = renderLogin();
-    fireEvent.click(demoButton('nurse'));
-
-    const summary = await screen.findByRole('alert', { name: 'There is a problem' });
-    expect(document.activeElement).toBe(summary);
-    expect(document.title.startsWith('Error: ')).toBe(true);
-    const emailMsg = 'Enter your email address to use a demo account.';
-    const consentMsg = 'Tick the box to agree to follow-up about PredictiveCare.';
-    expect(within(summary).getByRole('link', { name: emailMsg }).getAttribute('href')).toBe('#demo-email');
-    expect(within(summary).getByRole('link', { name: consentMsg }).getAttribute('href')).toBe('#demo-consent');
-    expect(email().getAttribute('aria-invalid')).toBe('true');
-    expect(describedText(email())).toContain(emailMsg);
-    expect(consent().getAttribute('aria-invalid')).toBe('true');
-    expect(describedText(consent())).toContain(consentMsg);
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect((demoButton('nurse') as HTMLButtonElement).disabled).toBe(false);
-    await expectNoAxeViolations(container);
-  });
-
-  it('keeps what was typed and flags only the address when it is not valid', async () => {
-    vi.stubGlobal('fetch', vi.fn());
-    renderLogin();
-    fireEvent.change(email(), { target: { value: 'not-an-address' } });
-    fireEvent.click(consent());
-    fireEvent.click(demoButton('physician'));
-    const summary = await screen.findByRole('alert', { name: 'There is a problem' });
-    expect(within(summary).getAllByRole('link').map(a => a.textContent))
-      .toEqual(['Enter a valid email address, like name@example.com.']);
-    expect(email().value).toBe('not-an-address');
-    expect(consent().checked).toBe(true);
-    expect(consent().getAttribute('aria-invalid')).toBeNull();
-  });
-
-  it('signs in through /auth/demo-login with the email and consent, never /auth/login', async () => {
-    const fetchMock = reply(200, { token: 't', role: 'physician', name: 'Dr. General', username: 'physician', demo: false });
+  it('one click signs in through /auth/demo-login with the account name only, never /auth/login', async () => {
+    const fetchMock = reply(200, { token: 't', role: 'physician', name: 'Dr. Anita Patel', username: 'dr.patel', demo: false });
     vi.stubGlobal('fetch', fetchMock);
     renderLogin();
-    fireEvent.change(email(), { target: { value: `  ${EMAIL} ` } });
-    fireEvent.click(consent());
     fireEvent.click(demoButton('dr.patel'));
     await waitFor(() => expect(localStorage.getItem('token')).toBe('t'));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(new URL(String(url)).pathname).toBe('/auth/demo-login');
     expect(init?.method).toBe('POST');
-    expect(JSON.parse(String(init?.body))).toEqual({ username: 'dr.patel', email: EMAIL, consent: true });
+    expect(JSON.parse(String(init?.body))).toEqual({ username: 'dr.patel' });
     expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('shows a server refusal on the field it names', async () => {
-    vi.stubGlobal('fetch', reply(400, { detail: 'Enter a valid email address, like name@example.com.', field: 'email' }));
-    renderLogin();
-    fireEvent.change(email(), { target: { value: 'someone@example.invalid' } });
-    fireEvent.click(consent());
-    fireEvent.click(demoButton('admin'));
-    const summary = await screen.findByRole('alert', { name: 'There is a problem' });
-    expect(within(summary).getByRole('link').getAttribute('href')).toBe('#demo-email');
-    expect(email().getAttribute('aria-invalid')).toBe('true');
-    expect(email().value).toBe('someone@example.invalid');
   });
 
   it('says to wait after too many demo sign-ins', async () => {
     vi.stubGlobal('fetch', reply(429, { status: 'rate_limited', message: 'Too many requests. Try again later.' }));
     renderLogin();
-    fireEvent.change(email(), { target: { value: EMAIL } });
-    fireEvent.click(consent());
     fireEvent.click(demoButton('patient1'));
     const summary = await screen.findByRole('alert', { name: 'There is a problem' });
     expect(summary.textContent).toContain('Too many demo sign-ins. Wait a few minutes, then try again.');
-    expect(within(summary).queryByRole('link')).toBeNull();
   });
 
-  it('points a demo name typed into the sign-in form to the demo section', async () => {
-    vi.stubGlobal('fetch', reply(403, { detail: 'Demo accounts sign in with the demo section of the sign-in page.' }));
+  it('points a demo name typed into the sign-in form to the demo buttons', async () => {
+    vi.stubGlobal('fetch', reply(403, { detail: 'Demo accounts sign in with the demo buttons on the sign-in page.' }));
     renderLogin();
     fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'physician' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'physician' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
     const summary = await screen.findByRole('alert', { name: 'There is a problem' });
-    expect(within(summary).getByRole('link').textContent).toMatch(/^Demo accounts sign in with the demo section below/);
+    expect(within(summary).getByRole('link').textContent).toMatch(/^Demo accounts sign in with the demo buttons below/);
+  });
+});
+
+describe('/demo link', () => {
+  it('picks the demo physician, or a named demo account, and never a real name', () => {
+    expect(DEFAULT_DEMO_ACCOUNT).toBe('physician');
+    expect(demoAccountFrom('')).toBe('physician');
+    expect(demoAccountFrom('?as=nurse')).toBe('nurse');
+    expect(demoAccountFrom('?as=it.admin')).toBe('physician');
+    expect(demoAccountFrom('?as=')).toBe('physician');
+  });
+
+  it('signs in on open with no click: one POST with the name only, then a session is stored', async () => {
+    const fetchMock = reply(200, { token: 'demo-t', role: 'physician', name: 'Dr. General', username: 'physician', demo: false });
+    vi.stubGlobal('fetch', fetchMock);
+    const { container } = render(<DemoPage />);
+    expect(screen.getByRole('status').textContent).toMatch(/synthetic data/);
+    await waitFor(() => expect(localStorage.getItem('token')).toBe('demo-t'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(new URL(String(url)).pathname).toBe('/auth/demo-login');
+    expect(JSON.parse(String(init?.body))).toEqual({ username: 'physician' });
+    await expectNoAxeViolations(container);
+  });
+
+  it('shows a plain error and the way back when the demo cannot open', async () => {
+    vi.stubGlobal('fetch', reply(503, { detail: 'down' }));
+    render(<DemoPage />);
+    const summary = await screen.findByRole('alert', { name: 'There is a problem' });
+    expect(summary.textContent).toContain('The demo could not open.');
+    expect(screen.getByRole('link', { name: 'Go to the sign-in page' }).getAttribute('href')).toBe('/');
+    expect(localStorage.getItem('token')).toBeNull();
+  });
+});
+
+describe('demo banner', () => {
+  it('shows on every page while a demo account is signed in', async () => {
+    signIn('physician');
+    stubFetch({ '/auth/me': meFor('physician', 'physician') });
+    render(<Nav />);
+    const banner = await screen.findByTestId('demo-banner');
+    expect(banner.textContent).toContain('Demo with synthetic data.');
+    expect(banner.textContent).toContain(DEMO_BANNER_TEXT);
+    expect(DEMO_BANNER_TEXT).toMatch(/production version sits behind sign-in/);
+  });
+
+  it('is not shown to a real account', async () => {
+    signIn('physician');
+    stubFetch({ '/auth/me': meFor('physician', 'dr.real') });
+    render(<Nav />);
+    await screen.findByTestId('header-role');
+    expect(screen.queryByTestId('demo-banner')).toBeNull();
   });
 });
 

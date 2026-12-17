@@ -15,6 +15,9 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 
 type Who = { name: string; role: string; deidentified: boolean };
 
+// Under the bar on every page while a demo account is signed in (the public /demo link and the demo buttons)
+export const DEMO_BANNER_TEXT = 'The production version sits behind sign-in with two-factor; no real patient data is here.';
+
 // Real staff accounts get the two-factor page (backend/app/services/mfa.py); demo accounts and patients do not.
 function usesTwoFactor(me: Me): boolean {
   return MFA_ROLES.includes(me.role) && !isDemoUsername(me.username);
@@ -49,6 +52,7 @@ export default function Nav() {
   const links = navItems(me);
   const who: Who | null = me ? { name: me.name, role: me.role, deidentified: !!me.visibility?.deidentified } : hint;
 
+  const demo = !!me && isDemoUsername(me.username);
   const deidentified = who ? who.deidentified : null;
   useEffect(() => {
     if (deidentified !== null) document.documentElement.toggleAttribute(DEID_ATTR, deidentified);
@@ -119,6 +123,17 @@ export default function Nav() {
             </div>
           </div>
         </nav>
+        {demo && (
+          <div className="ui-demo-banner" role="note" data-testid="demo-banner">
+            <div className="ui-deid-banner__inner">
+              <Icon name="info" size={20} />
+              <p>
+                <span className="ui-deid-banner__title">Demo with synthetic data.</span>{' '}
+                {DEMO_BANNER_TEXT}
+              </p>
+            </div>
+          </div>
+        )}
         {/* always in the HTML, shown by CSS only while <html> carries the de-identified mark */}
         <div className="ui-deid-banner" data-testid="deidentified-banner">
           <div className="ui-deid-banner__inner">

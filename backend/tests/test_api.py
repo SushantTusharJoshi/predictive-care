@@ -26,9 +26,9 @@ class TestAuth:
         assert data["role"] == "admin"
         assert data["username"] == "admin"
 
-    def test_login_demo_name_points_to_the_email_form(self, client):
+    def test_login_demo_name_points_to_the_demo_buttons(self, client):
         resp = client.post("/auth/login", json={"username": "admin", "password": "wrong"})
-        assert resp.status_code == 403 and "demo section of the sign-in page" in resp.json()["detail"]
+        assert resp.status_code == 403 and "demo buttons on the sign-in page" in resp.json()["detail"]
 
     def test_login_nonexistent_user(self, client):
         resp = client.post("/auth/login", json={"username": "nobody", "password": "nope"})

@@ -1,5 +1,10 @@
 # Demo email gate: what is kept and for how long
 
+Update 2026-12-17 (owner decision): the sign-in page no longer asks for an email. The demo buttons and the public
+`/demo` link sign in with the account name only, and nothing is stored. `POST /auth/demo-login` still accepts an
+optional email with consent and keeps it as described below; rows from before the change are deleted by the same
+90-day retention. The rest of this page describes that optional path.
+
 The demo accounts on the sign-in page open only after the visitor enters an email address and ticks
 "Send me follow-up about PredictiveCare. I can ask for deletion anytime." The page says: "We only use this email to
 follow up about PredictiveCare and delete it after 90 days." Code: `backend/app/routers/demo_leads.py`,

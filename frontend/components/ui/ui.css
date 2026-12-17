@@ -694,6 +694,14 @@ h3.ui-card__title { font-size: var(--font-size-md); }
 }
 .ui-deid-banner__inner .ui-icon { color: var(--color-info-on-subtle); margin-top: 0; }
 .ui-deid-banner__title { font-weight: var(--font-weight-semibold); color: var(--color-info-on-subtle); }
+/* demo accounts: same look as the de-identified banner, rendered only while a demo account is signed in */
+.ui-demo-banner {
+  background: var(--color-info-subtle);
+  color: var(--color-text);
+  border-top: 1px solid var(--color-border);
+  font-size: var(--font-size-sm);
+}
+.ui-demo-banner .ui-icon { color: var(--color-info-on-subtle); }
 
 /* ---- denied state (a role opens a page it cannot use) ---- */
 
@@ -943,9 +951,8 @@ ul.ui-stack, ol.ui-stack, ul.ui-cluster, ol.ui-cluster, ul.ui-grid, ol.ui-grid {
 }
 .ui-login__demo { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border); }
 .ui-login__demo-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); color: var(--color-text-muted); margin-bottom: var(--space-3); }
-/* the email and consent the demo buttons need, above them */
-.ui-login__demo-gate { display: flex; flex-direction: column; gap: var(--space-4); margin-bottom: var(--space-4); }
-.ui-login__demo-gate .ui-field + .ui-field { margin-top: 0; }
+/* one line under the demo heading: synthetic data, no sign-up */
+.ui-login__demo-note { font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-bottom: var(--space-4); }
 .ui-login__demo .ui-error-summary { margin-bottom: var(--space-4); }
 .ui-login__demo-group { display: flex; flex-direction: column; gap: var(--space-1); }
 .ui-login__demo-group + .ui-login__demo-group { margin-top: var(--space-3); }

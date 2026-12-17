@@ -921,7 +921,7 @@ the route's auth, so a bad token gets its 401 without using anyone's budget.
 |---|---|---|---|
 | `GET /health` | none | | Platform health checks call it; it reads nothing |
 | `POST /auth/login` | 10/minute | address | Password guessing. On top, 5 failed sign-ins per username in 5 minutes, from any address, refuse that name until the oldest ages out (any name, known or not; not demo logins, whose passwords are public; in-process) |
-| `POST /auth/demo-login` | 10/minute | address | Each one stores an email. On top, 20 per email per hour, from any address, in the same limiter storage |
+| `POST /auth/demo-login` | 10/minute | address | One-click demo sign-in (stores nothing). When an email is sent too, 20 per email per hour, from any address, in the same limiter storage |
 | `POST /auth/mfa/verify` | 10/minute | address | Checks a second-factor code. On top, 5 attempts per account per 5 minutes and a 24-hour lock after 20 failures, counted in the database |
 | `POST /auth/mfa/enroll/start`, `POST /auth/mfa/enroll/confirm`, `POST /auth/mfa/disable` | 5/minute | account | Check a password or a code; confirm and disable share the database attempt limit above |
 | `POST /auth/mfa/reset` | 20/minute | admin | An admin resetting staff accounts one by one |
@@ -971,12 +971,16 @@ python -m pytest -q                                    # from backend/
 
 Demo logins are on outside production: `admin`, `physician`, `dr.patel`, `nurse`,
 `rn.williams`, `coordinator`, `pharmacist`, `ph.chen`, `patient1`, `patient2`, `patient3`. In production they are off
-unless `DEMO_LOGINS=true`. On the sign-in page a visitor enters an email address and ticks the follow-up consent box
-above the demo buttons, then picks an account: the page calls `POST /auth/demo-login {username, email, consent}`,
-which accepts demo names only, stores the email in `demo_leads` and returns the same token `/auth/login` would.
-While demo logins are on, `/auth/login` refuses demo names with a 403 that points to that form; real accounts
-(`AUTH_USERS`, invited staff, sign-up patients) sign in there as before. The admin page's "Demo sign-ins" tab lists
-the emails (`GET /admin/demo-leads`; the public demo admin sees them masked). What is kept and for how long:
+unless `DEMO_LOGINS=true`. There is no email gate (owner decision 2026-12-17): each demo button on the sign-in page
+signs in with one click, and the public link `/demo` (https://predictive-care.vercel.app/demo) opens the app as the
+demo physician with no click at all (`/demo?as=nurse` picks another demo account). Both call
+`POST /auth/demo-login {username}`, which accepts demo names only, stores nothing and returns the same token
+`/auth/login` would. While a demo account is signed in, every page shows a banner: "Demo with synthetic data. The
+production version sits behind sign-in with two-factor; no real patient data is here." While demo logins are on,
+`/auth/login` refuses demo names with a 403 that points to the demo buttons; real accounts (`AUTH_USERS`, invited
+staff, sign-up patients) sign in there as before. The endpoint still accepts an optional email with consent and then
+records it; the admin page's "Demo sign-ins" tab lists those (`GET /admin/demo-leads`; the public demo admin sees
+them masked) until the 90-day retention removes them. What is kept and for how long:
 [docs/security/demo-email-gate.md](docs/security/demo-email-gate.md). They use synthetic data and act with their full role (`DEMO_FULL_ROLE` lists them all;
 the admin's full role has no approve or override). `DEMO_READ_ONLY=true` makes every demo account view-only. After
 loading data, run `python -m app.data.assign_care_teams` once so caregivers have care teams and the patient logins
