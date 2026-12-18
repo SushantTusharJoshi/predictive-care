@@ -602,7 +602,7 @@ async def _attach_list_risk(patients: list[dict]) -> None:
         except MissingInputError:
             logger.exception("List risk not scored")
     if rows is not None:
-        for name, data in MODELS.items():
+        for name, data in live_targets_only(MODELS).items():
             model = data.get("model")
             if not model or _refused(name):
                 continue
@@ -631,7 +631,7 @@ async def _attach_stored_risk(patients: list[dict]) -> str:
         logger.exception("Stored scores could not be read for a patient list page")
         stored, status = {}, "unavailable"
     for p in patients:
-        s = stored.get(str(p.get("patient_id")))
+        s = live_targets_only(stored.get(str(p.get("patient_id"))) or {})
         p["stored_risk"] = {t: {"band": None if v["calibrated"] is False else band_for(v["score"]),
                                 "calibrated": v["calibrated"] is not False, "model_version": v["model_version"],
                                 "scored_at": v["scored_at"].isoformat()}
@@ -1161,7 +1161,7 @@ def _drift_report() -> dict:
     from app.ml import drift, feedback
     from app.sim import clinic as sim_clinic
 
-    models = scorable_models()
+    models = live_targets_only(scorable_models())
     cols, baseline = list(FEATURE_COLS), dict(DRIFT_BASELINE)
     thresholds = {t: float(getattr(m, "threshold", 0.5)) for t, m in models.items()}
     auc = _auc_section(models, cols)
@@ -1267,7 +1267,7 @@ def _alert_assessments() -> dict:
     from app.ml import drift
     from app.services.care_alerts import assess
 
-    models = scorable_models()
+    models = live_targets_only(scorable_models())
     thresholds = {t: float(getattr(m, "threshold", 0.5)) for t, m in models.items()}
     calibrated = {t: bool(getattr(m, "calibrator", None)) for t, m in models.items()}
     live = drift.load_live(limit=settings.drift_max_patients)
@@ -1378,9 +1378,17 @@ def scorable_models() -> dict:
     return {t: e["model"] for t, e in dict(MODELS).items() if e.get("model") and not _refused(t)}
 
 
+def live_targets_only(models: dict) -> dict:
+    """The live targets only (LABEL_WINDOW_DAYS). A bundle trained with TRAIN_HORIZON_TARGETS also holds 7 and 14-day
+    models: /predict, the risk card and the nightly batch scores show them, while alerts, drift, the bias audit,
+    follow-up suggestions and the patient list read only the live targets, as before. A bundle without them passes
+    through unchanged."""
+    return {t: v for t, v in models.items() if t in LABEL_WINDOW_DAYS}
+
+
 def _predict(features: dict) -> dict:
     scores = {}
-    for name, data in MODELS.items():
+    for name, data in live_targets_only(MODELS).items():
         try:
             model = data.get("model")
             if not model or _refused(name): continue

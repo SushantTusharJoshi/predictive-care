@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { api } from '../../lib/api';
+import { isLiveTarget } from '../../lib/risk';
 import {
   Alert, Badge, Button, CHART, Card, DataTable, EmptyState, Grid, RiskBadge, Skeleton, Stack, Stat, StatGroup,
   useChartDrawIn, NOT_ENOUGH_DATA, type Column, type IconName, type Tone,
@@ -254,6 +255,12 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
                   {info.model_version && <div><dt>Model version</dt><dd>{info.model_version}</dd></div>}
                 </dl>
               )}
+              {!isLiveTarget(name) && (
+                <p className="cl-source">
+                  A shorter-horizon score, for review only. Follow-ups, ratings and overrides use the 30 and 90-day
+                  scores.
+                </p>
+              )}
               {Array.isArray(info.top_features) && (
                 <Factors name={name} features={info.top_features} explanation={info.explanation} />
               )}
@@ -267,11 +274,12 @@ export function PredictionsSection({ patient, loadedAt, narrative, onNarrative, 
                 </div>
               )}
               {/* FR-3.3.2: a pending follow-up for this target only; the API keeps the role rules */}
-              {canSuggest && !info.error && patient.patient_id && (
+              {canSuggest && !info.error && patient.patient_id && isLiveTarget(name) && (
                 <SuggestFollowUp patientId={patient.patient_id} target={name} />
               )}
               {/* FR-3.4.3 and FR-3.4.2: only for a role with override_predictions; the API enforces the same */}
-              {canReview && !info.error && Number.isFinite(Number(info.probability)) && (patient.patient_id) && (
+              {canReview && !info.error && Number.isFinite(Number(info.probability)) && (patient.patient_id)
+                && isLiveTarget(name) && (
                 <Grid min="md" gap={6}>
                   {/* the target in each title, for screen readers only, so the cards' names are not all the same */}
                   <Card title={<>Rate this score<span className="sr-only">: {targetLabel(name)}</span></>} titleAs="h3">
