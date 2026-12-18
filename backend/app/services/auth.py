@@ -347,8 +347,8 @@ def authenticate(username: str, password: str) -> dict | None:
 
 
 # /auth/login's answer for a demo account name while demo logins are on
-DEMO_LOGIN_REFUSED = ("Demo accounts sign in with the demo section of the sign-in page: enter your email, "
-                      "agree to follow-up, then choose a demo account.")
+DEMO_LOGIN_REFUSED = ("Demo accounts sign in with the demo buttons on the sign-in page: one click, "
+                      "no password.")
 
 
 def is_demo_login(username) -> bool:

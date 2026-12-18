@@ -6,40 +6,18 @@ import { DEMO_ACCOUNTS, homeFor, roleLabel } from '../lib/roles';
 import { resetMe } from '../lib/session';
 import { saveChallenge } from '../lib/mfa';
 import { AuthShell } from '../components/AuthShell';
-import { Button, Checkbox, ErrorSummary, errorFor, Field, Icon, Input, type FormError } from '../components/ui';
+import { Button, ErrorSummary, errorFor, Field, Input, type FormError } from '../components/ui';
 
 const USERNAME = 'login-username';
 const PASSWORD = 'login-password';
-const DEMO_EMAIL = 'demo-email';
-const DEMO_CONSENT = 'demo-consent';
-
-// The same wording the backend keeps with each lead (CONSENT_TEXT in backend/app/routers/demo_leads.py)
-export const DEMO_CONSENT_TEXT = 'Send me follow-up about PredictiveCare. I can ask for deletion anytime.';
-export const DEMO_PRIVACY_TEXT = 'We only use this email to follow up about PredictiveCare and delete it after 90 days.';
+// Shown under the demo heading (owner decision 2026-12-17: no email gate; POST /auth/demo-login with the name only)
+export const DEMO_NOTE = 'Synthetic data only. No sign-up needed: pick a role to look around.';
 const DEMO_FAILED = 'Demo sign-in failed. Try again, or sign in with the form above.';
 
-// What the demo buttons need before they sign in; the server checks the same (POST /auth/demo-login)
-function demoProblems(email: string, consent: boolean): FormError[] {
-  const problems: FormError[] = [];
-  if (!email.trim()) problems.push({ field: DEMO_EMAIL, message: 'Enter your email address to use a demo account.' });
-  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    problems.push({ field: DEMO_EMAIL, message: 'Enter a valid email address, like name@example.com.' });
-  }
-  if (!consent) problems.push({ field: DEMO_CONSENT, message: 'Tick the box to agree to follow-up about PredictiveCare.' });
-  return problems;
-}
-
-// A refused demo sign-in, as the error summary shows it: the field the server named, else the whole form
+// A refused demo sign-in, as the error summary shows it
 function demoServerError(err: unknown): FormError {
   if (err instanceof ApiError && err.status === 429) {
     return { message: 'Too many demo sign-ins. Wait a few minutes, then try again.' };
-  }
-  if (err instanceof ApiError && err.status === 400) {
-    try {
-      const body = JSON.parse(err.message);
-      const field = body.field === 'consent' ? DEMO_CONSENT : body.field === 'email' ? DEMO_EMAIL : undefined;
-      if (typeof body.detail === 'string') return { field, message: body.detail };
-    } catch { /* not JSON: the generic message below */ }
   }
   return { message: DEMO_FAILED };
 }
@@ -50,8 +28,6 @@ export function SignInPage() {
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<FormError[]>([]);
   const [attempt, setAttempt] = useState(0);
-  const [demoEmail, setDemoEmail] = useState('');
-  const [demoConsent, setDemoConsent] = useState(false);
   const [demoErrors, setDemoErrors] = useState<FormError[]>([]);
   const [demoAttempt, setDemoAttempt] = useState(0);
   const [demoBusy, setDemoBusy] = useState('');
@@ -94,7 +70,7 @@ export function SignInPage() {
     } catch (err: any) {
       // 403: a demo account name, which signs in through the demo section below
       fail([{ field: USERNAME, message: err instanceof ApiError && err.status === 403
-        ? 'Demo accounts sign in with the demo section below: enter your email there, then choose the account.'
+        ? 'Demo accounts sign in with the demo buttons below: one click, no password.'
         : 'Invalid credentials. Check your username and password and try again.' }]);
     } finally {
       setLoading(false);
@@ -108,17 +84,15 @@ export function SignInPage() {
     router.push(homeFor(res.role));
   }
 
-  // A demo button: the email and consent above it first, then POST /auth/demo-login. What was typed stays.
+  // A demo button: POST /auth/demo-login with the account name only, then the role's home
   async function quickLogin(u: string) {
     setErrors([]);
-    const problems = demoProblems(demoEmail, demoConsent);
-    if (problems.length) { demoFail(problems); return; }
     setDemoErrors([]);
     setDemoBusy(u);
     try {
       const res = await api('/auth/demo-login', {
         method: 'POST',
-        body: JSON.stringify({ username: u, email: demoEmail.trim(), consent: demoConsent }),
+        body: JSON.stringify({ username: u }),
       });
       signedIn(res);
     } catch (err) {
@@ -129,7 +103,6 @@ export function SignInPage() {
   }
 
   const showDemoLogins = process.env.NEXT_PUBLIC_DEMO_LOGINS !== 'false';
-  const consentError = errorFor(demoErrors, DEMO_CONSENT);
 
   return (
     <AuthShell title="Sign in" lead="Intelligent patient health forecasting"
@@ -156,24 +129,7 @@ export function SignInPage() {
       {showDemoLogins && <section aria-labelledby="demo-title" className="ui-login__demo">
         <h2 id="demo-title" className="ui-login__demo-title">Demo accounts: one-click sign-in</h2>
         {demoErrors.length > 0 && <ErrorSummary errors={demoErrors} focusKey={demoAttempt} />}
-        <div className="ui-login__demo-gate">
-          <Field label="Email address" hint={DEMO_PRIVACY_TEXT} error={errorFor(demoErrors, DEMO_EMAIL)}>
-            <Input id={DEMO_EMAIL} name="demo-email" type="email" autoComplete="email" aria-required="true"
-              spellCheck={false} value={demoEmail} onChange={e => setDemoEmail(e.target.value)} />
-          </Field>
-          <div className="ui-field">
-            <Checkbox id={DEMO_CONSENT} name="demo-consent" label={DEMO_CONSENT_TEXT} aria-required="true"
-              checked={demoConsent} onChange={e => setDemoConsent(e.target.checked)}
-              aria-invalid={consentError ? true : undefined}
-              aria-describedby={consentError ? `${DEMO_CONSENT}-error` : undefined} />
-            {consentError && (
-              <p id={`${DEMO_CONSENT}-error`} className="ui-field__error">
-                <Icon name="alert-octagon" size={18} />
-                <span>{consentError}</span>
-              </p>
-            )}
-          </div>
-        </div>
+        <p className="ui-login__demo-note">{DEMO_NOTE}</p>
         {DEMO_ACCOUNTS.map(group => (
           <div key={group.role} role="group" aria-label={`${roleLabel(group.role)} demo logins`}
             className="ui-login__demo-group">

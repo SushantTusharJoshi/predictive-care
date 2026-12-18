@@ -1,7 +1,9 @@
-"""Demo sign-in behind an email and consent, and the admin's list of those emails.
+"""One-click demo sign-in, with an optional email and consent, and the admin's list of those emails.
 
-    POST /auth/demo-login    public: {username, email, consent}. Demo account names only. Records the lead, then
-                             answers exactly as POST /auth/login does for that account (token, role, name, ...)
+    POST /auth/demo-login    public: {username} or {username, email, consent}. Demo account names only. With no email
+                             (the sign-in page's one-click buttons and /demo, owner decision 2026-12-17: no email
+                             gate) nothing is stored. With an email, consent is required and the lead is recorded.
+                             Either way it answers exactly as POST /auth/login does (token, role, name, ...)
     GET  /admin/demo-leads   admin: email, created_at and consent, newest first, paged. The demo admin login is
                              public, so it sees each address masked (email_masked); a real admin sees it in full
 
@@ -103,6 +105,11 @@ async def demo_login(request: Request, body: DemoLoginBody):
     user = auth.demo_user(body.username)
     if user is None:
         raise HTTPException(403, NOT_DEMO)
+    if not body.email.strip():  # one-click: no lead, no email limit; the per-address limit above still applies
+        token = auth.create_token(user)
+        await log_audit(user["username"], user["role"], "login", "auth", details={"method": "demo_one_click"})
+        return {"token": token, "role": user["role"], "name": user["name"], "username": user["username"],
+                "demo": user["demo"]}
     try:
         email = normalize_email(body.email)
     except ValueError:

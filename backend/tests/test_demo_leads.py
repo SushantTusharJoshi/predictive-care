@@ -1,4 +1,4 @@
-"""Demo sign-in behind an email and consent (POST /auth/demo-login), the refusal of demo names on /auth/login, the
+"""Demo sign-in, one click or with an optional email and consent (POST /auth/demo-login), the refusal of demo names on /auth/login, the
 leads' retention and the admin's list (app/routers/demo_leads.py). Mocked database first, then a real Postgres."""
 import re
 from datetime import UTC, datetime, timedelta
@@ -65,7 +65,36 @@ def test_valid_lead_signs_in_like_login_and_records_the_lead(client, demo_leads,
     assert row["ip_hash"] != hashlib.sha256(b"testclient").hexdigest()
 
 
-@pytest.mark.parametrize("email", ["", "not-an-address", "a@b", "two@@example.com", "x" * 250 + "@example.com"])
+@pytest.mark.parametrize("email", ["", "   "])
+def test_one_click_without_email_signs_in_and_keeps_nothing(client, demo_leads, audits, email):
+    """Owner decision 2026-12-17: the demo has no email gate. No email, no consent: a session, no lead row."""
+    r = demo(client, username="nurse", email=email, consent=None)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["username"], body["role"]) == ("nurse", "nurse") and set(body) == {"token", "role", "name", "username", "demo"}
+    assert client.get("/auth/me", headers=auth_header(body["token"])).status_code == 200
+    assert demo_leads.rows == []
+    (call,) = audits.await_args_list
+    assert call.kwargs["details"] == {"method": "demo_one_click"}
+
+
+def test_one_click_body_with_username_only(client, demo_leads):
+    r = client.post("/auth/demo-login", json={"username": "physician"})
+    assert r.status_code == 200 and r.json()["role"] == "physician" and demo_leads.rows == []
+
+
+def test_one_click_still_refuses_non_demo_names(client, demo_leads, real_admin):
+    r = client.post("/auth/demo-login", json={"username": "it.admin"})
+    assert r.status_code == 403 and r.json()["detail"] == routes.NOT_DEMO
+
+
+def test_one_click_is_limited_per_address(client):
+    assert [client.post("/auth/demo-login", json={"username": "nurse"}).status_code for _ in range(10)] == [200] * 10
+    r = client.post("/auth/demo-login", json={"username": "nurse"})
+    assert r.status_code == 429 and r.json() == rl.RATE_LIMITED_BODY
+
+
+@pytest.mark.parametrize("email", ["not-an-address", "a@b", "two@@example.com", "x" * 250 + "@example.com"])
 def test_bad_email_is_refused_and_nothing_is_kept(client, demo_leads, email):
     r = demo(client, email=email)
     assert r.status_code == 400 and r.json() == {"detail": routes.BAD_EMAIL, "field": "email"}
